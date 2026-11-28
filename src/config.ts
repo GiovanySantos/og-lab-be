@@ -44,7 +44,8 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 /**
  * `ZOOM_REGISTRANT_ID_KEY` carries at least 32 bytes of entropy: 64 or more
  * lowercase hexadecimal characters (`0-9`, `a-f`), as `openssl rand -hex 32`
- * prints. The HMAC takes its text as written; one case keeps one text per key.
+ * prints. The HMAC is keyed with the text itself, not the bytes it encodes,
+ * so only lowercase is accepted and each key has a single spelling.
  */
 const REGISTRANT_ID_KEY = /^[0-9a-f]{64,}$/;
 
