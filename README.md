@@ -40,7 +40,7 @@ and keeps the local database. `db:reset:local` recreates the local database
 and applies the migrations and the seed again, deleting all local data.
 
 Run `npx supabase status` to print the API URL (`http://127.0.0.1:54321`) and
-the Publishable key under «Authentication Keys». A frontend needs only those
+the Publishable key under "Authentication Keys". A frontend needs only those
 two values; never copy the other keys it prints.
 
 The seed creates one account for local sign-in:
