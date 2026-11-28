@@ -23,8 +23,12 @@ create table public.live_class_registrants (
 comment on table public.live_class_registrants is
   'Zoom registrants of live classes, by class and Supabase user. Used only by the backend, under the service role.';
 
--- Row level security with no policy: anon and authenticated reach nothing,
--- while the service role, which bypasses it, reads and writes the rows.
+-- Row level security with no policy: anon and authenticated reach nothing.
+-- The service role bypasses it, so its privileges are cut to what the
+-- backend does with them: it reads, inserts and updates rows (the upsert
+-- needs insert and update), and never deletes one; a row goes only with its
+-- class or its user, through the cascades.
 alter table public.live_class_registrants enable row level security;
 revoke all on table public.live_class_registrants from anon, authenticated;
+revoke all on table public.live_class_registrants from service_role;
 grant select, insert, update on table public.live_class_registrants to service_role;

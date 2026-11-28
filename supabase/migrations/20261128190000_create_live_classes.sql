@@ -49,8 +49,10 @@ create trigger live_classes_time_zone_known
   before insert or update of time_zone on public.live_classes
   for each row execute function public.live_classes_check_time_zone();
 
--- Row level security with no policy: anon and authenticated read nothing,
--- while the service role, which bypasses it, reads the catalogue.
+-- Row level security with no policy: anon and authenticated read nothing.
+-- The service role bypasses it, so its privileges are cut to what the
+-- backend does with them: it only reads the catalogue.
 alter table public.live_classes enable row level security;
 revoke all on table public.live_classes from anon, authenticated;
+revoke all on table public.live_classes from service_role;
 grant select on table public.live_classes to service_role;
