@@ -22,6 +22,62 @@ completed HTTP request with its method, path, status, and duration.
 The server listens on port `3000` by default. Set `PORT` to use another port.
 The `GET /health` endpoint returns the service health status.
 
+## Local Supabase
+
+The Supabase CLI is a pinned devDependency (see DD-002 in the
+[dependency decision ledger](docs/dependency-decisions.md)). It runs a local
+Supabase stack in Docker, for development only, so Docker must be running.
+
+```sh
+npm run db:start:local   # supabase start
+npm run db:stop:local    # supabase stop
+npm run db:reset:local   # supabase db reset --local
+```
+
+`db:start:local` starts the stack; on a new local database it applies any
+migrations and then `supabase/seed.sql`. `db:stop:local` stops the containers
+and keeps the local database. `db:reset:local` recreates the local database
+and applies the migrations and the seed again, deleting all local data.
+
+Run `npx supabase status` to print the API URL (`http://127.0.0.1:54321`) and
+the Publishable key under «Authentication Keys». A frontend needs only those
+two values; never copy the other keys it prints.
+
+The seed creates one account for local sign-in:
+
+- email: `default@example.com`
+- password: `123@Mudar`
+
+Sign-ups are disabled, so this is the only account, and its password is
+public. The seed refuses to run unless the database uses the CLI's default
+local JWT secret: with a custom `[auth] jwt_secret` or
+`SUPABASE_AUTH_JWT_SECRET`, `db:start:local` fails at the seed.
+
+`supabase/config.toml` leaves four containers enabled: Postgres, Kong (the API
+gateway on port `54321`), GoTrue (Auth) and PostgREST. Realtime, Studio, local
+SMTP, Storage, Edge Runtime and Analytics are disabled.
+
+**Ports.** By default the CLI publishes the stack's ports on all network
+interfaces. On a reachable network, anyone could then sign in with the public
+password, or reach Postgres on port `54322` with its default password. Check
+the Ports column of `docker ps`: `0.0.0.0:54321->…` is reachable from the
+network, while `127.0.0.1:54321->…` is local only. Restricting it is your
+choice, for example with `"ip": "127.0.0.1"` in Docker's `daemon.json` or with
+a firewall; this repository changes neither.
+
+**Telemetry.** Set `SUPABASE_TELEMETRY_DISABLED=1` in your shell to turn off
+the CLI's telemetry.
+
+> [!WARNING]
+> Run `supabase db reset` and `supabase db push --include-seed` only with
+> `--local`. Never run them with `--linked`, `--project-ref` or `--db-url`
+> (or, on CLI 3.x, `--remote`), never run `supabase config push`, and never
+> turn on Supabase Branching or the GitHub integration for this repository,
+> because preview branches run `supabase/seed.sql`. Remote migration scripts
+> that take `--project-ref` must never add `--include-seed`. Each of these
+> would plant the seeded account and its public password on a hosted project,
+> or push this local auth configuration to one.
+
 ## Quality checks
 
 ```sh
