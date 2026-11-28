@@ -202,6 +202,93 @@ function serveZoom(
   });
 }
 
+/** Text Zoom puts in an error body, which no log may repeat. */
+const ZOOM_DETAIL = 'zoom-internal-detail-0001';
+
+/**
+ * Zoom answers the registrant POST with `status` and `body`; the listing
+ * holds the registrant only when `listed`.
+ */
+function failingRegistrantPost(status: number, body: JsonObject, listed: boolean): ZoomOverride {
+  return (recorded, response) => {
+    if (recorded.url.split('?')[0] !== `/v2/meetings/${MEETING}/registrants`) {
+      return false;
+    }
+
+    if (recorded.method === 'POST') {
+      sendJson(response, status, body);
+    } else {
+      sendJson(response, 200, {
+        next_page_token: '',
+        registrants:
+          listed && query(recorded).get('status') === 'approved'
+            ? [{ id: 'registrant-0001', email: PSEUDONYMOUS_EMAIL, join_url: JOIN_URL }]
+            : [],
+      });
+    }
+
+    return true;
+  };
+}
+
+/** Zoom answers every read of the meeting with `status`, `body` and `headers`. */
+function failingMeeting(
+  status: number,
+  body: JsonObject,
+  headers: Readonly<Record<string, string>> = {},
+): ZoomOverride {
+  return (recorded, response) => {
+    if (recorded.url !== `/v2/meetings/${MEETING}`) {
+      return false;
+    }
+
+    sendJson(response, status, body, headers);
+
+    return true;
+  };
+}
+
+/**
+ * A fetch double that answers every PostgREST and Zoom call 3.9 s after it
+ * starts, just under the 4 s call timeout, so a join's calls add up past its
+ * 15 s deadline. It records each call as `METHOD path`.
+ */
+function slowFetch(clock: ManualClock, calls: string[]): HttpFetch {
+  return (url, init) =>
+    new Promise((resolve, reject) => {
+      calls.push(`${init.method} ${new URL(url).pathname}`);
+      const timer = clock.setTimer(3_900, () => {
+        if (url.includes('/rest/v1/live_classes')) {
+          resolve(
+            fakeResponse(200, [
+              {
+                ...CATALOGUE[0],
+                starts_at: new Date(clock.now() - 60_000).toISOString(),
+                ends_at: new Date(clock.now() + 3_600_000).toISOString(),
+              },
+            ]),
+          );
+        } else if (url.endsWith('/oauth/token')) {
+          resolve(fakeResponse(200, { access_token: ZOOM_TOKEN }));
+        } else {
+          resolve(fakeResponse(200, MEETING_BODY));
+        }
+      });
+
+      init.signal.addEventListener('abort', () => {
+        timer.cancel();
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+}
+
+/** Waits, in real time, until `ready` holds. */
+async function until(ready: () => boolean): Promise<void> {
+  for (let round = 0; round < 200 && !ready(); round += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
 describe('composeApplication with Supabase and Zoom stand-ins', () => {
   let supabase: StandInServer;
   let zoom: StandInServer;
@@ -281,6 +368,42 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     return journal;
   }
 
+  /** The terminal handler's lines, which name only an error class. */
+  function failureLines(): string[] {
+    return logged.filter((line) => line.startsWith('[HTTP] request failed'));
+  }
+
+  /**
+   * No log line holds a token, `tk`, the passcode, an e-mail, the name, the
+   * `sub`, a registrant id, a vendor origin or a secret, nor any of `extra`;
+   * and Zoom never received the raw `sub`.
+   */
+  function expectNothingSecretLogged(accessToken: string, extra: readonly string[] = []): void {
+    const output = logged.join('\n');
+
+    for (const secret of [
+      accessToken,
+      SUB,
+      REGISTRANT_TOKEN,
+      PASSCODE,
+      'encrypted-pass',
+      PSEUDONYMOUS_EMAIL,
+      'ana@example.com',
+      'Ana Souza',
+      'registrant-0001',
+      ZOOM_TOKEN,
+      'zoom.test',
+      zoom.origin,
+      supabase.origin,
+      ...Object.values(SECRETS),
+      ...extra,
+    ]) {
+      expect(output).not.toContain(secret);
+    }
+
+    expect(JSON.stringify(zoom.requests)).not.toContain(SUB);
+  }
+
   it('lists the catalogue as the academy v1 default fixture', async () => {
     const response = await request(app())
       .get('/academy/live-classes')
@@ -351,6 +474,9 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(JSON.stringify([...supabase.requests, ...zoom.requests])).not.toContain(
       'ana@example.com',
     );
+    // Zoom knows the student only by the pseudonym: the raw sub is in no URL, header or body.
+    expect(zoom.requests.length).toBeGreaterThan(0);
+    expect(JSON.stringify(zoom.requests)).not.toContain(SUB);
   });
 
   it('treats a redirected registrant POST as an unknown outcome and finds the registrant in the listing', async () => {
@@ -505,6 +631,133 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
     expectErrorFixture(response, fixtures.joinRateLimited);
     expect(response.get('Retry-After')).toBe('60');
+    expect(failureLines()).toEqual([]);
+    expectNothingSecretLogged(accessToken);
+  });
+
+  it.each<{ label: string; override: ZoomOverride; status: number; failures: string[] }>([
+    {
+      label: 'a 5xx registrant POST that the listing recovers',
+      override: failingRegistrantPost(500, { message: ZOOM_DETAIL }, true),
+      status: 200,
+      failures: [],
+    },
+    {
+      label: 'a 5xx registrant POST that the listing does not hold',
+      override: failingRegistrantPost(500, { message: ZOOM_DETAIL }, false),
+      status: 503,
+      failures: ['[HTTP] request failed: RegistrantRecoveryError'],
+    },
+    {
+      label: "a 429 on the registrant's own daily cap",
+      override: failingRegistrantPost(
+        429,
+        {
+          code: 429,
+          message: `You have exceeded the daily rate limit of (3) for Add meeting registrant API requests for the registrant in meeting. ${ZOOM_DETAIL}`,
+        },
+        false,
+      ),
+      status: 503,
+      failures: ['[HTTP] request failed: ZoomResourceRateLimitError'],
+    },
+  ])('logs only an error class on the recovery path after $label', async ({ override, status, failures }) => {
+    zoomOverride = override;
+    const accessToken = await token();
+
+    const response = await request(app())
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(status);
+    expect(failureLines()).toEqual(failures);
+    expectNothingSecretLogged(accessToken, [ZOOM_DETAIL]);
+  });
+
+  it.each<{ label: string; override: ZoomOverride; failure: string; meetingReads: number }>([
+    {
+      label: 'a meeting read whose retry fails too',
+      override: failingMeeting(500, { message: ZOOM_DETAIL }),
+      failure: 'ZoomServerError',
+      meetingReads: 2,
+    },
+    {
+      label: 'an account-level 429',
+      override: failingMeeting(
+        429,
+        {
+          code: 429,
+          message: `You have reached the maximum per-second rate limit for this API. ${ZOOM_DETAIL}`,
+        },
+        { 'Retry-After': '27' },
+      ),
+      failure: 'ZoomRateLimitError',
+      meetingReads: 1,
+    },
+  ])('opens the breaker after $label, then sends nothing, logging only error classes', async ({ override, failure, meetingReads }) => {
+    zoomOverride = override;
+    const composed = app();
+    const accessToken = await token();
+
+    for (let join = 0; join < 2; join += 1) {
+      expectErrorFixture(
+        await request(composed)
+          .post('/academy/live-classes/lvc_4h7q1r/join')
+          .set('Authorization', `Bearer ${accessToken}`),
+        fixtures.joinUnavailable,
+      );
+    }
+
+    expect(zoom.requests.filter(({ url }) => url === `/v2/meetings/${MEETING}`)).toHaveLength(
+      meetingReads,
+    );
+    expect(zoom.requests.filter(({ url }) => url === '/oauth/token')).toHaveLength(1);
+    expect(failureLines()).toEqual([
+      `[HTTP] request failed: ${failure}`,
+      '[HTTP] request failed: ZoomCircuitOpenError',
+    ]);
+    expectNothingSecretLogged(accessToken, [ZOOM_DETAIL, 'per-second', 'Retry-After']);
+  });
+
+  it('answers 503 when a join outlasts its 15 s deadline, logging only DeadlineExceededError', async () => {
+    const clock = new ManualClock(NOW);
+    const calls: string[] = [];
+    const composed = composeApplication(
+      {
+        NODE_ENV: 'development',
+        SUPABASE_URL: supabase.origin,
+        ZOOM_REGISTRANT_EMAIL_DOMAIN: DOMAIN,
+        ...SECRETS,
+      },
+      {
+        fetch: slowFetch(clock, calls),
+        clock,
+        zoomUrls: {
+          apiBaseUrl: 'https://zoom.test/v2',
+          oauthTokenUrl: 'https://zoom.test/oauth/token',
+        },
+      },
+    );
+    const accessToken = await token();
+    const pending = request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .then((response) => response);
+
+    await until(() => calls.length > 0);
+    await clock.advance(15_000);
+
+    const response = await pending;
+
+    expectErrorFixture(response, fixtures.joinUnavailable);
+    expect(calls).toEqual([
+      'GET /rest/v1/live_classes',
+      'POST /oauth/token',
+      'GET /v2/meetings/84512379061',
+      'GET /rest/v1/live_class_registrants',
+    ]);
+    expect(failureLines()).toEqual(['[HTTP] request failed: DeadlineExceededError']);
+    expectNothingSecretLogged(accessToken);
   });
 
   it('fails closed on a meeting setting and logs only its name', async () => {
@@ -702,34 +955,8 @@ describe('composeLiveClassServices', () => {
   it('keeps a join whose every call stalls just under its timeout within the 15 s deadline, and frees its places', async () => {
     const clock = new ManualClock(Date.now());
     const calls: string[] = [];
-    const slowFetch: HttpFetch = (url, init) =>
-      new Promise((resolve, reject) => {
-        calls.push(`${init.method} ${new URL(url).pathname}`);
-        const timer = clock.setTimer(3_900, () => {
-          if (url.includes('/rest/v1/live_classes')) {
-            resolve(
-              fakeResponse(200, [
-                {
-                  ...CATALOGUE[0],
-                  starts_at: new Date(clock.now() - 60_000).toISOString(),
-                  ends_at: new Date(clock.now() + 3_600_000).toISOString(),
-                },
-              ]),
-            );
-          } else if (url.endsWith('/oauth/token')) {
-            resolve(fakeResponse(200, { access_token: ZOOM_TOKEN }));
-          } else {
-            resolve(fakeResponse(200, MEETING_BODY));
-          }
-        });
-
-        init.signal.addEventListener('abort', () => {
-          timer.cancel();
-          reject(new DOMException('aborted', 'AbortError'));
-        });
-      });
     const services = composeLiveClassServices(configuration(), {
-      fetch: slowFetch,
+      fetch: slowFetch(clock, calls),
       clock,
       zoomUrls: {
         apiBaseUrl: 'https://zoom.test/v2',
@@ -760,9 +987,7 @@ describe('composeLiveClassServices', () => {
       }
     })();
 
-    for (let round = 0; round < 200 && calls.length === 0; round += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
+    await until(() => calls.length > 0);
 
     expect(calls).toEqual(['GET /rest/v1/live_classes']);
 
@@ -784,9 +1009,7 @@ describe('composeLiveClassServices', () => {
     const second = join(accessToken, 'lvc_4h7q1r', startDeadline(clock, 15_000));
     const outcome = expect(second).rejects.toBeInstanceOf(DeadlineExceededError);
 
-    for (let round = 0; round < 200 && calls.length === 4; round += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
+    await until(() => calls.length > 4);
 
     expect(calls).toHaveLength(5);
     await clock.advance(15_000);
