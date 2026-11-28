@@ -1,7 +1,7 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import { sendJson, StandInServer } from '../../__tests__/support/stand-in-server.js';
 import { DeadlineExceededError } from '../../domain/time.js';
-import { CallTimeoutError } from '../http.js';
+import { CallTimeoutError, NetworkError } from '../http.js';
 import {
   SUPABASE_CALL_TIMEOUT_MS,
   SupabaseResponseError,
@@ -142,6 +142,41 @@ describe('SupabaseRestClient', () => {
         status,
         message: 'The Supabase REST request failed.',
       });
+    },
+  );
+
+  it.each<{ method: string; send: (rest: SupabaseRestClient) => Promise<void> }>([
+    {
+      method: 'GET',
+      send: async (rest) => {
+        await rest.select('live_classes', {}, fixedDeadline());
+      },
+    },
+    {
+      method: 'POST',
+      send: (rest) =>
+        rest.upsert('live_class_registrants', {}, 'live_class_id,user_id', fixedDeadline()),
+    },
+    {
+      method: 'PATCH',
+      send: (rest) => rest.update('live_class_registrants', {}, {}, fixedDeadline()),
+    },
+  ])(
+    'refuses a 302 to a $method as a network failure and never sends the key to its target',
+    async ({ method, send }) => {
+      const target = await StandInServer.start();
+
+      supabase.handle((_request, response) => {
+        response.writeHead(302, { Location: `${target.origin}/rest/v1/live_classes` }).end();
+      });
+
+      try {
+        await expect(send(client)).rejects.toBeInstanceOf(NetworkError);
+        expect(supabase.requests.map((request) => request.method)).toEqual([method]);
+        expect(target.requests).toEqual([]);
+      } finally {
+        await target.stop();
+      }
     },
   );
 

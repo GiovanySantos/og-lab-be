@@ -1,7 +1,11 @@
 import type { HttpFetch, HttpRequest, HttpResponse } from '../../clients/http.js';
 import type { JsonValue } from '../../clients/json.js';
 
-export type FakeCall = HttpRequest & { readonly url: string; readonly signal: AbortSignal };
+export type FakeCall = HttpRequest & {
+  readonly url: string;
+  readonly redirect: 'error';
+  readonly signal: AbortSignal;
+};
 
 export type FakeReply =
   | {

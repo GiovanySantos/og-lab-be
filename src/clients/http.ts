@@ -21,7 +21,7 @@ export type HttpRequest = {
 /** The subset of `fetch` the clients use; the global `fetch` satisfies it. */
 export type HttpFetch = (
   url: string,
-  init: HttpRequest & { readonly signal: AbortSignal },
+  init: HttpRequest & { readonly redirect: 'error'; readonly signal: AbortSignal },
 ) => Promise<HttpResponse>;
 
 export type HttpResult = {
@@ -46,7 +46,9 @@ export class NetworkError extends Error {
 /**
  * Sends one request and reads its JSON body within both the call's own
  * timeout and the request's deadline. Failures carry fixed text only, so no
- * URL, header or body reaches an error message.
+ * URL, header or body reaches an error message. A redirect is never
+ * followed: `fetch` rejects it, so it fails as a `NetworkError` and the
+ * request's keys and tokens never reach the redirect's target.
  */
 export async function timedCall(
   fetcher: HttpFetch,
@@ -68,7 +70,7 @@ export async function timedCall(
   let result: HttpResult;
 
   try {
-    const response: HttpResponse = await fetcher(url, { ...request, signal });
+    const response: HttpResponse = await fetcher(url, { ...request, redirect: 'error', signal });
     const body: JsonValue | null = await readJson(response, signal);
 
     result = { status: response.status, headers: response.headers, body };

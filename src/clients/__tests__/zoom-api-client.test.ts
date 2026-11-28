@@ -1,5 +1,7 @@
+import type { ServerResponse } from 'node:http';
 import { fakeFetch, type FakeCall, type FakeReply } from '../../__tests__/support/fake-fetch.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
+import { sendJson, StandInServer } from '../../__tests__/support/stand-in-server.js';
 import { DeadlineExceededError, startDeadline } from '../../domain/time.js';
 import { CircuitBreaker } from '../circuit-breaker.js';
 import {
@@ -20,6 +22,8 @@ import {
   ZoomServerError,
   ZoomTimeoutError,
   ZoomUncertainOutcomeError,
+  type ZoomReply,
+  type ZoomSession,
 } from '../zoom-api-client.js';
 
 const API = 'https://zoom.test/v2';
@@ -428,6 +432,77 @@ describe('ZoomApiClient circuit breaker', () => {
     deadline.abort();
     await outcome;
     expect(() => subject.breaker.admit()).not.toThrow();
+  });
+});
+
+describe('ZoomApiClient redirects', () => {
+  let zoom: StandInServer;
+  let target: StandInServer;
+
+  beforeEach(async () => {
+    zoom = await StandInServer.start();
+    target = await StandInServer.start();
+  });
+
+  afterEach(async () => {
+    await zoom.stop();
+    await target.stop();
+  });
+
+  function client(): ZoomApiClient {
+    const clock = new ManualClock();
+
+    return new ZoomApiClient({
+      fetch,
+      clock,
+      breaker: new CircuitBreaker(clock),
+      credentials: CREDENTIALS,
+      apiBaseUrl: `${zoom.origin}/v2`,
+      oauthTokenUrl: `${zoom.origin}/oauth/token`,
+    });
+  }
+
+  function redirect(response: ServerResponse): void {
+    response.writeHead(302, { Location: `${target.origin}/v2/meetings/84512379061` }).end();
+  }
+
+  it.each<{ label: string; send: (session: ZoomSession) => Promise<ZoomReply> }>([
+    { label: 'a GET', send: (session) => session.get('/meetings/84512379061') },
+    {
+      label: 'the registrant POST',
+      send: (session) =>
+        session.post('/meetings/84512379061/registrants', { email: 'e@x.test' }),
+    },
+  ])(
+    'refuses a 302 to $label as an uncertain network failure, sent once and never to its target',
+    async ({ send }) => {
+      zoom.handle((request, response) => {
+        if (request.url === '/oauth/token') {
+          sendJson(response, 200, { access_token: 'test-access-token' });
+        } else {
+          redirect(response);
+        }
+      });
+
+      const pending = send(client().openSession(fixedDeadline()));
+
+      await expect(pending).rejects.toBeInstanceOf(ZoomNetworkError);
+      await expect(pending).rejects.toBeInstanceOf(ZoomUncertainOutcomeError);
+      expect(zoom.requests.filter((request) => request.url !== '/oauth/token')).toHaveLength(1);
+      expect(target.requests).toEqual([]);
+    },
+  );
+
+  it('refuses a 302 from the token endpoint and sends nothing else', async () => {
+    zoom.handle((_request, response) => {
+      redirect(response);
+    });
+
+    await expect(
+      client().openSession(fixedDeadline()).get('/meetings/84512379061'),
+    ).rejects.toBeInstanceOf(ZoomNetworkError);
+    expect(zoom.requests.map((request) => request.url)).toEqual(['/oauth/token']);
+    expect(target.requests).toEqual([]);
   });
 });
 

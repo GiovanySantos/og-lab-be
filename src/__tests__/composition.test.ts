@@ -160,12 +160,24 @@ async function answerSupabase(
   }
 }
 
+/** Answers a Zoom call in a test's own way, or returns `false` to leave it to the default. */
+type ZoomOverride = (recorded: RecordedRequest, response: ServerResponse) => boolean;
+
 /** Zoom: S2S OAuth, the meeting and its registrants. */
-function serveZoom(zoom: StandInServer, meeting: () => JsonObject, journal: string[]): void {
+function serveZoom(
+  zoom: StandInServer,
+  meeting: () => JsonObject,
+  journal: string[],
+  override: () => ZoomOverride | null,
+): void {
   zoom.handle((recorded, response) => {
     const path = recorded.url.split('?')[0];
 
     journal.push(`${recorded.method} ${path ?? ''}`);
+
+    if (override()?.(recorded, response) === true) {
+      return;
+    }
 
     if (path === '/oauth/token') {
       sendJson(response, 200, { access_token: ZOOM_TOKEN, token_type: 'bearer', expires_in: 3599 });
@@ -196,6 +208,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
   let keys: SigningKeys;
   let registrants: Map<string, JsonObject>;
   let meeting: JsonObject;
+  let zoomOverride: ZoomOverride | null;
   let logged: string[];
   let journal: string[];
 
@@ -208,9 +221,15 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     zoom = await StandInServer.start();
     registrants = new Map();
     meeting = MEETING_BODY;
+    zoomOverride = null;
     journal = [];
     serveSupabase(supabase, keys, registrants, journal);
-    serveZoom(zoom, () => meeting, journal);
+    serveZoom(
+      zoom,
+      () => meeting,
+      journal,
+      () => zoomOverride,
+    );
     logged = [];
 
     for (const level of ['info', 'warn', 'error', 'log', 'debug'] as const) {
@@ -332,6 +351,51 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(JSON.stringify([...supabase.requests, ...zoom.requests])).not.toContain(
       'ana@example.com',
     );
+  });
+
+  it('treats a redirected registrant POST as an unknown outcome and finds the registrant in the listing', async () => {
+    zoomOverride = (recorded, response) => {
+      const path = recorded.url.split('?')[0];
+
+      if (path !== `/v2/meetings/${MEETING}/registrants`) {
+        return false;
+      }
+
+      if (recorded.method === 'POST') {
+        response.writeHead(302, { Location: `${zoom.origin}/redirected` }).end();
+      } else {
+        sendJson(response, 200, {
+          next_page_token: '',
+          registrants:
+            query(recorded).get('status') === 'approved'
+              ? [{ id: 'registrant-0001', email: PSEUDONYMOUS_EMAIL, join_url: JOIN_URL }]
+              : [],
+        });
+      }
+
+      return true;
+    };
+
+    const response = await request(app())
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${await token()}`);
+
+    expectJoinFixture(response);
+    expect(response.body).toMatchObject({ join: { registrantToken: REGISTRANT_TOKEN } });
+    expect(vendorCalls()).toEqual([
+      'GET /rest/v1/live_classes',
+      'POST /oauth/token',
+      `GET /v2/meetings/${MEETING}`,
+      'GET /rest/v1/live_class_registrants',
+      'POST /rest/v1/live_class_registrants',
+      `POST /v2/meetings/${MEETING}/registrants`,
+      `GET /v2/meetings/${MEETING}/registrants`,
+      'PATCH /rest/v1/live_class_registrants',
+    ]);
+    expect(zoom.requests.filter(({ method }) => method === 'POST')).toHaveLength(2);
+    expect(registrants.get(`lvc_4h7q1r/${SUB}`)).toMatchObject({
+      registrant_id: 'registrant-0001',
+    });
   });
 
   it('reuses the registrant on a later join, reading it by id with no POST', async () => {

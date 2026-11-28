@@ -32,6 +32,7 @@ describe('timedCall', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
+      redirect: 'error',
     });
     expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
     expect(clock.pendingTimers()).toBe(0);
