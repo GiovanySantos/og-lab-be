@@ -155,7 +155,18 @@ for the recording requirements.
   `package-lock.json` (npm 11 keeps the platform binaries' `libc` fields, as in
   DD-002). Jest without the transform failed on Node 22.23.3 with "Must use
   import to load ES Module"; with it, the verifier's and the signer's suites
-  pass against a node:http JWKS stand-in on 127.0.0.1.
+  pass against a node:http JWKS stand-in on 127.0.0.1. In `npm run pipeline`,
+  a clean `npm ci` (484 packages), lint, the type-check, Jest (26 suites, 381
+  tests, 100% statement, branch, function, and line coverage) and the build
+  passed. Its `npm audit --audit-level=moderate` step failed with the same 27
+  advisories (26 moderate, 1 high) that `npm audit --package-lock-only`
+  reports for the `6ca0d61` lockfile: the same three advisories, in
+  `body-parser`, `glob` and `minimatch`, and none in `jose` or the `supabase`
+  tree, so this change adds no advisory. The compiled `dist/` loads jose
+  through `require(esm)` on Node 22.23.3 with no warning, and the server
+  answers `/health` with 200. That pipeline ran on Node 22.23.3, below the
+  `engines` requirement of Node 24, so it must be rerun on Node 24 before any
+  push.
 - **Revisit/remove when:** Remove the transform once `engines` requires Node
   24.9 or later and the tests run there, or when the project moves Jest to
   ESM. Revisit on jose 7, on any jose advisory, and when the repository owner
