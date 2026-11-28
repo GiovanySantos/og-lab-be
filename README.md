@@ -20,7 +20,8 @@ TypeScript source files change. The server logs its listening URL and each
 completed HTTP request with its method, path, status, and duration.
 
 The server listens on port `3000` by default, also when `PORT` is empty. Set
-`PORT` to use another port.
+`PORT` to use another port. With `NODE_ENV=development` it listens on
+`127.0.0.1` only; otherwise it keeps Node's default, every interface.
 The `GET /health` endpoint returns the service health status.
 
 ## Live classes
