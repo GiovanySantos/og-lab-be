@@ -53,6 +53,11 @@ public. The seed refuses to run unless the database uses the CLI's default
 local JWT secret: with a custom `[auth] jwt_secret` or
 `SUPABASE_AUTH_JWT_SECRET`, `db:start:local` fails at the seed.
 
+A database volume created before the seed, for example by another branch's
+stack with the same `project_id`, has no such account, so sign-in fails with
+invalid credentials; `npm run db:reset:local` recreates it with the seed and
+deletes all local data.
+
 `supabase/config.toml` leaves four containers enabled: Postgres, Kong (the API
 gateway on port `54321`), GoTrue (Auth) and PostgREST. Realtime, Studio, local
 SMTP, Storage, Edge Runtime and Analytics are disabled.
