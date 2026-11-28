@@ -32,6 +32,7 @@
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
     "jest": "^30.5.2",
+    "supabase": "2.122.1",
     "supertest": "^7.3.1",
     "ts-jest": "^29.4.15",
     "tsc-watch": "^7.2.1",

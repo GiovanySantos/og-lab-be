@@ -43,3 +43,52 @@ for the recording requirements.
   compatible upstream release replaces the vulnerable `sprintf-js` path.
   Confirm with a clean install, `npm audit --audit-level=moderate`, and the
   project checks before removal.
+
+### DD-002: Pin the Supabase CLI to exactly 2.122.1
+
+- **Status:** Active
+- **Recorded:** 2026-11-28
+- **Scope:** The `supabase` devDependency in `package.json`, used only by the
+  `db:*:local` scripts that manage the local Supabase stack. It is not part of
+  the application runtime or of `npm run pipeline`'s checks.
+- **Selected dependency:** `supabase@2.122.1`, pinned exactly with no caret.
+  It is npm's `v2.stable` dist-tag, published 2026-11-02, as listed by
+  <https://registry.npmjs.org/-/package/supabase/dist-tags>. npm's `latest`
+  tag is 3.4.0 (2026-11-24), outside the 2.x line selected here.
+- **Dependency path:** `supabase` declares the platform binaries
+  `@supabase/cli-<os>-<cpu>` (glibc and musl variants on Linux) as
+  `optionalDependencies` and has no install or postinstall script; npm
+  installs only the variant matching the host. Its runtime dependencies are
+  `jose` and `eciesjs` (with `@noble/ciphers`, `@noble/curves` and
+  `@ecies/ciphers`). On Linux x64, `@supabase/cli-linux-x64` is about 65 MB to
+  download and about 154 MB unpacked.
+- **Reason:** The local stack's behavior depends on the exact CLI: the
+  `supabase/config.toml` template it writes, the container images it starts,
+  and its default local JWT secret. `supabase/seed.sql` refuses to run unless
+  the database carries that default secret, and it checks it by its sha256,
+  read from this version's binary. An exact pin keeps the guard's hash, the
+  template and the containers in step with what was reviewed.
+- **Alternatives and compatibility:** 3.x was rejected for now: it is a major
+  release with its own flag changes and would need the template, the scripts
+  and the guard's hash checked again, so moving to it is a separate decision.
+  A global install and `npx supabase` without a pin were rejected because each
+  developer would run an unrecorded CLI version, and a different default
+  secret would make the seed fail closed. The unmerged branch
+  `feat/server-logging-dev-watch` declares `supabase@^2.121.0`; 2.122.1
+  satisfies that range, so both branches stay on one 2.x line. The exact pin is
+  kept here because a caret would let a new 2.x release change the default
+  secret, the template or the images without review.
+- **Validation:** `npm install --save-dev --save-exact supabase@2.122.1` added
+  only the packages listed above to `package-lock.json`;
+  `npx supabase --version` printed `2.122.1`; `npx supabase init` wrote the
+  `supabase/config.toml` template that this change edits. The sha256 of the
+  default local JWT secret found in the installed
+  `@supabase/cli-linux-x64@2.122.1` binary's strings equals the hash in
+  `supabase/seed.sql`. `npm audit` reports no advisory for `supabase` or its
+  dependencies.
+- **Revisit/remove when:** Revisit on any CLI upgrade, including a move to
+  3.x: re-read the new version's default local JWT secret, update the hash in
+  `supabase/seed.sql` when it changes, compare the new `init` template with
+  `supabase/config.toml`, and confirm the local stack still starts and seeds.
+  Also revisit when `feat/server-logging-dev-watch` is merged, so that one
+  declaration of `supabase` remains.
