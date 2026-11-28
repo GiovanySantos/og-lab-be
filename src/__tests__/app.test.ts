@@ -1,7 +1,8 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import { fixtures } from './support/contracts.js';
+import { settle } from './support/manual-clock.js';
 
 describe('createApp', () => {
   afterEach(() => {
@@ -59,19 +60,72 @@ describe('createApp', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('secret');
   });
 
-  it("leaves a failure after the headers were sent to Express's own handler", async () => {
+  it('logs a failure that is not an Error as NonError, without its content', async () => {
     const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const router = Router();
-    router.get('/streams', (_request: Request, response: Response) => {
-      response.writeHead(200, { 'Content-Type': 'text/plain' });
-      response.write('partial');
-      throw new Error('after headers');
+    router.get('/fails', (_request: Request, _response: Response, next: NextFunction) => {
+      next({ detail: 'secret detail' });
     });
 
-    await request(createApp({ routers: [router] }))
-      .get('/streams')
-      .catch(() => undefined);
+    const response = await request(createApp({ routers: [router] })).get('/fails');
 
-    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('[HTTP] request failed'));
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual(fixtures.joinUnavailable.body);
+    expect(log.mock.calls).toEqual([['[HTTP] request failed: NonError']]);
+  });
+
+  describe('a failure after the headers were sent', () => {
+    class LateFailure extends Error {}
+
+    function streamingApp(env: string): Express {
+      const router = Router();
+      router.get('/streams', (_request: Request, response: Response) => {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.write('partial');
+        throw new LateFailure('secret detail');
+      });
+
+      const app = createApp({ routers: [router] });
+      app.set('env', env);
+
+      return app;
+    }
+
+    it.each(['production', 'development'])(
+      'cuts the response in %s, so Express prints neither the stack nor the message',
+      async (env) => {
+        const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        const outcome = await request(streamingApp(env))
+          .get('/streams')
+          .then(
+            () => 'answered',
+            () => 'cut',
+          );
+        await settle();
+
+        expect(outcome).toBe('cut');
+        expect(log.mock.calls).toEqual([
+          ['[HTTP] request failed after the headers were sent: LateFailure'],
+        ]);
+      },
+    );
+
+    it("hands it to Express's own handler in test, where that handler prints nothing", async () => {
+      const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const outcome = await request(streamingApp('test'))
+        .get('/streams')
+        .then(
+          () => 'answered',
+          () => 'cut',
+        );
+      await settle();
+
+      expect(outcome).toBe('cut');
+      expect(log.mock.calls).toEqual([
+        ['[HTTP] request failed after the headers were sent: LateFailure'],
+      ]);
+    });
   });
 });

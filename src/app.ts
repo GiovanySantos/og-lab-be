@@ -1,4 +1,5 @@
 import express, {
+  type ErrorRequestHandler,
   type Express,
   type NextFunction,
   type Request,
@@ -57,18 +58,27 @@ export function createApp(options: AppOptions = {}): Express {
 /**
  * Answers any unhandled failure with the join contract's 503 body and logs
  * only the error's class name: no message, URL, body or stack.
+ *
+ * Once the headers are sent, no answer can follow, so the response is cut.
+ * Express's own handler would cut it too, but it also prints the error,
+ * stack and message included, in every env but `test`; it gets the error
+ * only there, where that print is off.
  */
-function terminalErrorHandler(
-  error: Error,
-  _request: Request,
-  response: Response,
-  next: NextFunction,
-): void {
+const terminalErrorHandler: ErrorRequestHandler = (error, request, response, next) => {
+  const name: string = error instanceof Error ? error.constructor.name : 'NonError';
+
   if (response.headersSent) {
-    next(error);
+    console.error(`[HTTP] request failed after the headers were sent: ${name}`);
+
+    if (request.app.get('env') === 'test') {
+      next(error);
+    } else {
+      response.destroy();
+    }
+
     return;
   }
 
-  console.error(`[HTTP] request failed: ${error.constructor.name}`);
+  console.error(`[HTTP] request failed: ${name}`);
   response.status(503).set('Cache-Control', 'no-store').json(JOIN_UNAVAILABLE_BODY);
-}
+};
