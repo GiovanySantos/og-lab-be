@@ -1,5 +1,6 @@
 import { asArray, asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
 import {
+  DisplayNameRejectedError,
   RegistrantDeniedError,
   type MeetingRegistrar,
   type RegistrantRequest,
@@ -10,6 +11,13 @@ import { ZoomResponseError, ZoomUncertainOutcomeError, type ZoomReply } from './
 
 /** Zoom's cap on registrant POSTs per registrant and meeting per UTC day (`…/api/rate-limits/`). */
 export const ZOOM_REGISTRANT_POSTS_PER_DAY = 3;
+/**
+ * `maxLength` of `first_name` in the body of `meetingRegistrantCreate`
+ * (`POST /meetings/{meetingId}/registrants`) in Zoom's Meetings OpenAPI. It
+ * is checked in UTF-16 code units, the stricter count: a name within it fits
+ * whether Zoom counts code units or code points (confirm which).
+ */
+export const ZOOM_FIRST_NAME_MAX_LENGTH = 64;
 export const ZOOM_REGISTRANTS_PAGE_SIZE = 300;
 const LISTED_STATUSES = ['approved', 'pending', 'denied'] as const;
 
@@ -90,7 +98,8 @@ type FoundRegistrant = {
  * Registers the student on the class's meeting under a pseudonymous e-mail
  * with `auto_approve`, and reads the registrant token (`tk`) from its join
  * URL. A POST whose outcome is unknown is never repeated: the registrant is
- * looked up in the meeting's listing instead.
+ * looked up in the meeting's listing instead. A display name longer than
+ * Zoom's `first_name` allows is never posted.
  */
 export class ZoomRegistrar implements MeetingRegistrar {
   private readonly postsPerDay: number;
@@ -148,6 +157,12 @@ export class ZoomRegistrar implements MeetingRegistrar {
       if (listed !== null) {
         return { registrantToken: await this.admit(request.meetingNumber, listed), userEmail };
       }
+    }
+
+    // Zoom would refuse the POST, so it is not sent and no POST is counted.
+    if (request.displayName.length > ZOOM_FIRST_NAME_MAX_LENGTH) {
+      console.warn('[live] display name longer than Zoom first_name allows');
+      throw new DisplayNameRejectedError();
     }
 
     const today: string = new Date(clock.now()).toISOString().slice(0, 10);

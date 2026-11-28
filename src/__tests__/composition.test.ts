@@ -468,6 +468,26 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(zoom.requests).toEqual([]);
   });
 
+  it("forbids a display name longer than Zoom's first_name allows, with no registrant POST", async () => {
+    const longName = `Ana ${'Souza'.repeat(13)}`;
+    const response = await request(app())
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set(
+        'Authorization',
+        `Bearer ${await token({ app_metadata: { provider: 'email', display_name: longName } })}`,
+      );
+
+    expect(longName).toHaveLength(69);
+    expectErrorFixture(response, fixtures.joinForbidden);
+    expect(vendorCalls()).toEqual([
+      'GET /rest/v1/live_classes',
+      'POST /oauth/token',
+      `GET /v2/meetings/${MEETING}`,
+      'GET /rest/v1/live_class_registrants',
+    ]);
+    expect(logged.join('\n')).not.toContain(longName);
+  });
+
   it('answers 429 with Retry-After once five joins in a minute are spent', async () => {
     const composed = app();
     const accessToken = await token();

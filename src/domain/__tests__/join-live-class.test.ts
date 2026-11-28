@@ -7,6 +7,7 @@ import {
 } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
 import {
+  DisplayNameRejectedError,
   joinLiveClass,
   RegistrantDeniedError,
   type JoinLiveClassDependencies,
@@ -121,14 +122,21 @@ describe('joinLiveClass', () => {
     expect(subject.openMeetingServices).not.toHaveBeenCalled();
   });
 
-  it('forbids a student whose registration was denied, without signing', async () => {
+  it.each([
+    { label: 'whose registration was denied', error: new RegistrantDeniedError() },
+    { label: 'whose display name the meeting cannot take', error: new DisplayNameRejectedError() },
+  ])('forbids a student $label, without signing', async ({ error }) => {
     const subject = doubles(LIVE_CLASS);
-    subject.ensureRegistered.mockRejectedValue(new RegistrantDeniedError());
+    subject.ensureRegistered.mockRejectedValue(error);
 
     await expect(
       joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, fixedDeadline()),
     ).resolves.toEqual({ kind: 'forbidden' });
     expect(subject.sign).not.toHaveBeenCalled();
+  });
+
+  it('gives the rejected display name a fixed text with no name', () => {
+    expect(new DisplayNameRejectedError().message).toBe('The display name cannot be registered.');
   });
 
   it('rethrows any other registration failure', async () => {

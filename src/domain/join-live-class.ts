@@ -38,7 +38,8 @@ export interface MeetingRegistrar {
   /**
    * Returns the student's registration on the meeting, registering them
    * when needed. Rejects with `RegistrantDeniedError` when the meeting's
-   * host denied the registration.
+   * host denied the registration, and with `DisplayNameRejectedError`, before
+   * registering, when the meeting cannot take the display name.
    */
   ensureRegistered(request: RegistrantRequest): Promise<Registration>;
 }
@@ -57,6 +58,13 @@ export type MeetingServices = {
 export class RegistrantDeniedError extends Error {
   public constructor() {
     super('The registration was denied.');
+  }
+}
+
+/** The display name cannot be registered, as when it is longer than the meeting allows. */
+export class DisplayNameRejectedError extends Error {
+  public constructor() {
+    super('The display name cannot be registered.');
   }
 }
 
@@ -110,7 +118,8 @@ export async function joinLiveClass(
       displayName,
     });
   } catch (error) {
-    if (error instanceof RegistrantDeniedError) {
+    // As with no display name, the account cannot join.
+    if (error instanceof RegistrantDeniedError || error instanceof DisplayNameRejectedError) {
       return { kind: 'forbidden' };
     }
 

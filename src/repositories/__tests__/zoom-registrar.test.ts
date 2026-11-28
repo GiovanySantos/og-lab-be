@@ -1,6 +1,10 @@
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { JsonObject } from '../../clients/json.js';
-import { RegistrantDeniedError, type RegistrantRequest } from '../../domain/join-live-class.js';
+import {
+  DisplayNameRejectedError,
+  RegistrantDeniedError,
+  type RegistrantRequest,
+} from '../../domain/join-live-class.js';
 import { DeadlineExceededError, type Deadline } from '../../domain/time.js';
 import {
   ZoomCircuitOpenError,
@@ -15,6 +19,7 @@ import {
   RegistrantRecoveryError,
   RegistrantStatusError,
   RegistrationCapError,
+  ZOOM_FIRST_NAME_MAX_LENGTH,
   ZOOM_REGISTRANT_POSTS_PER_DAY,
   ZOOM_REGISTRANTS_PAGE_SIZE,
   ZoomRegistrar,
@@ -142,6 +147,56 @@ describe('ZoomRegistrar defaults', () => {
   it('caps POSTs at 3 per registrant and UTC day and lists 300 registrants a page', () => {
     expect(ZOOM_REGISTRANT_POSTS_PER_DAY).toBe(3);
     expect(ZOOM_REGISTRANTS_PAGE_SIZE).toBe(300);
+  });
+
+  it("takes first_name's maxLength from Zoom's OpenAPI, 64", () => {
+    expect(ZOOM_FIRST_NAME_MAX_LENGTH).toBe(64);
+  });
+});
+
+describe('ZoomRegistrar display name length', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    { label: '65 characters', displayName: 'A'.repeat(65) },
+    { label: '33 code points outside the BMP, 66 UTF-16 units', displayName: '😀'.repeat(33) },
+  ])('posts nothing and counts nothing for a display name of $label', async ({ displayName }) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { registrar, log, store } = subject(null, () => CREATED);
+
+    await expect(registrar.ensureRegistered({ ...REQUEST, displayName })).rejects.toBeInstanceOf(
+      DisplayNameRejectedError,
+    );
+    expect(log).toEqual(['store.find']);
+    expect(store.record).toBeNull();
+    expect(warn.mock.calls).toEqual([['[live] display name longer than Zoom first_name allows']]);
+  });
+
+  it.each([
+    { label: '64 characters', displayName: 'A'.repeat(64) },
+    { label: '32 code points outside the BMP, 64 UTF-16 units', displayName: '😀'.repeat(32) },
+  ])('posts a display name of $label', async ({ displayName }) => {
+    const { registrar, posts } = subject(null, () => CREATED);
+
+    await registrar.ensureRegistered({ ...REQUEST, displayName });
+    expect(posts).toEqual([{ email: EMAIL, first_name: displayName, auto_approve: true }]);
+  });
+
+  it('checks no length when the listing already holds the registrant', async () => {
+    const { registrar, posts } = subject(
+      { registrantId: null, postsDay: TODAY, postsCount: 1 },
+      (_method, path) =>
+        listing(path).get('status') === 'approved'
+          ? { status: 200, body: { registrants: [{ id: 'r-9', email: EMAIL, join_url: JOIN_URL }] } }
+          : emptyListing(),
+    );
+
+    await expect(
+      registrar.ensureRegistered({ ...REQUEST, displayName: 'A'.repeat(65) }),
+    ).resolves.toMatchObject({ registrantToken: 'registrant-token-1' });
+    expect(posts).toEqual([]);
   });
 });
 

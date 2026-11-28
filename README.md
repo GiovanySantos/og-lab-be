@@ -42,7 +42,9 @@ Auth access token (`Authorization: Bearer <token>`) and both answered with
 tables the routes use, `live_classes` and `live_class_registrants`, are created
 by the migrations in `supabase/migrations/`, and only the service role reads or
 writes them. A student joins only when the team has set
-`app_metadata.display_name` on their Supabase user.
+`app_metadata.display_name` on their Supabase user. Zoom takes it as the
+registrant's `first_name`, at most 64 characters (UTF-16 code units); before
+registering, a longer name gets the same 403 as a missing one.
 
 ### Environment
 
