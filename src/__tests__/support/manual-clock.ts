@@ -44,6 +44,11 @@ export class ManualClock implements Clock {
     return this.scheduled.filter((timer) => !timer.cancelled).length;
   }
 
+  /** Moves time forward without firing timers, as when a timer runs late. */
+  public skip(durationMs: number): void {
+    this.current += durationMs;
+  }
+
   /** Moves time forward, firing due timers in order and settling promises between them. */
   public async advance(durationMs: number): Promise<void> {
     const target: number = this.current + durationMs;
