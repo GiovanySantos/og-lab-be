@@ -11,8 +11,9 @@ create table public.live_classes (
   starts_at timestamptz not null,
   -- The planned end the team registers: the class is live until then.
   ends_at timestamptz not null,
-  -- The class's IANA time zone, such as America/Sao_Paulo. The list's
-  -- startsAt carries this zone's offset at the start, never Z.
+  -- The class's IANA time zone, such as America/Sao_Paulo, checked by the
+  -- trigger below. The list's startsAt carries this zone's offset at the
+  -- start, never Z.
   time_zone text not null,
   -- Zoom meeting ids are int64 and can pass 10 digits, so the number stays
   -- text. One scheduled, non-recurring meeting per class, never reused.
@@ -29,15 +30,23 @@ comment on table public.live_classes is
 -- The list reads the classes that have not ended yet.
 create index live_classes_ends_at_idx on public.live_classes (ends_at);
 
--- A misspelt zone would make the backend refuse the whole list, so it is
--- refused here instead: AT TIME ZONE raises for a name Postgres does not know.
+-- A misspelt zone would hide the class from the backend's list and fail its
+-- join, so it is refused here instead. Only a zone name Postgres lists in
+-- pg_timezone_names passes: AT TIME ZONE would also take an abbreviation or
+-- a POSIX spec such as 'UTC+3', which the backend's Intl rejects.
 create function public.live_classes_check_time_zone()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  perform now() at time zone new.time_zone;
+  if not exists (
+    select 1 from pg_catalog.pg_timezone_names where name = new.time_zone
+  ) then
+    raise exception 'live_classes.time_zone is not a known time zone name'
+      using errcode = 'check_violation';
+  end if;
+
   return new;
 end;
 $$;

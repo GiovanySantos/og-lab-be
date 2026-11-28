@@ -25,6 +25,7 @@ const MEETING_NUMBER = /^[0-9]{9,}$/;
 export class SupabaseLiveClassCatalog implements LiveClassCatalog {
   public constructor(private readonly rows: LiveClassRows) {}
 
+  /** A class whose time zone Intl rejects fails the read, closed. */
   public async findById(id: string, deadline: Deadline): Promise<LiveClass | null> {
     if (!LIVE_CLASS_ID.test(id)) {
       return null;
@@ -36,9 +37,23 @@ export class SupabaseLiveClassCatalog implements LiveClassCatalog {
       deadline,
     );
 
-    return row === undefined ? null : toLiveClass(row);
+    if (row === undefined) {
+      return null;
+    }
+
+    const liveClass: LiveClass = toLiveClass(row);
+
+    if (!isTimeZone(liveClass.timeZone)) {
+      throw new SupabaseResponseError();
+    }
+
+    return liveClass;
   }
 
+  /**
+   * A class whose time zone Intl rejects is left out of the list and logged
+   * by its id alone, so one row does not take the whole schedule down.
+   */
   public async listNotEndedAt(
     instant: number,
     deadline: Deadline,
@@ -52,12 +67,24 @@ export class SupabaseLiveClassCatalog implements LiveClassCatalog {
       },
       deadline,
     );
+    const liveClasses: LiveClass[] = [];
 
-    return rows.map(toLiveClass);
+    for (const liveClass of rows.map(toLiveClass)) {
+      if (isTimeZone(liveClass.timeZone)) {
+        liveClasses.push(liveClass);
+      } else {
+        console.warn(`[live] class left out of the list, unknown time zone: ${liveClass.id}`);
+      }
+    }
+
+    return liveClasses;
   }
 }
 
-/** A row that breaks the table's rules fails the whole read, closed. */
+/**
+ * A row that breaks the table's rules fails the whole read, closed. The time
+ * zone is only checked to be present here; each read checks it against Intl.
+ */
 function toLiveClass(row: JsonValue): LiveClass {
   const object: JsonObject | null = asObject(row);
 
@@ -81,7 +108,6 @@ function toLiveClass(row: JsonValue): LiveClass {
     endsAt === null ||
     endsAt <= startsAt ||
     timeZone === null ||
-    !isTimeZone(timeZone) ||
     meetingNumber === null ||
     !MEETING_NUMBER.test(meetingNumber)
   ) {

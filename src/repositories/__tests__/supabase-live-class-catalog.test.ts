@@ -109,7 +109,7 @@ describe('SupabaseLiveClassCatalog', () => {
     { label: 'an end before the start', row: { ...ROW, ends_at: '2026-11-12T21:00:00+00:00' } },
     { label: 'an end equal to the start', row: { ...ROW, ends_at: ROW['starts_at'] ?? null } },
     { label: 'no time zone', row: { ...ROW, time_zone: null } },
-    { label: 'an unknown time zone', row: { ...ROW, time_zone: 'Mars/Olympus_Mons' } },
+    { label: 'an empty time zone', row: { ...ROW, time_zone: '' } },
     { label: 'no meeting number', row: { ...ROW, meeting_number: null } },
     { label: 'a numeric meeting number', row: { ...ROW, meeting_number: 84512379061 } },
     { label: 'a short meeting number', row: { ...ROW, meeting_number: '84512379' } },
@@ -123,5 +123,47 @@ describe('SupabaseLiveClassCatalog', () => {
     await expect(catalog.listNotEndedAt(0, fixedDeadline())).rejects.toBeInstanceOf(
       SupabaseResponseError,
     );
+  });
+
+  /** Postgres's and ICU's time zone data can differ, so a stored zone may still fail Intl. */
+  describe.each(['Mars/Olympus_Mons', 'Factory', 'BRT'])('with the time zone %s, which Intl rejects', (timeZone) => {
+    const unknownZone: JsonObject = {
+      ...ROW,
+      id: 'lvc_0z0n3x',
+      title: 'Aula com fuso desconhecido',
+      time_zone: timeZone,
+      meeting_number: '84512379069',
+    };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('fails the read by id closed', async () => {
+      const { catalog } = catalogReturning([unknownZone]);
+
+      await expect(catalog.findById('lvc_0z0n3x', fixedDeadline())).rejects.toBeInstanceOf(
+        SupabaseResponseError,
+      );
+    });
+
+    it('leaves only that class out of the list and logs it by id alone', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const later: JsonObject = { ...ROW, id: 'lvc_8n2w5t', meeting_number: '84512379062' };
+      const { catalog } = catalogReturning([ROW, unknownZone, later]);
+
+      const classes = await catalog.listNotEndedAt(0, fixedDeadline());
+
+      expect(classes.map(({ id }) => id)).toEqual(['lvc_4h7q1r', 'lvc_8n2w5t']);
+      expect(warn.mock.calls).toEqual([
+        ['[live] class left out of the list, unknown time zone: lvc_0z0n3x'],
+      ]);
+
+      const output = JSON.stringify(warn.mock.calls);
+
+      for (const detail of [timeZone, 'Aula com fuso desconhecido', '84512379069']) {
+        expect(output).not.toContain(detail);
+      }
+    });
   });
 });
