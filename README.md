@@ -22,6 +22,56 @@ completed HTTP request with its method, path, status, and duration.
 The server listens on port `3000` by default. Set `PORT` to use another port.
 The `GET /health` endpoint returns the service health status.
 
+## Live classes
+
+The academy's live classes are served by two routes, both behind a Supabase
+Auth access token (`Authorization: Bearer <token>`) and both answered with
+`Cache-Control: no-store`:
+
+- `GET /academy/live-classes` lists the classes that have not ended, with a
+  status derived from the clock (`scheduled` or `live`), under the academy v1
+  contract in `contracts/academy/v1/`.
+- `POST /academy/live-classes/{id}/join` registers the student on the class's
+  Zoom meeting under a pseudonymous e-mail and returns a short-lived Meeting
+  SDK join, under the live v1 contract in `contracts/live/v1/`.
+
+`contracts/` holds byte-identical copies of the frontend's fixtures (see
+`contracts/README.md`); the route tests compare the answers with them. The two
+tables the routes use, `live_classes` and `live_class_registrants`, are created
+by the migrations in `supabase/migrations/`, and only the service role reads or
+writes them. A student joins only when the team has set
+`app_metadata.display_name` on their Supabase user.
+
+### Environment
+
+Every variable is server-only: none of them belongs in the frontend or the
+live class room. `.env.example` lists them with empty values; copy it to `.env`
+(which git ignores), fill it in locally and start the server with
+`node --env-file=.env dist/index.js`.
+
+- `SUPABASE_URL`: the project origin, with no path and no trailing slash, over
+  `https`; `http://127.0.0.1` with a port is accepted only when
+  `NODE_ENV=development`.
+- `SUPABASE_SERVICE_ROLE_KEY`: the service role key, which bypasses row level
+  security.
+- `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
+- `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
+  Server-to-Server OAuth app.
+- `ZOOM_REGISTRANT_ID_KEY`: the HMAC key that turns a Supabase user id into the
+  pseudonymous registrant e-mail.
+- `ZOOM_REGISTRANT_EMAIL_DOMAIN`: a domain OGLAB controls, lowercase, for that
+  e-mail.
+
+A missing or invalid variable is logged by name, never by value. The server
+still starts, `/health` stays 200, and the routes that need the variable
+answer 503: the list needs only the two Supabase variables, the join needs all
+nine.
+
+Access tokens are verified against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`
+with ES256 only, so a local stack must sign with an asymmetric key
+(`signing_keys_path` in `supabase/config.toml`); with the CLI's default HS256
+secret, every local token gets 401.
+
 ## Local Supabase
 
 The Supabase CLI is a pinned devDependency (see DD-002 in the
@@ -41,7 +91,9 @@ and applies the migrations and the seed again, deleting all local data.
 
 Run `npx supabase status` to print the API URL (`http://127.0.0.1:54321`) and
 the Publishable key under "Authentication Keys". A frontend needs only those
-two values; never copy the other keys it prints.
+two values; never copy the other keys it prints into a frontend. The backend's
+`SUPABASE_SERVICE_ROLE_KEY` takes the secret key it prints, and goes only into
+the backend's own `.env`.
 
 The seed creates one account for local sign-in:
 
