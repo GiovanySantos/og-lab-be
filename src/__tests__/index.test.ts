@@ -10,6 +10,8 @@ describe('application entry point', () => {
     expectedPort: number;
   }> = [
     { label: 'the default port', port: undefined, expectedPort: 3000 },
+    { label: 'the default port when PORT is empty', port: '', expectedPort: 3000 },
+    { label: 'the default port when PORT is blank', port: ' ', expectedPort: 3000 },
     { label: 'the configured port', port: '4317', expectedPort: 4317 },
   ];
 
