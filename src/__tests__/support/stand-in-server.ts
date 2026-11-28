@@ -6,6 +6,8 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { HttpResponse } from '../../clients/http.js';
+import type { JsonValue } from '../../clients/json.js';
 
 export type RecordedRequest = {
   readonly method: string;
@@ -78,6 +80,13 @@ export class StandInServer {
       this.handler(recorded, response);
     });
   }
+}
+
+/** Parses a recorded body as JSON with a typed result. */
+export async function parseJson(text: string): Promise<JsonValue> {
+  const response: HttpResponse = new Response(text);
+
+  return response.json();
 }
 
 export function sendJson(

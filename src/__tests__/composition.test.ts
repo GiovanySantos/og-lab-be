@@ -1,0 +1,688 @@
+import type { ServerResponse } from 'node:http';
+import { jwtVerify } from 'jose';
+import request from 'supertest';
+import type { HttpFetch } from '../clients/http.js';
+import { asObject, readString, type JsonObject } from '../clients/json.js';
+import { composeApplication, composeLiveClassServices } from '../composition.js';
+import { readLiveConfiguration } from '../config.js';
+import { DeadlineExceededError, startDeadline } from '../domain/time.js';
+import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
+import { expectErrorFixture, expectJoinFixture, fixtures } from './support/contracts.js';
+import { fakeResponse } from './support/fake-fetch.js';
+import { ManualClock, settle } from './support/manual-clock.js';
+import {
+  parseJson,
+  sendJson,
+  StandInServer,
+  type RecordedRequest,
+} from './support/stand-in-server.js';
+import {
+  createSigningKeys,
+  signToken,
+  studentClaims,
+  type SigningKeys,
+} from './support/supabase-tokens.js';
+
+const NOW = Date.parse('2026-11-12T22:30:00Z');
+const NOW_SECONDS = NOW / 1_000;
+const SUB = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
+const MEETING = '84512379061';
+const SECRETS = {
+  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key-0001',
+  ZOOM_SDK_CLIENT_ID: 'test-sdk-client-id-0001',
+  ZOOM_SDK_CLIENT_SECRET: 'test-sdk-client-secret-0001',
+  ZOOM_S2S_ACCOUNT_ID: 'test-s2s-account-id-0001',
+  ZOOM_S2S_CLIENT_ID: 'test-s2s-client-id-0001',
+  ZOOM_S2S_CLIENT_SECRET: 'test-s2s-client-secret-0001',
+  ZOOM_REGISTRANT_ID_KEY: 'test-registrant-id-key-0001',
+};
+const DOMAIN = 'registrants.example.com';
+const PASSCODE = 'k3P9wz';
+const ZOOM_TOKEN = 'zoom-access-token-0001';
+const REGISTRANT_TOKEN = 'registrant-token-0001';
+const JOIN_URL = `https://us06web.zoom.test/w/${MEETING}?tk=${REGISTRANT_TOKEN}&pwd=encrypted-pass`;
+const PSEUDONYMOUS_EMAIL = new HmacRegistrantPseudonym(
+  SECRETS.ZOOM_REGISTRANT_ID_KEY,
+  DOMAIN,
+).emailFor(SUB);
+
+const CATALOGUE: JsonObject[] = [
+  {
+    id: 'lvc_4h7q1r',
+    title: 'Conversa com especialistas',
+    starts_at: '2026-11-12T22:00:00+00:00',
+    ends_at: '2026-11-13T00:00:00+00:00',
+    time_zone: 'America/Sao_Paulo',
+    meeting_number: MEETING,
+  },
+  {
+    id: 'lvc_8n2w5t',
+    title: 'História e cultura',
+    starts_at: '2026-11-16T21:00:00+00:00',
+    ends_at: '2026-11-16T23:00:00+00:00',
+    time_zone: 'America/Sao_Paulo',
+    meeting_number: '84512379062',
+  },
+  {
+    id: 'lvc_3x6z9y',
+    title: 'Genética e pesquisa',
+    starts_at: '2026-11-20T23:00:00+00:00',
+    ends_at: '2026-11-21T01:00:00+00:00',
+    time_zone: 'America/Sao_Paulo',
+    meeting_number: '84512379063',
+  },
+];
+
+const MEETING_SETTINGS: JsonObject = {
+  approval_type: 1,
+  waiting_room: true,
+  meeting_authentication: false,
+  registrants_confirmation_email: false,
+  registrants_email_notification: false,
+  join_before_host: false,
+  mute_upon_entry: true,
+  participant_video: false,
+  allow_multiple_devices: false,
+  auto_recording: 'none',
+};
+
+const MEETING_BODY: JsonObject = {
+  id: 84512379061,
+  type: 2,
+  password: PASSCODE,
+  join_url: `https://us06web.zoom.test/j/${MEETING}?pwd=encrypted-pass`,
+  settings: MEETING_SETTINGS,
+};
+
+function query(recorded: RecordedRequest): URLSearchParams {
+  return new URL(`http://stand-in${recorded.url}`).searchParams;
+}
+
+function eqValue(params: URLSearchParams, name: string): string | null {
+  return params.get(name)?.replace(/^eq\./, '') ?? null;
+}
+
+/** Supabase: the JWKS, and the two tables behind PostgREST. */
+function serveSupabase(
+  supabase: StandInServer,
+  keys: SigningKeys,
+  registrants: Map<string, JsonObject>,
+  journal: string[],
+): void {
+  supabase.handle((recorded, response) => {
+    if (!recorded.url.startsWith('/auth/v1/')) {
+      journal.push(`${recorded.method} ${recorded.url.split('?')[0] ?? ''}`);
+    }
+
+    void answerSupabase(recorded, response, keys, registrants);
+  });
+}
+
+async function answerSupabase(
+  recorded: RecordedRequest,
+  response: ServerResponse,
+  keys: SigningKeys,
+  registrants: Map<string, JsonObject>,
+): Promise<void> {
+  const path = recorded.url.split('?')[0];
+  const params = query(recorded);
+  const rowKey = `${String(eqValue(params, 'live_class_id'))}/${String(eqValue(params, 'user_id'))}`;
+
+  if (path === '/auth/v1/.well-known/jwks.json') {
+    sendJson(response, 200, { keys: [keys.publicJwk] });
+  } else if (path === '/rest/v1/live_classes') {
+    const id = eqValue(params, 'id');
+
+    sendJson(
+      response,
+      200,
+      CATALOGUE.filter((row) => id === null || row['id'] === id),
+    );
+  } else if (path === '/rest/v1/live_class_registrants' && recorded.method === 'GET') {
+    const row = registrants.get(rowKey);
+
+    sendJson(response, 200, row === undefined ? [] : [row]);
+  } else if (path === '/rest/v1/live_class_registrants' && recorded.method === 'POST') {
+    const row = asObject(await parseJson(recorded.body)) ?? {};
+
+    registrants.set(
+      `${String(readString(row, 'live_class_id'))}/${String(readString(row, 'user_id'))}`,
+      row,
+    );
+    response.writeHead(201).end();
+  } else if (path === '/rest/v1/live_class_registrants' && recorded.method === 'PATCH') {
+    const patch = asObject(await parseJson(recorded.body)) ?? {};
+
+    registrants.set(rowKey, { ...registrants.get(rowKey), ...patch });
+    response.writeHead(204).end();
+  } else {
+    response.writeHead(404).end();
+  }
+}
+
+/** Zoom: S2S OAuth, the meeting and its registrants. */
+function serveZoom(zoom: StandInServer, meeting: () => JsonObject, journal: string[]): void {
+  zoom.handle((recorded, response) => {
+    const path = recorded.url.split('?')[0];
+
+    journal.push(`${recorded.method} ${path ?? ''}`);
+
+    if (path === '/oauth/token') {
+      sendJson(response, 200, { access_token: ZOOM_TOKEN, token_type: 'bearer', expires_in: 3599 });
+    } else if (path === `/v2/meetings/${MEETING}`) {
+      sendJson(response, 200, meeting());
+    } else if (path === `/v2/meetings/${MEETING}/registrants` && recorded.method === 'POST') {
+      sendJson(response, 201, {
+        id: 84512379061,
+        registrant_id: 'registrant-0001',
+        join_url: JOIN_URL,
+      });
+    } else if (path === `/v2/meetings/${MEETING}/registrants/registrant-0001`) {
+      sendJson(response, 200, {
+        id: 'registrant-0001',
+        email: PSEUDONYMOUS_EMAIL,
+        status: 'approved',
+        join_url: JOIN_URL,
+      });
+    } else {
+      response.writeHead(404).end();
+    }
+  });
+}
+
+describe('composeApplication with Supabase and Zoom stand-ins', () => {
+  let supabase: StandInServer;
+  let zoom: StandInServer;
+  let keys: SigningKeys;
+  let registrants: Map<string, JsonObject>;
+  let meeting: JsonObject;
+  let logged: string[];
+  let journal: string[];
+
+  beforeAll(async () => {
+    keys = await createSigningKeys();
+  });
+
+  beforeEach(async () => {
+    supabase = await StandInServer.start();
+    zoom = await StandInServer.start();
+    registrants = new Map();
+    meeting = MEETING_BODY;
+    journal = [];
+    serveSupabase(supabase, keys, registrants, journal);
+    serveZoom(zoom, () => meeting, journal);
+    logged = [];
+
+    for (const level of ['info', 'warn', 'error', 'log', 'debug'] as const) {
+      jest.spyOn(console, level).mockImplementation((...values: string[]) => {
+        logged.push(values.join(' '));
+      });
+    }
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await supabase.stop();
+    await zoom.stop();
+  });
+
+  function app(environment: NodeJS.ProcessEnv = {}): ReturnType<typeof composeApplication> {
+    return composeApplication(
+      {
+        NODE_ENV: 'development',
+        SUPABASE_URL: supabase.origin,
+        ZOOM_REGISTRANT_EMAIL_DOMAIN: DOMAIN,
+        ...SECRETS,
+        ...environment,
+      },
+      {
+        fetch,
+        clock: new ManualClock(NOW),
+        zoomUrls: { apiBaseUrl: `${zoom.origin}/v2`, oauthTokenUrl: `${zoom.origin}/oauth/token` },
+      },
+    );
+  }
+
+  async function token(
+    overrides: Record<string, string | number | boolean | object> = {},
+    omit: string[] = [],
+  ): Promise<string> {
+    return signToken(
+      keys,
+      studentClaims(
+        supabase.origin,
+        { iat: NOW_SECONDS, exp: NOW_SECONDS + 3_600, ...overrides },
+        omit,
+      ),
+    );
+  }
+
+  /** PostgREST and Zoom calls in the order the stand-ins received them. */
+  function vendorCalls(): string[] {
+    return journal;
+  }
+
+  it('lists the catalogue as the academy v1 default fixture', async () => {
+    const response = await request(app())
+      .get('/academy/live-classes')
+      .set('Authorization', `Bearer ${await token()}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(fixtures.liveClassesDefault.body);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('joins: registers the pseudonym, signs the join and answers the contract', async () => {
+    const response = await request(app())
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${await token()}`);
+
+    const signature = String(/"signature":"([^"]+)"/.exec(response.text)?.[1]);
+
+    expectJoinFixture(response);
+    expect(response.headers['x-powered-by']).toBeUndefined();
+    expect(response.body).toEqual({
+      join: {
+        meetingNumber: MEETING,
+        passcode: PASSCODE,
+        signature,
+        userName: 'Ana Souza',
+        userEmail: PSEUDONYMOUS_EMAIL,
+        registrantToken: REGISTRANT_TOKEN,
+      },
+    });
+    expect(PSEUDONYMOUS_EMAIL).toMatch(/^[0-9a-f]{32}@registrants\.example\.com$/);
+
+    const { payload } = await jwtVerify(
+      signature,
+      new TextEncoder().encode(SECRETS.ZOOM_SDK_CLIENT_SECRET),
+      { algorithms: ['HS256'], currentDate: new Date(NOW) },
+    );
+
+    expect(payload).toEqual({
+      appKey: SECRETS.ZOOM_SDK_CLIENT_ID,
+      mn: MEETING,
+      role: 0,
+      iat: NOW_SECONDS - 30,
+      exp: NOW_SECONDS + 1_920,
+      tokenExp: NOW_SECONDS + 1_920,
+      video_webrtc_mode: 1,
+    });
+    expect(vendorCalls()).toEqual([
+      'GET /rest/v1/live_classes',
+      'POST /oauth/token',
+      `GET /v2/meetings/${MEETING}`,
+      'GET /rest/v1/live_class_registrants',
+      'POST /rest/v1/live_class_registrants',
+      `POST /v2/meetings/${MEETING}/registrants`,
+      'PATCH /rest/v1/live_class_registrants',
+    ]);
+
+    const registration = zoom.requests.find(
+      ({ method, url }) => method === 'POST' && url.endsWith('/registrants'),
+    );
+
+    expect(JSON.parse(registration?.body ?? '{}')).toEqual({
+      email: PSEUDONYMOUS_EMAIL,
+      first_name: 'Ana Souza',
+      auto_approve: true,
+    });
+    expect(registration?.headers['authorization']).toBe(`Bearer ${ZOOM_TOKEN}`);
+    expect(JSON.stringify([...supabase.requests, ...zoom.requests])).not.toContain(
+      'ana@example.com',
+    );
+  });
+
+  it('reuses the registrant on a later join, reading it by id with no POST', async () => {
+    const composed = app();
+    const accessToken = await token();
+
+    await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+    zoom.requests.length = 0;
+
+    const response = await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expectJoinFixture(response);
+    expect(zoom.requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      'POST /oauth/token',
+      `GET /v2/meetings/${MEETING}`,
+      `GET /v2/meetings/${MEETING}/registrants/registrant-0001`,
+    ]);
+  });
+
+  it.each<{
+    label: string;
+    overrides: Record<string, string | boolean>;
+    omit: string[];
+    authorize: boolean;
+  }>([
+    { label: 'no token', overrides: {}, omit: [], authorize: false },
+    { label: 'an anonymous user', overrides: { is_anonymous: true }, omit: [], authorize: true },
+    { label: 'role anon', overrides: { role: 'anon' }, omit: [], authorize: true },
+    { label: 'no sub', overrides: {}, omit: ['sub'], authorize: true },
+  ])('answers 401 with no other call for $label', async ({ overrides, omit, authorize }) => {
+    const pending = request(app()).post('/academy/live-classes/lvc_4h7q1r/join');
+    const response = authorize
+      ? await pending.set('Authorization', `Bearer ${await token(overrides, omit)}`)
+      : await pending;
+
+    expectErrorFixture(response, fixtures.unauthorized);
+    expect(vendorCalls()).toEqual([]);
+  });
+
+  it.each([
+    {
+      label: 'an unknown class',
+      id: 'lvc_unknown',
+      fixture: fixtures.joinNotFound,
+      metadata: undefined,
+    },
+    {
+      label: 'a class that is not live',
+      id: 'lvc_8n2w5t',
+      fixture: fixtures.joinNotLive,
+      metadata: undefined,
+    },
+    {
+      label: 'an account with no display name',
+      id: 'lvc_4h7q1r',
+      fixture: fixtures.joinForbidden,
+      metadata: { provider: 'email' },
+    },
+  ])('refuses $label with no Zoom call', async ({ id, fixture, metadata }) => {
+    const accessToken = await token(metadata === undefined ? {} : { app_metadata: metadata });
+    const response = await request(app())
+      .post(`/academy/live-classes/${id}/join`)
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expectErrorFixture(response, fixture);
+    expect(zoom.requests).toEqual([]);
+  });
+
+  it('answers 429 with Retry-After once five joins in a minute are spent', async () => {
+    const composed = app();
+    const accessToken = await token();
+
+    for (let join = 0; join < 5; join += 1) {
+      await request(composed)
+        .post('/academy/live-classes/lvc_4h7q1r/join')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+    }
+
+    const response = await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expectErrorFixture(response, fixtures.joinRateLimited);
+    expect(response.get('Retry-After')).toBe('60');
+  });
+
+  it('fails closed on a meeting setting and logs only its name', async () => {
+    meeting = { ...MEETING_BODY, settings: { ...MEETING_SETTINGS, waiting_room: false } };
+
+    const response = await request(app())
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${await token()}`);
+
+    expectErrorFixture(response, fixtures.joinUnavailable);
+    expect(logged).toContain('[live] meeting setting mismatch: settings.waiting_room');
+    expect(logged).toContain('[HTTP] request failed: MeetingSettingError');
+  });
+
+  it('never logs a token, the signature, tk, the passcode, an e-mail, a name, a registrant id, Zoom data or a secret', async () => {
+    const composed = app();
+    const accessToken = await token();
+    const signatures: string[] = [];
+
+    for (const path of [
+      '/academy/live-classes/lvc_4h7q1r/join',
+      '/academy/live-classes/lvc_8n2w5t/join',
+    ]) {
+      const response = await request(composed)
+        .post(path)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      signatures.push(String(response.text.match(/"signature":"([^"]+)"/)?.[1]));
+    }
+
+    await request(composed)
+      .get('/academy/live-classes')
+      .set('Authorization', `Bearer ${accessToken}`);
+    meeting = { ...MEETING_BODY, type: 8 };
+    await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+    await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', 'Bearer not-a-token');
+
+    const output = logged.join('\n');
+    const neverLogged = [
+      accessToken,
+      'not-a-token',
+      ...signatures.filter((signature) => signature !== 'undefined'),
+      REGISTRANT_TOKEN,
+      PASSCODE,
+      'encrypted-pass',
+      PSEUDONYMOUS_EMAIL,
+      'ana@example.com',
+      'Ana Souza',
+      'registrant-0001',
+      ZOOM_TOKEN,
+      'zoom.test',
+      zoom.origin,
+      supabase.origin,
+      ...Object.values(SECRETS),
+    ];
+
+    expect(logged.length).toBeGreaterThan(0);
+    expect(signatures[0]).not.toBe('undefined');
+
+    for (const secret of neverLogged) {
+      expect(output).not.toContain(secret);
+    }
+  });
+
+  it('answers 503 and logs the name when SUPABASE_URL has a trailing slash, and /health stays 200', async () => {
+    const composed = app({ SUPABASE_URL: `${supabase.origin}/` });
+
+    const join = await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${await token()}`);
+
+    expectErrorFixture(join, fixtures.joinUnavailable);
+    expect(logged).toContain(
+      '[config] SUPABASE_URL is missing or invalid; the live class routes answer 503.',
+    );
+    expect(logged.join('\n')).not.toContain(supabase.origin);
+    await request(composed).get('/health').expect(200);
+    expect(vendorCalls()).toEqual([]);
+  });
+});
+
+describe('composeApplication without configuration', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('boots, logs every missing name without a value, answers 503 and keeps /health at 200', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const composed = composeApplication(
+      {
+        SUPABASE_SERVICE_ROLE_KEY: 'present-service-role-key',
+        ZOOM_SDK_CLIENT_SECRET: 'present-sdk-secret',
+      },
+      { fetch, clock: new ManualClock(NOW) },
+    );
+
+    expect(warn.mock.calls).toEqual(
+      [
+        'SUPABASE_URL',
+        'ZOOM_SDK_CLIENT_ID',
+        'ZOOM_S2S_ACCOUNT_ID',
+        'ZOOM_S2S_CLIENT_ID',
+        'ZOOM_S2S_CLIENT_SECRET',
+        'ZOOM_REGISTRANT_ID_KEY',
+        'ZOOM_REGISTRANT_EMAIL_DOMAIN',
+      ].map((name) => [
+        `[config] ${name} is missing or invalid; the live class routes answer 503.`,
+      ]),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('present-');
+
+    expectErrorFixture(
+      await request(composed)
+        .post('/academy/live-classes/lvc_4h7q1r/join')
+        .set('Authorization', 'Bearer x'),
+      fixtures.joinUnavailable,
+    );
+
+    const list = await request(composed).get('/academy/live-classes');
+
+    expect(list.status).toBe(503);
+    expect(list.body).toEqual(fixtures.liveClassesError.body);
+    await request(composed).get('/health').expect(200, { status: 'ok' });
+  });
+});
+
+describe('composeLiveClassServices', () => {
+  let supabase: StandInServer;
+  let keys: SigningKeys;
+
+  beforeAll(async () => {
+    keys = await createSigningKeys();
+  });
+
+  beforeEach(async () => {
+    supabase = await StandInServer.start();
+    supabase.handle((_recorded, response) => {
+      sendJson(response, 200, { keys: [keys.publicJwk] });
+    });
+  });
+
+  afterEach(async () => {
+    await supabase.stop();
+  });
+
+  function configuration(
+    environment: NodeJS.ProcessEnv = {},
+  ): ReturnType<typeof readLiveConfiguration> {
+    return readLiveConfiguration({
+      NODE_ENV: 'development',
+      SUPABASE_URL: supabase.origin,
+      ZOOM_REGISTRANT_EMAIL_DOMAIN: DOMAIN,
+      ...SECRETS,
+      ...environment,
+    });
+  }
+
+  it('serves the list without Zoom and refuses the join', () => {
+    const services = composeLiveClassServices(configuration({ ZOOM_S2S_CLIENT_SECRET: '' }), {
+      fetch,
+      clock: new ManualClock(NOW),
+    });
+
+    expect(services.listLiveClasses).not.toBeNull();
+    expect(services.requestJoin).toBeNull();
+  });
+
+  it('keeps a join whose every call stalls just under its timeout within the 15 s deadline, and frees its places', async () => {
+    const clock = new ManualClock(Date.now());
+    const calls: string[] = [];
+    const slowFetch: HttpFetch = (url, init) =>
+      new Promise((resolve, reject) => {
+        calls.push(`${init.method} ${new URL(url).pathname}`);
+        const timer = clock.setTimer(3_900, () => {
+          if (url.includes('/rest/v1/live_classes')) {
+            resolve(
+              fakeResponse(200, [
+                {
+                  ...CATALOGUE[0],
+                  starts_at: new Date(clock.now() - 60_000).toISOString(),
+                  ends_at: new Date(clock.now() + 3_600_000).toISOString(),
+                },
+              ]),
+            );
+          } else if (url.endsWith('/oauth/token')) {
+            resolve(fakeResponse(200, { access_token: ZOOM_TOKEN }));
+          } else {
+            resolve(fakeResponse(200, MEETING_BODY));
+          }
+        });
+
+        init.signal.addEventListener('abort', () => {
+          timer.cancel();
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    const services = composeLiveClassServices(configuration(), {
+      fetch: slowFetch,
+      clock,
+      zoomUrls: {
+        apiBaseUrl: 'https://zoom.test/v2',
+        oauthTokenUrl: 'https://zoom.test/oauth/token',
+      },
+    });
+    const nowSeconds = Math.floor(clock.now() / 1_000);
+    const accessToken = await signToken(
+      keys,
+      studentClaims(supabase.origin, { iat: nowSeconds, exp: nowSeconds + 3_600 }),
+    );
+    const deadline = startDeadline(clock, 15_000);
+    let settled: 'pending' | 'resolved' | 'rejected' = 'pending';
+    let failure: Error | null = null;
+    const join = services.requestJoin;
+
+    if (join === null) {
+      throw new Error('The join should be composed.');
+    }
+
+    void (async () => {
+      try {
+        await join(accessToken, 'lvc_4h7q1r', deadline);
+        settled = 'resolved';
+      } catch (error) {
+        settled = 'rejected';
+        failure = error instanceof Error ? error : null;
+      }
+    })();
+
+    for (let round = 0; round < 200 && calls.length === 0; round += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    expect(calls).toEqual(['GET /rest/v1/live_classes']);
+
+    await clock.advance(14_999);
+    expect(settled).toBe('pending');
+    expect(calls).toEqual([
+      'GET /rest/v1/live_classes',
+      'POST /oauth/token',
+      'GET /v2/meetings/84512379061',
+      'GET /rest/v1/live_class_registrants',
+    ]);
+
+    await clock.advance(1);
+    await settle();
+    expect(settled).toBe('rejected');
+    expect(failure).toBeInstanceOf(DeadlineExceededError);
+    expect(clock.pendingTimers()).toBe(0);
+
+    const second = join(accessToken, 'lvc_4h7q1r', startDeadline(clock, 15_000));
+    const outcome = expect(second).rejects.toBeInstanceOf(DeadlineExceededError);
+
+    for (let round = 0; round < 200 && calls.length === 4; round += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    expect(calls).toHaveLength(5);
+    await clock.advance(15_000);
+    await outcome;
+  });
+});

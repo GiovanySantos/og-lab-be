@@ -1,4 +1,5 @@
-import express from 'express';
+import express, { type Express } from 'express';
+import type { Infrastructure } from '../composition.js';
 import { createServer } from 'node:http';
 
 describe('application entry point', () => {
@@ -20,43 +21,41 @@ describe('application entry point', () => {
     }
 
     jest.resetModules();
-    jest.dontMock('../app.js');
+    jest.dontMock('../composition.js');
     jest.restoreAllMocks();
   });
 
-  it.each(portCases)(
-    'starts the application on $label',
-    ({ port, expectedPort }) => {
-      const app = express();
-      const listen = jest
-        .spyOn(app, 'listen')
-        .mockReturnValue(createServer());
-      const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  it.each(portCases)('starts the composed application on $label', ({ port, expectedPort }) => {
+    const app = express();
+    const listen = jest.spyOn(app, 'listen').mockReturnValue(createServer());
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const composeApplication = jest.fn<Express, [NodeJS.ProcessEnv, Infrastructure]>(() => app);
 
-      if (port === undefined) {
-        delete process.env['PORT'];
-      } else {
-        process.env['PORT'] = port;
-      }
+    if (port === undefined) {
+      delete process.env['PORT'];
+    } else {
+      process.env['PORT'] = port;
+    }
 
-      jest.isolateModules(() => {
-        jest.doMock('../app.js', () => ({
-          createApp: () => app,
-        }));
-        jest.requireActual('../index.js');
-      });
+    jest.isolateModules(() => {
+      jest.doMock('../composition.js', () => ({ composeApplication }));
+      jest.requireActual('../index.js');
+    });
 
-      expect(listen).toHaveBeenCalledWith(expectedPort, expect.any(Function));
+    const [environment, infrastructure] = composeApplication.mock.calls[0] ?? [];
 
-      const onListening = listen.mock.calls[0]?.[1];
+    expect(environment).toBe(process.env);
+    expect(infrastructure?.fetch).toBe(fetch);
+    expect(infrastructure?.zoomUrls).toBeUndefined();
+    expect(Math.abs((infrastructure?.clock.now() ?? 0) - Date.now())).toBeLessThan(1_000);
+    expect(listen).toHaveBeenCalledWith(expectedPort, expect.any(Function));
 
-      if (typeof onListening === 'function') {
-        onListening();
-      }
+    const onListening = listen.mock.calls[0]?.[1];
 
-      expect(log).toHaveBeenCalledWith(
-        `Server running at http://localhost:${String(expectedPort)}`,
-      );
-    },
-  );
+    if (typeof onListening === 'function') {
+      onListening();
+    }
+
+    expect(log).toHaveBeenCalledWith(`Server running at http://localhost:${String(expectedPort)}`);
+  });
 });
