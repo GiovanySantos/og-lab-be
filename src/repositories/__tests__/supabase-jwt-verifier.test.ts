@@ -1,5 +1,13 @@
 import type { ServerResponse } from 'node:http';
-import { generateKeyPair, SignJWT, type JWTPayload } from 'jose';
+import {
+  createRemoteJWKSet,
+  exportJWK,
+  generateKeyPair,
+  jwtVerify,
+  SignJWT,
+  type JWK,
+  type JWTPayload,
+} from 'jose';
 import { sendJson, StandInServer } from '../../__tests__/support/stand-in-server.js';
 import {
   createSigningKeys,
@@ -144,6 +152,34 @@ describe('SupabaseJwtVerifier', () => {
     await expect(verifier.verify(token)).rejects.toBeInstanceOf(InvalidAccessTokenError);
   });
 
+  it('refuses an ES384 token whose key the JWKS publishes under its own kid, by the ES256 pin', async () => {
+    const es384 = await generateKeyPair('ES384', { extractable: true });
+    const es384Jwk: JWK = {
+      ...(await exportJWK(es384.publicKey)),
+      kid: 'es384-signing-key',
+      alg: 'ES384',
+      use: 'sig',
+    };
+    supabase.handle((request, response) => {
+      if (request.url === JWKS_PATH) {
+        sendJson(response, 200, { keys: [keys.publicJwk, es384Jwk] });
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    const token = await new SignJWT(studentClaims(supabase.origin))
+      .setProtectedHeader({ alg: 'ES384', kid: 'es384-signing-key', typ: 'JWT' })
+      .sign(es384.privateKey);
+
+    // The published key does verify the token once ES384 is allowed.
+    await expect(
+      jwtVerify(token, createRemoteJWKSet(new URL(`${supabase.origin}${JWKS_PATH}`)), {
+        algorithms: ['ES384'],
+      }),
+    ).resolves.toMatchObject({ protectedHeader: { alg: 'ES384', kid: 'es384-signing-key' } });
+    await expect(verifier.verify(token)).rejects.toBeInstanceOf(InvalidAccessTokenError);
+  });
+
   it('refuses a token signed by a key the JWKS does not hold', async () => {
     const stranger = await createSigningKeys();
     const token = await signToken(stranger, studentClaims(supabase.origin), {
@@ -168,6 +204,55 @@ describe('SupabaseJwtVerifier', () => {
     await expect(verifier.verify('not-a-token')).rejects.toBeInstanceOf(
       InvalidAccessTokenError,
     );
+  });
+
+  describe('key set cache, as jose applies its options', () => {
+    async function unknownKidToken(): Promise<string> {
+      return signToken(await createSigningKeys(), studentClaims(supabase.origin), {
+        kid: 'rotated-key',
+      });
+    }
+
+    function verifierWith(jwks: { cooldownMs: number; cacheMaxAgeMs: number }): SupabaseJwtVerifier {
+      return new SupabaseJwtVerifier({
+        projectUrl: supabase.origin,
+        clock: systemClock,
+        jwks: { timeoutMs: DEFAULT_JWKS_OPTIONS.timeoutMs, ...jwks },
+      });
+    }
+
+    it('by default refetches neither for an unknown kid within 30 s nor for a known one within 10 min', async () => {
+      const token = await signToken(keys, studentClaims(supabase.origin));
+
+      await verifier.verify(token);
+      await expect(verifier.verify(await unknownKidToken())).rejects.toBeInstanceOf(
+        InvalidAccessTokenError,
+      );
+      await verifier.verify(token);
+
+      expect(supabase.requests).toHaveLength(1);
+    });
+
+    it('refetches the key set for an unknown kid once its cooldown has passed', async () => {
+      const coolingDown = verifierWith({ cooldownMs: 0, cacheMaxAgeMs: 600_000 });
+
+      await coolingDown.verify(await signToken(keys, studentClaims(supabase.origin)));
+      await expect(coolingDown.verify(await unknownKidToken())).rejects.toBeInstanceOf(
+        InvalidAccessTokenError,
+      );
+
+      expect(supabase.requests).toHaveLength(2);
+    });
+
+    it('refetches the key set once its maximum age has passed', async () => {
+      const ageing = verifierWith({ cooldownMs: 30_000, cacheMaxAgeMs: 0 });
+      const token = await signToken(keys, studentClaims(supabase.origin));
+
+      await ageing.verify(token);
+      await ageing.verify(token);
+
+      expect(supabase.requests).toHaveLength(2);
+    });
   });
 
   it('reports a stalled JWKS as unavailable after its timeout', async () => {
