@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from '../../clients/json.js';
-import { ZoomResponseError, type ZoomReply } from '../../clients/zoom-api-client.js';
+import { ZoomResponseError, type ZoomReply } from '../zoom-api-port.js';
 import { MeetingSettingError, ZoomMeetingGate } from '../zoom-meeting-gate.js';
 
 const SETTINGS: JsonObject = {

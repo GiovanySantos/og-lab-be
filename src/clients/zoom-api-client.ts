@@ -1,4 +1,14 @@
 import { DeadlineExceededError, type Clock, type Deadline } from '../domain/time.js';
+import {
+  ZoomAuthError,
+  ZoomCircuitOpenError,
+  ZoomNetworkError,
+  ZoomRateLimitError,
+  ZoomResourceRateLimitError,
+  ZoomServerError,
+  ZoomTimeoutError,
+  type ZoomReply,
+} from '../repositories/zoom-api-port.js';
 import type { BreakerPermit, CircuitBreaker } from './circuit-breaker.js';
 import {
   CallTimeoutError,
@@ -19,57 +29,6 @@ export const ZOOM_FAILED_RETRY_OPEN_MS = 30_000;
 export const ZOOM_RATE_LIMIT_DEFAULT_OPEN_MS = 30_000;
 export const ZOOM_RATE_LIMIT_MAX_OPEN_MS = 60_000;
 
-/** A failure after which a sent request may still have taken effect at Zoom. */
-export class ZoomUncertainOutcomeError extends Error {}
-
-export class ZoomTimeoutError extends ZoomUncertainOutcomeError {
-  public constructor() {
-    super('A Zoom call timed out.');
-  }
-}
-
-export class ZoomNetworkError extends ZoomUncertainOutcomeError {
-  public constructor() {
-    super('A Zoom call failed before a response arrived.');
-  }
-}
-
-export class ZoomServerError extends ZoomUncertainOutcomeError {
-  public constructor() {
-    super('Zoom answered with a server error.');
-  }
-}
-
-export class ZoomRateLimitError extends Error {
-  public constructor() {
-    super('Zoom rate-limited the account.');
-  }
-}
-
-export class ZoomResourceRateLimitError extends Error {
-  public constructor() {
-    super('Zoom rate-limited this registrant or resource.');
-  }
-}
-
-export class ZoomCircuitOpenError extends Error {
-  public constructor() {
-    super('Zoom calls are paused by the circuit breaker.');
-  }
-}
-
-export class ZoomAuthError extends Error {
-  public constructor() {
-    super('The Zoom access token request failed.');
-  }
-}
-
-export class ZoomResponseError extends Error {
-  public constructor() {
-    super('Zoom returned an unexpected response.');
-  }
-}
-
 export type ZoomCredentials = {
   readonly accountId: string;
   readonly clientId: string;
@@ -87,13 +46,10 @@ export type ZoomApiClientOptions = {
   readonly callTimeoutMs?: number;
 };
 
-/** A 2xx or 4xx answer other than 429. The body is never logged. */
-export type ZoomReply = {
-  readonly status: number;
-  readonly body: JsonValue | null;
-};
-
-/** Zoom calls for one join, which share one access token and one deadline. */
+/**
+ * Zoom calls for one join, which share one access token and one deadline.
+ * Its replies and failures are those of the repositories' Zoom port.
+ */
 export interface ZoomSession {
   get(path: string): Promise<ZoomReply>;
   post(path: string, body: JsonObject): Promise<ZoomReply>;

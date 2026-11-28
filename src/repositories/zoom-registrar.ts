@@ -1,16 +1,12 @@
 import { asArray, asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
 import {
-  ZoomResponseError,
-  ZoomUncertainOutcomeError,
-  type ZoomReply,
-} from '../clients/zoom-api-client.js';
-import {
   RegistrantDeniedError,
   type MeetingRegistrar,
   type RegistrantRequest,
   type Registration,
 } from '../domain/join-live-class.js';
 import { DeadlineExceededError, type Clock, type Deadline } from '../domain/time.js';
+import { ZoomResponseError, ZoomUncertainOutcomeError, type ZoomReply } from './zoom-api-port.js';
 
 /** Zoom's cap on registrant POSTs per registrant and meeting per UTC day (`…/api/rate-limits/`). */
 export const ZOOM_REGISTRANT_POSTS_PER_DAY = 3;

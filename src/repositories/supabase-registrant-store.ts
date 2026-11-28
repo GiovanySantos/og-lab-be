@@ -1,6 +1,6 @@
 import { asObject, type JsonObject, type JsonValue } from '../clients/json.js';
-import { SupabaseResponseError } from '../clients/supabase-rest-client.js';
 import type { Deadline } from '../domain/time.js';
+import { SupabaseResponseError } from './supabase-rest-port.js';
 import type { RegistrantRecord, RegistrantStore } from './zoom-registrar.js';
 
 export interface RegistrantRows {

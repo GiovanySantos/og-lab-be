@@ -1,6 +1,6 @@
 import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
-import { ZoomResponseError, type ZoomReply } from '../clients/zoom-api-client.js';
 import type { MeetingGate } from '../domain/join-live-class.js';
+import { ZoomResponseError, type ZoomReply } from './zoom-api-port.js';
 
 export interface ZoomMeetingReader {
   get(path: string): Promise<ZoomReply>;

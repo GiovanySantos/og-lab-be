@@ -1,4 +1,5 @@
 import type { Clock, Deadline } from '../domain/time.js';
+import { SupabaseResponseError } from '../repositories/supabase-rest-port.js';
 import { timedCall, type HttpFetch, type HttpRequest, type HttpResult } from './http.js';
 import { asArray, type JsonObject, type JsonValue } from './json.js';
 
@@ -12,12 +13,6 @@ export class SupabaseRestError extends Error {
   }
 }
 
-export class SupabaseResponseError extends Error {
-  public constructor() {
-    super('Supabase returned an unexpected response.');
-  }
-}
-
 export type SupabaseRestClientOptions = {
   readonly fetch: HttpFetch;
   readonly clock: Clock;
@@ -28,7 +23,11 @@ export type SupabaseRestClientOptions = {
   readonly timeoutMs?: number;
 };
 
-/** Plain `fetch` access to PostgREST under the service role. */
+/**
+ * Plain `fetch` access to PostgREST under the service role. It implements
+ * the repositories' row ports, and a select whose body is not an array fails
+ * with their `SupabaseResponseError`.
+ */
 export class SupabaseRestClient {
   private readonly timeoutMs: number;
 

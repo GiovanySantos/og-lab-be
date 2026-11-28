@@ -1,12 +1,12 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import type { JsonObject, JsonValue } from '../../clients/json.js';
-import { SupabaseResponseError } from '../../clients/supabase-rest-client.js';
 import type { Deadline } from '../../domain/time.js';
 import {
   LIVE_CLASS_ID,
   LIVE_CLASSES_TABLE,
   SupabaseLiveClassCatalog,
 } from '../supabase-live-class-catalog.js';
+import { SupabaseResponseError } from '../supabase-rest-port.js';
 
 const ROW: JsonObject = {
   id: 'lvc_4h7q1r',

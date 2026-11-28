@@ -1,12 +1,12 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import type { JsonObject, JsonValue } from '../../clients/json.js';
-import { SupabaseResponseError } from '../../clients/supabase-rest-client.js';
 import type { Deadline } from '../../domain/time.js';
 import {
   LIVE_CLASS_REGISTRANTS_TABLE,
   SupabaseRegistrantStore,
   type RegistrantRows,
 } from '../supabase-registrant-store.js';
+import { SupabaseResponseError } from '../supabase-rest-port.js';
 
 const SUB = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
 

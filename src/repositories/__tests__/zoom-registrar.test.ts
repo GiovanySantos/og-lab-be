@@ -1,5 +1,7 @@
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { JsonObject } from '../../clients/json.js';
+import { RegistrantDeniedError, type RegistrantRequest } from '../../domain/join-live-class.js';
+import { DeadlineExceededError, type Deadline } from '../../domain/time.js';
 import {
   ZoomCircuitOpenError,
   ZoomNetworkError,
@@ -8,9 +10,7 @@ import {
   ZoomServerError,
   ZoomTimeoutError,
   type ZoomReply,
-} from '../../clients/zoom-api-client.js';
-import { RegistrantDeniedError, type RegistrantRequest } from '../../domain/join-live-class.js';
-import { DeadlineExceededError, type Deadline } from '../../domain/time.js';
+} from '../zoom-api-port.js';
 import {
   RegistrantRecoveryError,
   RegistrantStatusError,

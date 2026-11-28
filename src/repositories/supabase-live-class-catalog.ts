@@ -1,7 +1,7 @@
 import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
-import { SupabaseResponseError } from '../clients/supabase-rest-client.js';
 import type { LiveClass, LiveClassCatalog } from '../domain/live-classes.js';
 import type { Deadline } from '../domain/time.js';
+import { SupabaseResponseError } from './supabase-rest-port.js';
 
 export interface LiveClassRows {
   select(

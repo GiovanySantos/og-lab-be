@@ -1,10 +1,10 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import { sendJson, StandInServer } from '../../__tests__/support/stand-in-server.js';
 import { DeadlineExceededError } from '../../domain/time.js';
+import { SupabaseResponseError } from '../../repositories/supabase-rest-port.js';
 import { CallTimeoutError, NetworkError } from '../http.js';
 import {
   SUPABASE_CALL_TIMEOUT_MS,
-  SupabaseResponseError,
   SupabaseRestClient,
   SupabaseRestError,
 } from '../supabase-rest-client.js';

@@ -3,6 +3,17 @@ import { fakeFetch, type FakeCall, type FakeReply } from '../../__tests__/suppor
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
 import { sendJson, StandInServer } from '../../__tests__/support/stand-in-server.js';
 import { DeadlineExceededError, startDeadline } from '../../domain/time.js';
+import {
+  ZoomAuthError,
+  ZoomCircuitOpenError,
+  ZoomNetworkError,
+  ZoomRateLimitError,
+  ZoomResourceRateLimitError,
+  ZoomServerError,
+  ZoomTimeoutError,
+  ZoomUncertainOutcomeError,
+  type ZoomReply,
+} from '../../repositories/zoom-api-port.js';
 import { CircuitBreaker } from '../circuit-breaker.js';
 import {
   rateLimitOpenMs,
@@ -13,16 +24,6 @@ import {
   ZOOM_RATE_LIMIT_DEFAULT_OPEN_MS,
   ZOOM_RATE_LIMIT_MAX_OPEN_MS,
   ZoomApiClient,
-  ZoomAuthError,
-  ZoomCircuitOpenError,
-  ZoomNetworkError,
-  ZoomRateLimitError,
-  ZoomResourceRateLimitError,
-  ZoomResponseError,
-  ZoomServerError,
-  ZoomTimeoutError,
-  ZoomUncertainOutcomeError,
-  type ZoomReply,
   type ZoomSession,
 } from '../zoom-api-client.js';
 
@@ -295,36 +296,6 @@ describe('ZoomApiClient retries', () => {
     expect(subject.apiCalls()).toHaveLength(1);
   });
 
-  it('gives every Zoom error a fixed text with no URL', () => {
-    const errors: Error[] = [
-      new ZoomTimeoutError(),
-      new ZoomNetworkError(),
-      new ZoomServerError(),
-      new ZoomRateLimitError(),
-      new ZoomResourceRateLimitError(),
-      new ZoomCircuitOpenError(),
-      new ZoomAuthError(),
-      new ZoomResponseError(),
-    ];
-
-    expect(errors.map(({ message }) => message)).toEqual([
-      'A Zoom call timed out.',
-      'A Zoom call failed before a response arrived.',
-      'Zoom answered with a server error.',
-      'Zoom rate-limited the account.',
-      'Zoom rate-limited this registrant or resource.',
-      'Zoom calls are paused by the circuit breaker.',
-      'The Zoom access token request failed.',
-      'Zoom returned an unexpected response.',
-    ]);
-  });
-
-  it('marks timeouts, network errors and 5xx as uncertain outcomes', () => {
-    expect(new ZoomTimeoutError()).toBeInstanceOf(ZoomUncertainOutcomeError);
-    expect(new ZoomNetworkError()).toBeInstanceOf(ZoomUncertainOutcomeError);
-    expect(new ZoomServerError()).toBeInstanceOf(ZoomUncertainOutcomeError);
-    expect(new ZoomRateLimitError()).not.toBeInstanceOf(ZoomUncertainOutcomeError);
-  });
 });
 
 describe('ZoomApiClient circuit breaker', () => {
