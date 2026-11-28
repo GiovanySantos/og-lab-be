@@ -1,0 +1,132 @@
+import type { Clock, Deadline } from '../domain/time.js';
+import { timedCall, type HttpFetch, type HttpRequest, type HttpResult } from './http.js';
+import { asArray, type JsonObject, type JsonValue } from './json.js';
+
+export const SUPABASE_CALL_TIMEOUT_MS = 4_000;
+
+/** A PostgREST answer outside 2xx; only the status is kept. */
+export class SupabaseRestError extends Error {
+  public constructor(public readonly status: number) {
+    super('The Supabase REST request failed.');
+  }
+}
+
+export class SupabaseResponseError extends Error {
+  public constructor() {
+    super('Supabase returned an unexpected response.');
+  }
+}
+
+export type SupabaseRestClientOptions = {
+  readonly fetch: HttpFetch;
+  readonly clock: Clock;
+  /** The project origin, `SUPABASE_URL`, validated at boot. */
+  readonly projectUrl: string;
+  /** Server-only key; it bypasses row level security. */
+  readonly serviceRoleKey: string;
+  readonly timeoutMs?: number;
+};
+
+/** Plain `fetch` access to PostgREST under the service role. */
+export class SupabaseRestClient {
+  private readonly timeoutMs: number;
+
+  public constructor(private readonly options: SupabaseRestClientOptions) {
+    this.timeoutMs = options.timeoutMs ?? SUPABASE_CALL_TIMEOUT_MS;
+  }
+
+  public async select(
+    table: string,
+    query: Readonly<Record<string, string>>,
+    deadline: Deadline,
+  ): Promise<JsonValue[]> {
+    const result: HttpResult = await this.send(
+      table,
+      query,
+      { method: 'GET', headers: this.headers({}) },
+      deadline,
+    );
+    const rows: JsonValue[] | null = asArray(result.body);
+
+    if (rows === null) {
+      throw new SupabaseResponseError();
+    }
+
+    return rows;
+  }
+
+  /** Inserts the row, or merges it into the row with the same conflict key. */
+  public async upsert(
+    table: string,
+    row: JsonObject,
+    onConflict: string,
+    deadline: Deadline,
+  ): Promise<void> {
+    await this.send(
+      table,
+      { on_conflict: onConflict },
+      {
+        method: 'POST',
+        headers: this.headers({
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
+        }),
+        body: JSON.stringify(row),
+      },
+      deadline,
+    );
+  }
+
+  public async update(
+    table: string,
+    filters: Readonly<Record<string, string>>,
+    patch: JsonObject,
+    deadline: Deadline,
+  ): Promise<void> {
+    await this.send(
+      table,
+      filters,
+      {
+        method: 'PATCH',
+        headers: this.headers({
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        }),
+        body: JSON.stringify(patch),
+      },
+      deadline,
+    );
+  }
+
+  private headers(extra: Readonly<Record<string, string>>): Record<string, string> {
+    return {
+      apikey: this.options.serviceRoleKey,
+      Authorization: `Bearer ${this.options.serviceRoleKey}`,
+      Accept: 'application/json',
+      ...extra,
+    };
+  }
+
+  private async send(
+    table: string,
+    query: Readonly<Record<string, string>>,
+    request: HttpRequest,
+    deadline: Deadline,
+  ): Promise<HttpResult> {
+    const url = `${this.options.projectUrl}/rest/v1/${encodeURIComponent(table)}?${new URLSearchParams(query).toString()}`;
+    const result: HttpResult = await timedCall(
+      this.options.fetch,
+      this.options.clock,
+      url,
+      request,
+      deadline,
+      this.timeoutMs,
+    );
+
+    if (result.status < 200 || result.status > 299) {
+      throw new SupabaseRestError(result.status);
+    }
+
+    return result;
+  }
+}
