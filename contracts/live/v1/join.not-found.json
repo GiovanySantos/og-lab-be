@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live-classes/{id}/join",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Live class not found."
+  }
+}

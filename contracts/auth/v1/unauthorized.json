@@ -1,0 +1,7 @@
+{
+  "endpoint": "any backend API request",
+  "status": 401,
+  "body": {
+    "error": "Missing or invalid access token."
+  }
+}

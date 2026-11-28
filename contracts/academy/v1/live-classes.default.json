@@ -1,0 +1,26 @@
+{
+  "endpoint": "GET /academy/live-classes",
+  "status": 200,
+  "body": {
+    "liveClasses": [
+      {
+        "id": "lvc_4h7q1r",
+        "title": "Conversa com especialistas",
+        "startsAt": "2026-11-12T19:00:00-03:00",
+        "status": "live"
+      },
+      {
+        "id": "lvc_8n2w5t",
+        "title": "História e cultura",
+        "startsAt": "2026-11-16T18:00:00-03:00",
+        "status": "scheduled"
+      },
+      {
+        "id": "lvc_3x6z9y",
+        "title": "Genética e pesquisa",
+        "startsAt": "2026-11-20T20:00:00-03:00",
+        "status": "scheduled"
+      }
+    ]
+  }
+}
