@@ -254,6 +254,16 @@ describe('ZoomRegistrar known registrant', () => {
     expect(log).toContain(`GET ${REGISTRANT_PATH}/r%2F1%3Fx`);
   });
 
+  it('fails on an approved registrant without join URL after one read by id, with no second read', async () => {
+    const { registrar, log } = subject(known, () => ({
+      status: 200,
+      body: { id: 'r-1', email: EMAIL, status: 'approved' },
+    }));
+
+    await expect(registrar.ensureRegistered(REQUEST)).rejects.toBeInstanceOf(ZoomResponseError);
+    expect(log).toEqual(['store.find', `GET ${REGISTRANT_PATH}/r-1`]);
+  });
+
   it('forbids a denied registrant', async () => {
     const { registrar } = subject(known, () => ({ status: 200, body: { status: 'denied' } }));
 

@@ -117,7 +117,11 @@ export class ZoomRegistrar implements MeetingRegistrar {
       );
 
       if (known !== null) {
-        return { registrantToken: await this.admit(request.meetingNumber, known), userEmail };
+        // Just read by id: a missing join URL is not read again.
+        return {
+          registrantToken: await this.admit(request.meetingNumber, known, false),
+          userEmail,
+        };
       }
 
       // Deleted at Zoom: register again, within the day's cap.
@@ -281,7 +285,8 @@ export class ZoomRegistrar implements MeetingRegistrar {
 
   /**
    * The registrant token of an approved registrant. Without a join URL, the
-   * registrant is read by id once.
+   * registrant is read by id once, unless `mayRead` is false because it was
+   * just read by id.
    */
   private async admit(
     meetingNumber: string,
