@@ -79,13 +79,19 @@ for the recording requirements.
   kept here because a caret would let a new 2.x release change the default
   secret, the template or the images without review.
 - **Validation:** `npm install --save-dev --save-exact supabase@2.122.1` added
-  only the packages listed above to `package-lock.json`;
-  `npx supabase --version` printed `2.122.1`; `npx supabase init` wrote the
-  `supabase/config.toml` template that this change edits. The sha256 of the
-  default local JWT secret found in the installed
-  `@supabase/cli-linux-x64@2.122.1` binary's strings equals the hash in
-  `supabase/seed.sql`. `npm audit` reports no advisory for `supabase` or its
-  dependencies.
+  only the packages listed above to `package-lock.json`. The lockfile was
+  written with npm 11.21.3, the npm line of Node 24, because npm 10 drops the
+  platform binaries' `libc` fields from it. `npx supabase --version` printed
+  `2.122.1`; `npx supabase init` wrote the `supabase/config.toml` template that
+  this change edits. The sha256 of the default local JWT secret found in the
+  installed `@supabase/cli-linux-x64@2.122.1` binary's strings equals the hash
+  in `supabase/seed.sql`. In `npm run pipeline`, a clean `npm ci`, lint, the
+  type-check, Jest with 100% statement, branch, function, and line coverage,
+  and the build passed. Its `npm audit --audit-level=moderate` step failed
+  with 27 advisories (26 moderate, 1 high) that already exist at `6ca0d61`,
+  none of them in the `supabase` dependency tree, so their fix is left to the
+  repository owner. That pipeline ran on Node 22.23.3, below the `engines`
+  requirement of Node 24, so it must be rerun on Node 24 before any push.
 - **Revisit/remove when:** Revisit on any CLI upgrade, including a move to
   3.x: re-read the new version's default local JWT secret, update the hash in
   `supabase/seed.sql` when it changes, compare the new `init` template with
