@@ -10,7 +10,8 @@ import {
 } from '../supabase-rest-client.js';
 import { systemClock } from '../system-clock.js';
 
-const SERVICE_ROLE_KEY = 'test-service-role-key';
+/** A legacy service_role key is a JWT; this one is a fictitious, unsigned look-alike. */
+const SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.fictitious-signature';
 
 describe('SupabaseRestClient', () => {
   let supabase: StandInServer;
@@ -50,6 +51,25 @@ describe('SupabaseRestClient', () => {
     expect(request?.headers['apikey']).toBe(SERVICE_ROLE_KEY);
     expect(request?.headers['authorization']).toBe(`Bearer ${SERVICE_ROLE_KEY}`);
     expect(request?.headers['accept']).toBe('application/json');
+  });
+
+  it('sends a secret key that is not a JWT only as apikey', async () => {
+    supabase.handle((_request, response) => {
+      sendJson(response, 200, []);
+    });
+    const secretKeyClient = new SupabaseRestClient({
+      fetch,
+      clock: systemClock,
+      projectUrl: supabase.origin,
+      serviceRoleKey: 'sb_secret_fictitious0000000000000000',
+    });
+
+    await secretKeyClient.select('live_classes', {}, fixedDeadline());
+
+    const [request] = supabase.requests;
+
+    expect(request?.headers['apikey']).toBe('sb_secret_fictitious0000000000000000');
+    expect(request?.headers['authorization']).toBeUndefined();
   });
 
   it('rejects a select whose body is not an array', async () => {

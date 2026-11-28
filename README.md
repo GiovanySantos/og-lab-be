@@ -92,8 +92,10 @@ and applies the migrations and the seed again, deleting all local data.
 Run `npx supabase status` to print the API URL (`http://127.0.0.1:54321`) and
 the Publishable key under "Authentication Keys". A frontend needs only those
 two values; never copy the other keys it prints into a frontend. The backend's
-`SUPABASE_SERVICE_ROLE_KEY` takes the secret key it prints, and goes only into
-the backend's own `.env`.
+`SUPABASE_SERVICE_ROLE_KEY` takes the `service_role` key (a JWT) or the newer
+secret key (`sb_secret_…`) it prints, and goes only into the backend's own
+`.env`. The backend sends either one in the `apikey` header, and a JWT also as
+the `Authorization` bearer.
 
 The seed creates one account for local sign-in:
 
