@@ -98,3 +98,65 @@ for the recording requirements.
   `supabase/config.toml`, and confirm the local stack still starts and seeds.
   Also revisit when `feat/server-logging-dev-watch` is merged, so that one
   declaration of `supabase` remains.
+
+### DD-003: Use `jose` 6 at runtime, compiled to CommonJS for Jest
+
+- **Status:** Active
+- **Recorded:** 2026-11-28
+- **Scope:** The `jose` runtime dependency in `package.json`, and the
+  `transform` and `transformIgnorePatterns` entries of `jest.config.cjs` that
+  compile jose's files for the tests. jose is the only runtime dependency the
+  live class feature adds: the server uses no Zoom package, and it reaches
+  PostgREST and Zoom with plain `fetch`.
+- **Selected dependency:** `jose@^6.2.18`, resolved to 6.2.18, npm's `latest`
+  tag (published 2026-11-18). The lockfile already held that exact version as
+  a development-only dependency of `supabase@2.122.1`, which declares
+  `jose@^6.2.10`; this change only drops its `dev` flag, so the installed tree
+  gains no package and both declarations share one copy.
+- **Use:** `SupabaseJwtVerifier` verifies Supabase Auth access tokens with
+  `createRemoteJWKSet` and `jwtVerify` (ES256 only), and `ZoomSdkSigner` signs
+  the Meeting SDK join with `SignJWT` (HS256).
+- **JWKS cache (explicit decision, live class spec A10):** the verifier keeps
+  jose's in-memory key set, one per process, with explicit options: a 3 s
+  fetch timeout (`timeoutDuration`), a 30 s cooldown before an unknown `kid`
+  may refetch the set (`cooldownDuration`), and a 10 min maximum age
+  (`cacheMaxAge`). It holds only Supabase's public signing keys, is lost on
+  restart and is not shared between instances. A new signing key must be
+  published in the JWKS before tokens use it (Supabase's standby key), so an
+  unknown `kid` costs at most one refetch per cooldown. The defaults live in
+  `DEFAULT_JWKS_OPTIONS` in `src/repositories/supabase-jwt-verifier.ts`.
+- **Reason:** jose's README lists only v6.x under "Supported Versions" for
+  security fixes; the last 5.x release, 5.10.0, dates from 2025-02-17. A JWT
+  verifier is security-critical, so it stays on the supported line. jose 6 ships
+  only ES modules. The compiled application is CommonJS and loads it through
+  Node's `require(esm)`, enabled by default from Node 20.19, 22.12 and 23
+  (jose's README), so on every Node the `engines` field allows. Jest 30 loads
+  `require(esm)` natively only from Node 24.9, by its own error message
+  ("Use Node v24.9+ where Jest supports require(esm) natively"); `engines`
+  allows Node 24.0 and this branch was validated on Node 22.23.3, so ts-jest
+  compiles `node_modules/jose/**/*.js` to CommonJS for the tests
+  (`allowJs`, `isolatedModules`, `module: commonjs`), and
+  `transformIgnorePatterns` lets only jose through.
+- **Alternatives and compatibility:** An exact `jose@5.10.0` pin, which still
+  ships a CommonJS build and needs no Jest change, was rejected because 5.x no
+  longer receives security fixes, and it would add a second jose copy beside
+  the CLI's 6.x. A fully ESM Jest setup (`--experimental-vm-modules`, ts-jest
+  `useESM`) was rejected for now: Node's VM modules are still experimental,
+  and the existing entry-point test relies on CommonJS module mocking
+  (`jest.isolateModules`, `jest.doMock`), which ESM mode replaces with
+  `jest.unstable_mockModule`. Verifying ES256 tokens or signing HS256 by hand
+  on `node:crypto` was rejected as the error-prone path the spec rules out.
+  `@supabase/supabase-js` was not added: the spec reads Supabase with plain
+  `fetch` unless the repository owner's Supabase client lands first. The
+  transform changes only how Jest loads jose; production loads the same
+  files unchanged.
+- **Validation:** `npx npm@11.21.3 install jose@^6.2.18` changed only the
+  `jose` line in `package.json` and the `dev` flag of `node_modules/jose` in
+  `package-lock.json` (npm 11 keeps the platform binaries' `libc` fields, as in
+  DD-002). Jest without the transform failed on Node 22.23.3 with "Must use
+  import to load ES Module"; with it, the verifier's and the signer's suites
+  pass against a node:http JWKS stand-in on 127.0.0.1.
+- **Revisit/remove when:** Remove the transform once `engines` requires Node
+  24.9 or later and the tests run there, or when the project moves Jest to
+  ESM. Revisit on jose 7, on any jose advisory, and when the repository owner
+  adopts a Supabase client that verifies tokens itself.
