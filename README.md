@@ -58,7 +58,10 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.
 - `ZOOM_REGISTRANT_ID_KEY`: the HMAC key that turns a Supabase user id into the
-  pseudonymous registrant e-mail.
+  pseudonymous registrant e-mail: 64 or more lowercase hexadecimal characters
+  (at least 32 bytes of entropy), for example from `openssl rand -hex 32`; a
+  shorter or other value is invalid. Rotating it changes every pseudonymous
+  e-mail, so the registrants already created at Zoom are orphaned.
 - `ZOOM_REGISTRANT_EMAIL_DOMAIN`: a domain OGLAB controls, lowercase, for that
   e-mail.
 

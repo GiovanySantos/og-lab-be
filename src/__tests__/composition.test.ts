@@ -34,7 +34,7 @@ const SECRETS = {
   ZOOM_S2S_ACCOUNT_ID: 'test-s2s-account-id-0001',
   ZOOM_S2S_CLIENT_ID: 'test-s2s-client-id-0001',
   ZOOM_S2S_CLIENT_SECRET: 'test-s2s-client-secret-0001',
-  ZOOM_REGISTRANT_ID_KEY: 'test-registrant-id-key-0001',
+  ZOOM_REGISTRANT_ID_KEY: '0f1e2d3c4b5a6978'.repeat(4),
 };
 const DOMAIN = 'registrants.example.com';
 const PASSCODE = 'k3P9wz';
@@ -551,6 +551,29 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     for (const secret of neverLogged) {
       expect(output).not.toContain(secret);
     }
+  });
+
+  it('answers the join 503 and logs only the name when ZOOM_REGISTRANT_ID_KEY is under 64 hex characters, and the list still serves', async () => {
+    const shortKey = SECRETS.ZOOM_REGISTRANT_ID_KEY.slice(1);
+    const composed = app({ ZOOM_REGISTRANT_ID_KEY: shortKey });
+    const accessToken = await token();
+
+    const join = await request(composed)
+      .post('/academy/live-classes/lvc_4h7q1r/join')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expectErrorFixture(join, fixtures.joinUnavailable);
+    expect(zoom.requests).toEqual([]);
+    expect(logged).toContain(
+      '[config] ZOOM_REGISTRANT_ID_KEY is missing or invalid; the live class routes answer 503.',
+    );
+    expect(logged.join('\n')).not.toContain(shortKey);
+
+    const list = await request(composed)
+      .get('/academy/live-classes')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(list.status).toBe(200);
   });
 
   it('answers 503 and logs the name when SUPABASE_URL has a trailing slash, and /health stays 200', async () => {

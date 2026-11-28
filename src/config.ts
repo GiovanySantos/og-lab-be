@@ -41,6 +41,12 @@ export type LiveConfiguration = {
 };
 
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/**
+ * `ZOOM_REGISTRANT_ID_KEY` carries at least 32 bytes of entropy: 64 or more
+ * lowercase hexadecimal characters (`0-9`, `a-f`), as `openssl rand -hex 32`
+ * prints. The HMAC takes its text as written; one case keeps one text per key.
+ */
+const REGISTRANT_ID_KEY = /^[0-9a-f]{64,}$/;
 
 /**
  * Reads the live class configuration. It never throws, so the server boots
@@ -71,7 +77,7 @@ export function readLiveConfiguration(environment: NodeJS.ProcessEnv): LiveConfi
   const s2sAccountId = read('ZOOM_S2S_ACCOUNT_ID');
   const s2sClientId = read('ZOOM_S2S_CLIENT_ID');
   const s2sClientSecret = read('ZOOM_S2S_CLIENT_SECRET');
-  const registrantIdKey = read('ZOOM_REGISTRANT_ID_KEY');
+  const registrantIdKey = read('ZOOM_REGISTRANT_ID_KEY', (value) => REGISTRANT_ID_KEY.test(value));
   const registrantEmailDomain = read('ZOOM_REGISTRANT_EMAIL_DOMAIN', (value) => DOMAIN.test(value));
 
   return {

@@ -1,5 +1,8 @@
 import { LIVE_CLASS_VARIABLES, readLiveConfiguration } from '../config.js';
 
+/** 32 bytes as 64 lowercase hex characters, the shortest key accepted. */
+const REGISTRANT_ID_KEY = '0123456789abcdef'.repeat(4);
+
 const FULL: NodeJS.ProcessEnv = {
   SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
@@ -8,7 +11,7 @@ const FULL: NodeJS.ProcessEnv = {
   ZOOM_S2S_ACCOUNT_ID: 'test-s2s-account-id',
   ZOOM_S2S_CLIENT_ID: 'test-s2s-client-id',
   ZOOM_S2S_CLIENT_SECRET: 'test-s2s-client-secret',
-  ZOOM_REGISTRANT_ID_KEY: 'test-registrant-id-key',
+  ZOOM_REGISTRANT_ID_KEY: REGISTRANT_ID_KEY,
   ZOOM_REGISTRANT_EMAIL_DOMAIN: 'registrants.example.com',
 };
 
@@ -41,7 +44,7 @@ describe('readLiveConfiguration', () => {
         s2sAccountId: 'test-s2s-account-id',
         s2sClientId: 'test-s2s-client-id',
         s2sClientSecret: 'test-s2s-client-secret',
-        registrantIdKey: 'test-registrant-id-key',
+        registrantIdKey: REGISTRANT_ID_KEY,
         registrantEmailDomain: 'registrants.example.com',
       },
       invalid: [],
@@ -118,6 +121,40 @@ describe('readLiveConfiguration', () => {
     });
 
     expect(configuration.invalid).toEqual(['SUPABASE_URL']);
+  });
+
+  it.each([
+    { label: '64 hex characters', value: REGISTRANT_ID_KEY, key: REGISTRANT_ID_KEY },
+    {
+      label: '128 hex characters',
+      value: REGISTRANT_ID_KEY.repeat(2),
+      key: REGISTRANT_ID_KEY.repeat(2),
+    },
+    {
+      label: '64 hex characters around spaces',
+      value: ` ${REGISTRANT_ID_KEY}\n`,
+      key: REGISTRANT_ID_KEY,
+    },
+  ])('accepts a registrant id key of $label', ({ value, key }) => {
+    const configuration = readLiveConfiguration({ ...FULL, ZOOM_REGISTRANT_ID_KEY: value });
+
+    expect(configuration.zoom?.registrantIdKey).toBe(key);
+    expect(configuration.invalid).toEqual([]);
+  });
+
+  it.each([
+    { label: '63 hex characters', value: REGISTRANT_ID_KEY.slice(1) },
+    { label: 'uppercase hex', value: REGISTRANT_ID_KEY.toUpperCase() },
+    { label: 'a non-hex character', value: `${REGISTRANT_ID_KEY.slice(1)}g` },
+    { label: 'base64 of 48 bytes', value: Buffer.alloc(48, 7).toString('base64') },
+    { label: 'a passphrase', value: 'correct horse battery staple, correct horse battery staple!' },
+  ])('refuses a registrant id key of $label and names it without its value', ({ value }) => {
+    const configuration = readLiveConfiguration({ ...FULL, ZOOM_REGISTRANT_ID_KEY: value });
+
+    expect(configuration.supabase).not.toBeNull();
+    expect(configuration.zoom).toBeNull();
+    expect(configuration.invalid).toEqual(['ZOOM_REGISTRANT_ID_KEY']);
+    expect(JSON.stringify(configuration)).not.toContain(value);
   });
 
   it.each([
