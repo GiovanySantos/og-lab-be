@@ -1,0 +1,154 @@
+import {
+  DURING_LIVE_CLASS,
+  ENDED_CLASS,
+  LIVE_CLASS,
+  SCHEDULED_CLASS,
+  STUDENT,
+} from '../../__tests__/support/live-class-fixtures.js';
+import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
+import {
+  joinLiveClass,
+  RegistrantDeniedError,
+  type JoinLiveClassDependencies,
+  type MeetingServices,
+  type Registration,
+} from '../join-live-class.js';
+import type { LiveClass } from '../live-classes.js';
+import type { Deadline } from '../time.js';
+
+type Doubles = {
+  dependencies: JoinLiveClassDependencies;
+  findById: jest.Mock<Promise<LiveClass | null>, [string, Deadline]>;
+  check: jest.Mock<Promise<{ passcode: string }>, [string]>;
+  ensureRegistered: jest.Mock<Promise<Registration>>;
+  sign: jest.Mock<Promise<string>, [string]>;
+  openMeetingServices: jest.Mock<MeetingServices, [Deadline]>;
+};
+
+function doubles(liveClass: LiveClass | null): Doubles {
+  const findById = jest.fn<Promise<LiveClass | null>, [string, Deadline]>(() =>
+    Promise.resolve(liveClass),
+  );
+  const check = jest.fn<Promise<{ passcode: string }>, [string]>(() =>
+    Promise.resolve({ passcode: 'k3P9wz' }),
+  );
+  const ensureRegistered = jest.fn<Promise<Registration>, []>(() =>
+    Promise.resolve({
+      registrantToken: 'registrant-token',
+      userEmail: '279b7fab3d63050d2177ab2cab46bf7d@registrants.example.com',
+    }),
+  );
+  const sign = jest.fn<Promise<string>, [string]>(() => Promise.resolve('signed.join.token'));
+  const openMeetingServices = jest.fn<MeetingServices, [Deadline]>(() => ({
+    gate: { check },
+    registrar: { ensureRegistered },
+  }));
+
+  return {
+    dependencies: {
+      catalog: { findById, listNotEndedAt: jest.fn() },
+      clock: new ManualClock(DURING_LIVE_CLASS),
+      signer: { sign },
+      openMeetingServices,
+    },
+    findById,
+    check,
+    ensureRegistered,
+    sign,
+    openMeetingServices,
+  };
+}
+
+describe('joinLiveClass', () => {
+  it('joins a live class: checks the meeting, registers the student and signs the join', async () => {
+    const subject = doubles(LIVE_CLASS);
+    const deadline = fixedDeadline();
+
+    await expect(
+      joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, deadline),
+    ).resolves.toEqual({
+      kind: 'joined',
+      join: {
+        meetingNumber: LIVE_CLASS.meetingNumber,
+        passcode: 'k3P9wz',
+        signature: 'signed.join.token',
+        userName: 'Ana Souza',
+        userEmail: '279b7fab3d63050d2177ab2cab46bf7d@registrants.example.com',
+        registrantToken: 'registrant-token',
+      },
+    });
+    expect(subject.findById).toHaveBeenCalledWith(LIVE_CLASS.id, deadline);
+    expect(subject.openMeetingServices).toHaveBeenCalledWith(deadline);
+    expect(subject.check).toHaveBeenCalledWith(LIVE_CLASS.meetingNumber);
+    expect(subject.ensureRegistered).toHaveBeenCalledWith({
+      classId: LIVE_CLASS.id,
+      meetingNumber: LIVE_CLASS.meetingNumber,
+      studentId: STUDENT.id,
+      displayName: 'Ana Souza',
+    });
+    expect(subject.sign).toHaveBeenCalledWith(LIVE_CLASS.meetingNumber);
+  });
+
+  it.each([
+    { label: 'an unknown class', liveClass: null, kind: 'not-found' },
+    { label: 'a scheduled class', liveClass: SCHEDULED_CLASS, kind: 'not-live' },
+    { label: 'an ended class', liveClass: ENDED_CLASS, kind: 'not-live' },
+  ])('refuses $label with no meeting call', async ({ liveClass, kind }) => {
+    const subject = doubles(liveClass);
+
+    await expect(
+      joinLiveClass(subject.dependencies, 'lvc_any', STUDENT, fixedDeadline()),
+    ).resolves.toEqual({ kind });
+    expect(subject.openMeetingServices).not.toHaveBeenCalled();
+    expect(subject.sign).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: 'no display name', displayName: null },
+    { label: 'an empty display name', displayName: '' },
+    { label: 'a blank display name', displayName: '   ' },
+  ])('forbids an account with $label before any meeting call', async ({ displayName }) => {
+    const subject = doubles(LIVE_CLASS);
+
+    await expect(
+      joinLiveClass(
+        subject.dependencies,
+        LIVE_CLASS.id,
+        { id: STUDENT.id, displayName },
+        fixedDeadline(),
+      ),
+    ).resolves.toEqual({ kind: 'forbidden' });
+    expect(subject.openMeetingServices).not.toHaveBeenCalled();
+  });
+
+  it('forbids a student whose registration was denied, without signing', async () => {
+    const subject = doubles(LIVE_CLASS);
+    subject.ensureRegistered.mockRejectedValue(new RegistrantDeniedError());
+
+    await expect(
+      joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'forbidden' });
+    expect(subject.sign).not.toHaveBeenCalled();
+  });
+
+  it('rethrows any other registration failure', async () => {
+    const subject = doubles(LIVE_CLASS);
+    const failure = new Error('Zoom unavailable');
+    subject.ensureRegistered.mockRejectedValue(failure);
+
+    await expect(
+      joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, fixedDeadline()),
+    ).rejects.toBe(failure);
+  });
+
+  it('does not register when the meeting check fails', async () => {
+    const subject = doubles(LIVE_CLASS);
+    const failure = new Error('setting mismatch');
+    subject.check.mockRejectedValue(failure);
+
+    await expect(
+      joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, fixedDeadline()),
+    ).rejects.toBe(failure);
+    expect(subject.ensureRegistered).not.toHaveBeenCalled();
+  });
+});

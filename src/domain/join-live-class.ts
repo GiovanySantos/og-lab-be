@@ -1,0 +1,133 @@
+import {
+  liveClassStatus,
+  type LiveClass,
+  type LiveClassCatalog,
+} from './live-classes.js';
+import type { Student } from './students.js';
+import type { Clock, Deadline } from './time.js';
+
+/** What the room needs to join the class's Zoom meeting. */
+export type JoinPayload = {
+  readonly meetingNumber: string;
+  readonly passcode: string;
+  readonly signature: string;
+  readonly userName: string;
+  readonly userEmail: string;
+  readonly registrantToken: string;
+};
+
+export interface MeetingGate {
+  /** Checks the meeting's settings and returns its passcode. */
+  check(meetingNumber: string): Promise<{ readonly passcode: string }>;
+}
+
+export type RegistrantRequest = {
+  readonly classId: string;
+  readonly meetingNumber: string;
+  readonly studentId: string;
+  readonly displayName: string;
+};
+
+export type Registration = {
+  readonly registrantToken: string;
+  /** The pseudonymous e-mail the student is registered under. */
+  readonly userEmail: string;
+};
+
+export interface MeetingRegistrar {
+  /**
+   * Returns the student's registration on the meeting, registering them
+   * when needed. Rejects with `RegistrantDeniedError` when the meeting's
+   * host denied the registration.
+   */
+  ensureRegistered(request: RegistrantRequest): Promise<Registration>;
+}
+
+export interface JoinSigner {
+  /** Signs a short-lived join for the meeting, as a participant. */
+  sign(meetingNumber: string): Promise<string>;
+}
+
+/** The meeting-side ports, opened once per join so they share its deadline. */
+export type MeetingServices = {
+  readonly gate: MeetingGate;
+  readonly registrar: MeetingRegistrar;
+};
+
+export class RegistrantDeniedError extends Error {
+  public constructor() {
+    super('The registration was denied.');
+  }
+}
+
+export type JoinLiveClassDependencies = {
+  readonly catalog: LiveClassCatalog;
+  readonly clock: Clock;
+  readonly signer: JoinSigner;
+  openMeetingServices(deadline: Deadline): MeetingServices;
+};
+
+export type JoinLiveClassResult =
+  | { readonly kind: 'joined'; readonly join: JoinPayload }
+  | { readonly kind: 'not-found' }
+  | { readonly kind: 'not-live' }
+  | { readonly kind: 'forbidden' };
+
+export async function joinLiveClass(
+  dependencies: JoinLiveClassDependencies,
+  classId: string,
+  student: Student,
+  deadline: Deadline,
+): Promise<JoinLiveClassResult> {
+  const liveClass: LiveClass | null = await dependencies.catalog.findById(
+    classId,
+    deadline,
+  );
+
+  if (liveClass === null) {
+    return { kind: 'not-found' };
+  }
+
+  if (liveClassStatus(liveClass, dependencies.clock.now()) !== 'live') {
+    return { kind: 'not-live' };
+  }
+
+  const displayName: string | null = student.displayName;
+
+  if (displayName === null || displayName.trim() === '') {
+    return { kind: 'forbidden' };
+  }
+
+  const meeting: MeetingServices = dependencies.openMeetingServices(deadline);
+  const { passcode } = await meeting.gate.check(liveClass.meetingNumber);
+  let registration: Registration;
+
+  try {
+    registration = await meeting.registrar.ensureRegistered({
+      classId: liveClass.id,
+      meetingNumber: liveClass.meetingNumber,
+      studentId: student.id,
+      displayName,
+    });
+  } catch (error) {
+    if (error instanceof RegistrantDeniedError) {
+      return { kind: 'forbidden' };
+    }
+
+    throw error;
+  }
+
+  const signature: string = await dependencies.signer.sign(liveClass.meetingNumber);
+
+  return {
+    kind: 'joined',
+    join: {
+      meetingNumber: liveClass.meetingNumber,
+      passcode,
+      signature,
+      userName: displayName,
+      userEmail: registration.userEmail,
+      registrantToken: registration.registrantToken,
+    },
+  };
+}
