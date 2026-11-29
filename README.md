@@ -75,9 +75,9 @@ answer 503: the list needs only the two Supabase variables, the join needs all
 nine.
 
 Access tokens are verified against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`
-with ES256 only, so a local stack must sign with an asymmetric key
-(`signing_keys_path` in `supabase/config.toml`); with the CLI's default HS256
-secret, every local token gets 401.
+with ES256 only, so the local stack signs them with an ES256 key (see
+"Signing key" under [Local Supabase](#local-supabase)); a stack that signs with
+the CLI's default HS256 secret gets 401 on every token.
 
 ## Local Supabase
 
@@ -95,6 +95,24 @@ npm run db:reset:local   # supabase db reset --local
 migrations and then `supabase/seed.sql`. `db:stop:local` stops the containers
 and keeps the local database. `db:reset:local` recreates the local database
 and applies the migrations and the seed again, deleting all local data.
+
+**Signing key.** `supabase/config.toml` sets `[auth] signing_keys_path` to
+`supabase/signing_keys.json`, so local Auth signs access tokens with the ES256
+key in that file. It holds a private key: `supabase/.gitignore` ignores it, and
+it must never be committed or shared. Create it once, from the repository
+root, before the first `db:start:local`:
+
+```sh
+printf '[]\n' > supabase/signing_keys.json
+chmod 600 supabase/signing_keys.json
+SUPABASE_TELEMETRY_DISABLED=1 npx supabase gen signing-key --algorithm ES256 --append
+```
+
+The CLI 2.122.1 reads the configured file before writing to it, so it must
+already exist as an empty JSON array; `--append` then writes the new key into
+it. The key applies only when the stack starts: if it is running, restart it
+with `npm run db:stop:local` and `npm run db:start:local`, then sign in again,
+since tokens issued before the restart are HS256 and get 401.
 
 Run `npx supabase status` to print the API URL (`http://127.0.0.1:54321`) and
 the Publishable key under "Authentication Keys". A frontend needs only those

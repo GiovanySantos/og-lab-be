@@ -2,6 +2,9 @@
 .branches
 .temp
 
+# Private JWT signing key (auth.signing_keys_path in config.toml)
+signing_keys.json
+
 # dotenvx
 .env.keys
 .env.local
