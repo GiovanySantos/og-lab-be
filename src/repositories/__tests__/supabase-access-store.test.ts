@@ -162,9 +162,15 @@ describe('SupabaseAccessStore as the session registry', () => {
     const { store, rpc } = storeAnswering(1);
     const deadline = fixedDeadline();
 
-    await store.passwordChanged(USER, SESSION, deadline);
+    await expect(store.passwordChanged(USER, SESSION, deadline)).resolves.toBe(true);
 
     expect(rpc).toHaveBeenCalledWith('account_password_changed', { p_user: USER, p_session: SESSION }, deadline);
+  });
+
+  it('reads account_password_changed\'s 0 as no change recorded (M1)', async () => {
+    const { store } = storeAnswering(0);
+
+    await expect(store.passwordChanged(USER, SESSION, fixedDeadline())).resolves.toBe(false);
   });
 
   it.each<JsonValue | null>([null, 2, '1', true])('fails closed when a session function answers %j', async (answer) => {

@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(37);
+select plan(49);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_name text)
 returns void
@@ -337,6 +337,139 @@ select is(
   public.account_password_changed('a1000000-0000-4000-8000-000000000003', 'c1000000-0000-4000-8000-000000000041'),
   0,
   'an account with no row changes nothing'
+);
+
+-- M1 (20261130130000): only a change still pending on an open session is
+-- recorded, so a reset that lands between GoTrue's 200 and this call keeps
+-- its temporary password pending.
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000041'),
+  0,
+  'a repeat finds no pending change and returns 0'
+);
+
+-- Fabio: an admin, to run that reset. Gil: another account with an open session.
+select pg_temp.make_user('a1000000-0000-4000-8000-000000000005', 'fabio.pgtap@example.com', 'Fabio Teste');
+select pg_temp.make_user('a1000000-0000-4000-8000-000000000006', 'gil.pgtap@example.com', 'Gil Teste');
+insert into public.account_status (user_id, is_active) values
+  ('a1000000-0000-4000-8000-000000000005', true),
+  ('a1000000-0000-4000-8000-000000000006', true);
+insert into public.user_roles (user_id, role_id) values
+  ('a1000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000001');
+
+update public.account_status
+set must_change_password = true, temporary_password_expires_at = now() + interval '1 day'
+where user_id = 'a1000000-0000-4000-8000-000000000001';
+
+select public.admin_prepare_password_reset('a1000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000001');
+select public.admin_confirm_password_reset('a1000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000001');
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000041'),
+  0,
+  'after a reset ended the session, the call returns 0'
+);
+select is(
+  (select row(must_change_password, temporary_password_expires_at - now())::text from public.account_status
+   where user_id = 'a1000000-0000-4000-8000-000000000001'),
+  row(true, interval '7 days')::text,
+  'and the reset''s temporary password stays pending, never permanent'
+);
+
+select pg_temp.make_session('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051', 'pgtapToken0051');
+select pg_temp.make_session('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000052', 'pgtapToken0052');
+select pg_temp.make_session('a1000000-0000-4000-8000-000000000006', 'c1000000-0000-4000-8000-000000000061', 'pgtapToken0061');
+select public.session_open('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051', false);
+select public.session_open('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000052', false);
+select public.session_open('a1000000-0000-4000-8000-000000000006', 'c1000000-0000-4000-8000-000000000061', false);
+
+update public.account_status
+set temporary_password_expires_at = now() - interval '1 second'
+where user_id = 'a1000000-0000-4000-8000-000000000001';
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051'),
+  0,
+  'a pending change past its expiry returns 0'
+);
+
+update public.account_status
+set temporary_password_expires_at = '-infinity'
+where user_id = 'a1000000-0000-4000-8000-000000000001';
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051'),
+  0,
+  'a reset prepared and not yet confirmed returns 0'
+);
+
+update public.account_status
+set temporary_password_expires_at = now() + interval '1 day', is_active = false
+where user_id = 'a1000000-0000-4000-8000-000000000001';
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051'),
+  0,
+  'an inactive account returns 0'
+);
+
+update public.account_status
+set is_active = true
+where user_id = 'a1000000-0000-4000-8000-000000000001';
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-0000000000aa'),
+  0,
+  'a session with no registry row returns 0'
+);
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000061'),
+  0,
+  'another account''s open session returns 0'
+);
+
+update public.app_sessions
+set started_at = now() - interval '7 days 1 second',
+    ends_at = now() - interval '1 second'
+where session_id = 'c1000000-0000-4000-8000-000000000051';
+
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051'),
+  0,
+  'a session past its ends_at returns 0'
+);
+
+update public.app_sessions
+set started_at = now(), ends_at = now() + interval '7 days'
+where session_id = 'c1000000-0000-4000-8000-000000000051';
+
+select is(
+  (select must_change_password from public.account_status where user_id = 'a1000000-0000-4000-8000-000000000001'),
+  true,
+  'none of those calls cleared the pending change'
+);
+select is(
+  (select count(*)::integer from public.app_sessions
+   where session_id in (
+     'c1000000-0000-4000-8000-000000000051',
+     'c1000000-0000-4000-8000-000000000052',
+     'c1000000-0000-4000-8000-000000000061'
+   )
+     and ended_at is null)
+    + (select count(*)::integer from auth.sessions
+       where id in (
+         'c1000000-0000-4000-8000-000000000051',
+         'c1000000-0000-4000-8000-000000000052',
+         'c1000000-0000-4000-8000-000000000061'
+       )),
+  6,
+  'nor ended a registry row or deleted a GoTrue session'
+);
+select is(
+  public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051'),
+  1,
+  'an open session with a change pending still records it'
 );
 
 select * from finish();

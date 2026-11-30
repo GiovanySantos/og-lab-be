@@ -243,13 +243,15 @@ export class SupabaseAccessStore implements AccessContextReader, SessionRegistry
     );
   }
 
-  public async passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<void> {
-    countOf(
-      await this.functions.rpc(
-        'account_password_changed',
-        { p_user: userId, p_session: sessionId },
-        deadline,
-      ),
+  public async passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<boolean> {
+    return (
+      countOf(
+        await this.functions.rpc(
+          'account_password_changed',
+          { p_user: userId, p_session: sessionId },
+          deadline,
+        ),
+      ) === 1
     );
   }
 }

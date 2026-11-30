@@ -77,6 +77,7 @@ describe('migration privileges', () => {
       '20261130120300_create_live_class_roles.sql',
       '20261130120400_create_access_audit_log.sql',
       '20261130120500_create_access_functions.sql',
+      '20261130130000_require_open_session_for_password_change.sql',
     ]);
   });
 
@@ -132,17 +133,23 @@ describe('migration privileges', () => {
     ]);
   });
 
-  it('reloads PostgREST after the functions are created (P10)', () => {
-    expect(
-      migration('20261130120500_create_access_functions.sql').trimEnd().endsWith(
-        "notify pgrst, 'reload schema';",
-      ),
-    ).toBe(true);
+  it('restates the grants of a function a later migration replaces (M1)', () => {
+    expect(privilegeLines('20261130130000_require_open_session_for_password_change.sql')).toEqual([
+      `revoke all on function public.account_password_changed(uuid, uuid) from ${EVERYONE};`,
+      'grant execute on function public.account_password_changed(uuid, uuid) to service_role;',
+    ]);
   });
 
-  it('declares every new function SECURITY DEFINER with an empty search_path', () => {
+  it.each(['20261130120500_create_access_functions.sql', '20261130130000_require_open_session_for_password_change.sql'])(
+    'reloads PostgREST after %s creates or replaces its functions (P10)',
+    (name) => {
+      expect(migration(name).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+    },
+  );
+
+  it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
     for (const name of readdirSync(MIGRATIONS).filter((file) => file.startsWith('20261130'))) {
-      for (const body of migration(name).split('create function ').slice(1)) {
+      for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
     }

@@ -66,7 +66,7 @@ function subject(context: AccessContext = STUDENT) {
   const open = jest.fn<Promise<AccessRead>, [string, string, boolean, Deadline]>(() => Promise.resolve(read));
   const end = jest.fn<Promise<void>, [string, string, string, Deadline]>(() => Promise.resolve());
   const endByRefreshToken = jest.fn<Promise<boolean>, [string, string, Deadline]>(() => Promise.resolve(true));
-  const passwordChanged = jest.fn<Promise<void>, [string, string, Deadline]>(() => Promise.resolve());
+  const passwordChanged = jest.fn<Promise<boolean>, [string, string, Deadline]>(() => Promise.resolve(true));
   const log = jest.fn<undefined, [string]>();
   const limiters = {
     signInPerAddress: new CountingLimiter(),
@@ -566,6 +566,15 @@ describe('SessionService.changePassword', () => {
     s.passwordChanged.mockRejectedValue(failure);
 
     await expect(s.service().changePassword(CHANGE, fixedDeadline())).rejects.toBe(failure);
+  });
+
+  it('answers unauthorized when the database finds no pending change on an open session (M1)', async () => {
+    const s = subject(PENDING);
+    s.passwordChanged.mockResolvedValue(false);
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+    expect(s.passwordChanged).toHaveBeenCalledTimes(1);
+    expect(s.log.mock.calls).toEqual([['[session] the password change found no pending change on an open session']]);
   });
 
   it.each([

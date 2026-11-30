@@ -431,8 +431,18 @@ export class FakeSupabase {
       }
       case 'account_password_changed': {
         const status: FakeStatus | undefined = this.status.get(user);
+        const row: FakeRow | undefined = this.registry.get(session);
 
-        if (status === undefined) {
+        // 20261130130000 (M1): only a change still pending on an open session.
+        if (
+          status === undefined ||
+          !status.active ||
+          !status.mustChange ||
+          (status.expiresAt ?? 0) <= now ||
+          row?.userId !== user ||
+          row.endedAt !== null ||
+          row.endsAt <= now
+        ) {
           return { status: 200, body: 0 };
         }
 

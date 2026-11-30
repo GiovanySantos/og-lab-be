@@ -90,8 +90,12 @@ export interface SessionRegistry {
   end(userId: string, sessionId: string, reason: SessionEndReason, deadline: Deadline): Promise<void>;
   /** Ends the session a refresh token names; false when it names none. */
   endByRefreshToken(refreshToken: string, reason: TokenEndReason, deadline: Deadline): Promise<boolean>;
-  /** Clears the pending change and ends the account's other sessions (H2). */
-  passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<void>;
+  /**
+   * Clears the pending change and ends the account's other sessions (H2);
+   * false, changing nothing, unless the account is active, its change is
+   * still pending and unexpired, and this session is open (M1).
+   */
+  passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<boolean>;
 }
 
 /** The session body of session v1. */
@@ -391,8 +395,14 @@ export class SessionService {
 
     switch (answer.kind) {
       case 'changed':
-        await this.retriedOnce(() => registry.passwordChanged(account.id, account.sessionId, deadline));
-        return { kind: 'changed' };
+        if (await this.retriedOnce(() => registry.passwordChanged(account.id, account.sessionId, deadline))) {
+          return { kind: 'changed' };
+        }
+
+        // A reset or a deactivation ended this session after GoTrue's 200:
+        // its temporary password stays pending, never permanent (M1).
+        this.dependencies.log('[session] the password change found no pending change on an open session');
+        return { kind: 'unauthorized' };
       case 'refused':
         return { kind: 'weak' };
       case 'reauthentication-needed':
@@ -419,11 +429,11 @@ export class SessionService {
   }
 
   /** A database step that fails after GoTrue changed something is retried once. */
-  private async retriedOnce(step: () => Promise<void>): Promise<void> {
+  private async retriedOnce<T>(step: () => Promise<T>): Promise<T> {
     try {
-      await step();
+      return await step();
     } catch {
-      await step();
+      return step();
     }
   }
 

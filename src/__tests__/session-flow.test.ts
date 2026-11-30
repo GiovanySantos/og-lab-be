@@ -576,6 +576,41 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expect(fake.journal).not.toContain('PUT /auth/v1/user');
     });
 
+    it('answers 401 and keeps a reset\'s temporary password pending when the reset lands after GoTrue\'s 200 (M1)', async () => {
+      const composed = app();
+      const token = await brunoSignsIn(composed);
+      const carla = fake.addUser({ email: 'carla.mendes@example.com', password: 'a senha da carla nos testes', roles: [ADMIN_ROLE] });
+      const resetPassword = 'Zr8mPq2vLx6tNc4K';
+
+      // A reset runs between GoTrue's 200 and the database call.
+      fake.override = (recorded) => {
+        const bruno = fake.users.get(BRUNO);
+
+        if (recorded.url === '/rest/v1/rpc/account_password_changed' && bruno !== undefined) {
+          fake.override = null;
+          fake.rpc('admin_prepare_password_reset', { p_actor: carla, p_user: BRUNO });
+          bruno.password = resetPassword;
+          fake.rpc('admin_confirm_password_reset', { p_actor: carla, p_user: BRUNO });
+        }
+
+        return false;
+      };
+
+      expectErrorFixture(
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ newPassword: 'uma frase longa e minha' }),
+        fixtures.unauthorized,
+      );
+      expect(fake.status.get(BRUNO)).toEqual({ active: true, mustChange: true, expiresAt: NOW + 7 * DAY });
+      expect(logged).toContain('[session] the password change found no pending change on an open session');
+
+      const again = await signIn(composed, { email: 'bruno.lima@example.com', password: resetPassword });
+
+      expect(again.body).toMatchObject({ session: { user: { mustChangePassword: true } } });
+      expectNothingSecretLogged([resetPassword, 'uma frase longa e minha']);
+    });
+
     it('answers 503 without the blocklist file (fail closed)', async () => {
       const composed = app({}, { blocklistPath: '/nonexistent/password-blocklist.txt' });
       const token = await brunoSignsIn(composed);
