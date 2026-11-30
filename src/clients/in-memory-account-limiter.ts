@@ -1,4 +1,5 @@
 import type { AccountAdmission, AccountJoinLimiter } from '../domain/join-request.js';
+import { retryAfterSeconds } from '../domain/limits.js';
 import type { Clock } from '../domain/time.js';
 
 export type AccountLimiterOptions = {
@@ -25,13 +26,17 @@ type AccountState = {
  * One join in flight and at most five per minute for each account. It keeps
  * only start times in process memory (an explicit decision: lost on restart,
  * correct for one process) and forgets an account once its window is empty.
+ *
+ * The map keeps accounts in the order of their latest admission, so the
+ * accounts to forget are found from the oldest one, stopping at the first
+ * that is in flight or still within its window: no admission sweeps the
+ * whole map (auth layer spec, M6).
  */
 export class InMemoryAccountJoinLimiter implements AccountJoinLimiter {
-  private readonly accounts = new Map<string, AccountState>();
-
   public constructor(
     private readonly clock: Clock,
     private readonly options: AccountLimiterOptions = DEFAULT_ACCOUNT_LIMITER_OPTIONS,
+    private readonly accounts: Map<string, AccountState> = new Map(),
   ) {}
 
   public admit(studentId: string): AccountAdmission {
@@ -43,6 +48,10 @@ export class InMemoryAccountJoinLimiter implements AccountJoinLimiter {
       inFlightSince: null,
       startedAt: [],
     };
+
+    account.startedAt = account.startedAt.filter(
+      (startedAt) => startedAt > now - this.options.windowMs,
+    );
 
     if (account.inFlightSince !== null) {
       return refused(account.inFlightSince + this.options.joinDeadlineMs - now);
@@ -56,6 +65,7 @@ export class InMemoryAccountJoinLimiter implements AccountJoinLimiter {
 
     account.inFlightSince = now;
     account.startedAt.push(now);
+    this.accounts.delete(studentId);
     this.accounts.set(studentId, account);
 
     let released = false;
@@ -73,18 +83,18 @@ export class InMemoryAccountJoinLimiter implements AccountJoinLimiter {
 
   private forgetIdleAccounts(now: number): void {
     for (const [studentId, account] of this.accounts) {
-      account.startedAt = account.startedAt.filter(
-        (startedAt) => startedAt > now - this.options.windowMs,
-      );
-
-      if (account.inFlightSince === null && account.startedAt.length === 0) {
-        this.accounts.delete(studentId);
+      if (
+        account.inFlightSince !== null ||
+        account.startedAt.some((startedAt) => startedAt > now - this.options.windowMs)
+      ) {
+        return;
       }
+
+      this.accounts.delete(studentId);
     }
   }
 }
 
-/** `Retry-After` is a positive whole number of seconds. */
 function refused(waitMs: number): AccountAdmission {
-  return { admitted: false, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1_000)) };
+  return { admitted: false, retryAfterSeconds: retryAfterSeconds(waitMs) };
 }

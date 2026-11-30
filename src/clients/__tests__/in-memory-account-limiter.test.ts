@@ -1,3 +1,4 @@
+import { CountingMap } from '../../__tests__/support/counting-map.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { AccountAdmission } from '../../domain/join-request.js';
 import {
@@ -117,5 +118,42 @@ describe('InMemoryAccountJoinLimiter', () => {
     await clock.advance(60_000);
     released(limiter.admit('sub-2'));
     expect(limiter.admit('sub-1').admitted).toBe(true);
+  });
+
+  it('forgets idle accounts from the oldest and stops at the first live one, never sweeping the map (M6)', async () => {
+    const clock = new ManualClock();
+    const accounts = new CountingMap<string, { inFlightSince: number | null; startedAt: number[] }>();
+    const limiter = new InMemoryAccountJoinLimiter(clock, DEFAULT_ACCOUNT_LIMITER_OPTIONS, accounts);
+
+    released(limiter.admit('idle-1'));
+    released(limiter.admit('idle-2'));
+    await clock.advance(30_000);
+
+    for (let account = 0; account < 1_000; account += 1) {
+      released(limiter.admit(`sub-${String(account)}`));
+    }
+
+    await clock.advance(30_000);
+    accounts.visited = 0;
+    released(limiter.admit('sub-new'));
+
+    expect(accounts.visited).toBe(3);
+    expect(accounts.has('idle-1')).toBe(false);
+    expect(accounts.has('idle-2')).toBe(false);
+    expect(accounts.size).toBe(1_001);
+  });
+
+  it('stops at an account whose join is still in flight', async () => {
+    const clock = new ManualClock();
+    const accounts = new CountingMap<string, { inFlightSince: number | null; startedAt: number[] }>();
+    const limiter = new InMemoryAccountJoinLimiter(clock, DEFAULT_ACCOUNT_LIMITER_OPTIONS, accounts);
+
+    limiter.admit('in-flight');
+    await clock.advance(60_000);
+    accounts.visited = 0;
+    released(limiter.admit('sub-1'));
+
+    expect(accounts.visited).toBe(1);
+    expect(accounts.has('in-flight')).toBe(true);
   });
 });
