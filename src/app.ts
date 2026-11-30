@@ -6,7 +6,9 @@ import express, {
   type Response,
   type Router,
 } from 'express';
+import type { TrustProxy } from './config.js';
 import { JOIN_UNAVAILABLE_BODY } from './routes/contract-bodies.js';
+import { securityHeaders } from './routes/security-headers.js';
 
 type HealthResponse = {
   status: 'ok';
@@ -14,12 +16,21 @@ type HealthResponse = {
 
 export type AppOptions = {
   readonly routers?: readonly Router[];
+  /**
+   * Express's `trust proxy` (M6): the proxy hops or CIDRs whose
+   * `X-Forwarded-For` sets `req.ip`. Off when absent or `false`, so
+   * `X-Forwarded-For` is ignored and `req.ip` is the socket's address.
+   */
+  readonly trustProxy?: TrustProxy | false;
 };
 
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
+  const trustProxy: TrustProxy | false = options.trustProxy ?? false;
 
   app.disable('x-powered-by');
+  app.set('trust proxy', typeof trustProxy === 'object' ? [...trustProxy] : trustProxy);
+  app.use(securityHeaders);
 
   app.use(
     (
@@ -28,10 +39,13 @@ export function createApp(options: AppOptions = {}): Express {
       next: NextFunction,
     ): void => {
       const startedAt = Date.now();
+      // The path alone (M7): a query string such as ?search= can hold an
+      // e-mail. Read now, since a mounted router rewrites the URL.
+      const path: string = request.path;
 
       response.on('finish', () => {
         console.info(
-          `[HTTP] ${request.method} ${request.originalUrl} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
+          `[HTTP] ${request.method} ${path} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
         );
       });
 
@@ -49,6 +63,11 @@ export function createApp(options: AppOptions = {}): Express {
   for (const router of options.routers ?? []) {
     app.use(router);
   }
+
+  // Express's own 404 would replace the Content-Security-Policy header.
+  app.use((_request: Request, response: Response): void => {
+    response.status(404).end();
+  });
 
   app.use(terminalErrorHandler);
 

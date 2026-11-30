@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { JoinRequestOutcome } from '../domain/join-request.js';
 import type { ListLiveClassesOutcome } from '../domain/live-classes.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
@@ -46,16 +46,12 @@ export function bearerToken(authorization: string | undefined): string | null {
 /**
  * `GET /academy/live-classes` (academy v1) and
  * `POST /academy/live-classes/{id}/join` (live v1). Every answer under
- * `/academy` is `Cache-Control: no-store`. A join failure the domain does not
- * map reaches the app's terminal error handler, which answers the 503 body.
+ * `/academy` is `Cache-Control: no-store`, set by the app's security
+ * headers. A join failure the domain does not map reaches the app's
+ * terminal error handler, which answers the 503 body.
  */
 export function createAcademyRouter(dependencies: AcademyRouteDependencies): Router {
   const router: Router = Router();
-
-  router.use('/academy', (_request: Request, response: Response, next: NextFunction) => {
-    response.set('Cache-Control', 'no-store');
-    next();
-  });
 
   router.get('/academy/live-classes', async (request: Request, response: Response) => {
     const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);

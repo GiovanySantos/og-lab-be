@@ -27,6 +27,70 @@ describe('createApp', () => {
     );
   });
 
+  it('logs the path without its query string, also inside a mounted router (M7)', async () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const inner = Router();
+    inner.get('/accounts', (_request: Request, response: Response) => {
+      response.status(204).end();
+    });
+    const outer = Router();
+    outer.use('/admin', inner);
+
+    await request(createApp({ routers: [outer] }))
+      .get('/admin/accounts?search=ana%40example.com&page=2')
+      .expect(204);
+
+    expect(log.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] GET \/admin\/accounts 204 \d+ms$/)]]);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/ana|example|search|page/);
+  });
+
+  describe('trust proxy (M6)', () => {
+    function echoIp(trustProxy?: Parameters<typeof createApp>[0]): Express {
+      const router = Router();
+      router.get('/ip', (request: Request, response: Response) => {
+        response.status(200).json({ ip: request.ip });
+      });
+
+      return createApp({ routers: [router], ...trustProxy });
+    }
+
+    it('ignores X-Forwarded-For when it is off, so req.ip is the socket address', async () => {
+      const response = await request(echoIp())
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+
+      expect(response.text).toMatch(/^\{"ip":"(::ffff:)?127\.0\.0\.1"\}$/);
+    });
+
+    it('ignores it when trust proxy is false', async () => {
+      const response = await request(echoIp({ trustProxy: false }))
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+
+      expect(response.text).toMatch(/^\{"ip":"(::ffff:)?127\.0\.0\.1"\}$/);
+    });
+
+    it('uses the configured hop with a hop count', async () => {
+      const response = await request(echoIp({ trustProxy: 1 }))
+        .get('/ip')
+        .set('X-Forwarded-For', '198.51.100.9, 203.0.113.7');
+
+      expect(response.body).toEqual({ ip: '203.0.113.7' });
+    });
+
+    it('trusts only the listed CIDRs', async () => {
+      const trusted = await request(echoIp({ trustProxy: ['127.0.0.1/32', '::ffff:127.0.0.1/128'] }))
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+      const untrusted = await request(echoIp({ trustProxy: ['10.0.0.0/8'] }))
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+
+      expect(trusted.body).toEqual({ ip: '203.0.113.7' });
+      expect(untrusted.text).toMatch(/^\{"ip":"(::ffff:)?127\.0\.0\.1"\}$/);
+    });
+  });
+
   it('never sends x-powered-by', async () => {
     const response = await request(createApp()).get('/health');
 
