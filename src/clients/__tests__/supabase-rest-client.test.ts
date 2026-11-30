@@ -1,13 +1,9 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import { sendJson, StandInServer } from '../../__tests__/support/stand-in-server.js';
 import { DeadlineExceededError } from '../../domain/time.js';
-import { SupabaseResponseError } from '../../repositories/supabase-rest-port.js';
+import { SupabaseResponseError, SupabaseRestError } from '../../repositories/supabase-rest-port.js';
 import { CallTimeoutError, NetworkError } from '../http.js';
-import {
-  SUPABASE_CALL_TIMEOUT_MS,
-  SupabaseRestClient,
-  SupabaseRestError,
-} from '../supabase-rest-client.js';
+import { SUPABASE_CALL_TIMEOUT_MS, SupabaseRestClient } from '../supabase-rest-client.js';
 import { systemClock } from '../system-clock.js';
 
 /** A fictitious secret key, the only kind the configuration accepts. */
@@ -120,6 +116,43 @@ describe('SupabaseRestClient', () => {
     expect(request?.body).toBe('{"registrant_id":"r-1"}');
   });
 
+  it('leaves the query string out when there is none', async () => {
+    supabase.handle((_request, response) => {
+      sendJson(response, 200, []);
+    });
+
+    await client.select('live_classes', {}, fixedDeadline());
+
+    expect(supabase.requests[0]?.url).toBe('/rest/v1/live_classes');
+  });
+
+  it('calls a database function with its named arguments and returns its value', async () => {
+    supabase.handle((_request, response) => {
+      sendJson(response, 200, { open: false, reason: 'expired' });
+    });
+
+    await expect(
+      client.rpc('access_context', { p_user: 'u', p_session: 's' }, fixedDeadline()),
+    ).resolves.toEqual({ open: false, reason: 'expired' });
+
+    const [request] = supabase.requests;
+
+    expect(request?.method).toBe('POST');
+    expect(request?.url).toBe('/rest/v1/rpc/access_context');
+    expect(request?.headers['content-type']).toBe('application/json');
+    expect(request?.headers['apikey']).toBe(SERVICE_ROLE_KEY);
+    expect(request?.headers['authorization']).toBeUndefined();
+    expect(JSON.parse(request?.body ?? '')).toEqual({ p_user: 'u', p_session: 's' });
+  });
+
+  it('returns null for a function that answers no content', async () => {
+    supabase.handle((_request, response) => {
+      response.writeHead(204).end();
+    });
+
+    await expect(client.rpc('session_end', {}, fixedDeadline())).resolves.toBeNull();
+  });
+
   it.each([400, 401, 404, 500, 503])(
     'reports a %i answer by its status only',
     async (status) => {
@@ -132,10 +165,32 @@ describe('SupabaseRestClient', () => {
       await expect(pending).rejects.toBeInstanceOf(SupabaseRestError);
       await expect(pending).rejects.toMatchObject({
         status,
+        code: null,
         message: 'The Supabase REST request failed.',
       });
     },
   );
+
+  it.each<{ label: string; body: object | null; code: string | null }>([
+    { label: 'a custom SQLSTATE', body: { code: 'OGA05', message: 'the role set changed', details: 'x' }, code: 'OGA05' },
+    { label: 'a standard SQLSTATE', body: { code: '42501', message: 'permission denied' }, code: '42501' },
+    { label: 'a PostgREST code that is not a SQLSTATE', body: { code: 'PGRST202', message: 'no such function' }, code: null },
+    { label: 'a code that is not a string', body: { code: 5 }, code: null },
+    { label: 'a body that is not an object', body: null, code: null },
+  ])('keeps $label as the error code, never the message', async ({ body, code }) => {
+    supabase.handle((_request, response) => {
+      if (body === null) {
+        response.writeHead(400).end('not json');
+      } else {
+        sendJson(response, 400, body);
+      }
+    });
+
+    const pending = client.rpc('admin_set_account_roles', {}, fixedDeadline());
+
+    await expect(pending).rejects.toMatchObject({ status: 400, code });
+    await expect(pending).rejects.not.toHaveProperty('details');
+  });
 
   it.each<{ method: string; send: (rest: SupabaseRestClient) => Promise<void> }>([
     {

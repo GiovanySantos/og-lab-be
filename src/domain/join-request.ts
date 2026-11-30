@@ -3,7 +3,7 @@ import {
   type JoinLiveClassDependencies,
   type JoinLiveClassResult,
 } from './join-live-class.js';
-import { authenticate, type AccessTokenVerifier } from './students.js';
+import { authenticate, type AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
 
 export type AccountAdmission =
@@ -27,17 +27,19 @@ export interface JoinQueue {
 export type JoinRequestOutcome =
   | JoinLiveClassResult
   | { readonly kind: 'unauthorized' }
+  | { readonly kind: 'password-change-required' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
 export type JoinRequestDependencies = JoinLiveClassDependencies & {
-  readonly verifier: AccessTokenVerifier;
+  readonly authentication: AuthenticationDependencies;
   readonly limiter: AccountJoinLimiter;
   readonly queue: JoinQueue;
 };
 
 /**
- * Checks the token, then this account's limits, then the global caps, and
- * only then joins. Every place taken is freed before the outcome returns.
+ * Checks the token and the access context, then this account's limits, then
+ * the global caps, and only then joins. Every place taken is freed before
+ * the outcome returns.
  */
 export async function requestJoin(
   dependencies: JoinRequestDependencies,
@@ -45,10 +47,14 @@ export async function requestJoin(
   classId: string,
   deadline: Deadline,
 ): Promise<JoinRequestOutcome> {
-  const student = await authenticate(dependencies.verifier, accessToken);
+  const student = await authenticate(dependencies.authentication, accessToken, deadline);
 
   if (student === null) {
     return { kind: 'unauthorized' };
+  }
+
+  if (student.mustChangePassword) {
+    return { kind: 'password-change-required' };
   }
 
   const admission: AccountAdmission = dependencies.limiter.admit(student.id);

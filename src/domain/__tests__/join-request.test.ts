@@ -1,3 +1,4 @@
+import { acceptingAuthentication } from '../../__tests__/support/authentication.js';
 import {
   DURING_LIVE_CLASS,
   LIVE_CLASS,
@@ -10,12 +11,13 @@ import {
   type JoinRequestDependencies,
 } from '../join-request.js';
 import type { LiveClass } from '../live-classes.js';
-import { InvalidAccessTokenError, type Student } from '../students.js';
+import { InvalidAccessTokenError, type AccessRead, type VerifiedToken } from '../students.js';
 import type { Deadline } from '../time.js';
 
 type Doubles = {
   dependencies: JoinRequestDependencies;
-  verify: jest.Mock<Promise<Student>, [string]>;
+  verify: jest.Mock<Promise<VerifiedToken>, [string]>;
+  read: jest.Mock<Promise<AccessRead>, [string, string, Deadline]>;
   admit: jest.Mock<AccountAdmission, [string]>;
   release: jest.Mock<undefined, []>;
   enter: jest.Mock<Promise<() => void>, [Deadline]>;
@@ -24,7 +26,9 @@ type Doubles = {
 };
 
 function doubles(): Doubles {
-  const verify = jest.fn<Promise<Student>, [string]>(() => Promise.resolve(STUDENT));
+  const clock = new ManualClock(DURING_LIVE_CLASS);
+  const authentication = acceptingAuthentication(STUDENT, clock);
+  const { verify, read } = authentication;
   const release = jest.fn<undefined, []>();
   const admit = jest.fn<AccountAdmission, [string]>(() => ({ admitted: true, release }));
   const leave = jest.fn<undefined, []>();
@@ -35,11 +39,11 @@ function doubles(): Doubles {
 
   return {
     dependencies: {
-      verifier: { verify },
+      authentication,
       limiter: { admit },
       queue: { enter },
       catalog: { findById, listNotEndedAt: jest.fn() },
-      clock: new ManualClock(DURING_LIVE_CLASS),
+      clock,
       signer: { sign: () => Promise.resolve('signed.join.token') },
       openMeetingServices: () => ({
         gate: { check: () => Promise.resolve({ passcode: 'k3P9wz' }) },
@@ -50,6 +54,7 @@ function doubles(): Doubles {
       }),
     },
     verify,
+    read,
     admit,
     release,
     enter,
@@ -78,6 +83,31 @@ describe('requestJoin', () => {
     ).resolves.toEqual({ kind: 'unauthorized' });
     expect(subject.admit).not.toHaveBeenCalled();
     expect(subject.enter).not.toHaveBeenCalled();
+  });
+
+  it('answers unauthorized when the access context refuses, before the limits', async () => {
+    const subject = doubles();
+    subject.read.mockResolvedValue({ open: false, reason: 'deactivated' });
+
+    await expect(
+      requestJoin(subject.dependencies, 'token', LIVE_CLASS.id, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'unauthorized' });
+    expect(subject.admit).not.toHaveBeenCalled();
+  });
+
+  it('answers password-change-required while a change is pending, before the limits (L6)', async () => {
+    const subject = doubles();
+    subject.read.mockResolvedValue({
+      open: true,
+      context: { ...STUDENT, mustChangePassword: true },
+      session: { remember: false, startedAt: DURING_LIVE_CLASS, endsAt: DURING_LIVE_CLASS + 60_000 },
+    });
+
+    await expect(
+      requestJoin(subject.dependencies, 'token', LIVE_CLASS.id, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'password-change-required' });
+    expect(subject.admit).not.toHaveBeenCalled();
+    expect(subject.findById).not.toHaveBeenCalled();
   });
 
   it('answers rate-limited for the account before the queue or the catalogue', async () => {

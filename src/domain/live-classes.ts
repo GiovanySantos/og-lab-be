@@ -1,7 +1,11 @@
-import { authenticate, type AccessTokenVerifier } from './students.js';
+import { canAccessLiveClass } from './access.js';
+import { authenticate, type AuthenticationDependencies } from './students.js';
 import type { Clock, Deadline } from './time.js';
 
 export type LiveClassStatus = 'scheduled' | 'live' | 'ended';
+
+/** The id shape the live_classes table's check constraint enforces. */
+export const LIVE_CLASS_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type LiveClass = {
   readonly id: string;
@@ -14,6 +18,8 @@ export type LiveClass = {
   readonly timeZone: string;
   /** Zoom meeting number, digits only; it comes only from the catalogue. */
   readonly meetingNumber: string;
+  /** The roles that may see and join it; none means open to every active account. */
+  readonly roleIds: readonly string[];
 };
 
 export interface LiveClassCatalog {
@@ -23,7 +29,10 @@ export interface LiveClassCatalog {
 }
 
 /** A class is live from its scheduled start until its planned end. */
-export function liveClassStatus(liveClass: LiveClass, instant: number): LiveClassStatus {
+export function liveClassStatus(
+  liveClass: Pick<LiveClass, 'startsAt' | 'endsAt'>,
+  instant: number,
+): LiveClassStatus {
   if (instant < liveClass.startsAt) {
     return 'scheduled';
   }
@@ -41,24 +50,33 @@ export type ListedLiveClass = {
 
 export type ListLiveClassesOutcome =
   | { readonly kind: 'listed'; readonly liveClasses: readonly ListedLiveClass[] }
-  | { readonly kind: 'unauthorized' };
+  | { readonly kind: 'unauthorized' }
+  | { readonly kind: 'password-change-required' };
 
 export type ListLiveClassesDependencies = {
-  readonly verifier: AccessTokenVerifier;
+  readonly authentication: AuthenticationDependencies;
   readonly catalog: LiveClassCatalog;
   readonly clock: Clock;
 };
 
-/** Lists the classes that have not ended, with the status the clock gives. */
+/**
+ * Lists the classes that have not ended and that this account may access,
+ * with the status the clock gives. A restricted class it cannot access is
+ * absent, as if it did not exist (ACESSO-05).
+ */
 export async function listLiveClasses(
   dependencies: ListLiveClassesDependencies,
   accessToken: string | null,
   deadline: Deadline,
 ): Promise<ListLiveClassesOutcome> {
-  const student = await authenticate(dependencies.verifier, accessToken);
+  const student = await authenticate(dependencies.authentication, accessToken, deadline);
 
   if (student === null) {
     return { kind: 'unauthorized' };
+  }
+
+  if (student.mustChangePassword) {
+    return { kind: 'password-change-required' };
   }
 
   const instant: number = dependencies.clock.now();
@@ -71,7 +89,7 @@ export async function listLiveClasses(
   for (const liveClass of catalogue) {
     const status: LiveClassStatus = liveClassStatus(liveClass, instant);
 
-    if (status !== 'ended') {
+    if (status !== 'ended' && canAccessLiveClass(liveClass.roleIds, student.roleIds)) {
       liveClasses.push({
         id: liveClass.id,
         title: liveClass.title,

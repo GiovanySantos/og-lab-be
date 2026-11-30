@@ -1,12 +1,17 @@
 /**
- * The fixed error bodies of the contracts in `contracts/` (og-lab-fe
- * 895efa5). The route tests compare each one with its fixture. They are never
- * shown to the person and never name a cause.
+ * The fixed error bodies of the contracts in `contracts/` (og-lab-fe 895efa5
+ * and 3811a9c). The route tests compare each one with its fixture. They are
+ * never shown to the person and never name a cause.
  */
 export type ErrorBody = { readonly error: string };
 
 /** contracts/auth/v1/unauthorized.json */
 export const UNAUTHORIZED_BODY: ErrorBody = { error: 'Missing or invalid access token.' };
+
+/** contracts/auth/v1/password-change-required.json */
+export const PASSWORD_CHANGE_REQUIRED_BODY: ErrorBody = {
+  error: 'A password change is required.',
+};
 
 /** contracts/academy/v1/live-classes.error.json */
 export const LIVE_CLASSES_UNAVAILABLE_BODY: ErrorBody = {

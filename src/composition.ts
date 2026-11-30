@@ -12,8 +12,10 @@ import { ZoomApiClient } from './clients/zoom-api-client.js';
 import { readLiveConfiguration, type LiveConfiguration } from './config.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
+import type { AuthenticationDependencies } from './domain/students.js';
 import type { Clock } from './domain/time.js';
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
+import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
 import { SupabaseRegistrantStore } from './repositories/supabase-registrant-store.js';
@@ -61,10 +63,14 @@ export function composeLiveClassServices(
     projectUrl: supabase.projectUrl,
     serviceRoleKey: supabase.serviceRoleKey,
   });
-  const verifier = new SupabaseJwtVerifier({ projectUrl: supabase.projectUrl, clock });
+  const authentication: AuthenticationDependencies = {
+    verifier: new SupabaseJwtVerifier({ projectUrl: supabase.projectUrl, clock }),
+    reader: new SupabaseAccessStore(postgrest),
+    clock,
+  };
   const catalog = new SupabaseLiveClassCatalog(postgrest);
   const list: ListLiveClasses = (accessToken, deadline) =>
-    listLiveClasses({ verifier, catalog, clock }, accessToken, deadline);
+    listLiveClasses({ authentication, catalog, clock }, accessToken, deadline);
 
   if (zoom === null) {
     return { listLiveClasses: list, requestJoin: null };
@@ -84,7 +90,7 @@ export function composeLiveClassServices(
     ...infrastructure.zoomUrls,
   });
   const dependencies: JoinRequestDependencies = {
-    verifier,
+    authentication,
     catalog,
     clock,
     limiter: new InMemoryAccountJoinLimiter(clock, {

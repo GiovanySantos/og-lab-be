@@ -42,6 +42,7 @@ export function studentClaims(
     iss: `${projectUrl}/auth/v1`,
     aud: 'authenticated',
     sub: '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55',
+    session_id: '0b7e4c2a-1d3f-4e5a-8b6c-9d0e1f2a3b4c',
     role: 'authenticated',
     is_anonymous: false,
     iat: issuedAt,

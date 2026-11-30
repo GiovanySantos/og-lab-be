@@ -1,19 +1,23 @@
+import { acceptingAuthentication } from '../../__tests__/support/authentication.js';
 import {
+  COHORT_ROLE_ID,
   DURING_LIVE_CLASS,
   ENDED_CLASS,
   LATER_CLASS,
   LIVE_CLASS,
+  MENTORING_ROLE_ID,
   SCHEDULED_CLASS,
   STUDENT,
 } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
 import {
+  LIVE_CLASS_ID,
   liveClassStatus,
   listLiveClasses,
   type LiveClass,
   type LiveClassCatalog,
 } from '../live-classes.js';
-import { InvalidAccessTokenError, type AccessTokenVerifier } from '../students.js';
+import { InvalidAccessTokenError, type AccessContext } from '../students.js';
 import type { Deadline } from '../time.js';
 
 function catalogWith(classes: readonly LiveClass[]): {
@@ -27,9 +31,18 @@ function catalogWith(classes: readonly LiveClass[]): {
   return { catalog: { findById: jest.fn(), listNotEndedAt }, listNotEndedAt };
 }
 
-const acceptingVerifier: AccessTokenVerifier = {
-  verify: () => Promise.resolve(STUDENT),
-};
+function listFor(
+  student: AccessContext,
+  classes: readonly LiveClass[],
+): ReturnType<typeof listLiveClasses> {
+  const clock = new ManualClock(DURING_LIVE_CLASS);
+
+  return listLiveClasses(
+    { authentication: acceptingAuthentication(student, clock), catalog: catalogWith(classes).catalog, clock },
+    'token',
+    fixedDeadline(),
+  );
+}
 
 describe('liveClassStatus', () => {
   it('is scheduled before the start', () => {
@@ -46,24 +59,48 @@ describe('liveClassStatus', () => {
   });
 });
 
+describe('LIVE_CLASS_ID', () => {
+  it('accepts ids of letters, digits, _ and - up to 64 characters', () => {
+    expect(LIVE_CLASS_ID.test('lvc_A-9')).toBe(true);
+    expect(LIVE_CLASS_ID.test('x'.repeat(64))).toBe(true);
+    expect(LIVE_CLASS_ID.test('x'.repeat(65))).toBe(false);
+    expect(LIVE_CLASS_ID.test('lvc 1')).toBe(false);
+  });
+});
+
 describe('listLiveClasses', () => {
   it('answers unauthorized without reading the catalogue when the token is refused', async () => {
+    const clock = new ManualClock(DURING_LIVE_CLASS);
+    const authentication = acceptingAuthentication(STUDENT, clock);
     const { catalog, listNotEndedAt } = catalogWith([LIVE_CLASS]);
-    const verifier: AccessTokenVerifier = {
-      verify: () => Promise.reject(new InvalidAccessTokenError()),
-    };
+    authentication.verify.mockRejectedValue(new InvalidAccessTokenError());
 
     await expect(
-      listLiveClasses(
-        { verifier, catalog, clock: new ManualClock(DURING_LIVE_CLASS) },
-        'token',
-        fixedDeadline(),
-      ),
+      listLiveClasses({ authentication, catalog, clock }, 'token', fixedDeadline()),
     ).resolves.toEqual({ kind: 'unauthorized' });
     expect(listNotEndedAt).not.toHaveBeenCalled();
   });
 
+  it('answers password-change-required without reading the catalogue while a change is pending (L6)', async () => {
+    const clock = new ManualClock(DURING_LIVE_CLASS);
+    const { catalog, listNotEndedAt } = catalogWith([LIVE_CLASS]);
+
+    await expect(
+      listLiveClasses(
+        {
+          authentication: acceptingAuthentication({ ...STUDENT, mustChangePassword: true }, clock),
+          catalog,
+          clock,
+        },
+        'token',
+        fixedDeadline(),
+      ),
+    ).resolves.toEqual({ kind: 'password-change-required' });
+    expect(listNotEndedAt).not.toHaveBeenCalled();
+  });
+
   it('lists live and scheduled classes by start, drops ended ones and reads the catalogue at the clock instant', async () => {
+    const clock = new ManualClock(DURING_LIVE_CLASS);
     const { catalog, listNotEndedAt } = catalogWith([
       LATER_CLASS,
       ENDED_CLASS,
@@ -73,7 +110,7 @@ describe('listLiveClasses', () => {
     const deadline = fixedDeadline();
 
     const outcome = await listLiveClasses(
-      { verifier: acceptingVerifier, catalog, clock: new ManualClock(DURING_LIVE_CLASS) },
+      { authentication: acceptingAuthentication(STUDENT, clock), catalog, clock },
       'token',
       deadline,
     );
@@ -109,17 +146,51 @@ describe('listLiveClasses', () => {
 
   it('orders classes that start together by id', async () => {
     const twin: LiveClass = { ...SCHEDULED_CLASS, id: 'lvc_0a0a0a' };
-    const { catalog } = catalogWith([SCHEDULED_CLASS, twin]);
-
-    const outcome = await listLiveClasses(
-      { verifier: acceptingVerifier, catalog, clock: new ManualClock(DURING_LIVE_CLASS) },
-      'token',
-      fixedDeadline(),
-    );
+    const outcome = await listFor(STUDENT, [SCHEDULED_CLASS, twin]);
 
     expect(outcome.kind === 'listed' && outcome.liveClasses.map(({ id }) => id)).toEqual([
       'lvc_0a0a0a',
       SCHEDULED_CLASS.id,
     ]);
+  });
+
+  describe('the live-class rule (criteria 31 and 33)', () => {
+    const restricted: readonly LiveClass[] = [
+      { ...LIVE_CLASS, roleIds: [COHORT_ROLE_ID] },
+      { ...SCHEDULED_CLASS, roleIds: [COHORT_ROLE_ID, MENTORING_ROLE_ID] },
+      { ...LATER_CLASS, roleIds: [] },
+      { ...ENDED_CLASS, roleIds: [COHORT_ROLE_ID] },
+    ];
+
+    async function listedIds(student: AccessContext): Promise<string[]> {
+      const outcome = await listFor(student, restricted);
+
+      return outcome.kind === 'listed' ? outcome.liveClasses.map(({ id }) => id) : [];
+    }
+
+    it('drops the restricted classes an account holds no role of, keeping the open ones', async () => {
+      await expect(listedIds(STUDENT)).resolves.toEqual([LATER_CLASS.id]);
+    });
+
+    it('lists every class that has not ended for a holder of a role they name', async () => {
+      await expect(listedIds({ ...STUDENT, roleIds: [COHORT_ROLE_ID] })).resolves.toEqual([
+        LIVE_CLASS.id,
+        SCHEDULED_CLASS.id,
+        LATER_CLASS.id,
+      ]);
+    });
+
+    it('lets one shared role of two open the class', async () => {
+      await expect(listedIds({ ...STUDENT, roleIds: [MENTORING_ROLE_ID] })).resolves.toEqual([
+        SCHEDULED_CLASS.id,
+        LATER_CLASS.id,
+      ]);
+    });
+
+    it('gives admin no access by itself', async () => {
+      await expect(
+        listedIds({ ...STUDENT, roleIds: ['00000000-0000-4000-8000-000000000001'], isAdmin: true }),
+      ).resolves.toEqual([LATER_CLASS.id]);
+    });
   });
 });

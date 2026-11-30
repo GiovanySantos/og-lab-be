@@ -1,12 +1,11 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import type { JsonObject, JsonValue } from '../../clients/json.js';
 import type { Deadline } from '../../domain/time.js';
-import {
-  LIVE_CLASS_ID,
-  LIVE_CLASSES_TABLE,
-  SupabaseLiveClassCatalog,
-} from '../supabase-live-class-catalog.js';
+import { LIVE_CLASSES_TABLE, SupabaseLiveClassCatalog } from '../supabase-live-class-catalog.js';
 import { SupabaseResponseError } from '../supabase-rest-port.js';
+
+const COHORT = '5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50';
+const MENTORING = 'a7d3e9b1-4c2f-4a8e-b5d6-0e1f2a3b4c5d';
 
 const ROW: JsonObject = {
   id: 'lvc_4h7q1r',
@@ -15,6 +14,7 @@ const ROW: JsonObject = {
   ends_at: '2026-11-13T00:00:00+00:00',
   time_zone: 'America/Sao_Paulo',
   meeting_number: '84512379061',
+  live_class_roles: [],
 };
 
 function catalogReturning(rows: JsonValue[]): {
@@ -45,11 +45,12 @@ describe('SupabaseLiveClassCatalog', () => {
       endsAt: Date.parse('2026-11-13T00:00:00Z'),
       timeZone: 'America/Sao_Paulo',
       meetingNumber: '84512379061',
+      roleIds: [],
     });
     expect(select).toHaveBeenCalledWith(
       'live_classes',
       {
-        select: 'id,title,starts_at,ends_at,time_zone,meeting_number',
+        select: 'id,title,starts_at,ends_at,time_zone,meeting_number,live_class_roles(role_id)',
         id: 'eq.lvc_4h7q1r',
         limit: '1',
       },
@@ -73,9 +74,45 @@ describe('SupabaseLiveClassCatalog', () => {
     },
   );
 
-  it('accepts ids of letters, digits, _ and - up to 64 characters', () => {
-    expect(LIVE_CLASS_ID.test('lvc_A-9')).toBe(true);
-    expect(LIVE_CLASS_ID.test('x'.repeat(64))).toBe(true);
+  it('reads the embedded roles as distinct, sorted ids', async () => {
+    const { catalog } = catalogReturning([
+      {
+        ...ROW,
+        live_class_roles: [{ role_id: MENTORING }, { role_id: COHORT }, { role_id: MENTORING }],
+      },
+    ]);
+
+    await expect(catalog.findById('lvc_4h7q1r', fixedDeadline())).resolves.toMatchObject({
+      roleIds: [COHORT, MENTORING],
+    });
+  });
+
+  it.each<{ label: string; embed: JsonValue | undefined }>([
+    { label: 'missing', embed: undefined },
+    { label: 'null', embed: null },
+    { label: 'an object', embed: { role_id: COHORT } },
+    { label: 'a string', embed: COHORT },
+    { label: 'an array of strings', embed: [COHORT] },
+    { label: 'an item with no role id', embed: [{}] },
+    { label: 'an item whose role id is not a UUID', embed: [{ role_id: 'turma' }] },
+    { label: 'an item whose role id is a number', embed: [{ role_id: 7 }] },
+  ])('fails closed when the roles embed is $label, never reading it as open (M2)', async ({ embed }) => {
+    const row: JsonObject = { ...ROW };
+
+    if (embed === undefined) {
+      Reflect.deleteProperty(row, 'live_class_roles');
+    } else {
+      row['live_class_roles'] = embed;
+    }
+
+    const { catalog } = catalogReturning([row]);
+
+    await expect(catalog.findById('lvc_4h7q1r', fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+    await expect(catalog.listNotEndedAt(0, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
   });
 
   it('lists the classes whose planned end is after the instant, by start', async () => {
@@ -89,7 +126,7 @@ describe('SupabaseLiveClassCatalog', () => {
     expect(select).toHaveBeenCalledWith(
       'live_classes',
       {
-        select: 'id,title,starts_at,ends_at,time_zone,meeting_number',
+        select: 'id,title,starts_at,ends_at,time_zone,meeting_number,live_class_roles(role_id)',
         ends_at: 'gt.2026-11-12T22:30:00.000Z',
         order: 'starts_at.asc,id.asc',
       },

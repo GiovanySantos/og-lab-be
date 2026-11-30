@@ -1,5 +1,5 @@
-import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
-import type { LiveClass, LiveClassCatalog } from '../domain/live-classes.js';
+import { asArray, asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import { LIVE_CLASS_ID, type LiveClass, type LiveClassCatalog } from '../domain/live-classes.js';
 import type { Deadline } from '../domain/time.js';
 import { SupabaseResponseError } from './supabase-rest-port.js';
 
@@ -12,11 +12,14 @@ export interface LiveClassRows {
 }
 
 export const LIVE_CLASSES_TABLE = 'live_classes';
-const COLUMNS = 'id,title,starts_at,ends_at,time_zone,meeting_number';
-/** The id shape the table's check constraint enforces. */
-export const LIVE_CLASS_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * The class's roles come in the same call, embedded through the
+ * live_class_roles foreign key, so the rule never reads a stale set.
+ */
+const COLUMNS = 'id,title,starts_at,ends_at,time_zone,meeting_number,live_class_roles(role_id)';
 /** Zoom ids are int64 and can pass 10 digits, so they stay strings. */
 const MEETING_NUMBER = /^[0-9]{9,}$/;
+const ROLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * The class catalogue, read from the `live_classes` table under the service
@@ -114,7 +117,32 @@ function toLiveClass(row: JsonValue): LiveClass {
     throw new SupabaseResponseError();
   }
 
-  return { id, title, startsAt, endsAt, timeZone, meetingNumber };
+  return { id, title, startsAt, endsAt, timeZone, meetingNumber, roleIds: roleIdsOf(object) };
+}
+
+/**
+ * The embedded roles. A missing embed, `null`, a value that is not an array,
+ * or an item that is not an object with a role id fails the read (M2): it
+ * never reads as «no roles», which would open the class.
+ */
+function roleIdsOf(object: JsonObject): readonly string[] {
+  const embedded: JsonValue[] | null = asArray(object['live_class_roles']);
+
+  if (embedded === null) {
+    throw new SupabaseResponseError();
+  }
+
+  const roleIds: string[] = embedded.map((item) => {
+    const roleId: JsonValue | undefined = asObject(item)?.['role_id'];
+
+    if (typeof roleId !== 'string' || !ROLE_ID.test(roleId)) {
+      throw new SupabaseResponseError();
+    }
+
+    return roleId;
+  });
+
+  return [...new Set(roleIds)].sort();
 }
 
 function instantOf(value: string | null): number | null {

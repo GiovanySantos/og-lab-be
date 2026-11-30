@@ -61,12 +61,12 @@ describe('SupabaseJwtVerifier', () => {
     });
   });
 
-  it('returns the student by sub with the display name from app_metadata', async () => {
+  it('returns the account by sub and the session by session_id', async () => {
     const token = await signToken(keys, studentClaims(supabase.origin));
 
     await expect(verifier.verify(token)).resolves.toEqual({
-      id: '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55',
-      displayName: 'Ana Souza',
+      userId: '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55',
+      sessionId: '0b7e4c2a-1d3f-4e5a-8b6c-9d0e1f2a3b4c',
     });
     expect(supabase.requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
       `GET ${JWKS_PATH}`,
@@ -82,22 +82,11 @@ describe('SupabaseJwtVerifier', () => {
     expect(supabase.requests).toHaveLength(1);
   });
 
-  it.each<{ label: string; overrides: JWTPayload; omit?: string[] }>([
-    { label: 'no app_metadata', overrides: {}, omit: ['app_metadata'] },
-    { label: 'app_metadata that is not an object', overrides: { app_metadata: 'Ana' } },
-    { label: 'app_metadata with no display name', overrides: { app_metadata: { provider: 'email' } } },
-    { label: 'a display name that is not a string', overrides: { app_metadata: { display_name: 7 } } },
-  ])('returns no display name for $label', async ({ overrides, omit }) => {
-    const token = await signToken(keys, studentClaims(supabase.origin, overrides, omit));
-
-    await expect(verifier.verify(token)).resolves.toMatchObject({ displayName: null });
-  });
-
-  it('ignores a role and a name claimed in user_metadata', async () => {
+  it('reads no name, role or e-mail from the claims, whatever app_metadata and user_metadata say', async () => {
     const claimsName = await signToken(
       keys,
       studentClaims(supabase.origin, {
-        app_metadata: { provider: 'email' },
+        app_metadata: { provider: 'email', display_name: 'Professor', roles: ['admin'] },
         user_metadata: { display_name: 'Professor', role: 'service_role' },
       }),
     );
@@ -109,7 +98,10 @@ describe('SupabaseJwtVerifier', () => {
       }),
     );
 
-    await expect(verifier.verify(claimsName)).resolves.toMatchObject({ displayName: null });
+    await expect(verifier.verify(claimsName)).resolves.toEqual({
+      userId: '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55',
+      sessionId: '0b7e4c2a-1d3f-4e5a-8b6c-9d0e1f2a3b4c',
+    });
     await expect(verifier.verify(claimsRole)).rejects.toBeInstanceOf(InvalidAccessTokenError);
   });
 
@@ -125,6 +117,12 @@ describe('SupabaseJwtVerifier', () => {
     { label: 'no is_anonymous', overrides: {}, omit: ['is_anonymous'] },
     { label: 'no sub', overrides: {}, omit: ['sub'] },
     { label: 'an empty sub', overrides: { sub: '' } },
+    { label: 'a sub that is not a UUID', overrides: { sub: 'ana' } },
+    { label: 'an upper-case sub', overrides: { sub: '6F1C2B9A-4D3E-4A51-9B7C-2E8F0A1D3C55' } },
+    { label: 'no session_id', overrides: {}, omit: ['session_id'] },
+    { label: 'an empty session_id', overrides: { session_id: '' } },
+    { label: 'a session_id that is not a string', overrides: { session_id: 7 } },
+    { label: 'a session_id that is not a UUID', overrides: { session_id: 'session-1' } },
   ])('refuses $label', async ({ overrides, omit }) => {
     const token = await signToken(keys, studentClaims(supabase.origin, overrides, omit));
 

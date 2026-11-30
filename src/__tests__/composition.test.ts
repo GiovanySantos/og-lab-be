@@ -54,6 +54,7 @@ const CATALOGUE: JsonObject[] = [
     ends_at: '2026-11-13T00:00:00+00:00',
     time_zone: 'America/Sao_Paulo',
     meeting_number: MEETING,
+    live_class_roles: [],
   },
   {
     id: 'lvc_8n2w5t',
@@ -62,6 +63,7 @@ const CATALOGUE: JsonObject[] = [
     ends_at: '2026-11-16T23:00:00+00:00',
     time_zone: 'America/Sao_Paulo',
     meeting_number: '84512379062',
+    live_class_roles: [],
   },
   {
     id: 'lvc_3x6z9y',
@@ -70,8 +72,24 @@ const CATALOGUE: JsonObject[] = [
     ends_at: '2026-11-21T01:00:00+00:00',
     time_zone: 'America/Sao_Paulo',
     meeting_number: '84512379063',
+    live_class_roles: [],
   },
 ];
+
+/** access_context's answer for the student's open session, read on every request. */
+function openContext(overrides: JsonObject = {}): JsonObject {
+  return {
+    open: true,
+    email: 'ana@example.com',
+    displayName: 'Ana Souza',
+    roleIds: [],
+    mustChangePassword: false,
+    remember: false,
+    startedAt: new Date(NOW - 60_000).toISOString(),
+    endsAt: new Date(NOW + 7 * 86_400_000 - 60_000).toISOString(),
+    ...overrides,
+  };
+}
 
 const MEETING_SETTINGS: JsonObject = {
   approval_type: 1,
@@ -102,19 +120,20 @@ function eqValue(params: URLSearchParams, name: string): string | null {
   return params.get(name)?.replace(/^eq\./, '') ?? null;
 }
 
-/** Supabase: the JWKS, and the two tables behind PostgREST. */
+/** Supabase: the JWKS, the access context and the two tables behind PostgREST. */
 function serveSupabase(
   supabase: StandInServer,
   keys: SigningKeys,
   registrants: Map<string, JsonObject>,
   journal: string[],
+  context: () => JsonObject,
 ): void {
   supabase.handle((recorded, response) => {
     if (!recorded.url.startsWith('/auth/v1/')) {
       journal.push(`${recorded.method} ${recorded.url.split('?')[0] ?? ''}`);
     }
 
-    void answerSupabase(recorded, response, keys, registrants);
+    void answerSupabase(recorded, response, keys, registrants, context);
   });
 }
 
@@ -123,6 +142,7 @@ async function answerSupabase(
   response: ServerResponse,
   keys: SigningKeys,
   registrants: Map<string, JsonObject>,
+  context: () => JsonObject,
 ): Promise<void> {
   const path = recorded.url.split('?')[0];
   const params = query(recorded);
@@ -130,6 +150,8 @@ async function answerSupabase(
 
   if (path === '/auth/v1/.well-known/jwks.json') {
     sendJson(response, 200, { keys: [keys.publicJwk] });
+  } else if (path === '/rest/v1/rpc/access_context') {
+    sendJson(response, 200, context());
   } else if (path === '/rest/v1/live_classes') {
     const id = eqValue(params, 'id');
 
@@ -257,6 +279,21 @@ function slowFetch(clock: ManualClock, calls: string[]): HttpFetch {
   return (url, init) =>
     new Promise((resolve, reject) => {
       calls.push(`${init.method} ${new URL(url).pathname}`);
+
+      // The access context answers at once, so the join's own calls fill the deadline.
+      if (url.includes('/rest/v1/rpc/access_context')) {
+        resolve(
+          fakeResponse(
+            200,
+            openContext({
+              startedAt: new Date(clock.now() - 60_000).toISOString(),
+              endsAt: new Date(clock.now() + 86_400_000).toISOString(),
+            }),
+          ),
+        );
+        return;
+      }
+
       const timer = clock.setTimer(3_900, () => {
         if (url.includes('/rest/v1/live_classes')) {
           resolve(
@@ -298,6 +335,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
   let zoomOverride: ZoomOverride | null;
   let logged: string[];
   let journal: string[];
+  let context: JsonObject;
 
   beforeAll(async () => {
     keys = await createSigningKeys();
@@ -310,7 +348,8 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     meeting = MEETING_BODY;
     zoomOverride = null;
     journal = [];
-    serveSupabase(supabase, keys, registrants, journal);
+    context = openContext();
+    serveSupabase(supabase, keys, registrants, journal, () => context);
     serveZoom(
       zoom,
       () => meeting,
@@ -452,6 +491,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       video_webrtc_mode: 1,
     });
     expect(vendorCalls()).toEqual([
+      'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
@@ -509,6 +549,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expectJoinFixture(response);
     expect(response.body).toMatchObject({ join: { registrantToken: REGISTRANT_TOKEN } });
     expect(vendorCalls()).toEqual([
+      'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
@@ -570,22 +611,24 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       label: 'an unknown class',
       id: 'lvc_unknown',
       fixture: fixtures.joinNotFound,
-      metadata: undefined,
+      displayName: 'Ana Souza',
     },
     {
       label: 'a class that is not live',
       id: 'lvc_8n2w5t',
       fixture: fixtures.joinNotLive,
-      metadata: undefined,
+      displayName: 'Ana Souza',
     },
     {
       label: 'an account with no display name',
       id: 'lvc_4h7q1r',
       fixture: fixtures.joinForbidden,
-      metadata: { provider: 'email' },
+      displayName: null,
     },
-  ])('refuses $label with no Zoom call', async ({ id, fixture, metadata }) => {
-    const accessToken = await token(metadata === undefined ? {} : { app_metadata: metadata });
+  ])('refuses $label with no Zoom call', async ({ id, fixture, displayName }) => {
+    context = openContext({ displayName });
+    // The token's own claim is never read: the name comes from the database.
+    const accessToken = await token();
     const response = await request(app())
       .post(`/academy/live-classes/${id}/join`)
       .set('Authorization', `Bearer ${accessToken}`);
@@ -594,18 +637,50 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(zoom.requests).toEqual([]);
   });
 
+  it('answers 403 password-change-required on the list and the join while a change is pending (L6)', async () => {
+    context = openContext({ mustChangePassword: true });
+    const accessToken = await token();
+    const composed = app();
+
+    expectErrorFixture(
+      await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${accessToken}`),
+      fixtures.passwordChangeRequired,
+    );
+    expectErrorFixture(
+      await request(composed)
+        .post('/academy/live-classes/lvc_4h7q1r/join')
+        .set('Authorization', `Bearer ${accessToken}`),
+      fixtures.passwordChangeRequired,
+    );
+    expect(vendorCalls()).toEqual(['POST /rest/v1/rpc/access_context', 'POST /rest/v1/rpc/access_context']);
+  });
+
+  it.each([
+    { label: 'an inactive account', answer: { open: false, reason: 'deactivated' } },
+    { label: 'a session with no open registry row', answer: { open: false, reason: 'expired' } },
+  ])('answers 401 to $label, read from the database on this request', async ({ answer }) => {
+    context = answer;
+
+    expectErrorFixture(
+      await request(app())
+        .get('/academy/live-classes')
+        .set('Authorization', `Bearer ${await token()}`),
+      fixtures.unauthorized,
+    );
+    expect(vendorCalls()).toEqual(['POST /rest/v1/rpc/access_context']);
+  });
+
   it("forbids a display name longer than Zoom's first_name allows, with no registrant POST", async () => {
     const longName = `Ana ${'Souza'.repeat(13)}`;
+    context = openContext({ displayName: longName });
     const response = await request(app())
       .post('/academy/live-classes/lvc_4h7q1r/join')
-      .set(
-        'Authorization',
-        `Bearer ${await token({ app_metadata: { provider: 'email', display_name: longName } })}`,
-      );
+      .set('Authorization', `Bearer ${await token()}`);
 
     expect(longName).toHaveLength(69);
     expectErrorFixture(response, fixtures.joinForbidden);
     expect(vendorCalls()).toEqual([
+      'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
@@ -751,6 +826,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
     expectErrorFixture(response, fixtures.joinUnavailable);
     expect(calls).toEqual([
+      'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
@@ -987,13 +1063,14 @@ describe('composeLiveClassServices', () => {
       }
     })();
 
-    await until(() => calls.length > 0);
+    await until(() => calls.length > 1);
 
-    expect(calls).toEqual(['GET /rest/v1/live_classes']);
+    expect(calls).toEqual(['POST /rest/v1/rpc/access_context', 'GET /rest/v1/live_classes']);
 
     await clock.advance(14_999);
     expect(settled).toBe('pending');
     expect(calls).toEqual([
+      'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
@@ -1009,9 +1086,9 @@ describe('composeLiveClassServices', () => {
     const second = join(accessToken, 'lvc_4h7q1r', startDeadline(clock, 15_000));
     const outcome = expect(second).rejects.toBeInstanceOf(DeadlineExceededError);
 
-    await until(() => calls.length > 4);
+    await until(() => calls.length > 6);
 
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(7);
     await clock.advance(15_000);
     await outcome;
   });

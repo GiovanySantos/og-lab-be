@@ -9,6 +9,7 @@ import {
   JOIN_RATE_LIMITED_BODY,
   JOIN_UNAVAILABLE_BODY,
   LIVE_CLASSES_UNAVAILABLE_BODY,
+  PASSWORD_CHANGE_REQUIRED_BODY,
   UNAUTHORIZED_BODY,
 } from './contract-bodies.js';
 import { formatInTimeZone } from './zoned-time.js';
@@ -69,6 +70,11 @@ export function createAcademyRouter(dependencies: AcademyRouteDependencies): Rou
 
       if (outcome.kind === 'unauthorized') {
         response.status(401).json(UNAUTHORIZED_BODY);
+        return;
+      }
+
+      if (outcome.kind === 'password-change-required') {
+        response.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
         return;
       }
 
@@ -140,6 +146,9 @@ function sendJoinOutcome(response: Response, outcome: JoinRequestOutcome): void 
     }
     case 'unauthorized':
       response.status(401).json(UNAUTHORIZED_BODY);
+      return;
+    case 'password-change-required':
+      response.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
       return;
     case 'forbidden':
       response.status(403).json(JOIN_FORBIDDEN_BODY);

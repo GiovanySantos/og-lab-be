@@ -29,6 +29,7 @@ import {
   JOIN_RATE_LIMITED_BODY,
   JOIN_UNAVAILABLE_BODY,
   LIVE_CLASSES_UNAVAILABLE_BODY,
+  PASSWORD_CHANGE_REQUIRED_BODY,
   UNAUTHORIZED_BODY,
 } from '../contract-bodies.js';
 
@@ -82,6 +83,7 @@ function appWith(
 describe('contract bodies', () => {
   it('match the fixtures copied from og-lab-fe', () => {
     expect(UNAUTHORIZED_BODY).toEqual(fixtures.unauthorized.body);
+    expect(PASSWORD_CHANGE_REQUIRED_BODY).toEqual(fixtures.passwordChangeRequired.body);
     expect(LIVE_CLASSES_UNAVAILABLE_BODY).toEqual(fixtures.liveClassesError.body);
     expect(JOIN_FORBIDDEN_BODY).toEqual(fixtures.joinForbidden.body);
     expect(JOIN_NOT_FOUND_BODY).toEqual(fixtures.joinNotFound.body);
@@ -104,6 +106,26 @@ describe('bearerToken', () => {
     { header: 'Bearer abc def', token: null },
   ])('reads $header as $token', ({ header, token }) => {
     expect(bearerToken(header)).toBe(token);
+  });
+});
+
+describe('a pending password change (L6)', () => {
+  it('answers the list with the auth contract\'s 403', async () => {
+    const list: ListLiveClasses = () => Promise.resolve({ kind: 'password-change-required' });
+
+    expectErrorFixture(
+      await request(appWith({ listLiveClasses: list })).get('/academy/live-classes'),
+      fixtures.passwordChangeRequired,
+    );
+  });
+
+  it('answers the join with the auth contract\'s 403, not the join\'s', async () => {
+    const join: RequestJoin = () => Promise.resolve({ kind: 'password-change-required' });
+
+    expectErrorFixture(
+      await request(appWith({ requestJoin: join })).post(JOIN_PATH),
+      fixtures.passwordChangeRequired,
+    );
   });
 });
 

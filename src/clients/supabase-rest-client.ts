@@ -1,16 +1,9 @@
 import type { Clock, Deadline } from '../domain/time.js';
-import { SupabaseResponseError } from '../repositories/supabase-rest-port.js';
+import { SupabaseResponseError, SupabaseRestError } from '../repositories/supabase-rest-port.js';
 import { timedCall, type HttpFetch, type HttpRequest, type HttpResult } from './http.js';
-import { asArray, type JsonObject, type JsonValue } from './json.js';
+import { asArray, asObject, type JsonObject, type JsonValue } from './json.js';
 
 export const SUPABASE_CALL_TIMEOUT_MS = 4_000;
-
-/** A PostgREST answer outside 2xx; only the status is kept. */
-export class SupabaseRestError extends Error {
-  public constructor(public readonly status: number) {
-    super('The Supabase REST request failed.');
-  }
-}
 
 export type SupabaseRestClientOptions = {
   readonly fetch: HttpFetch;
@@ -24,8 +17,9 @@ export type SupabaseRestClientOptions = {
 
 /**
  * Plain `fetch` access to PostgREST under the service role. It implements
- * the repositories' row ports, and a select whose body is not an array fails
- * with their `SupabaseResponseError`.
+ * the repositories' row and function ports; a select whose body is not an
+ * array fails with their `SupabaseResponseError`, and an answer outside 2xx
+ * with their `SupabaseRestError`.
  */
 export class SupabaseRestClient {
   private readonly timeoutMs: number;
@@ -40,7 +34,7 @@ export class SupabaseRestClient {
     deadline: Deadline,
   ): Promise<JsonValue[]> {
     const result: HttpResult = await this.send(
-      table,
+      encodeURIComponent(table),
       query,
       { method: 'GET', headers: this.headers({}) },
       deadline,
@@ -62,7 +56,7 @@ export class SupabaseRestClient {
     deadline: Deadline,
   ): Promise<void> {
     await this.send(
-      table,
+      encodeURIComponent(table),
       { on_conflict: onConflict },
       {
         method: 'POST',
@@ -83,7 +77,7 @@ export class SupabaseRestClient {
     deadline: Deadline,
   ): Promise<void> {
     await this.send(
-      table,
+      encodeURIComponent(table),
       filters,
       {
         method: 'PATCH',
@@ -95,6 +89,26 @@ export class SupabaseRestClient {
       },
       deadline,
     );
+  }
+
+  /**
+   * Calls a database function with named arguments and returns its result:
+   * PostgREST answers a function's JSON or scalar value as the body, and
+   * nothing (`null`) for a function with no result.
+   */
+  public async rpc(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
+    const result: HttpResult = await this.send(
+      `rpc/${encodeURIComponent(fn)}`,
+      {},
+      {
+        method: 'POST',
+        headers: this.headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(args),
+      },
+      deadline,
+    );
+
+    return result.body;
   }
 
   /**
@@ -111,12 +125,13 @@ export class SupabaseRestClient {
   }
 
   private async send(
-    table: string,
+    path: string,
     query: Readonly<Record<string, string>>,
     request: HttpRequest,
     deadline: Deadline,
   ): Promise<HttpResult> {
-    const url = `${this.options.projectUrl}/rest/v1/${encodeURIComponent(table)}?${new URLSearchParams(query).toString()}`;
+    const search: string = new URLSearchParams(query).toString();
+    const url = `${this.options.projectUrl}/rest/v1/${path}${search === '' ? '' : `?${search}`}`;
     const result: HttpResult = await timedCall(
       this.options.fetch,
       this.options.clock,
@@ -127,7 +142,9 @@ export class SupabaseRestClient {
     );
 
     if (result.status < 200 || result.status > 299) {
-      throw new SupabaseRestError(result.status);
+      const code: JsonValue | undefined = asObject(result.body)?.['code'];
+
+      throw new SupabaseRestError(result.status, typeof code === 'string' ? code : null);
     }
 
     return result;

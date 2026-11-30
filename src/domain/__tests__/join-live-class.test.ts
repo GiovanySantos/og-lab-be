@@ -1,7 +1,9 @@
 import {
+  COHORT_ROLE_ID,
   DURING_LIVE_CLASS,
   ENDED_CLASS,
   LIVE_CLASS,
+  MENTORING_ROLE_ID,
   SCHEDULED_CLASS,
   STUDENT,
 } from '../../__tests__/support/live-class-fixtures.js';
@@ -115,7 +117,7 @@ describe('joinLiveClass', () => {
       joinLiveClass(
         subject.dependencies,
         LIVE_CLASS.id,
-        { id: STUDENT.id, displayName },
+        { id: STUDENT.id, displayName, roleIds: [] },
         fixedDeadline(),
       ),
     ).resolves.toEqual({ kind: 'forbidden' });
@@ -147,6 +149,60 @@ describe('joinLiveClass', () => {
     await expect(
       joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, fixedDeadline()),
     ).rejects.toBe(failure);
+  });
+
+  describe('a restricted class (M1, criterion 31)', () => {
+    it.each([
+      { label: 'live', liveClass: { ...LIVE_CLASS, roleIds: [COHORT_ROLE_ID] } },
+      { label: 'scheduled', liveClass: { ...SCHEDULED_CLASS, roleIds: [COHORT_ROLE_ID] } },
+      { label: 'ended', liveClass: { ...ENDED_CLASS, roleIds: [COHORT_ROLE_ID] } },
+    ])('answers not-found to a non-holder while $label, as an unknown id does', async ({ liveClass }) => {
+      const subject = doubles(liveClass);
+
+      await expect(
+        joinLiveClass(subject.dependencies, liveClass.id, STUDENT, fixedDeadline()),
+      ).resolves.toEqual({ kind: 'not-found' });
+      expect(subject.openMeetingServices).not.toHaveBeenCalled();
+    });
+
+    it('answers not-found to a non-holder with no display name, not forbidden', async () => {
+      const subject = doubles({ ...LIVE_CLASS, roleIds: [COHORT_ROLE_ID] });
+
+      await expect(
+        joinLiveClass(
+          subject.dependencies,
+          LIVE_CLASS.id,
+          { id: STUDENT.id, displayName: null, roleIds: [MENTORING_ROLE_ID] },
+          fixedDeadline(),
+        ),
+      ).resolves.toEqual({ kind: 'not-found' });
+    });
+
+    it('answers a holder as any open class: not-live while scheduled', async () => {
+      const subject = doubles({ ...SCHEDULED_CLASS, roleIds: [COHORT_ROLE_ID] });
+
+      await expect(
+        joinLiveClass(
+          subject.dependencies,
+          SCHEDULED_CLASS.id,
+          { ...STUDENT, roleIds: [COHORT_ROLE_ID] },
+          fixedDeadline(),
+        ),
+      ).resolves.toEqual({ kind: 'not-live' });
+    });
+
+    it('joins a holder while live', async () => {
+      const subject = doubles({ ...LIVE_CLASS, roleIds: [COHORT_ROLE_ID, MENTORING_ROLE_ID] });
+
+      const outcome = await joinLiveClass(
+        subject.dependencies,
+        LIVE_CLASS.id,
+        { ...STUDENT, roleIds: [MENTORING_ROLE_ID] },
+        fixedDeadline(),
+      );
+
+      expect(outcome.kind).toBe('joined');
+    });
   });
 
   it('does not register when the meeting check fails', async () => {

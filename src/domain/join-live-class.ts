@@ -3,7 +3,8 @@ import {
   type LiveClass,
   type LiveClassCatalog,
 } from './live-classes.js';
-import type { Student } from './students.js';
+import { canAccessLiveClass } from './access.js';
+import type { AccessContext } from './students.js';
 import type { Clock, Deadline } from './time.js';
 
 /** What the room needs to join the class's Zoom meeting. */
@@ -81,10 +82,19 @@ export type JoinLiveClassResult =
   | { readonly kind: 'not-live' }
   | { readonly kind: 'forbidden' };
 
+/** The account joining: who it is, its display name and its roles. */
+export type Joiner = Pick<AccessContext, 'id' | 'displayName' | 'roleIds'>;
+
+/**
+ * Joins a class the account may access. The access check runs right after
+ * the class is found (M1): a class this account cannot access answers
+ * not-found, as an unknown id does, whatever its status and whether or not
+ * the account has a display name (ACESSO-05, ACESSO-07).
+ */
 export async function joinLiveClass(
   dependencies: JoinLiveClassDependencies,
   classId: string,
-  student: Student,
+  student: Joiner,
   deadline: Deadline,
 ): Promise<JoinLiveClassResult> {
   const liveClass: LiveClass | null = await dependencies.catalog.findById(
@@ -92,7 +102,7 @@ export async function joinLiveClass(
     deadline,
   );
 
-  if (liveClass === null) {
+  if (liveClass === null || !canAccessLiveClass(liveClass.roleIds, student.roleIds)) {
     return { kind: 'not-found' };
   }
 

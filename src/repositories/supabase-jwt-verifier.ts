@@ -2,7 +2,7 @@ import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type RemoteJWKS
 import {
   InvalidAccessTokenError,
   type AccessTokenVerifier,
-  type Student,
+  type VerifiedToken,
 } from '../domain/students.js';
 import type { Clock } from '../domain/time.js';
 
@@ -50,12 +50,15 @@ const TOKEN_ERRORS = [
   errors.JWKSMultipleMatchingKeys,
 ];
 
+/** Supabase user and session ids are lower-case UUIDs. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /**
  * Verifies Supabase Auth access tokens against the project's JWKS: ES256
  * only, the project's issuer, the `authenticated` audience and an `exp`. It
- * authorizes by `sub` alone and reads the display name only from
- * `app_metadata`, which only the service role writes; it never reads `email`
- * or `user_metadata`.
+ * returns the `sub` and the `session_id` alone: the display name, the status
+ * and the roles come from the database on each request, never from a claim
+ * (auth layer spec, «Single auth point»).
  */
 export class SupabaseJwtVerifier implements AccessTokenVerifier {
   private readonly issuer: string;
@@ -72,7 +75,7 @@ export class SupabaseJwtVerifier implements AccessTokenVerifier {
     });
   }
 
-  public async verify(accessToken: string): Promise<Student> {
+  public async verify(accessToken: string): Promise<VerifiedToken> {
     let payload: JWTPayload;
 
     try {
@@ -80,7 +83,7 @@ export class SupabaseJwtVerifier implements AccessTokenVerifier {
         algorithms: ['ES256'],
         issuer: this.issuer,
         audience: 'authenticated',
-        requiredClaims: ['exp', 'sub'],
+        requiredClaims: ['exp', 'sub', 'session_id'],
         currentDate: new Date(this.options.clock.now()),
       }));
     } catch (error) {
@@ -92,25 +95,19 @@ export class SupabaseJwtVerifier implements AccessTokenVerifier {
     }
 
     const { sub } = payload;
+    const sessionId = payload['session_id'];
 
     if (
       payload['role'] !== 'authenticated' ||
       payload['is_anonymous'] !== false ||
       typeof sub !== 'string' ||
-      sub === ''
+      !UUID.test(sub) ||
+      typeof sessionId !== 'string' ||
+      !UUID.test(sessionId)
     ) {
       throw new InvalidAccessTokenError();
     }
 
-    const appMetadata = payload['app_metadata'];
-    const displayName =
-      typeof appMetadata === 'object' &&
-      appMetadata !== null &&
-      'display_name' in appMetadata &&
-      typeof appMetadata.display_name === 'string'
-        ? appMetadata.display_name
-        : null;
-
-    return { id: sub, displayName };
+    return { userId: sub, sessionId };
   }
 }
