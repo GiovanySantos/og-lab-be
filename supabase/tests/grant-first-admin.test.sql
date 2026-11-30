@@ -5,14 +5,17 @@
 
 begin;
 
-select plan(16);
+select plan(18);
 
 insert into auth.users (id, email, raw_app_meta_data, created_at, updated_at) values
   ('a4000000-0000-4000-8000-000000000001', 'first.pgtap@example.com', '{"display_name":"Primeira Admin"}', now(), now()),
-  ('a4000000-0000-4000-8000-000000000002', 'paused.pgtap@example.com', '{"display_name":"Admin Pausada"}', now(), now());
+  ('a4000000-0000-4000-8000-000000000002', 'paused.pgtap@example.com', '{"display_name":"Admin Pausada"}', now(), now()),
+  ('a4000000-0000-4000-8000-000000000003', 'banned.pgtap@example.com', '{"display_name":"Conta Desativada"}', now(), now());
 
--- An inactive admin with no pending change.
-insert into public.account_status (user_id, is_active) values ('a4000000-0000-4000-8000-000000000002', false);
+-- An inactive admin with no pending change, and an inactive account without admin.
+insert into public.account_status (user_id, is_active) values
+  ('a4000000-0000-4000-8000-000000000002', false),
+  ('a4000000-0000-4000-8000-000000000003', false);
 insert into public.user_roles (user_id, role_id) values
   ('a4000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001');
 
@@ -105,21 +108,35 @@ select is(
   'the account still has no pending change'
 );
 
-select is(
-  public.operator_grant_admin('paused.pgtap@example.com'),
-  'activated',
-  'an inactive admin is activated'
+-- L7 (20261130130100): an inactive account keeps its GoTrue ban, which only
+-- «Reativar» lifts, so the grant refuses it and changes nothing.
+select throws_ok(
+  $$ select public.operator_grant_admin('paused.pgtap@example.com') $$,
+  '55000',
+  'the account is inactive, and its GoTrue ban would remain',
+  'an inactive admin is refused with a clear message'
 );
 select is(
   (select row(is_active, must_change_password)::text from public.account_status
    where user_id = 'a4000000-0000-4000-8000-000000000002'),
-  row(true, false)::text,
-  'and gets no change armed'
+  row(false, false)::text,
+  'and stays inactive, with no change armed'
+);
+select throws_ok(
+  $$ select public.operator_grant_admin('banned.pgtap@example.com') $$,
+  '55000',
+  'the account is inactive, and its GoTrue ban would remain',
+  'an inactive account without admin is refused too'
+);
+select is(
+  (select count(*)::integer from public.user_roles where user_id = 'a4000000-0000-4000-8000-000000000003'),
+  0,
+  'and is granted no role'
 );
 select is(
   (select count(*)::integer from public.access_audit_log where id > (select last_id from audit_start)),
-  3,
-  'each run that changed something wrote exactly one audit row'
+  2,
+  'each run that changed something wrote exactly one audit row, and a refusal none'
 );
 
 select * from finish();

@@ -78,6 +78,7 @@ describe('migration privileges', () => {
       '20261130120400_create_access_audit_log.sql',
       '20261130120500_create_access_functions.sql',
       '20261130130000_require_open_session_for_password_change.sql',
+      '20261130130100_refuse_inactive_first_admin.sql',
     ]);
   });
 
@@ -133,14 +134,21 @@ describe('migration privileges', () => {
     ]);
   });
 
-  it('restates the grants of a function a later migration replaces (M1)', () => {
+  it('restates the privileges of each function a later migration replaces (M1, L7)', () => {
     expect(privilegeLines('20261130130000_require_open_session_for_password_change.sql')).toEqual([
       `revoke all on function public.account_password_changed(uuid, uuid) from ${EVERYONE};`,
       'grant execute on function public.account_password_changed(uuid, uuid) to service_role;',
     ]);
+    expect(privilegeLines('20261130130100_refuse_inactive_first_admin.sql')).toEqual([
+      `revoke all on function public.operator_grant_admin(text) from ${EVERYONE};`,
+    ]);
   });
 
-  it.each(['20261130120500_create_access_functions.sql', '20261130130000_require_open_session_for_password_change.sql'])(
+  it.each([
+    '20261130120500_create_access_functions.sql',
+    '20261130130000_require_open_session_for_password_change.sql',
+    '20261130130100_refuse_inactive_first_admin.sql',
+  ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
       expect(migration(name).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);

@@ -90,8 +90,9 @@ temporary password shown once, valid 7 days, with a forced change at the next
 sign-in. Every change writes one row to `access_audit_log`.
 
 The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
-on an existing account (see the script's header): it registers or activates
-the account, grants `admin` and arms the forced change.
+on an existing account (see the script's header): it registers the account
+if it has no `account_status` row, grants `admin` and arms the forced change.
+It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
 
 ### Environment
 

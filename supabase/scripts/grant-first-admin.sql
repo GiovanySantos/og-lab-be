@@ -17,7 +17,12 @@
 -- address, such as 'person@example.com'.
 --
 -- What it does (public.operator_grant_admin, executable by postgres only):
--- - registers or activates the account;
+-- - registers an account that has no account_status row, as active;
+-- - refuses an INACTIVE account, raising SQLSTATE 55000 ("the account is
+--   inactive, and its GoTrue ban would remain") and changing nothing:
+--   deactivation bans the account at GoTrue and only the staff panel's
+--   «Reativar» lifts that ban, so reactivate it there first or choose an
+--   active account;
 -- - when the account does not hold admin, grants it and arms the forced
 --   password change with a 7-day expiry, so the first sign-in, with the
 --   account's current password, sets a password under the password rule;
