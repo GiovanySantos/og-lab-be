@@ -4,7 +4,6 @@ import { timedCall, type HttpFetch, type HttpRequest, type HttpResult } from './
 import { asArray, type JsonObject, type JsonValue } from './json.js';
 
 export const SUPABASE_CALL_TIMEOUT_MS = 4_000;
-const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 /** A PostgREST answer outside 2xx; only the status is kept. */
 export class SupabaseRestError extends Error {
@@ -18,7 +17,7 @@ export type SupabaseRestClientOptions = {
   readonly clock: Clock;
   /** The project origin, `SUPABASE_URL`, validated at boot. */
   readonly projectUrl: string;
-  /** Server-only key; it bypasses row level security. */
+  /** The secret key, `sb_secret_…`, server-only; it bypasses row level security. */
   readonly serviceRoleKey: string;
   readonly timeoutMs?: number;
 };
@@ -99,16 +98,13 @@ export class SupabaseRestClient {
   }
 
   /**
-   * The key always goes in `apikey`. A legacy `service_role` key is a JWT and
-   * also goes in `Authorization`; a newer secret key (`sb_secret_…`) is not a
-   * JWT, so only the API gateway sees it (confirm against a hosted project).
+   * The secret key goes in `apikey` alone: it is not a JWT, so the API
+   * gateway turns it into the service role (P6), and no `Authorization`
+   * header is sent.
    */
   private headers(extra: Readonly<Record<string, string>>): Record<string, string> {
-    const key: string = this.options.serviceRoleKey;
-
     return {
-      apikey: key,
-      ...(JWT_SHAPE.test(key) ? { Authorization: `Bearer ${key}` } : {}),
+      apikey: this.options.serviceRoleKey,
       Accept: 'application/json',
       ...extra,
     };

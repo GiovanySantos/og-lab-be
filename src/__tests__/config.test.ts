@@ -1,11 +1,16 @@
-import { LIVE_CLASS_VARIABLES, readLiveConfiguration } from '../config.js';
+import {
+  LIVE_CLASS_VARIABLES,
+  readLiveConfiguration,
+  readSessionConfiguration,
+  SESSION_VARIABLES,
+} from '../config.js';
 
 /** 32 bytes as 64 lowercase hex characters, the shortest key accepted. */
 const REGISTRANT_ID_KEY = '0123456789abcdef'.repeat(4);
 
 const FULL: NodeJS.ProcessEnv = {
   SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+  SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test-service-role-key',
   ZOOM_SDK_CLIENT_ID: 'test-sdk-client-id',
   ZOOM_SDK_CLIENT_SECRET: 'test-sdk-client-secret',
   ZOOM_S2S_ACCOUNT_ID: 'test-s2s-account-id',
@@ -36,7 +41,7 @@ describe('readLiveConfiguration', () => {
     ).toEqual({
       supabase: {
         projectUrl: 'https://abcdefghijklmnop.supabase.co',
-        serviceRoleKey: 'test-service-role-key',
+        serviceRoleKey: 'sb_secret_test-service-role-key',
       },
       zoom: {
         sdkClientId: 'test-sdk-client-id',
@@ -75,6 +80,19 @@ describe('readLiveConfiguration', () => {
 
     expect(configuration.supabase).toBeNull();
     expect(configuration.invalid).toEqual(['SUPABASE_SERVICE_ROLE_KEY']);
+  });
+
+  it.each([
+    { label: 'a legacy service_role JWT', value: 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig' },
+    { label: 'a publishable key', value: 'sb_publishable_fictitious000000' },
+    { label: 'the bare prefix', value: 'sb_secret_' },
+    { label: 'a key with a space inside', value: 'sb_secret_abc def' },
+  ])('refuses $label as the key and never echoes it (N13)', ({ value }) => {
+    const configuration = readLiveConfiguration({ ...FULL, SUPABASE_SERVICE_ROLE_KEY: value });
+
+    expect(configuration.supabase).toBeNull();
+    expect(configuration.invalid).toEqual(['SUPABASE_SERVICE_ROLE_KEY']);
+    expect(JSON.stringify(configuration)).not.toContain(value);
   });
 
   it.each([
@@ -172,5 +190,111 @@ describe('readLiveConfiguration', () => {
 
     expect(configuration.zoom).toBeNull();
     expect(configuration.invalid).toEqual(['ZOOM_REGISTRANT_EMAIL_DOMAIN']);
+  });
+});
+
+describe('readSessionConfiguration', () => {
+  const PRODUCTION: NodeJS.ProcessEnv = {
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://academia.example.com',
+    TRUST_PROXY: '1',
+  };
+
+  it('names its two server-only variables', () => {
+    expect(SESSION_VARIABLES).toEqual(['APP_ORIGIN', 'TRUST_PROXY']);
+  });
+
+  it('reads an https origin and a hop count outside development', () => {
+    expect(readSessionConfiguration(PRODUCTION)).toEqual({
+      development: false,
+      appOrigin: 'https://academia.example.com',
+      trustProxy: 1,
+      invalid: [],
+    });
+  });
+
+  it.each([
+    { value: '0', trustProxy: 0 },
+    { value: '12', trustProxy: 12 },
+    { value: '10.0.0.0/8', trustProxy: ['10.0.0.0/8'] },
+    { value: '10.0.0.0/8, 192.168.1.7/32 ,fd00::/8', trustProxy: ['10.0.0.0/8', '192.168.1.7/32', 'fd00::/8'] },
+    { value: '::1/128', trustProxy: ['::1/128'] },
+  ])('reads TRUST_PROXY $value', ({ value, trustProxy }) => {
+    expect(readSessionConfiguration({ ...PRODUCTION, TRUST_PROXY: value }).trustProxy).toEqual(
+      trustProxy,
+    );
+  });
+
+  it.each(['true', 'false', '-1', '1.5', '100', 'loopback', '10.0.0.0', '10.0.0.0/33', 'fd00::/129', '10.0.0.0/8,', 'x/8', ''])(
+    'refuses TRUST_PROXY %j outside development, so the session routes answer 503',
+    (value) => {
+      const configuration = readSessionConfiguration({ ...PRODUCTION, TRUST_PROXY: value });
+
+      expect(configuration.trustProxy).toBeNull();
+      expect(configuration.invalid).toEqual(['TRUST_PROXY']);
+    },
+  );
+
+  it.each([undefined, 'test', 'production', 'Development', ' development'])(
+    'requires TRUST_PROXY when NODE_ENV is %j',
+    (nodeEnv) => {
+      const configuration = readSessionConfiguration({
+        APP_ORIGIN: 'https://academia.example.com',
+        ...(nodeEnv === undefined ? {} : { NODE_ENV: nodeEnv }),
+      });
+
+      expect(configuration.development).toBe(false);
+      expect(configuration.trustProxy).toBeNull();
+      expect(configuration.invalid).toEqual(['TRUST_PROXY']);
+    },
+  );
+
+  it('keeps trust proxy off in development, whatever TRUST_PROXY says', () => {
+    expect(
+      readSessionConfiguration({
+        NODE_ENV: 'development',
+        APP_ORIGIN: 'http://127.0.0.1:5173',
+        TRUST_PROXY: '3',
+      }),
+    ).toEqual({
+      development: true,
+      appOrigin: 'http://127.0.0.1:5173',
+      trustProxy: false,
+      invalid: [],
+    });
+  });
+
+  it.each([
+    'https://academia.example.com/',
+    'https://academia.example.com/app',
+    'http://academia.example.com',
+    'http://127.0.0.1:5173',
+    'academia.example.com',
+    '*',
+    'null',
+  ])('refuses APP_ORIGIN %s outside development', (value) => {
+    const configuration = readSessionConfiguration({ ...PRODUCTION, APP_ORIGIN: value });
+
+    expect(configuration.appOrigin).toBeNull();
+    expect(configuration.invalid).toEqual(['APP_ORIGIN']);
+  });
+
+  it.each(['http://127.0.0.1', 'http://localhost:5173', 'http://127.0.0.1:5173/'])(
+    'refuses APP_ORIGIN %s even in development',
+    (value) => {
+      const configuration = readSessionConfiguration({ NODE_ENV: 'development', APP_ORIGIN: value });
+
+      expect(configuration.appOrigin).toBeNull();
+      expect(configuration.invalid).toEqual(['APP_ORIGIN']);
+    },
+  );
+
+  it('names both variables, never a value, when both are missing', () => {
+    expect(readSessionConfiguration({})).toEqual({
+      development: false,
+      appOrigin: null,
+      trustProxy: null,
+      invalid: ['APP_ORIGIN', 'TRUST_PROXY'],
+    });
   });
 });

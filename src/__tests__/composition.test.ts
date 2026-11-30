@@ -28,7 +28,7 @@ const NOW_SECONDS = NOW / 1_000;
 const SUB = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
 const MEETING = '84512379061';
 const SECRETS = {
-  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key-0001',
+  SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test-service-role-key-0001',
   ZOOM_SDK_CLIENT_ID: 'test-sdk-client-id-0001',
   ZOOM_SDK_CLIENT_SECRET: 'test-sdk-client-secret-0001',
   ZOOM_S2S_ACCOUNT_ID: 'test-s2s-account-id-0001',
@@ -875,7 +875,7 @@ describe('composeApplication without configuration', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const composed = composeApplication(
       {
-        SUPABASE_SERVICE_ROLE_KEY: 'present-service-role-key',
+        SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_present-service-role-key',
         ZOOM_SDK_CLIENT_SECRET: 'present-sdk-secret',
       },
       { fetch, clock: new ManualClock(NOW) },
