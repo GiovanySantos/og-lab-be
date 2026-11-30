@@ -429,7 +429,9 @@ export class SessionService {
 
   private issue(read: Extract<AccessRead, { open: true }>, grant: Grant): IssuedSession {
     const { context, session } = read;
-    const secondsLeft: number = Math.floor((session.endsAt - this.dependencies.clock.now()) / 1_000);
+    // Rounded: the database's started_at precedes this clock by the call's
+    // latency, so a fresh session gets 604800, not 604799.
+    const secondsLeft: number = Math.round((session.endsAt - this.dependencies.clock.now()) / 1_000);
 
     return {
       view: {

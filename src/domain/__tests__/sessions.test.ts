@@ -172,6 +172,19 @@ describe('SessionService.create', () => {
     expect(outcome.kind === 'signed-in' && outcome.session.maxAgeSeconds).toBe(604_800);
   });
 
+  it('rounds Max-Age, so a session the database started a few milliseconds earlier still gets 604800', async () => {
+    const s = subject();
+    s.open.mockResolvedValue({
+      open: true,
+      context: STUDENT,
+      session: { remember: true, startedAt: s.clock.now() - 40, endsAt: s.clock.now() - 40 + SESSION_LIFETIME_MS },
+    });
+
+    const outcome = await s.service().create({ ...SIGN_IN, remember: true }, fixedDeadline());
+
+    expect(outcome.kind === 'signed-in' && outcome.session.maxAgeSeconds).toBe(604_800);
+  });
+
   it('never gives a Max-Age past 7 days, nor below 1 s', async () => {
     const s = subject();
     const window = (endsAt: number): AccessRead => ({
