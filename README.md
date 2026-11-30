@@ -61,9 +61,9 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
 
 - `POST /session` signs in (`{ email, password, remember }`), `POST
   /session/refresh` rotates the session, `POST /session/logout` ends it (with
-  the Bearer when the app has one, else through the cookie, with no GoTrue
-  call), and `POST /session/password` makes the forced change of a temporary
-  password.
+  the Bearer when the app has one, then through the cookie in case it names
+  another session, or through the cookie alone, with no GoTrue call), and
+  `POST /session/password` makes the forced change of a temporary password.
 - The refresh token travels only in the cookie `__Secure-oglab-rt`
   (`HttpOnly; Secure; SameSite=Strict; Path=/session`), or `oglab-rt-dev`
   without `Secure` only when `NODE_ENV` is exactly `development`. «Manter

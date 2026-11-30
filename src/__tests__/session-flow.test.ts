@@ -454,6 +454,24 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expect(fake.sessionsOf(ANA)).toEqual([]);
     });
 
+    it('ends the cookie\'s session too when it is not the valid Bearer\'s (L1)', async () => {
+      const composed = app();
+      const bearerSide = await signIn(composed);
+      const [bearerSession] = fake.sessionsOf(ANA);
+      const cookieSide = await signIn(composed);
+      const cookieSession = fake.sessionsOf(ANA).find((id) => id !== bearerSession);
+
+      const response = await write(composed, '/session/logout')
+        .set('Authorization', `Bearer ${accessTokenOf(bearerSide)}`)
+        .set('Cookie', `oglab-rt-dev=${cookieValue(cookieSide)}`)
+        .send({});
+
+      expect(response.status).toBe(204);
+      expect(fake.registry.get(String(bearerSession))?.endReason).toBe('logout');
+      expect(fake.registry.get(String(cookieSession))?.endReason).toBe('logout');
+      expect(fake.sessionsOf(ANA)).toEqual([]);
+    });
+
     it('answers 204 and clears when the token finds nothing, or there is no cookie', async () => {
       const composed = app();
 

@@ -485,7 +485,7 @@ describe('SessionService.refresh', () => {
 });
 
 describe('SessionService.logout', () => {
-  it('ends the Bearer\'s own session and ignores the cookie (criterion 6)', async () => {
+  it('ends the Bearer\'s own session, then the cookie\'s, which may be another one (criterion 6, L1)', async () => {
     const s = subject();
     const deadline = fixedDeadline();
 
@@ -493,7 +493,34 @@ describe('SessionService.logout', () => {
       s.service().logout({ accessToken: 'access-1', token: 'rt0000000001', client: CLIENT }, deadline),
     ).resolves.toEqual({ kind: 'ended' });
     expect(s.end).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, 'logout', deadline);
+    expect(s.endByRefreshToken).toHaveBeenCalledWith('rt0000000001', 'logout', deadline);
+    expect(s.end.mock.invocationCallOrder[0]).toBeLessThan(s.endByRefreshToken.mock.invocationCallOrder[0] ?? 0);
+    expect(s.log).not.toHaveBeenCalled();
+  });
+
+  it('ends only the Bearer\'s session when there is no cookie', async () => {
+    const s = subject();
+
+    await s.service().logout({ accessToken: 'access-1', token: null, client: CLIENT }, fixedDeadline());
+
+    expect(s.end).toHaveBeenCalledTimes(1);
     expect(s.endByRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('still ends well, logging by name, when ending the cookie\'s session after the Bearer\'s fails (L1)', async () => {
+    const s = subject();
+    s.endByRefreshToken.mockRejectedValueOnce(new TypeError('down')).mockRejectedValueOnce(NOT_AN_ERROR);
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(
+        s.service().logout({ accessToken: 'access-1', token: 'rt0000000001', client: CLIENT }, fixedDeadline()),
+      ).resolves.toEqual({ kind: 'ended' });
+    }
+
+    expect(s.log.mock.calls).toEqual([
+      ["[session] ending the cookie's session at logout failed: TypeError"],
+      ["[session] ending the cookie's session at logout failed: NonError"],
+    ]);
   });
 
   it('ends the cookie\'s session when the Bearer does not verify', async () => {

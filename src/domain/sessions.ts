@@ -324,7 +324,10 @@ export class SessionService {
   /**
    * «Sair» calls no GoTrue route: a valid Bearer ends its own session, and
    * without one the cookie's token ends the session it names (N1), so GoTrue
-   * being down never blocks it. Nothing to end still ends well.
+   * being down never blocks it. With both, the cookie's token then ends its
+   * session too, best effort, in case it names another one (L1); when it
+   * names the Bearer's, that session's tokens are already gone and it finds
+   * nothing. Nothing to end still ends well.
    */
   public async logout(
     input: {
@@ -344,10 +347,18 @@ export class SessionService {
     const verified: VerifiedToken | null =
       input.accessToken === null ? null : await verifier.verify(input.accessToken).catch(() => null);
 
-    if (verified !== null) {
-      await registry.end(verified.userId, verified.sessionId, 'logout', deadline);
-    } else if (input.token !== null) {
-      await registry.endByRefreshToken(input.token, 'logout', deadline);
+    if (verified === null) {
+      if (input.token !== null) {
+        await registry.endByRefreshToken(input.token, 'logout', deadline);
+      }
+
+      return { kind: 'ended' };
+    }
+
+    await registry.end(verified.userId, verified.sessionId, 'logout', deadline);
+
+    if (input.token !== null) {
+      await this.endCookieSession(input.token, deadline);
     }
 
     return { kind: 'ended' };
@@ -424,6 +435,17 @@ export class SessionService {
     } catch (error) {
       this.dependencies.log(
         `[session] ending the replaced cookie's session failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
+      );
+    }
+  }
+
+  /** Best effort (L1): the Bearer's session already ended, so a failure here never fails «Sair». */
+  private async endCookieSession(token: string, deadline: Deadline): Promise<void> {
+    try {
+      await this.dependencies.registry.endByRefreshToken(token, 'logout', deadline);
+    } catch (error) {
+      this.dependencies.log(
+        `[session] ending the cookie's session at logout failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
       );
     }
   }
