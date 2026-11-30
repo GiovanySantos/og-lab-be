@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /session, POST /session/refresh, POST /session/logout, POST /session/password",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Session service is temporarily unavailable."
+  }
+}

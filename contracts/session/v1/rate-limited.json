@@ -1,0 +1,11 @@
+{
+  "endpoint": "POST /session, POST /session/refresh, POST /session/logout, POST /session/password",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many session requests."
+  }
+}

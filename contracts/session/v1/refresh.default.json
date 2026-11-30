@@ -1,0 +1,21 @@
+{
+  "endpoint": "POST /session/refresh",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Set-Cookie": "__Secure-oglab-rt=Rb3vT8cY5hJd; Path=/session; HttpOnly; Secure; SameSite=Strict"
+  },
+  "body": {
+    "session": {
+      "accessToken": "fictitious-access-token-ana-2",
+      "expiresIn": 3600,
+      "user": {
+        "id": "6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14",
+        "email": "ana.souza@example.com",
+        "displayName": "Ana Souza",
+        "isAdmin": false,
+        "mustChangePassword": false
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/accounts",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "An account with this e-mail already exists."
+  }
+}

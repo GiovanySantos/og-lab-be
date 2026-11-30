@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/accounts/{id}/roles, PUT /admin/live-classes/{id}/roles",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The role set changed since it was read."
+  }
+}

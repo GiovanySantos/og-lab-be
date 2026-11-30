@@ -1,0 +1,11 @@
+{
+  "endpoint": "POST /session/refresh",
+  "status": 401,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Set-Cookie": "__Secure-oglab-rt=; Max-Age=0; Path=/session; HttpOnly; Secure; SameSite=Strict"
+  },
+  "body": {
+    "error": "No active session."
+  }
+}

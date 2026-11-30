@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /admin route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Staff area is temporarily unavailable."
+  }
+}

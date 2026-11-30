@@ -20,9 +20,10 @@ Live v1 adds `headers` (L3), so each fixture holds `endpoint`, `status`, `header
 | Fixture | Status | When |
 |---|---|---|
 | `join.default.json` | 200 | The student may join: the body carries the join payload below. |
-| `contracts/auth/v1/unauthorized.json` | 401 | No token, or a token that fails the checks of backend item 1. Reused from the auth contract, with no copy here. |
+| `contracts/auth/v1/unauthorized.json` | 401 | No token, or a token that fails the checks of backend item 1; an inactive account or one with no `account_status` row; a session with no open registry row (ended, expired or unknown); or an expired pending password change (`docs/specs/auth-layer.md`). Reused from the auth contract, with no copy here. |
 | `join.forbidden.json` | 403 | The token is valid, but the account cannot join: it has no display name (Q4), or its Zoom registrant is `denied`. |
-| `join.not-found.json` | 404 | Unknown class id. |
+| `contracts/auth/v1/password-change-required.json` | 403 | The account has a pending password change. Reused from the auth contract, with no copy here; the app tells it from `join.forbidden.json` by its exact `error` string. |
+| `join.not-found.json` | 404 | Unknown class id, or a class this account cannot access, whatever its status (ACESSO-05, ACESSO-07). |
 | `join.not-live.json` | 409 | The class is not `live`. |
 | `join.rate-limited.json` | 429 | This account's own limits: a join already in flight for its `sub`, or its per-minute cap spent. Adds `Retry-After`. |
 | `join.unavailable.json` | 503 | Zoom, the JWKS, the catalogue, the registrant store, the configuration, a meeting setting, an open breaker, a full global queue or a queue wait over 5 s, a per-registrant Zoom limit, the spent deadline or an unexpected error. |
@@ -46,7 +47,7 @@ The app passes the body to the room unchanged, and the room maps `registrantToke
 
 ## The class list
 
-`GET /academy/live-classes` stays under the academy v1 contract, unchanged, and this folder has no copy of it: its fixtures are `contracts/academy/v1/live-classes.default.json`, `.empty.json` and `.error.json`. The backend now serves it as the single status source (A9), from the same catalogue adapter as the join. `startsAt` carries the offset of the class's time zone at that instant, never `Z` and never without an offset (decision log, 2026-11-26), and the route matches the default fixture's `-03:00` (criterion 3, M10). Ended classes are not listed.
+`GET /academy/live-classes` stays under the academy v1 contract, unchanged, and this folder has no copy of it: its fixtures are `contracts/academy/v1/live-classes.default.json`, `.empty.json` and `.error.json`. The backend now serves it as the single status source (A9), from the same catalogue adapter as the join. `startsAt` carries the offset of the class's time zone at that instant, never `Z` and never without an offset (decision log, 2026-11-26), and the route matches the default fixture's `-03:00` (criterion 3, M10). Ended classes are not listed, and since the auth layer neither are the classes this account cannot access; the shapes are unchanged.
 
 ## Readings chosen
 
@@ -58,3 +59,4 @@ Where the spec leaves a choice, the contract takes the reading that fails closed
 4. **`Retry-After`** is a positive whole number of seconds written in digits, never `0` and never an HTTP date. The fixture's `60` is an example; the backend computes the value, and the route test checks its form.
 5. **The 401 still sends `Cache-Control: no-store`.** The reused auth fixture has no `headers`, but every join answer carries it (criterion 6).
 6. **Exact keys.** The body has exactly the key `join`, and `join` exactly the six keys above. A missing or extra key, a value that is not a string, an empty or whitespace-only string, or a `meetingNumber` with a non-digit or fewer than 9 digits makes the body off-contract, in the app's validator and in the room's handshake check alike. An extra key is rejected, not dropped, because the body goes to the room unchanged. Values are never trimmed or rewritten.
+7. **Access first (M1 of the auth layer spec).** The access check runs right after the class is found, before the not-live and display-name checks, so a class this account cannot access answers `join.not-found.json`, body and headers identical to an unknown id's, whatever its status and whether or not the account has a display name.

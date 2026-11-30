@@ -1,0 +1,8 @@
+{
+  "endpoint": "DELETE /admin/roles/{id}",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": null
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/accounts/{id}/deactivate, PUT /admin/accounts/{id}/roles",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This is the last active admin account."
+  }
+}

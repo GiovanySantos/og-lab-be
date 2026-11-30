@@ -1,0 +1,16 @@
+{
+  "endpoint": "PUT /admin/live-classes/{id}/roles",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "liveClass": {
+      "id": "lvc_8n2w5t",
+      "title": "História e cultura",
+      "startsAt": "2026-11-16T18:00:00-03:00",
+      "status": "scheduled",
+      "roleIds": ["5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50"]
+    }
+  }
+}

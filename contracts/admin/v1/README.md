@@ -1,0 +1,88 @@
+# Staff contract v1
+
+The contract between the app's «Gestão» area and og-lab-be's `/admin` routes, from the «Contracts» section of `docs/specs/auth-layer.md`. It is committed before either side's code. The backend keeps a byte-identical copy of this folder, which the Tech Lead checks with `cmp` at integration, so a change here is a contract change and goes through the Tech Lead.
+
+## Format
+
+The session v1 conventions apply: one fixture per response and scenario, camelCase fields, fictitious data, and `endpoint`, `status`, `headers` and `body` in each fixture. Every fixture pins `Cache-Control: no-store`, compared by value, and `Retry-After` is compared by form. A 204 has `"body": null`. Error bodies are `{ "error": string }` and are never shown; the screens' pt-BR texts are in the spec («Frontend»). No `/admin` route sets a cookie.
+
+## Requests
+
+Every route needs `Authorization: Bearer <access token>` of an active account that holds the admin role, read from the database on each request. Every write (`POST`, `PUT`, `PATCH`, `DELETE`) also carries `Origin` equal to the backend's `APP_ORIGIN`, `Content-Type: application/json` (a `DELETE` too, with no body) and either no `Sec-Fetch-Site` or `same-origin`; anything else gets `forbidden.json` before authentication and before the body is read (E2).
+
+| Route | Body |
+|---|---|
+| `GET /admin/accounts?search=&page=` | none |
+| `POST /admin/accounts` | `{ "email", "displayName", "roleIds" }` |
+| `PATCH /admin/accounts/{id}` | `{ "displayName" }` |
+| `POST /admin/accounts/{id}/deactivate`, `/reactivate`, `/password-reset` | `{}` |
+| `PUT /admin/accounts/{id}/roles` | `{ "roleIds", "expectedRoleIds" }` |
+| `GET /admin/roles` | none |
+| `POST /admin/roles`, `PATCH /admin/roles/{id}` | `{ "name" }` |
+| `DELETE /admin/roles/{id}` | none |
+| `GET /admin/live-classes` | none |
+| `PUT /admin/live-classes/{id}/roles` | `{ "roleIds", "expectedRoleIds" }` |
+
+Inputs (L5, L7, N11), checked before any store or GoTrue call; anything else gets `invalid-input.json`:
+
+- `search`: optional; when present, 2 to 100 code points after trimming. `page`: optional, default 1; a whole number from 1 to 1000. Any other query key, or a repeated one, is refused.
+- `{id}`: a UUID for accounts and roles; the live catalogue's class id pattern for classes, such as `lvc_8n2w5t`.
+- `email`: trimmed, lower-cased, at most 254 characters, exactly one `@`.
+- `displayName`: NFC, trimmed, 1 to 64 UTF-16 code units (Zoom's `first_name`), no character of the Unicode categories Cc or Cf.
+- `name` (a role): NFC, trimmed, 1 to 40 characters, no Cc or Cf character.
+- `roleIds`, `expectedRoleIds`: arrays of at most 50 UUIDs with no repeat. Every id in `roleIds` must name a role: `POST /admin/accounts` checks it before GoTrue creates the account, and the role-set `PUT`s inside their database function, under the lock. An id in `expectedRoleIds` that no longer names a role is a mismatch, so `stale.json`.
+- Bodies have exactly the keys above.
+
+## Responses
+
+| Route | Success | Specific errors |
+|---|---|---|
+| `GET /admin/accounts` | `accounts.default.json`, `accounts.empty.json` (200) | |
+| `POST /admin/accounts` | `account-create.default.json` (201) | `email-taken.json` (409) |
+| `PATCH /admin/accounts/{id}` | `account.default.json` (200) | |
+| `POST /admin/accounts/{id}/deactivate` | `account.default.json` | `self.json`, `last-admin.json` (409) |
+| `POST /admin/accounts/{id}/reactivate` | `account.default.json` | |
+| `POST /admin/accounts/{id}/password-reset` | `password-reset.default.json` (200) | `self.json` |
+| `PUT /admin/accounts/{id}/roles` | `account.default.json` | `last-admin.json`, `stale.json` (409) |
+| `GET /admin/roles` | `roles.default.json` (200) | |
+| `POST /admin/roles` | `role-create.default.json` (201) | `name-taken.json` (409) |
+| `PATCH /admin/roles/{id}` | `role.default.json` (200) | `name-taken.json`, `system-role.json` (409) |
+| `DELETE /admin/roles/{id}` | `role-delete.default.json` (204) | `system-role.json`, `role-guards-live.json` (409) |
+| `GET /admin/live-classes` | `live-classes.default.json` (200) | |
+| `PUT /admin/live-classes/{id}/roles` | `live-class.default.json` (200) | `stale.json` |
+
+Shared by every route:
+
+| Fixture | Status | When |
+|---|---|---|
+| `invalid-input.json` | 400 | An input above is refused, or the body is malformed JSON, over 8 kB, in an unsupported charset, compressed, or shorter or longer than its `Content-Length`. |
+| `contracts/auth/v1/unauthorized.json` | 401 | No token, or one that fails verification, an inactive or unregistered account, or a session that is not open. Reused, with no copy here. |
+| `forbidden.json` | 403 | The account does not hold the admin role, or the origin checks (E2) refused a write. |
+| `contracts/auth/v1/password-change-required.json` | 403 | The account must change its password first. Reused, with no copy here. The app tells it from `forbidden.json` by its exact `error` string. |
+| `not-found.json` | 404 | The `{id}` names no account, role or class. |
+| `rate-limited.json` | 429 | This account's admin limits: 60 writes or 120 reads per minute. Adds `Retry-After`. |
+| `unavailable.json` | 503 | GoTrue or the database down or timed out, a missing configuration, a function that failed after GoTrue changed something, or an unexpected error. |
+
+## Bodies
+
+- **Account**: `{ "id", "email", "displayName", "status", "mustChangePassword", "roleIds", "createdAt" }`. `displayName` is a string or `null`; `status` is `"active"` or `"inactive"`, and `"inactive"` also covers an account with no `account_status` row; `mustChangePassword` is a boolean; `createdAt` is GoTrue's creation instant in UTC as `toISOString()` writes it.
+- **List**: `{ "accounts": [account], "page", "pageSize": 25, "total" }`, `total` counting every match.
+- **Create**: `{ "account", "temporaryPassword" }`. **Reset**: `{ "temporaryPassword" }`. A temporary password is 16 characters from the 57 letters and digits left after removing `0 O 1 l I`; it appears in these two answers only, never in a later response, a log or an audit row.
+- **Role**: `{ "id", "name", "isSystem", "accountCount", "liveClassCount" }`, inside `{ "roles": [role] }` for the list and `{ "role": role }` for one. The `admin` role has the fixed id `00000000-0000-4000-8000-000000000001` and `isSystem: true`.
+- **Live class**: `{ "id", "title", "startsAt", "status", "roleIds" }`, inside `{ "liveClasses": [class] }` for the list and `{ "liveClass": class }` for one. `status` is `"scheduled"` or `"live"`; `startsAt` carries the class's offset, as in academy v1.
+
+## Readings chosen
+
+Where the spec leaves a choice, the contract takes the reading that fails closed or keeps the screens predictable:
+
+1. **One 403 body.** A non-admin and a refused origin get the same `forbidden.json`. A pending password change gets the auth contract's own 403, so the app can send the person to `/trocar-senha`.
+2. **Role sets as sorted sets.** Every `roleIds` in a response lists distinct ids in ascending string order, and the functions compare `expectedRoleIds` with the stored set as sets, so order never causes a `stale.json`.
+3. **Orders.** Accounts by lower-cased display name, accounts without one last, then by e-mail, so pages never overlap. Roles with `admin` first, then by lower-cased name. Live classes by `startsAt`.
+4. **Counts.** `accountCount` counts every account holding the role, inactive ones included, since all of them lose it on a deletion. `liveClassCount` counts the not-ended classes that name it, the ones «Acesso às aulas ao vivo» shows.
+5. **`role-guards-live` counts only not-ended classes**, and a deletion removes the role from ended classes with it, so an ended class never blocks a deletion no screen could fix. The body never names the classes: the app names them from `GET /admin/live-classes`.
+6. **A page past the last** answers 200 with an empty `accounts` and the real `total`. `accounts.empty.json` is a search with no match.
+7. **Repeats that change nothing succeed.** Deactivating an inactive account, reactivating an active one, or saving the same role set answers 200 with the current state and writes no audit row.
+8. **Unregistered accounts.** «Reativar» on an account with no `account_status` row registers it with `mustChangePassword: true` and an already expired temporary password, so it cannot sign in until «Redefinir senha» (N8).
+9. **`Retry-After`** is a positive whole number of seconds written in digits, never `0` and never an HTTP date; the fixture's `60` is an example.
+10. **Exact keys.** Each body has exactly the keys above; a missing or extra key or a wrong type makes it off-contract in the app's validator.
+11. **The same people as the session contract.** Ana Souza is a student holding «Turma 2026»; Bruno Lima holds `admin`; Carla Mendes is inactive; the account of `daniel.rocha@example.com` was created outside the panel, has no name and no `account_status` row.

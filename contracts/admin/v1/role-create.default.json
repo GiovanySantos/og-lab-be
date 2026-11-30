@@ -1,0 +1,16 @@
+{
+  "endpoint": "POST /admin/roles",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "role": {
+      "id": "c2e4f6a8-1b3d-4e5f-a7b9-c1d3e5f7a9b2",
+      "name": "Monitoria",
+      "isSystem": false,
+      "accountCount": 0,
+      "liveClassCount": 0
+    }
+  }
+}

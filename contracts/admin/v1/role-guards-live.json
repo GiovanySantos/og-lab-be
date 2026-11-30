@@ -1,0 +1,10 @@
+{
+  "endpoint": "DELETE /admin/roles/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This role is the only role of a live class that has not ended."
+  }
+}
