@@ -1,0 +1,632 @@
+import { openRead } from '../../__tests__/support/authentication.js';
+import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
+import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
+import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
+import type { PasswordBlocklist } from '../passwords.js';
+import {
+  GOTRUE_RETRY_AFTER_SECONDS,
+  isRefreshTokenShape,
+  RefreshTokenShapeError,
+  SESSION_LIFETIME_MS,
+  SessionService,
+  type AuthGateway,
+  type ClientAddress,
+  type Grant,
+  type PasswordUpdateAnswer,
+  type RefreshAnswer,
+  type SessionRegistry,
+  type SignInAnswer,
+} from '../sessions.js';
+import { InvalidAccessTokenError, type AccessContext, type AccessRead, type VerifiedToken } from '../students.js';
+import type { Deadline } from '../time.js';
+
+const CLIENT: ClientAddress = { key: '203.0.113.7', forwarded: '203.0.113.7' };
+const GRANT: Grant = { accessToken: 'access-1', refreshToken: 'rt0000000002', expiresIn: 3_600 };
+const PENDING: AccessContext = { ...STUDENT, mustChangePassword: true };
+/** Shaped like an Error, but not one: a rejection a dependency might give. */
+const NOT_AN_ERROR: Error = { name: 'Down', message: 'down' };
+
+class CountingLimiter implements AttemptLimiter {
+  public taken: string[] = [];
+  public checked: string[] = [];
+  public recorded: string[] = [];
+  public refuseWith: Admission | null = null;
+
+  public take(key: string): Admission {
+    this.taken.push(key);
+    return this.refuseWith ?? ADMITTED;
+  }
+
+  public check(key: string): Admission {
+    this.checked.push(key);
+    return this.refuseWith ?? ADMITTED;
+  }
+
+  public record(key: string): void {
+    this.recorded.push(key);
+  }
+}
+
+function subject(context: AccessContext = STUDENT) {
+  const clock = new ManualClock(Date.parse('2026-11-30T15:00:00Z'));
+  const read: AccessRead = openRead(context, clock);
+  const signIn = jest.fn<Promise<SignInAnswer>, [string, string, ClientAddress, Deadline]>(() =>
+    Promise.resolve({ kind: 'granted', grant: GRANT }),
+  );
+  const refresh = jest.fn<Promise<RefreshAnswer>, [string, ClientAddress, Deadline]>(() =>
+    Promise.resolve({ kind: 'granted', grant: GRANT }),
+  );
+  const updatePassword = jest.fn<Promise<PasswordUpdateAnswer>, [string, string, Deadline]>(() =>
+    Promise.resolve({ kind: 'changed' }),
+  );
+  const verify = jest.fn<Promise<VerifiedToken>, [string]>(() =>
+    Promise.resolve({ userId: context.id, sessionId: context.sessionId }),
+  );
+  const readContext = jest.fn<Promise<AccessRead>, [string, string, Deadline]>(() => Promise.resolve(read));
+  const open = jest.fn<Promise<AccessRead>, [string, string, boolean, Deadline]>(() => Promise.resolve(read));
+  const end = jest.fn<Promise<void>, [string, string, string, Deadline]>(() => Promise.resolve());
+  const endByRefreshToken = jest.fn<Promise<boolean>, [string, string, Deadline]>(() => Promise.resolve(true));
+  const passwordChanged = jest.fn<Promise<void>, [string, string, Deadline]>(() => Promise.resolve());
+  const log = jest.fn<undefined, [string]>();
+  const limiters = {
+    signInPerAddress: new CountingLimiter(),
+    signInFailures: new CountingLimiter(),
+    refreshPerAddress: new CountingLimiter(),
+    logoutPerAddress: new CountingLimiter(),
+    passwordPerAccount: new CountingLimiter(),
+  };
+  const gateway: AuthGateway = { signIn, refresh, updatePassword };
+  const registry: SessionRegistry = { open, end, endByRefreshToken, passwordChanged };
+  let blocklist: PasswordBlocklist | null = { has: (password) => password === 'qazwsxedcrfvtgbyhn' };
+  const service = (): SessionService =>
+    new SessionService({
+      gateway,
+      verifier: { verify },
+      reader: { read: readContext },
+      registry,
+      clock,
+      limiters,
+      blocklist,
+      log,
+    });
+
+  return {
+    clock,
+    read,
+    signIn,
+    refresh,
+    updatePassword,
+    verify,
+    readContext,
+    open,
+    end,
+    endByRefreshToken,
+    passwordChanged,
+    log,
+    limiters,
+    service,
+    withoutBlocklist: () => {
+      blocklist = null;
+    },
+  };
+}
+
+const SIGN_IN = {
+  email: '  Ana@Example.COM ',
+  password: 'senha correta de teste',
+  remember: false,
+  client: CLIENT,
+  existingToken: null,
+};
+
+describe('isRefreshTokenShape (N14)', () => {
+  it.each(['abcdefgh', 'A-Z_a-z_0-9', 'x'.repeat(256), 'rt0000000001'])('accepts %s', (value) => {
+    expect(isRefreshTokenShape(value)).toBe(true);
+  });
+
+  it.each(['abcdefg', 'x'.repeat(257), 'abc%41defgh', 'abc defgh', 'abc.defgh', 'abc=defgh', ''])(
+    'refuses %j',
+    (value) => {
+      expect(isRefreshTokenShape(value)).toBe(false);
+    },
+  );
+});
+
+describe('SessionService.create', () => {
+  it('signs in: trims and lower-cases the e-mail, sends the password in NFKC with the client address, and opens the session', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    const outcome = await s.service().create({ ...SIGN_IN, password: 'ｓｅｎｈａ correta de teste' }, deadline);
+
+    expect(s.signIn).toHaveBeenCalledWith('ana@example.com', 'senha correta de teste', CLIENT, deadline);
+    expect(s.verify).toHaveBeenCalledWith('access-1');
+    expect(s.open).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, false, deadline);
+    expect(outcome).toEqual({
+      kind: 'signed-in',
+      session: {
+        view: {
+          accessToken: 'access-1',
+          expiresIn: 3_600,
+          user: { id: STUDENT.id, email: STUDENT.email, displayName: 'Ana Souza', isAdmin: false, mustChangePassword: false },
+        },
+        refreshToken: 'rt0000000002',
+        maxAgeSeconds: null,
+      },
+    });
+    expect(s.limiters.signInPerAddress.taken).toEqual(['203.0.113.7']);
+    expect(s.limiters.signInFailures.checked).toEqual(['203.0.113.7|ana@example.com']);
+    expect(s.limiters.signInFailures.recorded).toEqual([]);
+  });
+
+  it('gives a remembered session a Max-Age of the seconds left to its 7 days', async () => {
+    const s = subject();
+    s.open.mockResolvedValue({
+      open: true,
+      context: STUDENT,
+      session: { remember: true, startedAt: s.clock.now(), endsAt: s.clock.now() + SESSION_LIFETIME_MS },
+    });
+
+    const outcome = await s.service().create({ ...SIGN_IN, remember: true }, fixedDeadline());
+
+    expect(outcome.kind === 'signed-in' && outcome.session.maxAgeSeconds).toBe(604_800);
+  });
+
+  it('never gives a Max-Age past 7 days, nor below 1 s', async () => {
+    const s = subject();
+    const window = (endsAt: number): AccessRead => ({
+      open: true,
+      context: STUDENT,
+      session: { remember: true, startedAt: s.clock.now(), endsAt },
+    });
+
+    s.open.mockResolvedValueOnce(window(s.clock.now() + SESSION_LIFETIME_MS + 5_000));
+    s.open.mockResolvedValueOnce(window(s.clock.now() + 200));
+
+    const late = await s.service().create(SIGN_IN, fixedDeadline());
+    const soon = await s.service().create(SIGN_IN, fixedDeadline());
+
+    expect(late.kind === 'signed-in' && late.session.maxAgeSeconds).toBe(604_800);
+    expect(soon.kind === 'signed-in' && soon.session.maxAgeSeconds).toBe(1);
+  });
+
+  it('refuses before GoTrue when the address is over its limit', async () => {
+    const s = subject();
+    s.limiters.signInPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 42 };
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 42,
+    });
+    expect(s.signIn).not.toHaveBeenCalled();
+  });
+
+  it('refuses before GoTrue when the address and e-mail failed too often', async () => {
+    const s = subject();
+    s.limiters.signInFailures.refuseWith = { admitted: false, retryAfterSeconds: 900 };
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 900,
+    });
+    expect(s.signIn).not.toHaveBeenCalled();
+  });
+
+  it('answers invalid credentials for a refused grant and counts the failure', async () => {
+    const s = subject();
+    s.signIn.mockResolvedValue({ kind: 'refused' });
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({ kind: 'invalid-credentials' });
+    expect(s.limiters.signInFailures.recorded).toEqual(['203.0.113.7|ana@example.com']);
+    expect(s.open).not.toHaveBeenCalled();
+  });
+
+  it('answers invalid input for validation_failed, counting no failure', async () => {
+    const s = subject();
+    s.signIn.mockResolvedValue({ kind: 'invalid-input' });
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({ kind: 'invalid-input' });
+    expect(s.limiters.signInFailures.recorded).toEqual([]);
+  });
+
+  it('answers 429 for a GoTrue 429, which does not count as a failure', async () => {
+    const s = subject();
+    s.signIn.mockResolvedValue({ kind: 'rate-limited' });
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS,
+    });
+    expect(s.limiters.signInFailures.recorded).toEqual([]);
+  });
+
+  it('answers the same invalid credentials when session_open refuses, and counts it', async () => {
+    const s = subject();
+    s.open.mockResolvedValue({ open: false, reason: 'deactivated' });
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({ kind: 'invalid-credentials' });
+    expect(s.limiters.signInFailures.recorded).toHaveLength(1);
+  });
+
+  it('fails, setting nothing, when GoTrue returns a refresh token outside the cookie form', async () => {
+    const s = subject();
+    s.signIn.mockResolvedValue({ kind: 'granted', grant: { ...GRANT, refreshToken: 'short' } });
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).rejects.toBeInstanceOf(RefreshTokenShapeError);
+    expect(s.open).not.toHaveBeenCalled();
+  });
+
+  it('fails when the token GoTrue issued does not verify', async () => {
+    const s = subject();
+    s.verify.mockRejectedValue(new InvalidAccessTokenError());
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).rejects.toBeInstanceOf(InvalidAccessTokenError);
+  });
+
+  it('ends the session of a cookie the browser already had, as replaced, after opening the new one', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await s.service().create({ ...SIGN_IN, existingToken: 'rt0000000001' }, deadline);
+
+    expect(s.endByRefreshToken).toHaveBeenCalledWith('rt0000000001', 'replaced', deadline);
+    expect(s.open.mock.invocationCallOrder[0]).toBeLessThan(
+      s.endByRefreshToken.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(s.log).not.toHaveBeenCalled();
+  });
+
+  it('logs by name and still signs in when the replaced cookie names nothing or its end fails', async () => {
+    const s = subject();
+    s.endByRefreshToken.mockResolvedValueOnce(false).mockRejectedValueOnce(new TypeError('down'));
+
+    const first = await s.service().create({ ...SIGN_IN, existingToken: 'rt0000000001' }, fixedDeadline());
+    const second = await s.service().create({ ...SIGN_IN, existingToken: 'rt0000000001' }, fixedDeadline());
+
+    expect(first.kind).toBe('signed-in');
+    expect(second.kind).toBe('signed-in');
+    expect(s.log.mock.calls).toEqual([
+      ['[session] the replaced cookie named no session'],
+      ["[session] ending the replaced cookie's session failed: TypeError"],
+    ]);
+  });
+
+  it('logs a non-error failure as NonError', async () => {
+    const s = subject();
+    s.endByRefreshToken.mockRejectedValue(NOT_AN_ERROR);
+
+    await s.service().create({ ...SIGN_IN, existingToken: 'rt0000000001' }, fixedDeadline());
+
+    expect(s.log.mock.calls).toEqual([["[session] ending the replaced cookie's session failed: NonError"]]);
+  });
+});
+
+describe('SessionService.refresh', () => {
+  it('rotates and returns the session read from the database', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    const outcome = await s.service().refresh({ token: 'rt0000000001', client: CLIENT }, deadline);
+
+    expect(s.refresh).toHaveBeenCalledWith('rt0000000001', CLIENT, deadline);
+    expect(s.readContext).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, deadline);
+    expect(outcome).toMatchObject({ kind: 'refreshed', session: { refreshToken: 'rt0000000002', maxAgeSeconds: null } });
+    expect(s.limiters.refreshPerAddress.taken).toEqual(['203.0.113.7']);
+  });
+
+  it('recomputes Max-Age at each rotation, so a refresh 3 days later gives 345600 (criterion 2)', async () => {
+    const s = subject();
+    const startedAt = s.clock.now();
+
+    s.readContext.mockResolvedValue({
+      open: true,
+      context: STUDENT,
+      session: { remember: true, startedAt, endsAt: startedAt + SESSION_LIFETIME_MS },
+    });
+    s.clock.skip(3 * 86_400_000);
+
+    const outcome = await s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline());
+
+    expect(outcome.kind === 'refreshed' && outcome.session.maxAgeSeconds).toBe(345_600);
+  });
+
+  it('answers 429 before GoTrue when the address is over its limit', async () => {
+    const s = subject();
+    s.limiters.refreshPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 7 };
+
+    await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 7,
+    });
+    expect(s.refresh).not.toHaveBeenCalled();
+  });
+
+  it('answers no-session with no GoTrue call when no cookie was accepted', async () => {
+    const s = subject();
+
+    await expect(s.service().refresh({ token: null, client: CLIENT }, fixedDeadline())).resolves.toEqual({
+      kind: 'no-session',
+    });
+    expect(s.refresh).not.toHaveBeenCalled();
+  });
+
+  it('answers no-session for a refused token and 429 for GoTrue\'s 429', async () => {
+    const s = subject();
+    s.refresh.mockResolvedValueOnce({ kind: 'refused' }).mockResolvedValueOnce({ kind: 'rate-limited' });
+
+    await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).resolves.toEqual({
+      kind: 'no-session',
+    });
+    await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS,
+    });
+  });
+
+  it('ends the session a reused token names, with reuse_detected, and answers no-session (N1)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.refresh.mockResolvedValue({ kind: 'reused' });
+
+    await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, deadline)).resolves.toEqual({
+      kind: 'no-session',
+    });
+    expect(s.endByRefreshToken).toHaveBeenCalledWith('rt0000000001', 'reuse_detected', deadline);
+    expect(s.log.mock.calls).toEqual([['[session] refresh token reuse detected; the session was ended']]);
+  });
+
+  it('logs a running count, never the token, when a reused token names no session', async () => {
+    const s = subject();
+    const service = s.service();
+    s.refresh.mockResolvedValue({ kind: 'reused' });
+    s.endByRefreshToken.mockResolvedValue(false);
+
+    await service.refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline());
+    await service.refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline());
+
+    expect(s.log.mock.calls).toEqual([
+      ['[session] refresh token reuse detected with no session to end (1 so far)'],
+      ['[session] refresh token reuse detected with no session to end (2 so far)'],
+    ]);
+    expect(JSON.stringify(s.log.mock.calls)).not.toContain('rt0000000001');
+  });
+
+  it('fails, so the cookie stays, when the database cannot end a reused session', async () => {
+    const s = subject();
+    const failure = new Error('database down');
+    s.refresh.mockResolvedValue({ kind: 'reused' });
+    s.endByRefreshToken.mockRejectedValue(failure);
+
+    await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).rejects.toBe(failure);
+  });
+
+  it('fails with no rotated cookie when GoTrue returns a token outside the cookie form', async () => {
+    const s = subject();
+    s.refresh.mockResolvedValue({ kind: 'granted', grant: { ...GRANT, refreshToken: 'has space x' } });
+
+    await expect(
+      s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline()),
+    ).rejects.toBeInstanceOf(RefreshTokenShapeError);
+  });
+
+  it.each(['expired', 'deactivated'] as const)(
+    'ends the session with %s when the access context refuses',
+    async (reason) => {
+      const s = subject();
+      const deadline = fixedDeadline();
+      s.readContext.mockResolvedValue({ open: false, reason });
+
+      await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, deadline)).resolves.toEqual({
+        kind: 'no-session',
+      });
+      expect(s.end).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, reason, deadline);
+    },
+  );
+
+  it('ends the session as expired once its 7 days ran out by this server\'s clock (criterion 3)', async () => {
+    const s = subject();
+    const startedAt = s.clock.now();
+    s.readContext.mockResolvedValue({
+      open: true,
+      context: STUDENT,
+      session: { remember: false, startedAt, endsAt: startedAt + SESSION_LIFETIME_MS },
+    });
+
+    s.clock.skip(SESSION_LIFETIME_MS - 1_000);
+    expect((await s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).kind).toBe('refreshed');
+
+    s.clock.skip(2_000);
+    expect((await s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).kind).toBe('no-session');
+    expect(s.end.mock.calls.map((call) => call.slice(0, 3))).toEqual([[STUDENT.id, STUDENT.sessionId, 'expired']]);
+  });
+
+  it.each([
+    { label: 'the verification', fail: (s: ReturnType<typeof subject>) => s.verify.mockRejectedValue(new TypeError('x')) },
+    { label: 'the access context', fail: (s: ReturnType<typeof subject>) => s.readContext.mockRejectedValue(new TypeError('x')) },
+    {
+      label: 'the session end',
+      fail: (s: ReturnType<typeof subject>) => {
+        s.readContext.mockResolvedValue({ open: false, reason: 'expired' });
+        s.end.mockRejectedValue(new TypeError('x'));
+      },
+    },
+  ])('answers unavailable with the rotated token when $label fails after GoTrue rotated (criterion 5)', async ({ fail }) => {
+    const s = subject();
+    fail(s);
+
+    await expect(s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline())).resolves.toEqual({
+      kind: 'unavailable',
+      rotatedToken: 'rt0000000002',
+    });
+    expect(s.log.mock.calls).toEqual([['[session] refresh failed after GoTrue rotated the token: TypeError']]);
+  });
+
+  it('logs a non-error failure after rotation as NonError', async () => {
+    const s = subject();
+    s.readContext.mockRejectedValue(NOT_AN_ERROR);
+
+    await s.service().refresh({ token: 'rt0000000001', client: CLIENT }, fixedDeadline());
+
+    expect(s.log.mock.calls).toEqual([['[session] refresh failed after GoTrue rotated the token: NonError']]);
+  });
+});
+
+describe('SessionService.logout', () => {
+  it('ends the Bearer\'s own session and ignores the cookie (criterion 6)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(
+      s.service().logout({ accessToken: 'access-1', token: 'rt0000000001', client: CLIENT }, deadline),
+    ).resolves.toEqual({ kind: 'ended' });
+    expect(s.end).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, 'logout', deadline);
+    expect(s.endByRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('ends the cookie\'s session when the Bearer does not verify', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.verify.mockRejectedValue(new InvalidAccessTokenError());
+
+    await s.service().logout({ accessToken: 'expired', token: 'rt0000000001', client: CLIENT }, deadline);
+
+    expect(s.endByRefreshToken).toHaveBeenCalledWith('rt0000000001', 'logout', deadline);
+    expect(s.end).not.toHaveBeenCalled();
+  });
+
+  it('ends the cookie\'s session when there is no Bearer, and ends well with nothing to end', async () => {
+    const s = subject();
+
+    await s.service().logout({ accessToken: null, token: 'rt0000000001', client: CLIENT }, fixedDeadline());
+    await expect(
+      s.service().logout({ accessToken: null, token: null, client: CLIENT }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'ended' });
+
+    expect(s.endByRefreshToken).toHaveBeenCalledTimes(1);
+    expect(s.verify).not.toHaveBeenCalled();
+  });
+
+  it('fails, so the cookie stays, when the database is down', async () => {
+    const s = subject();
+    const failure = new Error('database down');
+    s.end.mockRejectedValue(failure);
+
+    await expect(
+      s.service().logout({ accessToken: 'access-1', token: null, client: CLIENT }, fixedDeadline()),
+    ).rejects.toBe(failure);
+  });
+
+  it('answers 429 when the address is over its limit', async () => {
+    const s = subject();
+    s.limiters.logoutPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 3 };
+
+    await expect(
+      s.service().logout({ accessToken: null, token: null, client: CLIENT }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 3 });
+  });
+});
+
+describe('SessionService.changePassword', () => {
+  const CHANGE = { accessToken: 'access-1', newPassword: 'uma frase longa e minha' };
+
+  it('changes a pending password and clears the pending change (criterion 8)', async () => {
+    const s = subject(PENDING);
+    const deadline = fixedDeadline();
+
+    await expect(s.service().changePassword(CHANGE, deadline)).resolves.toEqual({ kind: 'changed' });
+    expect(s.updatePassword).toHaveBeenCalledWith('access-1', 'uma frase longa e minha', deadline);
+    expect(s.passwordChanged).toHaveBeenCalledWith(PENDING.id, PENDING.sessionId, deadline);
+    expect(s.limiters.passwordPerAccount.taken).toEqual([PENDING.id]);
+  });
+
+  it('retries the database step once after GoTrue changed the password', async () => {
+    const s = subject(PENDING);
+    s.passwordChanged.mockRejectedValueOnce(new Error('blip'));
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'changed' });
+    expect(s.passwordChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails when the retry fails too', async () => {
+    const s = subject(PENDING);
+    const failure = new Error('down');
+    s.passwordChanged.mockRejectedValue(failure);
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).rejects.toBe(failure);
+  });
+
+  it.each([
+    { label: 'no token', accessToken: null },
+    { label: 'a token that fails a check', accessToken: 'bad' },
+  ])('answers unauthorized for $label', async ({ accessToken }) => {
+    const s = subject(PENDING);
+    s.verify.mockRejectedValue(new InvalidAccessTokenError());
+
+    await expect(s.service().changePassword({ ...CHANGE, accessToken }, fixedDeadline())).resolves.toEqual({
+      kind: 'unauthorized',
+    });
+    expect(s.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it('answers not-required when no change is pending', async () => {
+    const s = subject(STUDENT);
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'not-required' });
+  });
+
+  it('answers 429 when the account is over its limit', async () => {
+    const s = subject(PENDING);
+    s.limiters.passwordPerAccount.refuseWith = { admitted: false, retryAfterSeconds: 900 };
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 900,
+    });
+  });
+
+  it('answers unavailable without a blocklist (fail closed)', async () => {
+    const s = subject(PENDING);
+    s.withoutBlocklist();
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unavailable' });
+    expect(s.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it.each(['curta demais', 'QAZWSXEDCRFVTGBYHN', 'ana@example.com', 'ana souza'])(
+    'answers weak for %j with no GoTrue call',
+    async (newPassword) => {
+      const s = subject({ ...PENDING, displayName: 'Ana Souza Pereira Lima' });
+
+      await expect(s.service().changePassword({ ...CHANGE, newPassword }, fixedDeadline())).resolves.toEqual({
+        kind: 'weak',
+      });
+      expect(s.updatePassword).not.toHaveBeenCalled();
+    },
+  );
+
+  it('answers weak when GoTrue refuses the password', async () => {
+    const s = subject(PENDING);
+    s.updatePassword.mockResolvedValue({ kind: 'refused' });
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'weak' });
+  });
+
+  it('ends the session and answers unauthorized when GoTrue asks for reauthentication (L9)', async () => {
+    const s = subject(PENDING);
+    s.updatePassword.mockResolvedValue({ kind: 'reauthentication-needed' });
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+    expect(s.end.mock.calls.map((call) => call.slice(0, 3))).toEqual([[PENDING.id, PENDING.sessionId, 'expired']]);
+  });
+
+  it('answers unauthorized when GoTrue no longer holds the session, and 429 for its 429', async () => {
+    const s = subject(PENDING);
+    s.updatePassword.mockResolvedValueOnce({ kind: 'session-gone' }).mockResolvedValueOnce({ kind: 'rate-limited' });
+
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+    await expect(s.service().changePassword(CHANGE, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS,
+    });
+  });
+});

@@ -140,6 +140,54 @@ export function expectErrorFixture(response: Response, fixture: ErrorFixture): v
   expect(response.body).toEqual(fixture.body);
 }
 
+type CookieParts = { readonly name: string; readonly value: string; readonly attributes: readonly string[]; readonly maxAge: string | null };
+
+function cookieParts(header: string): CookieParts {
+  const [pair = '', ...attributes] = header.split(';').map((part) => part.trim());
+  const separator: number = pair.indexOf('=');
+  const maxAge: string | undefined = attributes.find((attribute) => /^max-age=/i.test(attribute));
+
+  return {
+    name: pair.slice(0, separator),
+    value: pair.slice(separator + 1),
+    attributes: attributes
+      .filter((attribute) => !/^(max-age|expires)=/i.test(attribute))
+      .map((attribute) => attribute.toLowerCase())
+      .sort(),
+    maxAge: maxAge === undefined ? null : maxAge.replace(/^max-age=/i, ''),
+  };
+}
+
+/**
+ * Compares a `Set-Cookie` with a session v1 fixture's by form: the same
+ * name and attributes in any order, a value of the refresh token's form (or
+ * empty on a clear), and `Max-Age` only where the fixture has it, a whole
+ * number from 1 to 604800 on a set and 0 on a clear.
+ */
+export function expectCookieForm(actual: string | undefined, fixture: string): void {
+  const expected: CookieParts = cookieParts(fixture);
+  const received: CookieParts = cookieParts(actual ?? '');
+
+  expect(received.name).toBe(expected.name);
+  expect(received.attributes).toEqual(expected.attributes);
+  expect(received.attributes).not.toContainEqual(expect.stringMatching(/^domain=/));
+
+  if (expected.value === '') {
+    expect(received.value).toBe('');
+    expect(received.maxAge).toBe('0');
+    return;
+  }
+
+  expect(received.value).toMatch(/^[A-Za-z0-9_-]{8,256}$/);
+
+  if (expected.maxAge === null) {
+    expect(received.maxAge).toBeNull();
+  } else {
+    expect(received.maxAge).toMatch(/^[1-9][0-9]*$/);
+    expect(Number(received.maxAge)).toBeLessThanOrEqual(604_800);
+  }
+}
+
 /** Checks a 200 join answer against join.default.json by status, headers, keys and types. */
 export function expectJoinFixture(response: Response): void {
   const fixture = fixtures.joinDefault;

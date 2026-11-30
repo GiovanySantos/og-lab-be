@@ -173,3 +173,50 @@ for the recording requirements.
   24.9 or later and the tests run there, or when the project moves Jest to
   ESM. Revisit on jose 7, on any jose advisory, and when the repository owner
   adopts a Supabase client that verifies tokens itself.
+
+### DD-004: Bundle a password blocklist derived from SecLists' xato list
+
+- **Status:** Active
+- **Recorded:** 2026-11-30
+- **Scope:** The data file `data/password-blocklist.txt`, loaded once at start
+  by `FilePasswordBlocklist` (`src/repositories/file-password-blocklist.ts`)
+  for the password rule of the forced change (auth layer spec, «Blocklist»).
+  It is not an npm package: `package.json` and the lockfile do not change.
+  A missing, unreadable or empty file makes `POST /session/password` answer
+  503 (fail closed).
+- **Selected source:** SecLists'
+  `Passwords/Common-Credentials/xato-net-10-million-passwords-dup.txt`
+  (<https://github.com/danielmiessler/SecLists>, MIT licence), the passwords
+  that appear more than once in Mark Burnett's ten-million-password release,
+  which its author released to the public domain
+  (<https://medium.com/xato-security/today-i-am-releasing-ten-million-passwords-b6278bbe7495>).
+  Downloaded on 2026-11-30 from the repository's `master` branch: 755,994
+  lines, SHA-256 `f1747005da8374ce50b4edec1b8e6057cafb2487ac7c49267b76702325e434c8`,
+  git blob `5a7b0be9b5f7654c5166bb3fe97bfbadf1df3926` (the version).
+- **Derived file:** each line normalized to NFKC and lower case, kept when it
+  has at least 15 Unicode code points and at most 72 UTF-8 bytes (the entries
+  the length rule would otherwise accept), with no control, format or
+  separator character, deduplicated and sorted: 1,951 entries, all ASCII,
+  33,836 bytes, SHA-256
+  `1fd10f4e94b117e6e62ec48748dbb945c44255cdaa985a22b39b830b47d2d7c7`. The
+  file test pins this hash, the count and each entry's form.
+- **Reason:** Supabase's leaked-password protection is a Pro feature and the
+  project stays on the Free plan (auth layer spec, decision 1), so the
+  backend checks a blocklist itself, as NIST SP 800-63B-4 §3.1.1.2 asks. A
+  list of passwords used more than once is the «common» part of a breach
+  corpus; entries under 15 code points are already refused by length.
+- **Alternatives and compatibility:** `@zxcvbn-ts/language-common@4.2.0`
+  (MIT, the same Burnett data) holds only 41 entries of 15 code points or
+  more, too few to matter. The full 5.2 million unique xato list adds
+  passwords used once, mostly random strings, and would grow the file for
+  little gain. The RockYou list was rejected: it is a breach dump with no
+  licence. Have I Been Pwned's k-anonymity API was rejected: it sends hash
+  prefixes to a third party on every change and is not a versioned file.
+- **Validation:** `src/repositories/__tests__/file-password-blocklist.test.ts`
+  checks the SHA-256, the 1,951 entries and that each is NFKC, lower case,
+  15 code points or more and 72 bytes or fewer; the session tests refuse a
+  listed password in another letter case with 422 and no GoTrue call.
+- **Revisit/remove when:** The project adopts a paid plan with Supabase's
+  leaked-password protection, a larger licensed list is chosen, or the
+  password rule's lengths change. To rebuild, run the same normalization and
+  filter over the source and update this entry's hashes and count.

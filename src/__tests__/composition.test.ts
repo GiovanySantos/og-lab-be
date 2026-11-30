@@ -376,6 +376,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       {
         NODE_ENV: 'development',
         SUPABASE_URL: supabase.origin,
+        APP_ORIGIN: 'http://127.0.0.1:5173',
         ZOOM_REGISTRANT_EMAIL_DOMAIN: DOMAIN,
         ...SECRETS,
         ...environment,
@@ -914,7 +915,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expectErrorFixture(join, fixtures.joinUnavailable);
     expect(zoom.requests).toEqual([]);
     expect(logged).toContain(
-      '[config] ZOOM_REGISTRANT_ID_KEY is missing or invalid; the live class routes answer 503.',
+      '[config] ZOOM_REGISTRANT_ID_KEY is missing or invalid; the routes that need it answer 503.',
     );
     expect(logged.join('\n')).not.toContain(shortKey);
 
@@ -934,7 +935,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
     expectErrorFixture(join, fixtures.joinUnavailable);
     expect(logged).toContain(
-      '[config] SUPABASE_URL is missing or invalid; the live class routes answer 503.',
+      '[config] SUPABASE_URL is missing or invalid; the routes that need it answer 503.',
     );
     expect(logged.join('\n')).not.toContain(supabase.origin);
     await request(composed).get('/health').expect(200);
@@ -966,8 +967,10 @@ describe('composeApplication without configuration', () => {
         'ZOOM_S2S_CLIENT_SECRET',
         'ZOOM_REGISTRANT_ID_KEY',
         'ZOOM_REGISTRANT_EMAIL_DOMAIN',
+        'APP_ORIGIN',
+        'TRUST_PROXY',
       ].map((name) => [
-        `[config] ${name} is missing or invalid; the live class routes answer 503.`,
+        `[config] ${name} is missing or invalid; the routes that need it answer 503.`,
       ]),
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain('present-');
@@ -984,6 +987,10 @@ describe('composeApplication without configuration', () => {
     expect(list.status).toBe(503);
     expect(list.body).toEqual(fixtures.liveClassesError.body);
     await request(composed).get('/health').expect(200, { status: 'ok' });
+
+    for (const path of ['/session', '/session/refresh', '/session/logout', '/session/password']) {
+      expectErrorFixture(await request(composed).post(path).send({}), fixtures.sessionUnavailable);
+    }
   });
 });
 

@@ -1,0 +1,498 @@
+import { randomUUID } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
+import { importJWK, jwtVerify, SignJWT } from 'jose';
+import { asObject, type JsonObject, type JsonValue } from '../../clients/json.js';
+import type { ManualClock } from './manual-clock.js';
+import { parseJson, sendJson, type RecordedRequest, type StandInServer } from './stand-in-server.js';
+import { TEST_KID, type SigningKeys } from './supabase-tokens.js';
+
+export const ADMIN_ROLE = '00000000-0000-4000-8000-000000000001';
+const SEVEN_DAYS = 7 * 86_400_000;
+
+export type FakeUser = {
+  id: string;
+  email: string;
+  password: string;
+  displayName: string | null;
+  createdAt: number;
+  banned: boolean;
+};
+
+export type FakeStatus = { active: boolean; mustChange: boolean; expiresAt: number | null };
+
+export type FakeRow = {
+  sessionId: string;
+  userId: string;
+  remember: boolean;
+  startedAt: number;
+  endsAt: number;
+  endedAt: number | null;
+  endReason: string | null;
+};
+
+type FakeToken = { token: string; sessionId: string; userId: string; revoked: boolean };
+
+/** Answers a call in a test's own way; returns `true` when it did. */
+export type FakeOverride = (recorded: RecordedRequest, response: ServerResponse) => boolean;
+
+function text(body: JsonObject, key: string): string {
+  const value: JsonValue | undefined = body[key];
+
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * A GoTrue and PostgREST stand-in that behaves as the local stack did in the
+ * premises: tokens rotate, a ban answers user_banned, an admin password
+ * update ends every session (P2b), a user's own password change ends the
+ * others (P7), and the session functions follow the migrations. It keeps
+ * its rows in memory and its clock is the test's.
+ */
+export class FakeSupabase {
+  public readonly users = new Map<string, FakeUser>();
+  public readonly status = new Map<string, FakeStatus>();
+  /** GoTrue sessions: id to user id. */
+  public readonly sessions = new Map<string, string>();
+  public readonly tokens = new Map<string, FakeToken>();
+  public readonly registry = new Map<string, FakeRow>();
+  public readonly roles = new Map<string, { id: string; name: string; isSystem: boolean }>();
+  /** `user id|role id` pairs. */
+  public readonly userRoles = new Set<string>();
+  public readonly liveClasses: JsonObject[] = [];
+  /** Class id to role ids. */
+  public readonly classRoles = new Map<string, string[]>();
+  public readonly audit: JsonObject[] = [];
+  /** `METHOD path` of every call but the JWKS's, in order. */
+  public readonly journal: string[] = [];
+  public override: FakeOverride | null = null;
+  private tokenCount = 0;
+
+  public constructor(
+    private readonly server: StandInServer,
+    private readonly keys: SigningKeys,
+    private readonly clock: ManualClock,
+  ) {
+    this.roles.set(ADMIN_ROLE, { id: ADMIN_ROLE, name: 'admin', isSystem: true });
+    server.handle((recorded, response) => {
+      void this.receive(recorded, response);
+    });
+  }
+
+  public addUser(user: {
+    id?: string;
+    email: string;
+    password: string;
+    displayName?: string | null;
+    status?: Partial<FakeStatus> | null;
+    roles?: readonly string[];
+  }): string {
+    const id: string = user.id ?? randomUUID();
+
+    this.users.set(id, {
+      id,
+      email: user.email,
+      password: user.password,
+      displayName: user.displayName === undefined ? 'Ana Souza' : user.displayName,
+      createdAt: this.clock.now() - 86_400_000,
+      banned: false,
+    });
+
+    if (user.status !== null) {
+      this.status.set(id, { active: true, mustChange: false, expiresAt: null, ...user.status });
+    }
+
+    for (const role of user.roles ?? []) {
+      this.userRoles.add(`${id}|${role}`);
+    }
+
+    return id;
+  }
+
+  public userByEmail(email: string): FakeUser | undefined {
+    return [...this.users.values()].find((user) => user.email === email);
+  }
+
+  public sessionsOf(userId: string): string[] {
+    return [...this.sessions].filter(([, owner]) => owner === userId).map(([id]) => id);
+  }
+
+  public rowsOf(userId: string): FakeRow[] {
+    return [...this.registry.values()].filter((row) => row.userId === userId);
+  }
+
+  public roleIdsOf(userId: string): string[] {
+    return [...this.userRoles]
+      .filter((pair) => pair.startsWith(`${userId}|`))
+      .map((pair) => pair.slice(userId.length + 1))
+      .sort();
+  }
+
+  /** A valid access token for a session GoTrue holds, as the password grant would sign it. */
+  public async accessToken(userId: string, sessionId: string): Promise<string> {
+    const user: FakeUser | undefined = this.users.get(userId);
+    const issuedAt: number = Math.floor(this.clock.now() / 1_000);
+
+    return new SignJWT({
+      iss: `${this.server.origin}/auth/v1`,
+      aud: 'authenticated',
+      sub: userId,
+      session_id: sessionId,
+      role: 'authenticated',
+      is_anonymous: false,
+      email: user?.email,
+      app_metadata: { provider: 'email', display_name: user?.displayName },
+      iat: issuedAt,
+      exp: issuedAt + 3_600,
+    })
+      .setProtectedHeader({ alg: 'ES256', kid: TEST_KID, typ: 'JWT' })
+      .sign(this.keys.privateKey);
+  }
+
+  private async receive(recorded: RecordedRequest, response: ServerResponse): Promise<void> {
+    const url = new URL(`http://stand-in${recorded.url}`);
+    const path: string = url.pathname;
+
+    if (path === '/auth/v1/.well-known/jwks.json') {
+      sendJson(response, 200, { keys: [this.keys.publicJwk] });
+      return;
+    }
+
+    this.journal.push(`${recorded.method} ${path}`);
+
+    if (this.override?.(recorded, response) === true) {
+      return;
+    }
+
+    const body: JsonObject = recorded.body === '' ? {} : (asObject(await parseJson(recorded.body)) ?? {});
+    const answer: { status: number; body: JsonValue } = path.startsWith('/auth/v1/')
+      ? await this.goTrue(recorded, url, body)
+      : this.postgrest(url, body);
+
+    response
+      .writeHead(answer.status, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify(answer.body));
+  }
+
+  private async goTrue(
+    recorded: RecordedRequest,
+    url: URL,
+    body: JsonObject,
+  ): Promise<{ status: number; body: JsonValue }> {
+    const path: string = url.pathname.slice('/auth/v1'.length);
+    const grant: string | null = url.searchParams.get('grant_type');
+
+    if (path === '/token' && grant === 'password') {
+      const user: FakeUser | undefined = this.userByEmail(text(body, 'email'));
+
+      if (user?.banned === true) {
+        return failure(400, 'user_banned');
+      }
+
+      if (user === undefined || user.password !== text(body, 'password')) {
+        return failure(400, 'invalid_credentials');
+      }
+
+      const sessionId: string = randomUUID();
+
+      this.sessions.set(sessionId, user.id);
+
+      return this.granted(user.id, sessionId);
+    }
+
+    if (path === '/token' && grant === 'refresh_token') {
+      const token: FakeToken | undefined = this.tokens.get(text(body, 'refresh_token'));
+
+      if (token === undefined || !this.sessions.has(token.sessionId)) {
+        return failure(400, 'refresh_token_not_found');
+      }
+
+      if (this.users.get(token.userId)?.banned === true) {
+        return failure(400, 'user_banned');
+      }
+
+      if (token.revoked) {
+        return failure(400, 'refresh_token_already_used');
+      }
+
+      token.revoked = true;
+
+      return this.granted(token.userId, token.sessionId);
+    }
+
+    if (path === '/user' && recorded.method === 'PUT') {
+      return this.changeOwnPassword(recorded, body);
+    }
+
+    if (path === '/admin/users' && recorded.method === 'POST') {
+      if (this.userByEmail(text(body, 'email')) !== undefined) {
+        return failure(422, 'email_exists');
+      }
+
+      const metadata: JsonObject = asObject(body['app_metadata']) ?? {};
+      const id: string = this.addUser({
+        email: text(body, 'email'),
+        password: text(body, 'password'),
+        displayName: text(metadata, 'display_name'),
+        status: null,
+      });
+
+      return { status: 200, body: { id, email: text(body, 'email') } };
+    }
+
+    const adminUser = /^\/admin\/users\/([0-9a-f-]+)$/.exec(path);
+
+    if (adminUser !== null && recorded.method === 'PUT') {
+      return this.updateUser(String(adminUser[1]), body);
+    }
+
+    return failure(404, 'not_found');
+  }
+
+  private async changeOwnPassword(
+    recorded: RecordedRequest,
+    body: JsonObject,
+  ): Promise<{ status: number; body: JsonValue }> {
+    const bearer: string = String(recorded.headers['authorization']).replace(/^Bearer /, '');
+    let userId: string;
+    let sessionId: string;
+
+    try {
+      const { payload } = await jwtVerify(bearer, await importJWK(this.keys.publicJwk, 'ES256'), {
+        currentDate: new Date(this.clock.now()),
+      });
+
+      userId = String(payload.sub);
+      sessionId = String(payload['session_id']);
+    } catch {
+      return failure(401, 'bad_jwt');
+    }
+
+    const user: FakeUser | undefined = this.users.get(userId);
+
+    if (user === undefined || !this.sessions.has(sessionId)) {
+      return failure(403, 'session_not_found');
+    }
+
+    const password: string = text(body, 'password');
+
+    if (password === user.password) {
+      return failure(422, 'same_password');
+    }
+
+    if (Array.from(password).length < 15) {
+      return failure(422, 'weak_password');
+    }
+
+    user.password = password;
+    this.endSessions(userId, sessionId);
+
+    return { status: 200, body: { id: userId } };
+  }
+
+  private updateUser(id: string, body: JsonObject): { status: number; body: JsonValue } {
+    const user: FakeUser | undefined = this.users.get(id);
+
+    if (user === undefined) {
+      return failure(404, 'user_not_found');
+    }
+
+    const metadata: JsonObject | null = asObject(body['app_metadata']);
+
+    if (metadata !== null && 'display_name' in metadata) {
+      user.displayName = text(metadata, 'display_name');
+    }
+
+    if (typeof body['password'] === 'string') {
+      user.password = body['password'];
+      this.endSessions(id, null);
+    }
+
+    if (typeof body['ban_duration'] === 'string') {
+      user.banned = body['ban_duration'] !== 'none';
+    }
+
+    return { status: 200, body: { id, email: user.email } };
+  }
+
+  /** Deletes the user's GoTrue sessions but `keep`, with their refresh tokens (the cascade). */
+  public endSessions(userId: string, keep: string | null): void {
+    for (const sessionId of this.sessionsOf(userId)) {
+      if (sessionId !== keep) {
+        this.deleteSession(sessionId);
+      }
+    }
+  }
+
+  public deleteSession(sessionId: string): void {
+    this.sessions.delete(sessionId);
+
+    for (const [token, row] of this.tokens) {
+      if (row.sessionId === sessionId) {
+        this.tokens.delete(token);
+      }
+    }
+  }
+
+  private async granted(userId: string, sessionId: string): Promise<{ status: number; body: JsonValue }> {
+    this.tokenCount += 1;
+    const token = `rt${String(this.tokenCount).padStart(10, '0')}`;
+
+    this.tokens.set(token, { token, sessionId, userId, revoked: false });
+
+    return {
+      status: 200,
+      body: {
+        access_token: await this.accessToken(userId, sessionId),
+        token_type: 'bearer',
+        expires_in: 3_600,
+        refresh_token: token,
+        user: { id: userId },
+      },
+    };
+  }
+
+  private postgrest(url: URL, body: JsonObject): { status: number; body: JsonValue } {
+    const path: string = url.pathname;
+
+    if (path === '/rest/v1/live_classes') {
+      const id: string | undefined = url.searchParams.get('id')?.replace(/^eq\./, '');
+      const after: string | undefined = url.searchParams.get('ends_at')?.replace(/^gt\./, '');
+
+      return {
+        status: 200,
+        body: this.liveClasses
+          .filter((row) => (id === undefined || row['id'] === id) && (after === undefined || text(row, 'ends_at') > after))
+          .map((row) => ({
+            ...row,
+            live_class_roles: (this.classRoles.get(text(row, 'id')) ?? []).map((role) => ({ role_id: role })),
+          })),
+      };
+    }
+
+    const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(path);
+
+    return rpc === null ? { status: 404, body: { code: 'PGRST125' } } : this.rpc(String(rpc[1]), body);
+  }
+
+  /** The session functions of 20261130120500, in memory. */
+  public rpc(fn: string, args: JsonObject): { status: number; body: JsonValue } {
+    const now: number = this.clock.now();
+    const user: string = text(args, 'p_user');
+    const session: string = text(args, 'p_session');
+
+    switch (fn) {
+      case 'access_context':
+        return { status: 200, body: this.accessContext(user, session) };
+      case 'session_open': {
+        const status: FakeStatus | undefined = this.status.get(user);
+
+        if (
+          status === undefined ||
+          !status.active ||
+          (status.mustChange && (status.expiresAt ?? 0) <= now) ||
+          this.sessions.get(session) !== user
+        ) {
+          this.deleteSession(session);
+          return { status: 200, body: { open: false, reason: 'deactivated' } };
+        }
+
+        this.registry.set(session, {
+          sessionId: session,
+          userId: user,
+          remember: args['p_remember'] === true,
+          startedAt: now,
+          endsAt: now + SEVEN_DAYS,
+          endedAt: null,
+          endReason: null,
+        });
+
+        return { status: 200, body: this.accessContext(user, session) };
+      }
+      case 'session_end': {
+        const row: FakeRow | undefined = this.registry.get(session);
+        const existed: boolean = this.sessions.has(session) || (row !== undefined && row.endedAt === null);
+
+        this.endRow(row, text(args, 'p_reason'));
+        this.deleteSession(session);
+
+        return { status: 200, body: existed ? 1 : 0 };
+      }
+      case 'session_end_by_refresh_token': {
+        const token: FakeToken | undefined = this.tokens.get(text(args, 'p_token'));
+
+        if (token === undefined) {
+          return { status: 200, body: 0 };
+        }
+
+        this.endRow(this.registry.get(token.sessionId), text(args, 'p_reason'));
+        this.deleteSession(token.sessionId);
+
+        return { status: 200, body: 1 };
+      }
+      case 'account_password_changed': {
+        const status: FakeStatus | undefined = this.status.get(user);
+
+        if (status === undefined) {
+          return { status: 200, body: 0 };
+        }
+
+        status.mustChange = false;
+        status.expiresAt = null;
+
+        for (const row of this.rowsOf(user)) {
+          if (row.sessionId !== session) {
+            this.endRow(row, 'password_changed');
+          }
+        }
+
+        this.endSessions(user, session);
+
+        return { status: 200, body: 1 };
+      }
+      default:
+        return { status: 404, body: { code: 'PGRST202' } };
+    }
+  }
+
+  public endRow(row: FakeRow | undefined, reason: string): void {
+    if (row !== undefined && row.endedAt === null) {
+      row.endedAt = this.clock.now();
+      row.endReason = reason;
+    }
+  }
+
+  public accessContext(userId: string, sessionId: string): JsonObject {
+    const now: number = this.clock.now();
+    const status: FakeStatus | undefined = this.status.get(userId);
+    const row: FakeRow | undefined = this.registry.get(sessionId);
+    const user: FakeUser | undefined = this.users.get(userId);
+
+    if (status === undefined || !status.active || user === undefined) {
+      return { open: false, reason: 'deactivated' };
+    }
+
+    if (
+      row?.userId !== userId ||
+      row.endedAt !== null ||
+      row.endsAt <= now ||
+      (status.mustChange && (status.expiresAt ?? 0) <= now)
+    ) {
+      return { open: false, reason: 'expired' };
+    }
+
+    return {
+      open: true,
+      email: user.email,
+      displayName: user.displayName,
+      roleIds: this.roleIdsOf(userId),
+      mustChangePassword: status.mustChange,
+      remember: row.remember,
+      startedAt: new Date(row.startedAt).toISOString(),
+      endsAt: new Date(row.endsAt).toISOString(),
+    };
+  }
+}
+
+function failure(status: number, code: string): { status: number; body: JsonValue } {
+  return { status, body: { code: status, error_code: code, msg: 'stand-in refusal' } };
+}

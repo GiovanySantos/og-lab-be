@@ -1,0 +1,798 @@
+import request from 'supertest';
+import { composeApplication, type Infrastructure } from '../composition.js';
+import { expectErrorFixture, fixtures } from './support/contracts.js';
+import { ADMIN_ROLE, FakeSupabase } from './support/fake-supabase.js';
+import { ManualClock } from './support/manual-clock.js';
+import { sendJson, StandInServer } from './support/stand-in-server.js';
+import { createSigningKeys, type SigningKeys } from './support/supabase-tokens.js';
+
+const NOW = Date.parse('2026-11-30T15:00:00Z');
+const DAY = 86_400_000;
+const APP_ORIGIN = 'http://127.0.0.1:5173';
+const SECRET = 'sb_secret_flow-test-key-0001';
+const ANA = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
+const BRUNO = '3b9e7d21-5a4f-4e8c-b6d0-2c7f1e9a8b35';
+const ANA_EMAIL = 'ana.souza@example.com';
+const ANA_PASSWORD = 'a senha da ana para os testes';
+const TEMPORARY = 'Hq7tWk3mZp9xRd4N';
+
+type App = ReturnType<typeof composeApplication>;
+
+describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
+  let keys: SigningKeys;
+  let standIn: StandInServer;
+  let clock: ManualClock;
+  let fake: FakeSupabase;
+  let logged: string[];
+
+  beforeAll(async () => {
+    keys = await createSigningKeys();
+  });
+
+  beforeEach(async () => {
+    standIn = await StandInServer.start();
+    clock = new ManualClock(NOW);
+    fake = new FakeSupabase(standIn, keys, clock);
+    fake.addUser({ id: ANA, email: ANA_EMAIL, password: ANA_PASSWORD, displayName: 'Ana Souza' });
+    fake.addUser({
+      id: BRUNO,
+      email: 'bruno.lima@example.com',
+      password: TEMPORARY,
+      displayName: 'Bruno Lima',
+      status: { mustChange: true, expiresAt: NOW + 7 * DAY },
+      roles: [ADMIN_ROLE],
+    });
+    logged = [];
+
+    for (const level of ['info', 'warn', 'error', 'log', 'debug'] as const) {
+      jest.spyOn(console, level).mockImplementation((...values: string[]) => {
+        logged.push(values.join(' '));
+      });
+    }
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await standIn.stop();
+  });
+
+  function app(environment: NodeJS.ProcessEnv = {}, infrastructure: Partial<Infrastructure> = {}): App {
+    return composeApplication(
+      {
+        NODE_ENV: 'development',
+        SUPABASE_URL: standIn.origin,
+        SUPABASE_SERVICE_ROLE_KEY: SECRET,
+        APP_ORIGIN,
+        ...environment,
+      },
+      { fetch, clock, ...infrastructure },
+    );
+  }
+
+  function write(composed: App, path: string): request.Test {
+    return request(composed).post(path).set('Origin', APP_ORIGIN).set('Content-Type', 'application/json');
+  }
+
+  function signIn(
+    composed: App,
+    body: { email?: string; password?: string; remember?: boolean } = {},
+  ): request.Test {
+    return write(composed, '/session').send({ email: ANA_EMAIL, password: ANA_PASSWORD, remember: false, ...body });
+  }
+
+  function cookieValue(response: request.Response): string {
+    return /^oglab-rt-dev=([^;]*);/.exec(response.get('Set-Cookie')?.[0] ?? '')?.[1] ?? '';
+  }
+
+  function accessTokenOf(response: request.Response): string {
+    return /"accessToken":"([^"]+)"/.exec(response.text)?.[1] ?? '';
+  }
+
+  function goTrueCalls(): string[] {
+    return fake.journal.filter((call) => call.includes(' /auth/v1/'));
+  }
+
+  function expectNothingSecretLogged(extra: readonly string[] = []): void {
+    const output = logged.join('\n');
+
+    for (const secret of [ANA_EMAIL, ANA_PASSWORD, TEMPORARY, 'bruno.lima@example.com', SECRET, standIn.origin, 'rt0', ...extra]) {
+      expect(output).not.toContain(secret);
+    }
+  }
+
+  it('signs in, reads the academy, refreshes and signs out, with session v1\'s shapes (criterion 1)', async () => {
+    const composed = app();
+    const created = await signIn(composed);
+
+    expect(created.status).toBe(200);
+    expect(created.get('Cache-Control')).toBe('no-store');
+    expect(created.get('Set-Cookie')).toEqual([
+      `oglab-rt-dev=${cookieValue(created)}; Path=/session; HttpOnly; SameSite=Strict`,
+    ]);
+    expect(created.body).toEqual({
+      session: {
+        accessToken: accessTokenOf(created),
+        expiresIn: 3_600,
+        user: { id: ANA, email: ANA_EMAIL, displayName: 'Ana Souza', isAdmin: false, mustChangePassword: false },
+      },
+    });
+    expect(Object.keys(fixtures.sessionCreateDefault.body.session.user).sort()).toEqual(
+      ['displayName', 'email', 'id', 'isAdmin', 'mustChangePassword'],
+    );
+
+    const [sessionId] = fake.sessionsOf(ANA);
+
+    expect(fake.registry.get(String(sessionId))).toMatchObject({ userId: ANA, remember: false, endedAt: null });
+
+    await request(composed)
+      .get('/academy/live-classes')
+      .set('Authorization', `Bearer ${accessTokenOf(created)}`)
+      .expect(200, { liveClasses: [] });
+
+    const refreshed = await write(composed, '/session/refresh')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+      .send({});
+
+    expect(refreshed.status).toBe(200);
+    expect(cookieValue(refreshed)).not.toBe(cookieValue(created));
+    expect(refreshed.body).toMatchObject({ session: { user: { id: ANA } } });
+    expect(fake.sessionsOf(ANA)).toEqual([sessionId]);
+
+    const before = goTrueCalls().length;
+    const loggedOut = await write(composed, '/session/logout')
+      .set('Authorization', `Bearer ${accessTokenOf(refreshed)}`)
+      .set('Cookie', `oglab-rt-dev=${cookieValue(refreshed)}`)
+      .send({});
+
+    expect(loggedOut.status).toBe(204);
+    expect(loggedOut.get('Set-Cookie')).toEqual(['oglab-rt-dev=; Max-Age=0; Path=/session; HttpOnly; SameSite=Strict']);
+    expect(goTrueCalls()).toHaveLength(before);
+    expect(fake.registry.get(String(sessionId))?.endReason).toBe('logout');
+    expect(fake.sessionsOf(ANA)).toEqual([]);
+
+    await request(composed)
+      .get('/academy/live-classes')
+      .set('Authorization', `Bearer ${accessTokenOf(refreshed)}`)
+      .expect(401);
+    expectNothingSecretLogged([cookieValue(created), cookieValue(refreshed), accessTokenOf(created)]);
+  });
+
+  it('sends GoTrue the secret key and Sb-Forwarded-For, and nothing of the browser\'s request (criterion 7, N3)', async () => {
+    const composed = app();
+    const created = await signIn(composed)
+      .set('X-Forwarded-For', '198.51.100.9')
+      .set('Forwarded', 'for=198.51.100.9')
+      .set('User-Agent', 'browser-agent/1.0')
+      .set('Cookie', 'theme=dark');
+
+    await write(composed, '/session/refresh')
+      .set('X-Forwarded-For', '198.51.100.9')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+      .send({});
+
+    const grants = standIn.requests.filter(({ url }) => url.startsWith('/auth/v1/token'));
+
+    expect(grants).toHaveLength(2);
+
+    for (const grant of grants) {
+      expect(grant.headers['apikey']).toBe(SECRET);
+      expect(grant.headers['sb-forwarded-for']).toBe('127.0.0.1');
+      expect(grant.headers['authorization']).toBeUndefined();
+      expect(grant.headers['x-forwarded-for']).toBeUndefined();
+      expect(grant.headers['forwarded']).toBeUndefined();
+      expect(grant.headers['cookie']).toBeUndefined();
+      expect(grant.headers['origin']).toBeUndefined();
+      expect(grant.headers['user-agent']).not.toBe('browser-agent/1.0');
+    }
+  });
+
+  it('sets Max-Age to the seconds left of the 7 days, also after a rotation 3 days later (criterion 2)', async () => {
+    const composed = app();
+    const created = await signIn(composed, { remember: true });
+
+    expect(created.get('Set-Cookie')?.[0]).toBe(
+      `oglab-rt-dev=${cookieValue(created)}; Max-Age=604800; Path=/session; HttpOnly; SameSite=Strict`,
+    );
+
+    clock.skip(3 * DAY);
+
+    const refreshed = await write(composed, '/session/refresh')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+      .send({});
+
+    expect(refreshed.get('Set-Cookie')?.[0]).toContain('; Max-Age=345600; ');
+  });
+
+  it.each([
+    { label: '7 days + 1 s, remembered', elapsed: 7 * DAY + 1_000, remember: true, status: 401 },
+    { label: '7 days + 1 s, browser session', elapsed: 7 * DAY + 1_000, remember: false, status: 401 },
+    { label: '7 days − 1 s', elapsed: 7 * DAY - 1_000, remember: false, status: 200 },
+  ])('answers a refresh at $label with $status (criterion 3)', async ({ elapsed, remember, status }) => {
+    const composed = app();
+    const created = await signIn(composed, { remember });
+    const [sessionId] = fake.sessionsOf(ANA);
+
+    clock.skip(elapsed);
+
+    const callsBefore = goTrueCalls().length;
+    const refreshed = await write(composed, '/session/refresh')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+      .send({});
+
+    expect(refreshed.status).toBe(status);
+    expect(goTrueCalls().length).toBe(callsBefore + 1);
+
+    if (status === 401) {
+      expectErrorFixture(refreshed, fixtures.sessionRefreshNoSession);
+      expect(refreshed.get('Set-Cookie')?.[0]).toBe('oglab-rt-dev=; Max-Age=0; Path=/session; HttpOnly; SameSite=Strict');
+      expect(fake.registry.get(String(sessionId))?.endReason).toBe('expired');
+      expect(fake.sessionsOf(ANA)).toEqual([]);
+    }
+  });
+
+  describe('one uniform 401 at sign-in (criterion 4, Q6)', () => {
+    it.each([
+      { label: 'an unknown e-mail', banned: false, body: { email: 'nobody@example.com' } },
+      { label: 'a wrong password', banned: false, body: { password: 'not the password at all' } },
+      { label: 'a banned account with its right password', banned: true, body: {} },
+      { label: 'a banned account with a wrong password', banned: true, body: { password: 'not the password at all' } },
+    ])('for $label', async ({ banned, body }) => {
+      const ana = fake.users.get(ANA);
+
+      if (banned && ana !== undefined) {
+        ana.banned = true;
+      }
+
+      const response = await signIn(app(), body);
+
+      expectErrorFixture(response, fixtures.sessionCreateInvalidCredentials);
+      expect(response.get('Set-Cookie')).toBeUndefined();
+    });
+
+    it.each([
+      { label: 'an inactive account', status: { active: false } },
+      { label: 'an account with no account_status row', status: null },
+      { label: 'an expired temporary password', status: { mustChange: true, expiresAt: NOW - 1_000 } },
+    ])('for $label, deleting the GoTrue session just created', async ({ status }) => {
+      if (status === null) {
+        fake.status.delete(ANA);
+      } else {
+        fake.status.set(ANA, { active: true, mustChange: false, expiresAt: null, ...status });
+      }
+
+      const response = await signIn(app());
+
+      expectErrorFixture(response, fixtures.sessionCreateInvalidCredentials);
+      expect(fake.journal).toContain('POST /rest/v1/rpc/session_open');
+      expect(fake.sessionsOf(ANA)).toEqual([]);
+      expect(fake.rowsOf(ANA)).toEqual([]);
+    });
+  });
+
+  it('ends a deactivated account\'s session at its next refresh (criterion 5)', async () => {
+    const composed = app();
+    const created = await signIn(composed);
+    const [sessionId] = fake.sessionsOf(ANA);
+
+    fake.status.set(ANA, { active: false, mustChange: false, expiresAt: null });
+
+    const refreshed = await write(composed, '/session/refresh')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+      .send({});
+
+    expectErrorFixture(refreshed, fixtures.sessionRefreshNoSession);
+    expect(fake.registry.get(String(sessionId))?.endReason).toBe('deactivated');
+    expect(fake.sessionsOf(ANA)).toEqual([]);
+  });
+
+  it('turns a reused refresh token into the session\'s end (criterion 5, N1, P9)', async () => {
+    const composed = app();
+    const created = await signIn(composed);
+    const [sessionId] = fake.sessionsOf(ANA);
+    const first = cookieValue(created);
+    const rotated = await write(composed, '/session/refresh').set('Cookie', `oglab-rt-dev=${first}`).send({});
+
+    const reused = await write(composed, '/session/refresh').set('Cookie', `oglab-rt-dev=${first}`).send({});
+
+    expectErrorFixture(reused, fixtures.sessionRefreshNoSession);
+    expect(reused.get('Set-Cookie')?.[0]).toContain('Max-Age=0');
+    expect(fake.registry.get(String(sessionId))?.endReason).toBe('reuse_detected');
+    expect(fake.sessionsOf(ANA)).toEqual([]);
+    expect(logged).toContain('[session] refresh token reuse detected; the session was ended');
+
+    const child = await write(composed, '/session/refresh')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(rotated)}`)
+      .send({});
+
+    expect(child.status).toBe(401);
+    expectNothingSecretLogged([first, cookieValue(rotated)]);
+  });
+
+  it('logs a running count when a reused token names no session', async () => {
+    const composed = app();
+
+    fake.override = (recorded, response) => {
+      if (!recorded.url.startsWith('/auth/v1/token')) {
+        return false;
+      }
+
+      sendJson(response, 400, { code: 400, error_code: 'refresh_token_already_used' });
+      return true;
+    };
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      expectErrorFixture(
+        await write(composed, '/session/refresh').set('Cookie', 'oglab-rt-dev=rtUnknownToken').send({}),
+        fixtures.sessionRefreshNoSession,
+      );
+    }
+
+    expect(logged.filter((line) => line.includes('no session to end'))).toEqual([
+      '[session] refresh token reuse detected with no session to end (1 so far)',
+      '[session] refresh token reuse detected with no session to end (2 so far)',
+    ]);
+    expectNothingSecretLogged(['rtUnknownToken']);
+  });
+
+  it.each([
+    { label: 'refresh_token_not_found', status: 400, code: 'refresh_token_not_found', answer: 401 },
+    { label: 'user_banned', status: 400, code: 'user_banned', answer: 401 },
+    { label: 'validation_failed', status: 400, code: 'validation_failed', answer: 401 },
+    { label: 'another 4xx', status: 422, code: 'session_expired', answer: 503 },
+    { label: 'a 429', status: 429, code: 'over_request_rate_limit', answer: 429 },
+    { label: 'a 503', status: 503, code: 'unexpected_failure', answer: 503 },
+  ])('maps a refresh answered by $label to $answer (criterion 5, M9)', async ({ status, code, answer }) => {
+    fake.override = (recorded, response) => {
+      if (!recorded.url.startsWith('/auth/v1/token')) {
+        return false;
+      }
+
+      sendJson(response, status, { code: status, error_code: code });
+      return true;
+    };
+
+    const response = await write(app(), '/session/refresh').set('Cookie', 'oglab-rt-dev=rtSomeToken01').send({});
+
+    expect(response.status).toBe(answer);
+    expect(response.get('Set-Cookie')).toEqual(
+      answer === 401 ? ['oglab-rt-dev=; Max-Age=0; Path=/session; HttpOnly; SameSite=Strict'] : undefined,
+    );
+  });
+
+  it('answers 503 and sets the rotated cookie when the database fails after GoTrue rotated (criterion 5)', async () => {
+    const composed = app();
+    const created = await signIn(composed);
+
+    fake.override = (recorded, response) => {
+      if (recorded.url !== '/rest/v1/rpc/access_context') {
+        return false;
+      }
+
+      sendJson(response, 500, { code: 'XX000', message: 'database down' });
+      return true;
+    };
+
+    const response = await write(composed, '/session/refresh')
+      .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+      .send({});
+
+    expectErrorFixture(response, fixtures.sessionUnavailable);
+    expect(cookieValue(response)).toMatch(/^rt\d{10}$/);
+    expect(cookieValue(response)).not.toBe(cookieValue(created));
+    expect(logged).toContain('[session] refresh failed after GoTrue rotated the token: SupabaseRestError');
+  });
+
+  it('answers 503 and keeps the cookie when the database fails on the reuse path (N1)', async () => {
+    fake.override = (recorded, response) => {
+      if (recorded.url.startsWith('/auth/v1/token')) {
+        sendJson(response, 400, { code: 400, error_code: 'refresh_token_already_used' });
+        return true;
+      }
+
+      sendJson(response, 503, { code: 'XX000' });
+      return true;
+    };
+
+    const response = await write(app(), '/session/refresh').set('Cookie', 'oglab-rt-dev=rtSomeToken01').send({});
+
+    expectErrorFixture(response, fixtures.sessionUnavailable);
+    expect(response.get('Set-Cookie')).toBeUndefined();
+  });
+
+  it('refuses a token from GoTrue outside the cookie form with 503 and no cookie (criterion 2)', async () => {
+    fake.override = (recorded, response) => {
+      if (!recorded.url.startsWith('/auth/v1/token')) {
+        return false;
+      }
+
+      sendJson(response, 200, { access_token: 'x.y.z', refresh_token: 'not a token', expires_in: 3600 });
+      return true;
+    };
+
+    const response = await signIn(app());
+
+    expectErrorFixture(response, fixtures.sessionUnavailable);
+    expect(response.get('Set-Cookie')).toBeUndefined();
+  });
+
+  it.each([
+    { label: 'a value with a percent-encoding', cookie: 'oglab-rt-dev=rt%30000000001' },
+    { label: 'two cookies of the name', cookie: 'oglab-rt-dev=rt0000000001; oglab-rt-dev=rt0000000002' },
+    { label: 'seven characters', cookie: 'oglab-rt-dev=rt00000' },
+    { label: 'a name that differs only in case', cookie: 'OGLAB-RT-DEV=rt0000000001' },
+  ])('answers 401 and clears $label with no stand-in call (criterion 2, N14)', async ({ cookie }) => {
+    const response = await write(app(), '/session/refresh').set('Cookie', cookie).send({});
+
+    expectErrorFixture(response, fixtures.sessionRefreshNoSession);
+    expect(response.get('Set-Cookie')?.[0]).toContain('Max-Age=0');
+    expect(fake.journal).toEqual([]);
+  });
+
+  describe('«Sair» (criterion 6, N1)', () => {
+    it('ends the cookie\'s session with no valid Bearer, GoTrue down included', async () => {
+      const composed = app();
+      const created = await signIn(composed);
+      const [sessionId] = fake.sessionsOf(ANA);
+
+      fake.override = (recorded, response) => {
+        if (!recorded.url.startsWith('/auth/v1/')) {
+          return false;
+        }
+
+        response.writeHead(503).end();
+        return true;
+      };
+
+      const response = await write(composed, '/session/logout')
+        .set('Authorization', 'Bearer not-a-valid-token')
+        .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+        .send({});
+
+      expect(response.status).toBe(204);
+      expect(response.get('Set-Cookie')?.[0]).toContain('Max-Age=0');
+      expect(fake.registry.get(String(sessionId))?.endReason).toBe('logout');
+      expect(fake.sessionsOf(ANA)).toEqual([]);
+    });
+
+    it('answers 204 and clears when the token finds nothing, or there is no cookie', async () => {
+      const composed = app();
+
+      await write(composed, '/session/logout').set('Cookie', 'oglab-rt-dev=rtUnknown0001').send({}).expect(204);
+      await write(composed, '/session/logout').send({}).expect(204);
+    });
+
+    it('answers 503 and keeps the cookie when the database is down', async () => {
+      const composed = app();
+      const created = await signIn(composed);
+
+      fake.override = (recorded, response) => {
+        if (!recorded.url.startsWith('/rest/v1/rpc/')) {
+          return false;
+        }
+
+        response.writeHead(503).end();
+        return true;
+      };
+
+      const response = await write(composed, '/session/logout')
+        .set('Cookie', `oglab-rt-dev=${cookieValue(created)}`)
+        .send({});
+
+      expectErrorFixture(response, fixtures.sessionUnavailable);
+      expect(response.get('Set-Cookie')).toBeUndefined();
+    });
+
+    it('ends the session of a cookie already present when the browser signs in again, as replaced', async () => {
+      const composed = app();
+      const first = await signIn(composed);
+      const [firstSession] = fake.sessionsOf(ANA);
+
+      const second = await signIn(composed).set('Cookie', `oglab-rt-dev=${cookieValue(first)}`);
+
+      expect(second.status).toBe(200);
+      expect(fake.registry.get(String(firstSession))?.endReason).toBe('replaced');
+      expect(fake.sessionsOf(ANA)).toHaveLength(1);
+    });
+
+    it('still signs in when ending the replaced cookie fails', async () => {
+      const composed = app();
+
+      fake.override = (recorded, response) => {
+        if (recorded.url !== '/rest/v1/rpc/session_end_by_refresh_token') {
+          return false;
+        }
+
+        response.writeHead(500).end();
+        return true;
+      };
+
+      const response = await signIn(composed).set('Cookie', 'oglab-rt-dev=rtOldCookie01');
+
+      expect(response.status).toBe(200);
+      expect(logged).toContain("[session] ending the replaced cookie's session failed: SupabaseRestError");
+    });
+  });
+
+  describe('the forced change (criterion 8, H2)', () => {
+    async function brunoSignsIn(composed: App): Promise<string> {
+      const response = await signIn(composed, { email: 'bruno.lima@example.com', password: TEMPORARY });
+
+      expect(response.body).toMatchObject({ session: { user: { isAdmin: true, mustChangePassword: true } } });
+
+      return accessTokenOf(response);
+    }
+
+    it('refuses the academy while pending, changes the password, ends the other session and opens the academy', async () => {
+      const composed = app();
+      const other = await brunoSignsIn(composed);
+      const token = await brunoSignsIn(composed);
+
+      expectErrorFixture(
+        await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${token}`),
+        fixtures.passwordChangeRequired,
+      );
+
+      await write(composed, '/session/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: 'uma frase longa e minha' })
+        .expect(204);
+
+      expect(fake.users.get(BRUNO)?.password).toBe('uma frase longa e minha');
+      await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${token}`).expect(200);
+      expectErrorFixture(
+        await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${other}`),
+        fixtures.unauthorized,
+      );
+      expect(fake.rowsOf(BRUNO).map((row) => row.endReason).sort()).toEqual(['password_changed', null].sort());
+      expectErrorFixture(
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ newPassword: 'outra frase longa minha' }),
+        fixtures.sessionPasswordNotRequired,
+      );
+      expectNothingSecretLogged(['uma frase longa e minha']);
+    });
+
+    it.each([
+      { label: '14 code points', password: 'abcdefghijklmn' },
+      { label: '73 bytes', password: 'a'.repeat(73) },
+      { label: 'a blocklisted password in another case', password: '1QAZ2WSX3EDC4RFV' },
+      { label: 'the e-mail', password: 'Bruno.Lima@Example.com' },
+      { label: 'the display name', password: 'BRUNO LIMA DA SILVA' },
+    ])('answers 422 for $label with no GoTrue call', async ({ password }) => {
+      const composed = app();
+      const token = await brunoSignsIn(composed);
+      const bruno = fake.users.get(BRUNO);
+
+      if (bruno !== undefined) {
+        bruno.displayName = 'Bruno Lima da Silva';
+      }
+
+      const response = await write(composed, '/session/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: password });
+
+      expectErrorFixture(response, fixtures.sessionPasswordWeak);
+      expect(fake.journal).not.toContain('PUT /auth/v1/user');
+    });
+
+    it('answers 503 without the blocklist file (fail closed)', async () => {
+      const composed = app({}, { blocklistPath: '/nonexistent/password-blocklist.txt' });
+      const token = await brunoSignsIn(composed);
+
+      expectErrorFixture(
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ newPassword: 'uma frase longa e minha' }),
+        fixtures.sessionUnavailable,
+      );
+      expect(logged).toContain(
+        '[config] the password blocklist is missing or unreadable; POST /session/password answers 503.',
+      );
+    });
+
+    it('answers the 401 of the auth contract without a valid token', async () => {
+      expectErrorFixture(
+        await write(app(), '/session/password').send({ newPassword: 'uma frase longa e minha' }),
+        fixtures.unauthorized,
+      );
+    });
+  });
+
+  describe('the access context on every request (criterion 9)', () => {
+    it('answers 401 to a valid token whose session has no registry row, or an ended one', async () => {
+      const composed = app();
+      const created = await signIn(composed);
+      const [sessionId] = fake.sessionsOf(ANA);
+      const token = accessTokenOf(created);
+
+      fake.endRow(fake.registry.get(String(sessionId)), 'logout');
+      expectErrorFixture(
+        await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${token}`),
+        fixtures.unauthorized,
+      );
+
+      fake.registry.delete(String(sessionId));
+      expectErrorFixture(
+        await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${token}`),
+        fixtures.unauthorized,
+      );
+    });
+
+    it('answers 401 once a pending change has expired', async () => {
+      const composed = app();
+      const created = await signIn(composed, { email: 'bruno.lima@example.com', password: TEMPORARY });
+
+      clock.skip(7 * DAY - 60_000);
+
+      await write(composed, '/session/password')
+        .set('Authorization', `Bearer ${accessTokenOf(created)}`)
+        .send({ newPassword: 'uma frase longa e minha' })
+        .expect(401);
+    });
+
+    it('answers 503, never 401, when access_context fails', async () => {
+      const composed = app();
+      const created = await signIn(composed);
+
+      fake.override = (recorded, response) => {
+        if (recorded.url !== '/rest/v1/rpc/access_context') {
+          return false;
+        }
+
+        response.writeHead(500).end();
+        return true;
+      };
+
+      const response = await request(composed)
+        .get('/academy/live-classes')
+        .set('Authorization', `Bearer ${accessTokenOf(created)}`);
+
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual(fixtures.liveClassesError.body);
+    });
+  });
+
+  describe('limits (criterion 10)', () => {
+    it('answers 429 with a positive whole Retry-After on the 21st sign-in from one address in 5 min', async () => {
+      const composed = app();
+
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await signIn(composed).expect(200);
+      }
+
+      const refused = await signIn(composed);
+
+      expectErrorFixture(refused, fixtures.sessionRateLimited);
+      expect(refused.get('Retry-After')).toBe('300');
+    });
+
+    it('refuses the 6th attempt after 5 failures for one address and e-mail, whatever its case and spaces', async () => {
+      const composed = app();
+      const emails = [ANA_EMAIL, ' Ana.Souza@Example.COM ', ANA_EMAIL.toUpperCase(), ANA_EMAIL, ANA_EMAIL];
+
+      for (const email of emails) {
+        await signIn(composed, { email, password: 'not the password at all' }).expect(401);
+      }
+
+      expectErrorFixture(await signIn(composed), fixtures.sessionRateLimited);
+      await signIn(composed, { email: 'bruno.lima@example.com', password: TEMPORARY }).expect(200);
+    });
+
+    it('does not count GoTrue\'s 429 as a failure', async () => {
+      const composed = app();
+      let answered = 0;
+
+      fake.override = (recorded, response) => {
+        if (!recorded.url.startsWith('/auth/v1/token') || answered >= 6) {
+          return false;
+        }
+
+        answered += 1;
+        sendJson(response, 429, { code: 429, error_code: 'over_request_rate_limit' });
+        return true;
+      };
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        expectErrorFixture(await signIn(composed), fixtures.sessionRateLimited);
+      }
+
+      await signIn(composed).expect(200);
+    });
+
+    it('answers 429 on the 121st refresh and the 31st «Sair» from one address in 5 min', async () => {
+      const composed = app();
+
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        await write(composed, '/session/refresh').send({}).expect(401);
+      }
+
+      expectErrorFixture(await write(composed, '/session/refresh').send({}), fixtures.sessionRateLimited);
+
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        await write(composed, '/session/logout').send({}).expect(204);
+      }
+
+      expectErrorFixture(await write(composed, '/session/logout').send({}), fixtures.sessionRateLimited);
+    });
+
+    it('answers 429 on the 6th forced change of one account in 15 min', async () => {
+      const composed = app();
+      const created = await signIn(composed, { email: 'bruno.lima@example.com', password: TEMPORARY });
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${accessTokenOf(created)}`)
+          .send({ newPassword: 'curta' })
+          .expect(422);
+      }
+
+      expectErrorFixture(
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${accessTokenOf(created)}`)
+          .send({ newPassword: 'uma frase longa e minha' }),
+        fixtures.sessionRateLimited,
+      );
+    });
+  });
+
+  describe('outside development (criteria 2 and 10)', () => {
+    const PRODUCTION = {
+      SUPABASE_URL: 'https://project.supabase.example.com',
+      APP_ORIGIN: 'https://academia.example.com',
+      TRUST_PROXY: '1',
+    };
+
+    it.each([
+      { label: 'NODE_ENV unset', environment: { NODE_ENV: '' } },
+      { label: 'production', environment: { NODE_ENV: 'production' } },
+      { label: 'test', environment: { NODE_ENV: 'test' } },
+      { label: 'Development', environment: { NODE_ENV: 'Development' } },
+    ])('uses __Secure-oglab-rt with Secure under $label, and ignores oglab-rt-dev', async ({ environment }) => {
+      const response = await request(app({ ...PRODUCTION, ...environment }))
+        .post('/session/refresh')
+        .set('Origin', 'https://academia.example.com')
+        .set('Content-Type', 'application/json')
+        .set('Cookie', 'oglab-rt-dev=rt0000000001')
+        .send({});
+
+      expectErrorFixture(response, fixtures.sessionRefreshNoSession);
+      expect(response.get('Set-Cookie')).toEqual([fixtures.sessionRefreshNoSession.headers['Set-Cookie']]);
+      expect(fake.journal).toEqual([]);
+    });
+
+    it('answers 503 on every session route without TRUST_PROXY', async () => {
+      const composed = app({ ...PRODUCTION, NODE_ENV: 'production', TRUST_PROXY: '' });
+
+      for (const path of ['/session', '/session/refresh', '/session/logout', '/session/password']) {
+        expectErrorFixture(
+          await request(composed)
+            .post(path)
+            .set('Origin', 'https://academia.example.com')
+            .set('Content-Type', 'application/json')
+            .send({}),
+          fixtures.sessionUnavailable,
+        );
+      }
+
+      expect(logged).toContain('[config] TRUST_PROXY is missing or invalid; the routes that need it answer 503.');
+    });
+  });
+
+  it('logs only paths, never a query string, an e-mail, a password or a token (criterion 36)', async () => {
+    const composed = app();
+    const created = await signIn(composed);
+
+    await request(composed)
+      .get(`/academy/live-classes?email=${ANA_EMAIL}`)
+      .set('Authorization', `Bearer ${accessTokenOf(created)}`);
+    await write(composed, '/session/refresh').set('Cookie', `oglab-rt-dev=${cookieValue(created)}`).send({});
+
+    expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
+      '[HTTP] POST /session 200',
+      '[HTTP] GET /academy/live-classes 200',
+      '[HTTP] POST /session/refresh 200',
+    ]);
+    expectNothingSecretLogged([accessTokenOf(created), cookieValue(created)]);
+  });
+});

@@ -1,4 +1,5 @@
 import { asArray, asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import type { SessionEndReason, SessionRegistry, TokenEndReason } from '../domain/sessions.js';
 import {
   ADMIN_ROLE_ID,
   type AccessContextReader,
@@ -18,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * The access functions of the auth layer's migrations, called under the
  * service role. Every write to the access tables happens inside them.
  */
-export class SupabaseAccessStore implements AccessContextReader {
+export class SupabaseAccessStore implements AccessContextReader, SessionRegistry {
   public constructor(private readonly functions: AccessFunctions) {}
 
   public async read(userId: string, sessionId: string, deadline: Deadline): Promise<AccessRead> {
@@ -28,6 +29,74 @@ export class SupabaseAccessStore implements AccessContextReader {
       sessionId,
     );
   }
+
+  public async open(
+    userId: string,
+    sessionId: string,
+    remember: boolean,
+    deadline: Deadline,
+  ): Promise<AccessRead> {
+    return toAccessRead(
+      await this.functions.rpc(
+        'session_open',
+        { p_user: userId, p_session: sessionId, p_remember: remember },
+        deadline,
+      ),
+      userId,
+      sessionId,
+    );
+  }
+
+  public async end(
+    userId: string,
+    sessionId: string,
+    reason: SessionEndReason,
+    deadline: Deadline,
+  ): Promise<void> {
+    countOf(
+      await this.functions.rpc(
+        'session_end',
+        { p_user: userId, p_session: sessionId, p_reason: reason },
+        deadline,
+      ),
+    );
+  }
+
+  /** The token travels only in this call's body, which no log or error repeats. */
+  public async endByRefreshToken(
+    refreshToken: string,
+    reason: TokenEndReason,
+    deadline: Deadline,
+  ): Promise<boolean> {
+    return (
+      countOf(
+        await this.functions.rpc(
+          'session_end_by_refresh_token',
+          { p_token: refreshToken, p_reason: reason },
+          deadline,
+        ),
+      ) === 1
+    );
+  }
+
+  public async passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<void> {
+    countOf(
+      await this.functions.rpc(
+        'account_password_changed',
+        { p_user: userId, p_session: sessionId },
+        deadline,
+      ),
+    );
+  }
+}
+
+/** The 0 or 1 the session functions return, or the call fails. */
+function countOf(value: JsonValue | null): number {
+  if (value !== 0 && value !== 1) {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
 }
 
 /**

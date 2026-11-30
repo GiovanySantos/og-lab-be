@@ -7,15 +7,29 @@ import {
   InMemoryAccountJoinLimiter,
 } from './clients/in-memory-account-limiter.js';
 import { InMemoryJoinQueue } from './clients/in-memory-join-queue.js';
+import { InMemoryRateLimiter, MAX_LIMITER_KEYS } from './clients/in-memory-rate-limiter.js';
+import { SupabaseAuthClient } from './clients/supabase-auth-client.js';
 import { SupabaseRestClient } from './clients/supabase-rest-client.js';
 import { ZoomApiClient } from './clients/zoom-api-client.js';
-import { readLiveConfiguration, type LiveConfiguration } from './config.js';
+import {
+  readLiveConfiguration,
+  readSessionConfiguration,
+  type LiveConfiguration,
+  type SessionConfiguration,
+  type SupabaseSettings,
+} from './config.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
+import { SessionService, type SessionLimiters } from './domain/sessions.js';
 import type { AuthenticationDependencies } from './domain/students.js';
 import type { Clock } from './domain/time.js';
+import {
+  FilePasswordBlocklist,
+  PASSWORD_BLOCKLIST_PATH,
+} from './repositories/file-password-blocklist.js';
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
+import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
 import { SupabaseRegistrantStore } from './repositories/supabase-registrant-store.js';
@@ -28,18 +42,64 @@ import {
   type ListLiveClasses,
   type RequestJoin,
 } from './routes/academy-routes.js';
+import { sessionCookieFor } from './routes/session-cookie.js';
+import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
 
 export type Infrastructure = {
   readonly fetch: HttpFetch;
   readonly clock: Clock;
   /** Where Zoom's API and OAuth endpoints live; Zoom's own when absent. */
   readonly zoomUrls?: { readonly apiBaseUrl: string; readonly oauthTokenUrl: string };
+  /** The password blocklist file; the versioned one when absent. */
+  readonly blocklistPath?: string;
 };
 
 export type LiveClassServices = {
   readonly listLiveClasses: ListLiveClasses | null;
   readonly requestJoin: RequestJoin | null;
 };
+
+/** The Supabase adapters every feature shares, built once per process. */
+export type SupabaseServices = {
+  readonly postgrest: SupabaseRestClient;
+  readonly store: SupabaseAccessStore;
+  readonly authentication: AuthenticationDependencies;
+  readonly gateway: SupabaseAuthGateway;
+};
+
+const MINUTE = 60_000;
+
+export function composeSupabase(
+  supabase: SupabaseSettings,
+  infrastructure: Infrastructure,
+): SupabaseServices {
+  const { fetch, clock } = infrastructure;
+  const postgrest = new SupabaseRestClient({
+    fetch,
+    clock,
+    projectUrl: supabase.projectUrl,
+    serviceRoleKey: supabase.serviceRoleKey,
+  });
+  const store = new SupabaseAccessStore(postgrest);
+
+  return {
+    postgrest,
+    store,
+    authentication: {
+      verifier: new SupabaseJwtVerifier({ projectUrl: supabase.projectUrl, clock }),
+      reader: store,
+      clock,
+    },
+    gateway: new SupabaseAuthGateway(
+      new SupabaseAuthClient({
+        fetch,
+        clock,
+        projectUrl: supabase.projectUrl,
+        secretKey: supabase.serviceRoleKey,
+      }),
+    ),
+  };
+}
 
 /**
  * The composition root: builds every adapter once per process and wires the
@@ -49,6 +109,7 @@ export type LiveClassServices = {
 export function composeLiveClassServices(
   configuration: LiveConfiguration,
   infrastructure: Infrastructure,
+  shared?: SupabaseServices,
 ): LiveClassServices {
   const { supabase, zoom } = configuration;
 
@@ -56,18 +117,8 @@ export function composeLiveClassServices(
     return { listLiveClasses: null, requestJoin: null };
   }
 
-  const { fetch, clock } = infrastructure;
-  const postgrest = new SupabaseRestClient({
-    fetch,
-    clock,
-    projectUrl: supabase.projectUrl,
-    serviceRoleKey: supabase.serviceRoleKey,
-  });
-  const authentication: AuthenticationDependencies = {
-    verifier: new SupabaseJwtVerifier({ projectUrl: supabase.projectUrl, clock }),
-    reader: new SupabaseAccessStore(postgrest),
-    clock,
-  };
+  const { clock } = infrastructure;
+  const { postgrest, authentication } = shared ?? composeSupabase(supabase, infrastructure);
   const catalog = new SupabaseLiveClassCatalog(postgrest);
   const list: ListLiveClasses = (accessToken, deadline) =>
     listLiveClasses({ authentication, catalog, clock }, accessToken, deadline);
@@ -79,7 +130,7 @@ export function composeLiveClassServices(
   const store = new SupabaseRegistrantStore(postgrest);
   const pseudonym = new HmacRegistrantPseudonym(zoom.registrantIdKey, zoom.registrantEmailDomain);
   const zoomApi = new ZoomApiClient({
-    fetch,
+    fetch: infrastructure.fetch,
     clock,
     breaker: new CircuitBreaker(clock),
     credentials: {
@@ -120,23 +171,84 @@ export function composeLiveClassServices(
   };
 }
 
+/** E3's limits, one set per process (in memory, T17). */
+function sessionLimiters(clock: Clock): SessionLimiters {
+  const limiter = (limit: number, windowMs: number): InMemoryRateLimiter =>
+    new InMemoryRateLimiter(clock, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS });
+
+  return {
+    signInPerAddress: limiter(20, 5 * MINUTE),
+    signInFailures: limiter(5, 15 * MINUTE),
+    refreshPerAddress: limiter(120, 5 * MINUTE),
+    logoutPerAddress: limiter(30, 5 * MINUTE),
+    passwordPerAccount: limiter(5, 15 * MINUTE),
+  };
+}
+
+/**
+ * The session BFF needs Supabase, `APP_ORIGIN` and, outside development,
+ * `TRUST_PROXY`; without any of them its routes answer 503.
+ */
+export function composeSessionServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+): SessionRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const blocklist = FilePasswordBlocklist.load(infrastructure.blocklistPath ?? PASSWORD_BLOCKLIST_PATH);
+
+  if (blocklist === null) {
+    console.warn('[config] the password blocklist is missing or unreadable; POST /session/password answers 503.');
+  }
+
+  return {
+    appOrigin: configuration.appOrigin,
+    sessions: new SessionService({
+      gateway: shared.gateway,
+      verifier: shared.authentication.verifier,
+      reader: shared.store,
+      registry: shared.store,
+      clock: infrastructure.clock,
+      limiters: sessionLimiters(infrastructure.clock),
+      blocklist,
+      log: (line) => {
+        console.warn(line);
+      },
+    }),
+  };
+}
+
 /** Reads the configuration, logs the names of missing variables and builds the app. */
 export function composeApplication(
   environment: NodeJS.ProcessEnv,
   infrastructure: Infrastructure,
 ): Express {
-  const configuration: LiveConfiguration = readLiveConfiguration(environment);
+  const live: LiveConfiguration = readLiveConfiguration(environment);
+  const session: SessionConfiguration = readSessionConfiguration(environment);
 
-  for (const name of configuration.invalid) {
-    console.warn(`[config] ${name} is missing or invalid; the live class routes answer 503.`);
+  for (const name of [...live.invalid, ...session.invalid]) {
+    console.warn(`[config] ${name} is missing or invalid; the routes that need it answer 503.`);
   }
 
+  const shared: SupabaseServices | null =
+    live.supabase === null ? null : composeSupabase(live.supabase, infrastructure);
+
   return createApp({
+    trustProxy: session.trustProxy ?? false,
     routers: [
       createAcademyRouter({
         clock: infrastructure.clock,
         deadlineMs: REQUEST_DEADLINE_MS,
-        ...composeLiveClassServices(configuration, infrastructure),
+        ...composeLiveClassServices(live, infrastructure, shared ?? undefined),
+      }),
+      createSessionRouter({
+        clock: infrastructure.clock,
+        deadlineMs: REQUEST_DEADLINE_MS,
+        cookie: sessionCookieFor(session.development),
+        service: composeSessionServices(session, infrastructure, shared),
       }),
     ],
   });

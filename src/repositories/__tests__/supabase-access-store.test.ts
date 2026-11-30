@@ -116,6 +116,66 @@ describe('SupabaseAccessStore.read', () => {
   });
 });
 
+describe('SupabaseAccessStore as the session registry', () => {
+  it('opens a session through session_open and maps its answer', async () => {
+    const { store, rpc } = storeAnswering(OPEN);
+    const deadline = fixedDeadline();
+
+    await expect(store.open(USER, SESSION, true, deadline)).resolves.toMatchObject({ open: true });
+    expect(rpc).toHaveBeenCalledWith(
+      'session_open',
+      { p_user: USER, p_session: SESSION, p_remember: true },
+      deadline,
+    );
+  });
+
+  it('ends one session through session_end with its reason', async () => {
+    const { store, rpc } = storeAnswering(1);
+    const deadline = fixedDeadline();
+
+    await store.end(USER, SESSION, 'expired', deadline);
+
+    expect(rpc).toHaveBeenCalledWith(
+      'session_end',
+      { p_user: USER, p_session: SESSION, p_reason: 'expired' },
+      deadline,
+    );
+  });
+
+  it.each([
+    { answer: 1, ended: true },
+    { answer: 0, ended: false },
+  ])('ends the session a refresh token names, $answer meaning $ended', async ({ answer, ended }) => {
+    const { store, rpc } = storeAnswering(answer);
+    const deadline = fixedDeadline();
+
+    await expect(store.endByRefreshToken('rt0000000001', 'reuse_detected', deadline)).resolves.toBe(ended);
+    expect(rpc).toHaveBeenCalledWith(
+      'session_end_by_refresh_token',
+      { p_token: 'rt0000000001', p_reason: 'reuse_detected' },
+      deadline,
+    );
+  });
+
+  it('records a password change through account_password_changed', async () => {
+    const { store, rpc } = storeAnswering(1);
+    const deadline = fixedDeadline();
+
+    await store.passwordChanged(USER, SESSION, deadline);
+
+    expect(rpc).toHaveBeenCalledWith('account_password_changed', { p_user: USER, p_session: SESSION }, deadline);
+  });
+
+  it.each<JsonValue | null>([null, 2, '1', true])('fails closed when a session function answers %j', async (answer) => {
+    const { store } = storeAnswering(answer);
+
+    await expect(store.end(USER, SESSION, 'logout', fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+    await expect(store.passwordChanged(USER, SESSION, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+});
+
 describe('the store readers', () => {
   it('reads distinct sorted UUIDs', () => {
     expect(uuidsOf([COHORT, ADMIN, COHORT])).toEqual([ADMIN, COHORT]);
