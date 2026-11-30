@@ -450,8 +450,280 @@ export class FakeSupabase {
         return { status: 200, body: 1 };
       }
       default:
+        return fn.startsWith('admin_') ? this.adminRpc(fn, args) : { status: 404, body: { code: 'PGRST202' } };
+    }
+  }
+
+  /** The admin functions of 20261130120500, in memory; each call that changes something writes one audit row. */
+  private adminRpc(fn: string, args: JsonObject): { status: number; body: JsonValue } {
+    const actor: string = text(args, 'p_actor');
+    const user: string = text(args, 'p_user');
+    const actorStatus: FakeStatus | undefined = this.status.get(actor);
+
+    if (actorStatus?.active !== true || !this.userRoles.has(`${actor}|${ADMIN_ROLE}`)) {
+      return refusal('OGA01');
+    }
+
+    const roleIds = (key: string): string[] | null => {
+      const value: JsonValue | undefined = args[key];
+
+      return Array.isArray(value) ? value.map(String) : null;
+    };
+    const sameSet = (left: readonly string[], right: readonly string[]): boolean =>
+      [...new Set(left)].sort().join() === [...new Set(right)].sort().join();
+    const validRoleIds = (ids: string[] | null): ids is string[] =>
+      ids !== null && new Set(ids).size === ids.length && ids.every((id) => this.roles.has(id));
+    const audit = (action: string, details: JsonObject = {}): void => {
+      this.audit.push({ action, actor, ...details });
+    };
+    const unknownUser = !this.users.has(user) && fn !== 'admin_list_accounts';
+
+    switch (fn) {
+      case 'admin_list_accounts': {
+        const search: string = text(args, 'p_search').toLowerCase();
+        const page = Number(args['p_page']);
+        const matches: FakeUser[] = [...this.users.values()]
+          .filter(
+            (candidate) =>
+              search === '' ||
+              candidate.email.toLowerCase().includes(search) ||
+              (candidate.displayName ?? '').toLowerCase().includes(search),
+          )
+          .sort(
+            (left, right) =>
+              (left.displayName === null ? 1 : 0) - (right.displayName === null ? 1 : 0) ||
+              (left.displayName ?? '').toLowerCase().localeCompare((right.displayName ?? '').toLowerCase()) ||
+              left.email.localeCompare(right.email),
+          );
+
+        return {
+          status: 200,
+          body: {
+            total: matches.length,
+            accounts: matches.slice((page - 1) * 25, page * 25).map((candidate) => this.accountJson(candidate.id)),
+          },
+        };
+      }
+      case 'admin_get_account':
+        return unknownUser ? refusal('OGA02') : { status: 200, body: this.accountJson(user) };
+      case 'admin_list_roles':
+        return { status: 200, body: { roles: [...this.roles.keys()].map((id) => this.roleJson(id)) } };
+      case 'admin_list_live_classes':
+        return {
+          status: 200,
+          body: {
+            liveClasses: this.liveClasses
+              .filter((row) => Date.parse(text(row, 'ends_at')) > this.clock.now())
+              .map((row) => this.liveClassJson(text(row, 'id'))),
+          },
+        };
+      case 'admin_register_account': {
+        const ids: string[] | null = roleIds('p_role_ids');
+
+        if (unknownUser) {
+          return refusal('OGA02');
+        }
+
+        if (!validRoleIds(ids)) {
+          return refusal('OGA06');
+        }
+
+        if (!this.status.has(user)) {
+          this.status.set(user, { active: true, mustChange: true, expiresAt: this.clock.now() + SEVEN_DAYS });
+          ids.forEach((id) => this.userRoles.add(`${user}|${id}`));
+          audit('account_created', { target: user });
+        }
+
+        return { status: 200, body: this.accountJson(user) };
+      }
+      case 'admin_record_rename':
+        if (unknownUser) {
+          return refusal('OGA02');
+        }
+
+        if (args['p_previous_name'] !== args['p_display_name']) {
+          audit('account_renamed', { target: user });
+        }
+
+        return { status: 200, body: this.accountJson(user) };
+      case 'admin_set_active': {
+        const status: FakeStatus | undefined = this.status.get(user);
+
+        if (unknownUser) {
+          return refusal('OGA02');
+        }
+
+        if (args['p_active'] === false) {
+          if (user === actor) {
+            return refusal('OGA03');
+          }
+
+          if (status?.active === true) {
+            status.active = false;
+            audit('account_deactivated', { target: user });
+          }
+
+          this.rowsOf(user).forEach((row) => {
+            this.endRow(row, 'deactivated');
+          });
+          this.endSessions(user, null);
+        } else if (status === undefined) {
+          this.status.set(user, { active: true, mustChange: true, expiresAt: this.clock.now() });
+          audit('account_reactivated', { target: user });
+        } else if (!status.active) {
+          status.active = true;
+          audit('account_reactivated', { target: user });
+        }
+
+        return { status: 200, body: this.accountJson(user) };
+      }
+      case 'admin_prepare_password_reset': {
+        if (unknownUser) {
+          return refusal('OGA02');
+        }
+
+        if (user === actor) {
+          return refusal('OGA03');
+        }
+
+        const status: FakeStatus = this.status.get(user) ?? { active: false, mustChange: false, expiresAt: null };
+
+        this.status.set(user, status);
+        this.rowsOf(user).forEach((row) => {
+          this.endRow(row, 'password_reset');
+        });
+        this.endSessions(user, null);
+
+        if (status.mustChange && status.expiresAt === Number.NEGATIVE_INFINITY) {
+          return { status: 200, body: 0 };
+        }
+
+        status.mustChange = true;
+        status.expiresAt = Number.NEGATIVE_INFINITY;
+        audit('password_reset', { target: user });
+
+        return { status: 200, body: 1 };
+      }
+      case 'admin_confirm_password_reset': {
+        const status: FakeStatus | undefined = this.status.get(user);
+
+        if (status?.mustChange !== true) {
+          return { status: 400, body: { code: 'P0001' } };
+        }
+
+        status.expiresAt = this.clock.now() + SEVEN_DAYS;
+
+        return { status: 200, body: 1 };
+      }
+      case 'admin_set_account_roles': {
+        const ids: string[] | null = roleIds('p_role_ids');
+        const expected: string[] = roleIds('p_expected_role_ids') ?? [];
+        const current: string[] = this.roleIdsOf(user);
+
+        if (unknownUser) {
+          return refusal('OGA02');
+        }
+
+        if (!validRoleIds(ids)) {
+          return refusal('OGA06');
+        }
+
+        if (!sameSet(current, expected)) {
+          return refusal('OGA05');
+        }
+
+        if (sameSet(current, ids)) {
+          return { status: 200, body: this.accountJson(user) };
+        }
+
+        current.forEach((id) => this.userRoles.delete(`${user}|${id}`));
+        ids.forEach((id) => this.userRoles.add(`${user}|${id}`));
+        audit('account_roles_changed', { target: user });
+
+        return { status: 200, body: this.accountJson(user) };
+      }
+      case 'admin_set_live_class_roles': {
+        const classId: string = text(args, 'p_class');
+        const ids: string[] | null = roleIds('p_role_ids');
+        const expected: string[] = roleIds('p_expected_role_ids') ?? [];
+        const current: string[] = this.classRoles.get(classId) ?? [];
+
+        if (!this.liveClasses.some((row) => row['id'] === classId)) {
+          return refusal('OGA02');
+        }
+
+        if (!validRoleIds(ids)) {
+          return refusal('OGA06');
+        }
+
+        if (!sameSet(current, expected)) {
+          return refusal('OGA05');
+        }
+
+        if (!sameSet(current, ids)) {
+          this.classRoles.set(classId, [...ids].sort());
+          audit('live_class_roles_changed', { liveClass: classId });
+        }
+
+        return { status: 200, body: this.liveClassJson(classId) };
+      }
+      case 'admin_create_role': {
+        const name: string = text(args, 'p_name');
+
+        if ([...this.roles.values()].some((role) => role.name.toLowerCase() === name.toLowerCase())) {
+          return refusal('OGA07');
+        }
+
+        const id: string = randomUUID();
+
+        this.roles.set(id, { id, name, isSystem: false });
+        audit('role_created', { role: id });
+
+        return { status: 200, body: this.roleJson(id) };
+      }
+      default:
         return { status: 404, body: { code: 'PGRST202' } };
     }
+  }
+
+  private accountJson(userId: string): JsonObject {
+    const user: FakeUser | undefined = this.users.get(userId);
+    const status: FakeStatus | undefined = this.status.get(userId);
+
+    return {
+      id: userId,
+      email: user?.email ?? '',
+      displayName: user?.displayName ?? null,
+      status: status?.active === true ? 'active' : 'inactive',
+      mustChangePassword: status?.mustChange === true,
+      roleIds: this.roleIdsOf(userId),
+      createdAt: new Date(user?.createdAt ?? 0).toISOString(),
+    };
+  }
+
+  private roleJson(roleId: string): JsonObject {
+    const role = this.roles.get(roleId);
+
+    return {
+      id: roleId,
+      name: role?.name ?? '',
+      isSystem: role?.isSystem === true,
+      accountCount: [...this.userRoles].filter((pair) => pair.endsWith(`|${roleId}`)).length,
+      liveClassCount: [...this.classRoles.values()].filter((ids) => ids.includes(roleId)).length,
+    };
+  }
+
+  private liveClassJson(classId: string): JsonObject {
+    const row: JsonObject = this.liveClasses.find((candidate) => candidate['id'] === classId) ?? {};
+
+    return {
+      id: classId,
+      title: text(row, 'title'),
+      startsAt: text(row, 'starts_at'),
+      endsAt: text(row, 'ends_at'),
+      timeZone: text(row, 'time_zone'),
+      roleIds: [...(this.classRoles.get(classId) ?? [])].sort(),
+    };
   }
 
   public endRow(row: FakeRow | undefined, reason: string): void {
@@ -495,4 +767,9 @@ export class FakeSupabase {
 
 function failure(status: number, code: string): { status: number; body: JsonValue } {
   return { status, body: { code: status, error_code: code, msg: 'stand-in refusal' } };
+}
+
+/** A PostgREST error for a function that raised with this SQLSTATE. */
+function refusal(code: string): { status: number; body: JsonValue } {
+  return { status: 400, body: { code, message: 'stand-in refusal', details: null, hint: null } };
 }

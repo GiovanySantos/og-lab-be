@@ -39,6 +39,48 @@ export const PASSWORD_WEAK_BODY: ErrorBody = { error: 'This password cannot be u
 /** contracts/session/v1/password.not-required.json */
 export const PASSWORD_NOT_REQUIRED_BODY: ErrorBody = { error: 'No password change is pending.' };
 
+export type AdminBodyName =
+  | 'emailTaken'
+  | 'forbidden'
+  | 'invalidInput'
+  | 'lastAdmin'
+  | 'nameTaken'
+  | 'notFound'
+  | 'rateLimited'
+  | 'roleGuardsLive'
+  | 'self'
+  | 'stale'
+  | 'systemRole'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/admin/v1. */
+export const ADMIN_BODIES: Readonly<Record<AdminBodyName, ErrorBody>> = {
+  /** email-taken.json */
+  emailTaken: { error: 'An account with this e-mail already exists.' },
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the staff area.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid staff request.' },
+  /** last-admin.json */
+  lastAdmin: { error: 'This is the last active admin account.' },
+  /** name-taken.json */
+  nameTaken: { error: 'A role with this name already exists.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many staff requests for this account.' },
+  /** role-guards-live.json */
+  roleGuardsLive: { error: 'This role is the only role of a live class that has not ended.' },
+  /** self.json */
+  self: { error: 'This action cannot target the signed-in account.' },
+  /** stale.json */
+  stale: { error: 'The role set changed since it was read.' },
+  /** system-role.json */
+  systemRole: { error: 'The system role cannot be renamed or deleted.' },
+  /** unavailable.json */
+  unavailable: { error: 'Staff area is temporarily unavailable.' },
+};
+
 /** contracts/academy/v1/live-classes.error.json */
 export const LIVE_CLASSES_UNAVAILABLE_BODY: ErrorBody = {
   error: 'Live class schedule is temporarily unavailable.',

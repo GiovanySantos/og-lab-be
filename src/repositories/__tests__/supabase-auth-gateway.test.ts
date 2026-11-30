@@ -139,6 +139,85 @@ describe('SupabaseAuthGateway.refresh', () => {
   });
 });
 
+describe('SupabaseAuthGateway as the account directory', () => {
+  const USER = '7a1b3c5d-9e2f-4a6b-8c0d-e1f2a3b4c5d6';
+
+  it('creates a confirmed account with its name in app_metadata (P1)', async () => {
+    const { gateway, send } = gatewayAnswering(200, { id: USER, email: 'elisa.prado@example.com' });
+    const deadline = fixedDeadline();
+
+    await expect(gateway.create('elisa.prado@example.com', 'Hq7tWk3mZp9xRd4N', 'Elisa Prado', deadline)).resolves.toEqual({
+      kind: 'created',
+      userId: USER,
+    });
+    expect(send).toHaveBeenCalledWith(
+      {
+        method: 'POST',
+        path: '/admin/users',
+        body: {
+          email: 'elisa.prado@example.com',
+          password: 'Hq7tWk3mZp9xRd4N',
+          email_confirm: true,
+          app_metadata: { display_name: 'Elisa Prado' },
+        },
+      },
+      deadline,
+    );
+  });
+
+  it.each([
+    { status: 422, code: 'email_exists', kind: 'email-taken' },
+    { status: 422, code: 'user_already_exists', kind: 'email-taken' },
+    { status: 400, code: 'validation_failed', kind: 'invalid-email' },
+    { status: 422, code: 'email_address_invalid', kind: 'invalid-email' },
+  ])('maps $code to $kind', async ({ status, code, kind }) => {
+    await expect(
+      gatewayAnswering(status, goTrueError(code)).gateway.create('e', 'p', 'n', fixedDeadline()),
+    ).resolves.toEqual({ kind });
+  });
+
+  it.each<{ label: string; status: number; body: JsonValue | null }>([
+    { label: 'a 200 with no id', status: 200, body: {} },
+    { label: 'a 200 whose id is not a UUID', status: 200, body: { id: 'u-1' } },
+    { label: 'a 200 with no body', status: 200, body: null },
+    { label: 'a 403', status: 403, body: goTrueError('not_admin') },
+  ])('throws on $label', async ({ status, body }) => {
+    await expect(
+      gatewayAnswering(status, body).gateway.create('e', 'p', 'n', fixedDeadline()),
+    ).rejects.toBeInstanceOf(SupabaseAuthError);
+  });
+
+  it.each<{ label: string; call: (gateway: SupabaseAuthGateway, deadline: Deadline) => Promise<string>; body: JsonValue }>([
+    {
+      label: 'renames through app_metadata alone (P3)',
+      call: (gateway, deadline) => gateway.rename(USER, 'Elisa Lima', deadline),
+      body: { app_metadata: { display_name: 'Elisa Lima' } },
+    },
+    { label: 'bans for 876000h (P2)', call: (gateway, deadline) => gateway.ban(USER, deadline), body: { ban_duration: '876000h' } },
+    { label: 'unbans with none', call: (gateway, deadline) => gateway.unban(USER, deadline), body: { ban_duration: 'none' } },
+    {
+      label: 'sets a password (P2b)',
+      call: (gateway, deadline) => gateway.setPassword(USER, 'b8YcVn2jTs6fKe5G', deadline),
+      body: { password: 'b8YcVn2jTs6fKe5G' },
+    },
+  ])('$label with PUT /admin/users/{id}', async ({ call, body }) => {
+    const { gateway, send } = gatewayAnswering(200, { id: USER });
+    const deadline = fixedDeadline();
+
+    await expect(call(gateway, deadline)).resolves.toBe('done');
+    expect(send).toHaveBeenCalledWith({ method: 'PUT', path: `/admin/users/${USER}`, body }, deadline);
+  });
+
+  it('answers not-found for an unknown id, and throws on anything else', async () => {
+    await expect(
+      gatewayAnswering(404, goTrueError('user_not_found')).gateway.ban(USER, fixedDeadline()),
+    ).resolves.toBe('not-found');
+    await expect(gatewayAnswering(500, null).gateway.unban(USER, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseAuthError,
+    );
+  });
+});
+
 describe('SupabaseAuthGateway.updatePassword', () => {
   it('updates the person\'s own password with their Bearer and no address', async () => {
     const { gateway, send } = gatewayAnswering(200, { id: 'u' });

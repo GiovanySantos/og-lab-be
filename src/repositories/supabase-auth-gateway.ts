@@ -1,4 +1,5 @@
-import { asObject, type JsonObject, type JsonValue } from '../clients/json.js';
+import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import type { AccountDirectory, DirectoryAnswer } from '../domain/accounts.js';
 import type {
   AuthGateway,
   ClientAddress,
@@ -55,13 +56,86 @@ export function goTrueErrorCode(body: JsonValue | null): string | null {
   return typeof code === 'string' ? code : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A ban that outlives any account: GoTrue's longest duration in hours (P2). */
+const BANNED_FOR = '876000h';
+
 /**
- * The session side of GoTrue, mapped to the codes the premises recorded
- * (P2, P7, P9 and M9). Any answer this does not name is thrown, so the
- * route answers 503.
+ * GoTrue, mapped to the codes the premises recorded (P1 to P3, P7, P9 and
+ * M9): the session side, and the admin API the staff panel uses. Any answer
+ * this does not name is thrown, so the route answers 503.
  */
-export class SupabaseAuthGateway implements AuthGateway {
+export class SupabaseAuthGateway implements AuthGateway, AccountDirectory {
   public constructor(private readonly api: AuthApi) {}
+
+  /** A confirmed account with its name in `app_metadata`, signup closed (P1). */
+  public async create(
+    email: string,
+    password: string,
+    displayName: string,
+    deadline: Deadline,
+  ): Promise<{ readonly kind: 'created'; readonly userId: string } | { readonly kind: 'email-taken' | 'invalid-email' }> {
+    const reply: AuthReply = await this.api.send(
+      {
+        method: 'POST',
+        path: '/admin/users',
+        body: { email, password, email_confirm: true, app_metadata: { display_name: displayName } },
+      },
+      deadline,
+    );
+    const code: string | null = goTrueErrorCode(reply.body);
+    const userId: string | null = readString(asObject(reply.body) ?? {}, 'id');
+
+    if (reply.status === 200 && userId !== null && UUID.test(userId)) {
+      return { kind: 'created', userId };
+    }
+
+    if (code === 'email_exists' || code === 'user_already_exists') {
+      return { kind: 'email-taken' };
+    }
+
+    if (code === 'validation_failed' || code === 'email_address_invalid') {
+      return { kind: 'invalid-email' };
+    }
+
+    throw new SupabaseAuthError(reply.status);
+  }
+
+  /** `app_metadata` merges (P3): the name alone changes. */
+  public rename(userId: string, displayName: string, deadline: Deadline): Promise<DirectoryAnswer> {
+    return this.updateUser(userId, { app_metadata: { display_name: displayName } }, deadline);
+  }
+
+  /** A ban ends no session (P2): the database's function deletes them. */
+  public ban(userId: string, deadline: Deadline): Promise<DirectoryAnswer> {
+    return this.updateUser(userId, { ban_duration: BANNED_FOR }, deadline);
+  }
+
+  public unban(userId: string, deadline: Deadline): Promise<DirectoryAnswer> {
+    return this.updateUser(userId, { ban_duration: 'none' }, deadline);
+  }
+
+  /** It ends every GoTrue session of the account (P2b). */
+  public setPassword(userId: string, password: string, deadline: Deadline): Promise<DirectoryAnswer> {
+    return this.updateUser(userId, { password }, deadline);
+  }
+
+  private async updateUser(userId: string, body: JsonObject, deadline: Deadline): Promise<DirectoryAnswer> {
+    const reply: AuthReply = await this.api.send(
+      { method: 'PUT', path: `/admin/users/${encodeURIComponent(userId)}`, body },
+      deadline,
+    );
+
+    if (reply.status === 200) {
+      return 'done';
+    }
+
+    if (reply.status === 404) {
+      return 'not-found';
+    }
+
+    throw new SupabaseAuthError(reply.status);
+  }
 
   public async signIn(
     email: string,

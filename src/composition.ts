@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { Express } from 'express';
 import { createApp } from './app.js';
 import { CircuitBreaker } from './clients/circuit-breaker.js';
@@ -18,6 +19,7 @@ import {
   type SessionConfiguration,
   type SupabaseSettings,
 } from './config.js';
+import { AccountAdministration } from './domain/accounts.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
 import { SessionService, type SessionLimiters } from './domain/sessions.js';
@@ -42,6 +44,7 @@ import {
   type ListLiveClasses,
   type RequestJoin,
 } from './routes/academy-routes.js';
+import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
 
@@ -52,6 +55,8 @@ export type Infrastructure = {
   readonly zoomUrls?: { readonly apiBaseUrl: string; readonly oauthTokenUrl: string };
   /** The password blocklist file; the versioned one when absent. */
   readonly blocklistPath?: string;
+  /** The CSPRNG of temporary passwords; `crypto.randomInt` when absent. */
+  readonly randomInt?: (max: number) => number;
 };
 
 export type LiveClassServices = {
@@ -221,6 +226,36 @@ export function composeSessionServices(
   };
 }
 
+/** The staff routes need what the session BFF needs; without it they answer 503. */
+export function composeAdminServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+): AdminRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { clock } = infrastructure;
+  const limiter = (limit: number): InMemoryRateLimiter =>
+    new InMemoryRateLimiter(clock, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    admin: new AccountAdministration({
+      authentication: shared.authentication,
+      store: shared.store,
+      directory: shared.gateway,
+      limiters: { reads: limiter(120), writes: limiter(60) },
+      randomInt: infrastructure.randomInt ?? randomInt,
+      clock,
+      log: (line) => {
+        console.warn(line);
+      },
+    }),
+  };
+}
+
 /** Reads the configuration, logs the names of missing variables and builds the app. */
 export function composeApplication(
   environment: NodeJS.ProcessEnv,
@@ -249,6 +284,11 @@ export function composeApplication(
         deadlineMs: REQUEST_DEADLINE_MS,
         cookie: sessionCookieFor(session.development),
         service: composeSessionServices(session, infrastructure, shared),
+      }),
+      createAdminRouter({
+        clock: infrastructure.clock,
+        deadlineMs: REQUEST_DEADLINE_MS,
+        service: composeAdminServices(session, infrastructure, shared),
       }),
     ],
   });
