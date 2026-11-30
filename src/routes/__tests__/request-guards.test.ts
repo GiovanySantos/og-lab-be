@@ -16,8 +16,14 @@ function guarded(handler: (request: Request<Record<string, string>, object, Body
 
   router.use('/api', writeGuard(ORIGIN, FORBIDDEN), jsonBody);
   router.all('/api/echo', handler);
+  router.get('/api/items/:id', (request: Request<{ id: string }>, response: Response) => {
+    response.status(200).json({ id: request.params.id });
+  });
   router.get('/api/fails', () => {
     throw new TypeError('secret detail');
+  });
+  router.get('/api/fails-with-400', () => {
+    throw Object.assign(new Error('the database answered 400'), { status: 400 });
   });
   router.get('/api/fails-late', (_request: Request, response: Response, next: NextFunction) => {
     response.writeHead(200);
@@ -142,6 +148,27 @@ describe('the JSON body parser and the error handler (M8, N9, criterion 11)', ()
     expect(isBodyRefusal(refusal('request.aborted'))).toBe(false);
     expect(isBodyRefusal(Object.assign(new Error('x'), { type: 7 }))).toBe(false);
     expect(isBodyRefusal(new Error('x'))).toBe(false);
+  });
+
+  it.each(['%', '%E0%A4%A', '%zz', 'a%2'])(
+    'answers a route parameter with the malformed percent-encoding %j with the folder\'s 400, logging nothing (L4)',
+    async (id) => {
+      const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await request(echo).get(`/api/items/${id}`).expect(400, BODIES.invalidInput);
+      expect(log).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still decodes a well-formed route parameter', async () => {
+    await request(echo).get('/api/items/a%20b').expect(200, { id: 'a b' });
+  });
+
+  it('keeps a failure carrying a status 400 that is not a URIError a 503 (L4)', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await request(echo).get('/api/fails-with-400').expect(503, BODIES.unavailable);
+    expect(log.mock.calls).toEqual([['[api] request failed: Error']]);
   });
 
   it('answers an unexpected failure with the folder\'s 503, logging only its class name', async () => {

@@ -57,9 +57,10 @@ export function isBodyRefusal(error: Error): boolean {
 
 /**
  * Ends `/session` and `/admin` with their own folder's bodies (N9): the body
- * parser's refusals answer 400, and any other failure 503, logged by its
- * class name alone, since the app's terminal handler answers the join's
- * body. A failure after the headers were sent goes on to that handler.
+ * parser's refusals and a malformed route parameter answer 400, and any
+ * other failure 503, logged by its class name alone, since the app's
+ * terminal handler answers the join's body. A failure after the headers were
+ * sent goes on to that handler.
  */
 export function apiErrorHandler(
   tag: string,
@@ -71,7 +72,10 @@ export function apiErrorHandler(
       return;
     }
 
-    if (error instanceof Error && isBodyRefusal(error)) {
+    // The router decodes a parameter such as `/admin/accounts/:id` and passes
+    // on the URIError a malformed `%` raises (L4). Only that class is read,
+    // not its status 400, which a database error may carry too.
+    if (error instanceof Error && (isBodyRefusal(error) || error instanceof URIError)) {
       response.status(400).json(bodies.invalidInput);
       return;
     }

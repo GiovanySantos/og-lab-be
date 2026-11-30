@@ -386,6 +386,10 @@ describe('inputs (criteria 21, 22 and 29)', () => {
     { method: 'delete', path: '/admin/roles/turma' },
     { method: 'delete', path: `/admin/roles/${COHORT}`, body: { force: true } },
     { method: 'put', path: '/admin/live-classes/lvc%201/roles', body: { roleIds: [], expectedRoleIds: [] } },
+    { method: 'patch', path: '/admin/accounts/%E0%A4%A', body: { displayName: 'Ana' } },
+    { method: 'post', path: '/admin/accounts/%zz/deactivate', body: {} },
+    { method: 'delete', path: '/admin/roles/%' },
+    { method: 'put', path: '/admin/live-classes/lvc%/roles', body: { roleIds: [], expectedRoleIds: [] } },
     { method: 'put', path: '/admin/live-classes/lvc_8n2w5t/roles', body: { roleIds: ['turma'], expectedRoleIds: [] } },
   ])('answers invalid-input.json to $method $path with no store call', async (call) => {
     const admin = doubles();
