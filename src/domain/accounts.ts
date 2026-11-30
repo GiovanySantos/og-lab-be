@@ -443,17 +443,18 @@ export class AccountAdministration {
     deadline: Deadline,
   ): Promise<AdminResult<ManagedLiveClass>> {
     return refusable(async () => {
-      const managed: ManagedLiveClass | null = this.managed(
-        await this.dependencies.store.setLiveClassRoles(actor.id, classId, roleIds, expectedRoleIds, deadline),
+      const stored: StoredLiveClass = await this.dependencies.store.setLiveClassRoles(
+        actor.id,
+        classId,
+        roleIds,
+        expectedRoleIds,
+        deadline,
       );
 
-      // The database manages only classes that have not ended; one that ends
-      // right then answers as an unknown id.
-      if (managed === null) {
-        throw new AccessRefusedError('not-found');
-      }
-
-      return managed;
+      // The database wrote the roles, and their audit row, while the class
+      // had not ended (it refuses an ended one), so a class this clock sees
+      // as ended right then still answers the success, as live (L5).
+      return this.managed(stored) ?? { ...stored, status: 'live' };
     });
   }
 

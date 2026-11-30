@@ -597,20 +597,40 @@ describe('AccountAdministration roles and classes', () => {
     });
   });
 
-  it('sets a class\'s roles, and answers not-found when the class ended right then', async () => {
+  it('sets a class\'s roles with its status by the clock', async () => {
     const s = subject();
     const deadline = fixedDeadline();
+    const live: StoredLiveClass = { ...CLASS, startsAt: NOW - 60_000, endsAt: NOW + 60_000 };
 
     await expect(
       s.administration.setLiveClassRoles(ADMIN, CLASS.id, [COHORT_ROLE_ID], [], deadline),
     ).resolves.toEqual({ kind: 'done', value: { ...CLASS, status: 'scheduled' } });
     expect(s.store.setLiveClassRoles).toHaveBeenCalledWith(ADMIN.id, CLASS.id, [COHORT_ROLE_ID], [], deadline);
 
-    s.store.setLiveClassRoles.mockResolvedValue({ ...CLASS, startsAt: NOW - 2, endsAt: NOW - 1 });
+    s.store.setLiveClassRoles.mockResolvedValue(live);
 
     await expect(s.administration.setLiveClassRoles(ADMIN, CLASS.id, [], [], deadline)).resolves.toEqual({
-      kind: 'refused',
-      refusal: 'not-found',
+      kind: 'done',
+      value: { ...live, status: 'live' },
     });
+  });
+
+  it('answers the committed change as live, never not-found, when the class ends right after the write (L5)', async () => {
+    const s = subject();
+    const ended: StoredLiveClass = { ...CLASS, startsAt: NOW - 2, endsAt: NOW - 1 };
+    s.store.setLiveClassRoles.mockResolvedValue(ended);
+
+    await expect(
+      s.administration.setLiveClassRoles(ADMIN, CLASS.id, [COHORT_ROLE_ID], [], fixedDeadline()),
+    ).resolves.toEqual({ kind: 'done', value: { ...ended, status: 'live' } });
+  });
+
+  it('still answers not-found when the database refuses a class that has ended', async () => {
+    const s = subject();
+    s.store.setLiveClassRoles.mockRejectedValue(new AccessRefusedError('not-found'));
+
+    await expect(
+      s.administration.setLiveClassRoles(ADMIN, CLASS.id, [], [], fixedDeadline()),
+    ).resolves.toEqual({ kind: 'refused', refusal: 'not-found' });
   });
 });
