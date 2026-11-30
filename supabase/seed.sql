@@ -91,5 +91,11 @@ begin
     now()
   )
   on conflict do nothing;
+
+  -- A fresh volume runs this seed after the migrations, whose backfill found
+  -- no account yet, so the seeded account gets its active row here (Q5).
+  insert into public.account_status (user_id, is_active)
+  values (seed_user_id, true)
+  on conflict do nothing;
 end
 $$;
