@@ -239,8 +239,16 @@ export class SessionService {
       throw new RefreshTokenShapeError();
     }
 
+    // A verification that fails names no session to clean up.
     const token: VerifiedToken = await verifier.verify(grant.accessToken);
-    const read: AccessRead = await registry.open(token.userId, token.sessionId, input.remember, deadline);
+    let read: AccessRead;
+
+    try {
+      read = await registry.open(token.userId, token.sessionId, input.remember, deadline);
+    } catch (error) {
+      await this.endOrphanSession(token, deadline);
+      throw error;
+    }
 
     if (!read.open) {
       limiters.signInFailures.record(failureKey);
@@ -435,6 +443,22 @@ export class SessionService {
     } catch (error) {
       this.dependencies.log(
         `[session] ending the replaced cookie's session failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
+      );
+    }
+  }
+
+  /**
+   * Best effort (L6): GoTrue granted a session the registry could not open,
+   * and its tokens never reach the browser, so `session_end` deletes it (and
+   * ends its row, should the open have committed). A failure is logged and
+   * the sign-in's own failure stands.
+   */
+  private async endOrphanSession(token: VerifiedToken, deadline: Deadline): Promise<void> {
+    try {
+      await this.dependencies.registry.end(token.userId, token.sessionId, 'expired', deadline);
+    } catch (error) {
+      this.dependencies.log(
+        `[session] ending the session a failed sign-in left at GoTrue failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
       );
     }
   }

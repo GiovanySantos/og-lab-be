@@ -269,11 +269,40 @@ describe('SessionService.create', () => {
     expect(s.open).not.toHaveBeenCalled();
   });
 
-  it('fails when the token GoTrue issued does not verify', async () => {
+  it('fails when the token GoTrue issued does not verify, with no session to clean up', async () => {
     const s = subject();
     s.verify.mockRejectedValue(new InvalidAccessTokenError());
 
     await expect(s.service().create(SIGN_IN, fixedDeadline())).rejects.toBeInstanceOf(InvalidAccessTokenError);
+    expect(s.open).not.toHaveBeenCalled();
+    expect(s.end).not.toHaveBeenCalled();
+  });
+
+  it('ends the GoTrue session it cannot register, then fails with session_open\'s failure (L6)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    const failure = new TypeError('database down');
+    s.open.mockRejectedValue(failure);
+
+    await expect(s.service().create({ ...SIGN_IN, existingToken: 'rt0000000001' }, deadline)).rejects.toBe(failure);
+    expect(s.end).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, 'expired', deadline);
+    expect(s.endByRefreshToken).not.toHaveBeenCalled();
+    expect(s.limiters.signInFailures.recorded).toEqual([]);
+    expect(s.log).not.toHaveBeenCalled();
+  });
+
+  it('keeps session_open\'s failure, logging by name, when ending the orphan session fails too (L6)', async () => {
+    const s = subject();
+    const failure = new TypeError('database down');
+    s.open.mockRejectedValue(failure);
+    s.end.mockRejectedValueOnce(new RangeError('still down')).mockRejectedValueOnce(NOT_AN_ERROR);
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).rejects.toBe(failure);
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).rejects.toBe(failure);
+    expect(s.log.mock.calls).toEqual([
+      ['[session] ending the session a failed sign-in left at GoTrue failed: RangeError'],
+      ['[session] ending the session a failed sign-in left at GoTrue failed: NonError'],
+    ]);
   });
 
   it('ends the session of a cookie the browser already had, as replaced, after opening the new one', async () => {

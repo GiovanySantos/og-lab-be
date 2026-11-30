@@ -399,6 +399,25 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     expect(response.get('Set-Cookie')).toBeUndefined();
   });
 
+  it('answers 503 with no cookie and deletes the GoTrue session when session_open fails (L6)', async () => {
+    fake.override = (recorded, response) => {
+      if (recorded.url !== '/rest/v1/rpc/session_open') {
+        return false;
+      }
+
+      sendJson(response, 500, { code: 'XX000', message: 'database down' });
+      return true;
+    };
+
+    const response = await signIn(app());
+
+    expectErrorFixture(response, fixtures.sessionUnavailable);
+    expect(response.get('Set-Cookie')).toBeUndefined();
+    expect(fake.journal).toContain('POST /rest/v1/rpc/session_end');
+    expect(fake.sessionsOf(ANA)).toEqual([]);
+    expect(fake.rowsOf(ANA)).toEqual([]);
+  });
+
   it('refuses a token from GoTrue outside the cookie form with 503 and no cookie (criterion 2)', async () => {
     fake.override = (recorded, response) => {
       if (!recorded.url.startsWith('/auth/v1/token')) {
