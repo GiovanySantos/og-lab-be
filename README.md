@@ -30,21 +30,68 @@ The academy's live classes are served by two routes, both behind a Supabase
 Auth access token (`Authorization: Bearer <token>`) and both answered with
 `Cache-Control: no-store`:
 
-- `GET /academy/live-classes` lists the classes that have not ended, with a
-  status derived from the clock (`scheduled` or `live`), under the academy v1
-  contract in `contracts/academy/v1/`.
+- `GET /academy/live-classes` lists the classes that have not ended and that
+  the account may access, with a status derived from the clock (`scheduled`
+  or `live`), under the academy v1 contract in `contracts/academy/v1/`.
 - `POST /academy/live-classes/{id}/join` registers the student on the class's
   Zoom meeting under a pseudonymous e-mail and returns a short-lived Meeting
   SDK join, under the live v1 contract in `contracts/live/v1/`.
 
+Every authenticated request reads the account's status, its session, its
+display name and its roles from the database (`access_context`), with no
+cache: an inactive or unregistered account, a session that is not open or an
+expired pending password change gets 401, and a pending change gets the 403
+of `contracts/auth/v1/password-change-required.json`. A class with roles is
+open only to holders of any of them; one the account cannot access is absent
+from the list, and its join answers the unknown id's 404, whatever its status.
+
 `contracts/` holds byte-identical copies of the frontend's fixtures (see
-`contracts/README.md`); the route tests compare the answers with them. The two
-tables the routes use, `live_classes` and `live_class_registrants`, are created
-by the migrations in `supabase/migrations/`, and only the service role reads or
-writes them. A student joins only when the team has set
-`app_metadata.display_name` on their Supabase user. Zoom takes it as the
-registrant's `first_name`, at most 64 characters (UTF-16 code units); before
-registering, a longer name gets the same 403 as a missing one.
+`contracts/README.md`); the route tests compare the answers with them. The
+tables the routes use are created by the migrations in `supabase/migrations/`,
+and only the service role reads or writes them. A student joins only when the
+team has set `app_metadata.display_name` on their Supabase user, read from the
+database on each request. Zoom takes it as the registrant's `first_name`, at
+most 64 characters (UTF-16 code units); before registering, a longer name gets
+the same 403 as a missing one.
+
+## Sessions and the staff panel
+
+The app talks only to this backend, on its own origin; the browser never
+holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
+
+- `POST /session` signs in (`{ email, password, remember }`), `POST
+  /session/refresh` rotates the session, `POST /session/logout` ends it (with
+  the Bearer when the app has one, else through the cookie, with no GoTrue
+  call), and `POST /session/password` makes the forced change of a temporary
+  password.
+- The refresh token travels only in the cookie `__Secure-oglab-rt`
+  (`HttpOnly; Secure; SameSite=Strict; Path=/session`), or `oglab-rt-dev`
+  without `Secure` only when `NODE_ENV` is exactly `development`. «Manter
+  conectado» gives it a `Max-Age`; both kinds end 7 days after the sign-in.
+- Every session and staff write needs `Origin` equal to `APP_ORIGIN`,
+  `Content-Type: application/json` and no cross-site `Sec-Fetch-Site`. The
+  limits are in memory, per process: sign-in 20 per 5 min per address and 5
+  failures per 15 min per address and e-mail, refresh 120 and logout 30 per
+  5 min per address, the forced change 5 per 15 min per account.
+- A chosen password has at least 15 Unicode code points and at most 72 UTF-8
+  bytes after NFKC, is not on the bundled blocklist (`data/password-blocklist.txt`,
+  DD-004) and is not the account's e-mail, its local part or its display
+  name. A missing blocklist makes the forced change answer 503.
+
+The staff panel's routes, under the admin v1 contract (`contracts/admin/v1/`),
+answer only an active account holding the `admin` role, read from the
+database on each request: accounts (`GET`, `POST /admin/accounts`, `PATCH
+/admin/accounts/{id}`, `POST …/deactivate`, `…/reactivate`,
+`…/password-reset`, `PUT …/roles`), roles (`GET`, `POST /admin/roles`,
+`PATCH`, `DELETE /admin/roles/{id}`) and live-class access (`GET
+/admin/live-classes`, `PUT /admin/live-classes/{id}/roles`), with 120 reads
+and 60 writes per minute per account. New accounts and resets get a 16-character
+temporary password shown once, valid 7 days, with a forced change at the next
+sign-in. Every change writes one row to `access_audit_log`.
+
+The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
+on an existing account (see the script's header): it registers or activates
+the account, grants `admin` and arms the forced change.
 
 ### Environment
 
@@ -56,8 +103,17 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
 - `SUPABASE_URL`: the project origin, with no path and no trailing slash, over
   `https`; `http://127.0.0.1` with a port is accepted only when
   `NODE_ENV=development`.
-- `SUPABASE_SERVICE_ROLE_KEY`: the service role key, which bypasses row level
-  security.
+- `SUPABASE_SERVICE_ROLE_KEY`: the project's secret key (`sb_secret_…`), the
+  one key of every Supabase call; it bypasses row level security and reaches
+  GoTrue's admin API. A legacy `service_role` JWT is refused, so the hosted
+  legacy keys can be disabled.
+- `APP_ORIGIN`: the app's origin, which every session and staff write must
+  send as `Origin`; `https`, or `http://127.0.0.1` with a port only when
+  `NODE_ENV=development`.
+- `TRUST_PROXY`: the proxies in front of the server, a whole number of hops
+  or a comma-separated list of CIDRs, never `true`. Required unless
+  `NODE_ENV=development`, where it stays off; without it `X-Forwarded-For` is
+  ignored and the limits key by the socket's address.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.
@@ -71,8 +127,9 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
 
 A missing or invalid variable is logged by name, never by value. The server
 still starts, `/health` stays 200, and the routes that need the variable
-answer 503: the list needs only the two Supabase variables, the join needs all
-nine.
+answer 503: the list needs only the two Supabase variables, the join needs the
+nine live class variables, and the session and staff routes need the two
+Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`.
 
 Access tokens are verified against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`
 with ES256 only, so the local stack signs them with an ES256 key (see
@@ -114,13 +171,35 @@ it. The key applies only when the stack starts: if it is running, restart it
 with `npm run db:stop:local` and `npm run db:start:local`, then sign in again,
 since tokens issued before the restart are HS256 and get 401.
 
-Run `npx supabase status` to print the API URL (`http://127.0.0.1:54321`) and
-the Publishable key under "Authentication Keys". A frontend needs only those
-two values; never copy the other keys it prints into a frontend. The backend's
-`SUPABASE_SERVICE_ROLE_KEY` takes the `service_role` key (a JWT) or the newer
-secret key (`sb_secret_…`) it prints, and goes only into the backend's own
-`.env`. The backend sends either one in the `apikey` header, and a JWT also as
-the `Authorization` bearer.
+The local API URL is `http://127.0.0.1:54321`. The backend's
+`SUPABASE_SERVICE_ROLE_KEY` takes the local secret key (`sb_secret_…`) alone,
+for every route; it goes only into the backend's own `.env`, and the backend
+sends it in the `apikey` header alone. No frontend needs any Supabase value:
+the app talks only to this backend, so never copy a Supabase key, the
+publishable one included, into a frontend. `npx supabase status` prints every
+local key on the terminal, so run it only where nobody else reads the output.
+
+`supabase/config.toml` sets GoTrue's `minimum_password_length` to 15, the
+backend's own minimum; a change to it applies when the stack restarts. The
+seeded account signs in with its short password (the minimum applies only
+when a password is set) and has its active `account_status` row.
+
+**Migrations and database tests.** `npx supabase migration up --local` applies
+new migrations to a running stack; the access functions' migration ends with
+`notify pgrst, 'reload schema'`, so PostgREST sees them at once. `npx supabase
+test db` runs the pgTAP tests of `supabase/tests/` against the local stack
+(privileges, the session and admin functions, the advisory lock through
+`dblink`, and the first-admin grant); every test rolls back. They are not part
+of `npm run pipeline`.
+
+**First admin, locally.** On an account under `example.com` that exists in the
+local stack:
+
+```sh
+docker exec -i supabase_db_og-lab-be psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -v email=person@example.com \
+  < supabase/scripts/grant-first-admin.sql
+```
 
 The seed creates one account for local sign-in:
 
