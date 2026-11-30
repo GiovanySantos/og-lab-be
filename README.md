@@ -112,9 +112,12 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   send as `Origin`; `https`, or `http://127.0.0.1` with a port only when
   `NODE_ENV=development`.
 - `TRUST_PROXY`: the proxies in front of the server, a whole number of hops
-  or a comma-separated list of CIDRs, never `true`. Required unless
-  `NODE_ENV=development`, where it stays off; without it `X-Forwarded-For` is
-  ignored and the limits key by the socket's address.
+  from 1 to 99 or a comma-separated list of CIDRs, never `true` or `0`.
+  Required unless `NODE_ENV=development`, where it stays off; without it
+  `X-Forwarded-For` is ignored and the limits key by the socket's address. In
+  production set it to the proxies' CIDRs. Use a hop count only when the
+  server is reachable through the proxy alone: a client that reaches it
+  directly could otherwise forge `X-Forwarded-For` and pick its own limit key.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

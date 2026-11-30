@@ -214,8 +214,9 @@ describe('readSessionConfiguration', () => {
   });
 
   it.each([
-    { value: '0', trustProxy: 0 },
+    { value: '1', trustProxy: 1 },
     { value: '12', trustProxy: 12 },
+    { value: '99', trustProxy: 99 },
     { value: '10.0.0.0/8', trustProxy: ['10.0.0.0/8'] },
     { value: '10.0.0.0/8, 192.168.1.7/32 ,fd00::/8', trustProxy: ['10.0.0.0/8', '192.168.1.7/32', 'fd00::/8'] },
     { value: '::1/128', trustProxy: ['::1/128'] },
@@ -225,7 +226,7 @@ describe('readSessionConfiguration', () => {
     );
   });
 
-  it.each(['true', 'false', '-1', '1.5', '100', 'loopback', '10.0.0.0', '10.0.0.0/33', 'fd00::/129', '10.0.0.0/8,', 'x/8', ''])(
+  it.each(['0', '00', '01', 'true', 'false', '-1', '1.5', '100', 'loopback', '10.0.0.0', '10.0.0.0/33', 'fd00::/129', '10.0.0.0/8,', 'x/8', ''])(
     'refuses TRUST_PROXY %j outside development, so the session routes answer 503',
     (value) => {
       const configuration = readSessionConfiguration({ ...PRODUCTION, TRUST_PROXY: value });

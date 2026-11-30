@@ -76,7 +76,8 @@ const REGISTRANT_ID_KEY = /^[0-9a-f]{64,}$/;
  * so the hosted legacy keys can be disabled.
  */
 const SECRET_KEY = /^sb_secret_\S+$/;
-const HOP_COUNT = /^[0-9]{1,2}$/;
+/** 1 to 99 hops: 0 would trust no proxy and silently key every limit by the proxy's address (L2). */
+const HOP_COUNT = /^[1-9][0-9]?$/;
 const CIDR = /^([0-9A-Fa-f:.]+)\/([0-9]{1,3})$/;
 
 function reader<Name extends string>(
@@ -142,7 +143,8 @@ export function readLiveConfiguration(environment: NodeJS.ProcessEnv): LiveConfi
 
 /**
  * Reads `APP_ORIGIN` and `TRUST_PROXY` (M6). `TRUST_PROXY` is a whole number
- * of proxy hops or a comma-separated list of CIDRs, never `true`; it is
+ * of proxy hops from 1 to 99 or a comma-separated list of CIDRs, never `true`
+ * or `0` (L2); it is
  * required whenever `NODE_ENV` is not exactly `development`, and ignored
  * there, where the server listens on the loopback alone.
  */
