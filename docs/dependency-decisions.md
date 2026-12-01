@@ -220,3 +220,47 @@ for the recording requirements.
   leaked-password protection, a larger licensed list is chosen, or the
   password rule's lengths change. To rebuild, run the same normalization and
   filter over the source and update this entry's hashes and count.
+
+### DD-005: Keep the rate limiters, the join queue and the circuit breaker hand-written
+
+- **Status:** Active
+- **Recorded:** 2026-12-01, decided at the auth layer batch's closing audit.
+- **Scope:** `InMemoryAccountJoinLimiter`
+  (`src/clients/in-memory-account-limiter.ts`), `InMemoryRateLimiter`
+  (`src/clients/in-memory-rate-limiter.ts`), `InMemoryJoinQueue`
+  (`src/clients/in-memory-join-queue.ts`) and `CircuitBreaker`
+  (`src/clients/circuit-breaker.ts`), the in-memory state that the
+  architecture instructions record as decisions A3 (join limits and circuit
+  breaker) and E3 (session and staff limits). Both decisions stay in force:
+  the state lives in process memory, is lost on restart and is correct for
+  one process.
+- **Selected dependency:** none. The four classes stay in this repository's
+  own code, and `package.json` keeps `express` and `jose` as its only runtime
+  dependencies.
+- **Reason:** The rules they implement were asked for and reviewed: a cap of
+  10,000 keys in each `InMemoryRateLimiter` that refuses a new key at the cap
+  (fail closed), a
+  sign-in failure limit that counts only refused sign-ins (`check` before the
+  GoTrue call, `record` only on a refusal), and a Zoom breaker that an
+  account-level 429 opens for the duration of Zoom's `Retry-After` (kept
+  between 1 s and 60 s, 30 s when absent or unreadable). They have 100%
+  statement, branch, function, and line coverage. A rate-limit, queue or
+  circuit-breaker library would cover neither the refusing key cap nor an open
+  period set by `Retry-After` without extra code around it, and would add a
+  runtime dependency to a backend that depends only on `express` and `jose`.
+- **Alternatives and compatibility:** A general-purpose rate limiter for the
+  limits, a queue library for the join queue and a circuit-breaker library for
+  Zoom were rejected for the reason above. The classes sit behind the
+  domain's ports (`AccountJoinLimiter`, `AttemptLimiter`, `JoinQueue`) and the
+  Zoom client's `BreakerPermit`, so a library or a shared store can replace
+  one of them without touching the domain.
+- **Validation:** On Node 22.23.3, Jest ran the four classes' suites
+  (`src/clients/__tests__/in-memory-rate-limiter.test.ts`,
+  `in-memory-account-limiter.test.ts`, `in-memory-join-queue.test.ts` and
+  `circuit-breaker.test.ts`): 4 suites and 48 tests passed, with 100%
+  statement, branch, function, and line coverage of the four files. The
+  Zoom client's tests cover the `Retry-After` rule (`rateLimitOpenMs`).
+- **Revisit/remove when:** The backend runs more than one instance, which
+  needs a shared store (a later decision under A3 and E3); a limit rule
+  changes so that a library covers it without extra code; or a reviewed
+  library is needed for another reason.
