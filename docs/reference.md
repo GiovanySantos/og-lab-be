@@ -23,6 +23,12 @@ During development, use `npm run watch` to rebuild and restart the server when
 TypeScript source files change. The server logs its listening URL and each
 completed HTTP request with its method, path, status, and duration.
 
+`npm start` and `npm run watch` read `.env` from the repository root when it
+exists (`node --env-file-if-exists=.env`); without it, Node notes that the file
+is missing and the server starts with the environment alone. A variable
+already set in the environment wins over the file, so
+`NODE_ENV=development npm run watch` runs in development whatever `.env` says.
+
 The server listens on port `3000` by default, also when `PORT` is empty. Set
 `PORT` to use another port. With `NODE_ENV=development` it listens on
 `127.0.0.1` only; otherwise it keeps Node's default, every interface.
@@ -102,8 +108,8 @@ It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
 
 Every variable is server-only: none of them belongs in the frontend or the
 live class room. `.env.example` lists them with empty values; copy it to `.env`
-(which git ignores), fill it in locally and start the server with
-`node --env-file=.env dist/index.js`.
+(which git ignores) and fill it in locally: `npm start` and `npm run watch`
+read it (see [Getting started](#getting-started)).
 
 - `SUPABASE_URL`: the project origin, with no path and no trailing slash, over
   `https`; `http://127.0.0.1` with a port is accepted only when
