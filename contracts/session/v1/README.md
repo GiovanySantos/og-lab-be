@@ -1,6 +1,6 @@
 # Session contract v1
 
-The contract between the app and og-lab-be for signing in, keeping the session, signing out and the forced password change, from the «Session» and «Contracts» sections of `docs/specs/auth-layer.md`. It is committed before either side's code. The backend keeps a byte-identical copy of this folder, which the Tech Lead checks with `cmp` at integration, so a change here is a contract change and goes through the Tech Lead.
+The contract between the app and og-lab-be for signing in, keeping the session, signing out and the forced password change, from the «Session» and «Contracts» sections of `docs/specs/auth-layer.md` in og-lab-fe (removed after the batch closed; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. The backend keeps a byte-identical copy of this folder, which the Tech Lead checks with `cmp` at integration, so a change here is a contract change and goes through the Tech Lead.
 
 ## Format
 
