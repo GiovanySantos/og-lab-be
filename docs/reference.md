@@ -1,0 +1,274 @@
+# OG Lab Backend: technical reference
+
+Node.js backend for the OG Lab community, using Express and TypeScript.
+
+This is the technical reference, in English. The step-by-step guide to run the
+backend on a new machine, in Brazilian Portuguese, is the root
+[README](../README.md).
+
+## Requirements
+
+- Node.js 24 or later
+- npm
+
+## Getting started
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+During development, use `npm run watch` to rebuild and restart the server when
+TypeScript source files change. The server logs its listening URL and each
+completed HTTP request with its method, path, status, and duration.
+
+The server listens on port `3000` by default, also when `PORT` is empty. Set
+`PORT` to use another port. With `NODE_ENV=development` it listens on
+`127.0.0.1` only; otherwise it keeps Node's default, every interface.
+The `GET /health` endpoint returns the service health status.
+
+## Live classes
+
+The academy's live classes are served by two routes, both behind a Supabase
+Auth access token (`Authorization: Bearer <token>`) and both answered with
+`Cache-Control: no-store`:
+
+- `GET /academy/live-classes` lists the classes that have not ended and that
+  the account may access, with a status derived from the clock (`scheduled`
+  or `live`), under the academy v1 contract in `contracts/academy/v1/`.
+- `POST /academy/live-classes/{id}/join` registers the student on the class's
+  Zoom meeting under a pseudonymous e-mail and returns a short-lived Meeting
+  SDK join, under the live v1 contract in `contracts/live/v1/`.
+
+Every authenticated request reads the account's status, its session, its
+display name and its roles from the database (`access_context`), with no
+cache: an inactive or unregistered account, a session that is not open or an
+expired pending password change gets 401, and a pending change gets the 403
+of `contracts/auth/v1/password-change-required.json`. A class with roles is
+open only to holders of any of them; one the account cannot access is absent
+from the list, and its join answers the unknown id's 404, whatever its status.
+
+`contracts/` holds byte-identical copies of the frontend's fixtures (see
+`contracts/README.md`); the route tests compare the answers with them. The
+tables the routes use are created by the migrations in `supabase/migrations/`,
+and only the service role reads or writes them. A student joins only when the
+team has set `app_metadata.display_name` on their Supabase user, read from the
+database on each request. Zoom takes it as the registrant's `first_name`, at
+most 64 characters (UTF-16 code units); before registering, a longer name gets
+the same 403 as a missing one.
+
+## Sessions and the staff panel
+
+The app talks only to this backend, on its own origin; the browser never
+holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
+
+- `POST /session` signs in (`{ email, password, remember }`), `POST
+  /session/refresh` rotates the session, `POST /session/logout` ends it (with
+  the Bearer when the app has one, then through the cookie in case it names
+  another session, or through the cookie alone, with no GoTrue call), and
+  `POST /session/password` makes the forced change of a temporary password.
+- The refresh token travels only in the cookie `__Secure-oglab-rt`
+  (`HttpOnly; Secure; SameSite=Strict; Path=/session`), or `oglab-rt-dev`
+  without `Secure` only when `NODE_ENV` is exactly `development`. «Manter
+  conectado» gives it a `Max-Age`; both kinds end 7 days after the sign-in.
+- Every session and staff write needs `Origin` equal to `APP_ORIGIN`,
+  `Content-Type: application/json` and no cross-site `Sec-Fetch-Site`. The
+  limits are in memory, per process: sign-in 20 per 5 min per address and 5
+  failures per 15 min per address and e-mail, refresh 120 and logout 30 per
+  5 min per address, the forced change 5 per 15 min per account.
+- A chosen password has at least 15 Unicode code points and at most 72 UTF-8
+  bytes after NFKC, is not on the bundled blocklist (`data/password-blocklist.txt`,
+  DD-004) and is not the account's e-mail, its local part or its display
+  name. A missing blocklist makes the forced change answer 503.
+
+The staff panel's routes, under the admin v1 contract (`contracts/admin/v1/`),
+answer only an active account holding the `admin` role, read from the
+database on each request: accounts (`GET`, `POST /admin/accounts`, `PATCH
+/admin/accounts/{id}`, `POST …/deactivate`, `…/reactivate`,
+`…/password-reset`, `PUT …/roles`), roles (`GET`, `POST /admin/roles`,
+`PATCH`, `DELETE /admin/roles/{id}`) and live-class access (`GET
+/admin/live-classes`, `PUT /admin/live-classes/{id}/roles`), with 120 reads
+and 60 writes per minute per account. New accounts and resets get a 16-character
+temporary password shown once, valid 7 days, with a forced change at the next
+sign-in. Every change writes one row to `access_audit_log`.
+
+The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
+on an existing account (see the script's header): it registers the account
+if it has no `account_status` row, grants `admin` and arms the forced change.
+It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
+
+### Environment
+
+Every variable is server-only: none of them belongs in the frontend or the
+live class room. `.env.example` lists them with empty values; copy it to `.env`
+(which git ignores), fill it in locally and start the server with
+`node --env-file=.env dist/index.js`.
+
+- `SUPABASE_URL`: the project origin, with no path and no trailing slash, over
+  `https`; `http://127.0.0.1` with a port is accepted only when
+  `NODE_ENV=development`.
+- `SUPABASE_SERVICE_ROLE_KEY`: the project's secret key (`sb_secret_…`), the
+  one key of every Supabase call; it bypasses row level security and reaches
+  GoTrue's admin API. A legacy `service_role` JWT is refused, so the hosted
+  legacy keys can be disabled.
+- `APP_ORIGIN`: the app's origin, which every session and staff write must
+  send as `Origin`; `https`, or `http://127.0.0.1` with a port only when
+  `NODE_ENV=development`.
+- `TRUST_PROXY`: the proxies in front of the server, a whole number of hops
+  from 1 to 99 or a comma-separated list of CIDRs, never `true` or `0`.
+  Required unless `NODE_ENV=development`, where it stays off; without it
+  `X-Forwarded-For` is ignored and the limits key by the socket's address. In
+  production set it to the proxies' CIDRs. Use a hop count only when the
+  server is reachable through the proxy alone: a client that reaches it
+  directly could otherwise forge `X-Forwarded-For` and pick its own limit key.
+- `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
+- `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
+  Server-to-Server OAuth app.
+- `ZOOM_REGISTRANT_ID_KEY`: the HMAC key that turns a Supabase user id into the
+  pseudonymous registrant e-mail: 64 or more lowercase hexadecimal characters
+  (at least 32 bytes of entropy), for example from `openssl rand -hex 32`; a
+  shorter or other value is invalid. Rotating it changes every pseudonymous
+  e-mail, so the registrants already created at Zoom are orphaned.
+- `ZOOM_REGISTRANT_EMAIL_DOMAIN`: a domain OGLAB controls, lowercase, for that
+  e-mail.
+
+A missing or invalid variable is logged by name, never by value. The server
+still starts, `/health` stays 200, and the routes that need the variable
+answer 503: the list needs only the two Supabase variables, the join needs the
+nine live class variables, and the session and staff routes need the two
+Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`.
+
+Access tokens are verified against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`
+with ES256 only, so the local stack signs them with an ES256 key (see
+"Signing key" under [Local Supabase](#local-supabase)); a stack that signs with
+the CLI's default HS256 secret gets 401 on every token.
+
+## Local Supabase
+
+The Supabase CLI is a pinned devDependency (see DD-002 in the
+[dependency decision ledger](dependency-decisions.md)). It runs a local
+Supabase stack in Docker, for development only, so Docker must be running.
+
+```sh
+npm run db:start:local   # supabase start
+npm run db:stop:local    # supabase stop
+npm run db:reset:local   # supabase db reset --local
+```
+
+`db:start:local` starts the stack; on a new local database it applies any
+migrations and then `supabase/seed.sql`. `db:stop:local` stops the containers
+and keeps the local database. `db:reset:local` recreates the local database
+and applies the migrations and the seed again, deleting all local data.
+
+**Signing key.** `supabase/config.toml` sets `[auth] signing_keys_path` to
+`supabase/signing_keys.json`, so local Auth signs access tokens with the ES256
+key in that file. It holds a private key: `supabase/.gitignore` ignores it, and
+it must never be committed or shared. Create it once, from the repository
+root, before the first `db:start:local`:
+
+```sh
+printf '[]\n' > supabase/signing_keys.json
+chmod 600 supabase/signing_keys.json
+SUPABASE_TELEMETRY_DISABLED=1 npx supabase gen signing-key --algorithm ES256 --append
+```
+
+The CLI 2.122.1 reads the configured file before writing to it, so it must
+already exist as an empty JSON array; `--append` then writes the new key into
+it. The key applies only when the stack starts: if it is running, restart it
+with `npm run db:stop:local` and `npm run db:start:local`, then sign in again,
+since tokens issued before the restart are HS256 and get 401.
+
+The local API URL is `http://127.0.0.1:54321`. The backend's
+`SUPABASE_SERVICE_ROLE_KEY` takes the local secret key (`sb_secret_…`) alone,
+for every route; it goes only into the backend's own `.env`, and the backend
+sends it in the `apikey` header alone. No frontend needs any Supabase value:
+the app talks only to this backend, so never copy a Supabase key, the
+publishable one included, into a frontend. `npx supabase status` prints every
+local key on the terminal, so run it only where nobody else reads the output.
+
+`supabase/config.toml` sets GoTrue's `minimum_password_length` to 15, the
+backend's own minimum; a change to it applies when the stack restarts. The
+seeded account signs in with its short password (the minimum applies only
+when a password is set) and has its active `account_status` row.
+
+**Migrations and database tests.** `npx supabase migration up --local` applies
+new migrations to a running stack; the access functions' migration ends with
+`notify pgrst, 'reload schema'`, so PostgREST sees them at once. `npx supabase
+test db` runs the pgTAP tests of `supabase/tests/` against the local stack
+(privileges, the session and admin functions, the advisory lock through
+`dblink`, and the first-admin grant); every test rolls back. They are not part
+of `npm run pipeline`.
+
+**First admin, locally.** On an account under `example.com` that exists in the
+local stack:
+
+```sh
+docker exec -i supabase_db_og-lab-be psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -v email=person@example.com \
+  < supabase/scripts/grant-first-admin.sql
+```
+
+The seed creates one account for local sign-in:
+
+- email: `default@example.com`
+- password: `123@Mudar`
+
+Sign-ups are disabled, so this is the only account, and its password is
+public. The seed refuses to run unless the database uses the CLI's default
+local JWT secret: with a custom `[auth] jwt_secret` or
+`SUPABASE_AUTH_JWT_SECRET`, `db:start:local` fails at the seed.
+
+A database volume created before the seed, for example by another branch's
+stack with the same `project_id`, has no such account, so sign-in fails with
+invalid credentials; `npm run db:reset:local` recreates it with the seed and
+deletes all local data.
+
+`supabase/config.toml` leaves four containers enabled: Postgres, Kong (the API
+gateway on port `54321`), GoTrue (Auth) and PostgREST. Realtime, Studio, local
+SMTP, Storage, Edge Runtime and Analytics are disabled.
+
+**Ports.** By default the CLI publishes the stack's ports on all network
+interfaces. On a reachable network, anyone could then sign in with the public
+password, or reach Postgres on port `54322` with its default password. Check
+the Ports column of `docker ps`: `0.0.0.0:54321->…` is reachable from the
+network, while `127.0.0.1:54321->…` is local only. Restricting it is your
+choice, for example with `"ip": "127.0.0.1"` in Docker's `daemon.json` or with
+a firewall; this repository changes neither.
+
+**Telemetry.** Set `SUPABASE_TELEMETRY_DISABLED=1` in your shell to turn off
+the CLI's telemetry.
+
+> [!WARNING]
+> Run `supabase db reset` and `supabase db push --include-seed` only with
+> `--local`. Never run them with `--linked`, `--project-ref` or `--db-url`
+> (or, on CLI 3.x, `--remote`), never run `supabase config push`, and never
+> turn on Supabase Branching or the GitHub integration for this repository,
+> because preview branches run `supabase/seed.sql`. Remote migration scripts
+> that take `--project-ref` must never add `--include-seed`. Each of these
+> would plant the seeded account and its public password on a hosted project,
+> or push this local auth configuration to one.
+
+## Quality checks
+
+```sh
+npm run pipeline
+```
+
+This command installs exactly the versions in `package-lock.json`, then runs
+ESLint, strict TypeScript checks, Jest unit tests with 100% statement, branch,
+function, and line coverage, the production build, and an npm audit that fails
+on moderate-or-higher vulnerabilities.
+
+ESLint rejects explicit `any`, `unknown`, and `never` types, type assertions,
+non-null assertions, TypeScript suppression comments, and inline ESLint
+configuration. TypeScript's strict compiler checks apply to application and
+test code. Tests live in `__tests__` directories beside the source paths they
+cover (for example, `src/__tests__` contains tests for files directly in `src`).
+
+Non-standard dependency choices, version decisions, overrides, and package
+patches are documented in the [dependency decision ledger](dependency-decisions.md).
+
+Run `npm run pipeline` before pushing a branch or opening/updating a pull
+request. GitHub Actions and automated deployment are currently disabled;
+quality checks must be run locally.

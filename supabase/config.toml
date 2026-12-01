@@ -168,7 +168,7 @@ jwt_expiry = 3600
 # jwt_issuer = ""
 # Path to JWT signing key. DO NOT commit your signing keys file to git.
 # ES256, because the backend verifies access tokens with ES256 only; the file is
-# git-ignored and generated locally (see the README's "Local Supabase").
+# git-ignored and generated locally (see "Local Supabase" in docs/reference.md).
 signing_keys_path = "./signing_keys.json"
 # If disabled, the refresh token will never expire.
 enable_refresh_token_rotation = true

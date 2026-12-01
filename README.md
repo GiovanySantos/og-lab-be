@@ -1,167 +1,109 @@
 # OG Lab Backend
 
-Node.js backend for the OG Lab community, using Express and TypeScript.
+Esse é um projeto de backend monolítico em Node.js para a comunidade OG Lab,
+com Express e TypeScript.
 
-## Requirements
+Este guia mostra como rodar o backend do zero numa máquina nova: Linux, macOS
+ou Windows com WSL 2. A referência técnica, em inglês (rotas, contratos,
+sessões, a Gestão e cada variável em detalhe), está em
+[docs/reference.md](docs/reference.md).
 
-- Node.js 24 or later
-- npm
+## O que roda onde
 
-## Getting started
+| Peça | Como roda | Endereço |
+| --- | --- | --- |
+| Supabase local: Postgres, Kong, GoTrue (Auth) e PostgREST | Docker | API em `http://127.0.0.1:54321`, Postgres na porta `54322` |
+| Backend (este repositório) | Node.js | `http://127.0.0.1:3000` |
+| Frontend (repositório og-lab-fe) | Vite | `http://127.0.0.1:5173`, que repassa `/session`, `/admin` e `/academy` ao backend |
+
+O navegador abre só o frontend. Só o backend fala com o Supabase, e nenhum
+valor do Supabase vai para o frontend.
+
+## 1. Pré-requisitos
+
+### Node.js 24
+
+O `package.json` exige Node.js 24 ou mais novo (`"engines": { "node": ">=24.0.0" }`),
+e o `.nvmrc` escolhe a linha 24. Com o [nvm](https://github.com/nvm-sh/nvm), na
+raiz do repositório:
 
 ```sh
+nvm install      # lê o .nvmrc e instala o Node 24
+nvm use
+node --version   # v24.x
+```
+
+### npm
+
+Use o npm que vem com o Node 24. O `package-lock.json` foi gerado com o
+npm 11.21.3. Para instalar sem mudar o lockfile, use sempre `npm ci`: ele
+instala exatamente as versões do lockfile e nunca o reescreve. Não rode
+`npm install` só para instalar, porque ele pode reescrever o lockfile.
+
+Para adicionar ou atualizar uma dependência, use a mesma versão do npm que
+gerou o lockfile, por exemplo `npx npm@11.21.3 install <pacote>`: o npm 10 tira
+do lockfile os campos `libc` dos binários do Supabase CLI. Escolhas fora do
+padrão ficam no [registro de decisões de dependência](docs/dependency-decisions.md).
+
+### Docker
+
+O Supabase local roda em containers. O Docker precisa estar no ar e funcionar
+sem `sudo` (`docker ps` responde sem erro):
+
+- Linux: Docker Engine, com o seu usuário no grupo `docker`.
+- macOS: Docker Desktop.
+- Windows: Docker Desktop com a integração WSL 2 ligada para a sua
+  distribuição (Settings → Resources → WSL integration), ou o Docker Engine
+  instalado dentro do WSL.
+
+### Supabase CLI
+
+Não precisa instalar à parte. O CLI é uma devDependency fixada na versão
+2.122.1 (DD-002 no [registro de decisões](docs/dependency-decisions.md)), que
+o `npm ci` instala; os scripts `db:*:local` e o `npx supabase` usam essa
+versão. Não use um CLI global de outra versão: o seed confere o segredo JWT
+padrão desta versão e falha com outra.
+
+Todo comando do Supabase roda com `SUPABASE_TELEMETRY_DISABLED=1`, que
+desliga a telemetria do CLI. Para não esquecer, ponha esta linha no fim do
+`~/.bashrc` (ou do `~/.zshrc`, no macOS) e abra um terminal novo:
+
+```sh
+export SUPABASE_TELEMETRY_DISABLED=1
+```
+
+Os comandos deste guia também levam a variável na frente, para valer mesmo
+sem isso.
+
+### Windows: tudo dentro do WSL 2
+
+- Instale o WSL 2 com Ubuntu (`wsl --install` no PowerShell) e rode todos os
+  comandos deste guia no terminal do WSL.
+- Clone o repositório no sistema de arquivos do Linux (por exemplo,
+  `~/projetos/og-lab-be`), não em `/mnt/c/...`: ali o `chmod 600` não tem
+  efeito, e o build e o watch ficam lentos.
+- Instale o Node dentro do WSL (com o nvm). Confira com `which node npm`: os
+  dois devem apontar para um caminho do Linux, como `~/.nvm/...`, e não para
+  `/mnt/c/Program Files/nodejs`.
+
+## 2. Instalar
+
+```sh
+git clone https://github.com/GiovanySantos/og-lab-be.git
+cd og-lab-be
+nvm use
 npm ci
-npm run build
-npm start
 ```
 
-During development, use `npm run watch` to rebuild and restart the server when
-TypeScript source files change. The server logs its listening URL and each
-completed HTTP request with its method, path, status, and duration.
+## 3. Banco local (Supabase)
 
-The server listens on port `3000` by default, also when `PORT` is empty. Set
-`PORT` to use another port. With `NODE_ENV=development` it listens on
-`127.0.0.1` only; otherwise it keeps Node's default, every interface.
-The `GET /health` endpoint returns the service health status.
+### 3.1 Chave de assinatura (uma vez por clone)
 
-## Live classes
-
-The academy's live classes are served by two routes, both behind a Supabase
-Auth access token (`Authorization: Bearer <token>`) and both answered with
-`Cache-Control: no-store`:
-
-- `GET /academy/live-classes` lists the classes that have not ended and that
-  the account may access, with a status derived from the clock (`scheduled`
-  or `live`), under the academy v1 contract in `contracts/academy/v1/`.
-- `POST /academy/live-classes/{id}/join` registers the student on the class's
-  Zoom meeting under a pseudonymous e-mail and returns a short-lived Meeting
-  SDK join, under the live v1 contract in `contracts/live/v1/`.
-
-Every authenticated request reads the account's status, its session, its
-display name and its roles from the database (`access_context`), with no
-cache: an inactive or unregistered account, a session that is not open or an
-expired pending password change gets 401, and a pending change gets the 403
-of `contracts/auth/v1/password-change-required.json`. A class with roles is
-open only to holders of any of them; one the account cannot access is absent
-from the list, and its join answers the unknown id's 404, whatever its status.
-
-`contracts/` holds byte-identical copies of the frontend's fixtures (see
-`contracts/README.md`); the route tests compare the answers with them. The
-tables the routes use are created by the migrations in `supabase/migrations/`,
-and only the service role reads or writes them. A student joins only when the
-team has set `app_metadata.display_name` on their Supabase user, read from the
-database on each request. Zoom takes it as the registrant's `first_name`, at
-most 64 characters (UTF-16 code units); before registering, a longer name gets
-the same 403 as a missing one.
-
-## Sessions and the staff panel
-
-The app talks only to this backend, on its own origin; the browser never
-holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
-
-- `POST /session` signs in (`{ email, password, remember }`), `POST
-  /session/refresh` rotates the session, `POST /session/logout` ends it (with
-  the Bearer when the app has one, then through the cookie in case it names
-  another session, or through the cookie alone, with no GoTrue call), and
-  `POST /session/password` makes the forced change of a temporary password.
-- The refresh token travels only in the cookie `__Secure-oglab-rt`
-  (`HttpOnly; Secure; SameSite=Strict; Path=/session`), or `oglab-rt-dev`
-  without `Secure` only when `NODE_ENV` is exactly `development`. «Manter
-  conectado» gives it a `Max-Age`; both kinds end 7 days after the sign-in.
-- Every session and staff write needs `Origin` equal to `APP_ORIGIN`,
-  `Content-Type: application/json` and no cross-site `Sec-Fetch-Site`. The
-  limits are in memory, per process: sign-in 20 per 5 min per address and 5
-  failures per 15 min per address and e-mail, refresh 120 and logout 30 per
-  5 min per address, the forced change 5 per 15 min per account.
-- A chosen password has at least 15 Unicode code points and at most 72 UTF-8
-  bytes after NFKC, is not on the bundled blocklist (`data/password-blocklist.txt`,
-  DD-004) and is not the account's e-mail, its local part or its display
-  name. A missing blocklist makes the forced change answer 503.
-
-The staff panel's routes, under the admin v1 contract (`contracts/admin/v1/`),
-answer only an active account holding the `admin` role, read from the
-database on each request: accounts (`GET`, `POST /admin/accounts`, `PATCH
-/admin/accounts/{id}`, `POST …/deactivate`, `…/reactivate`,
-`…/password-reset`, `PUT …/roles`), roles (`GET`, `POST /admin/roles`,
-`PATCH`, `DELETE /admin/roles/{id}`) and live-class access (`GET
-/admin/live-classes`, `PUT /admin/live-classes/{id}/roles`), with 120 reads
-and 60 writes per minute per account. New accounts and resets get a 16-character
-temporary password shown once, valid 7 days, with a forced change at the next
-sign-in. Every change writes one row to `access_audit_log`.
-
-The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
-on an existing account (see the script's header): it registers the account
-if it has no `account_status` row, grants `admin` and arms the forced change.
-It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
-
-### Environment
-
-Every variable is server-only: none of them belongs in the frontend or the
-live class room. `.env.example` lists them with empty values; copy it to `.env`
-(which git ignores), fill it in locally and start the server with
-`node --env-file=.env dist/index.js`.
-
-- `SUPABASE_URL`: the project origin, with no path and no trailing slash, over
-  `https`; `http://127.0.0.1` with a port is accepted only when
-  `NODE_ENV=development`.
-- `SUPABASE_SERVICE_ROLE_KEY`: the project's secret key (`sb_secret_…`), the
-  one key of every Supabase call; it bypasses row level security and reaches
-  GoTrue's admin API. A legacy `service_role` JWT is refused, so the hosted
-  legacy keys can be disabled.
-- `APP_ORIGIN`: the app's origin, which every session and staff write must
-  send as `Origin`; `https`, or `http://127.0.0.1` with a port only when
-  `NODE_ENV=development`.
-- `TRUST_PROXY`: the proxies in front of the server, a whole number of hops
-  from 1 to 99 or a comma-separated list of CIDRs, never `true` or `0`.
-  Required unless `NODE_ENV=development`, where it stays off; without it
-  `X-Forwarded-For` is ignored and the limits key by the socket's address. In
-  production set it to the proxies' CIDRs. Use a hop count only when the
-  server is reachable through the proxy alone: a client that reaches it
-  directly could otherwise forge `X-Forwarded-For` and pick its own limit key.
-- `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
-- `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
-  Server-to-Server OAuth app.
-- `ZOOM_REGISTRANT_ID_KEY`: the HMAC key that turns a Supabase user id into the
-  pseudonymous registrant e-mail: 64 or more lowercase hexadecimal characters
-  (at least 32 bytes of entropy), for example from `openssl rand -hex 32`; a
-  shorter or other value is invalid. Rotating it changes every pseudonymous
-  e-mail, so the registrants already created at Zoom are orphaned.
-- `ZOOM_REGISTRANT_EMAIL_DOMAIN`: a domain OGLAB controls, lowercase, for that
-  e-mail.
-
-A missing or invalid variable is logged by name, never by value. The server
-still starts, `/health` stays 200, and the routes that need the variable
-answer 503: the list needs only the two Supabase variables, the join needs the
-nine live class variables, and the session and staff routes need the two
-Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`.
-
-Access tokens are verified against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`
-with ES256 only, so the local stack signs them with an ES256 key (see
-"Signing key" under [Local Supabase](#local-supabase)); a stack that signs with
-the CLI's default HS256 secret gets 401 on every token.
-
-## Local Supabase
-
-The Supabase CLI is a pinned devDependency (see DD-002 in the
-[dependency decision ledger](docs/dependency-decisions.md)). It runs a local
-Supabase stack in Docker, for development only, so Docker must be running.
-
-```sh
-npm run db:start:local   # supabase start
-npm run db:stop:local    # supabase stop
-npm run db:reset:local   # supabase db reset --local
-```
-
-`db:start:local` starts the stack; on a new local database it applies any
-migrations and then `supabase/seed.sql`. `db:stop:local` stops the containers
-and keeps the local database. `db:reset:local` recreates the local database
-and applies the migrations and the seed again, deleting all local data.
-
-**Signing key.** `supabase/config.toml` sets `[auth] signing_keys_path` to
-`supabase/signing_keys.json`, so local Auth signs access tokens with the ES256
-key in that file. It holds a private key: `supabase/.gitignore` ignores it, and
-it must never be committed or shared. Create it once, from the repository
-root, before the first `db:start:local`:
+O backend só aceita tokens assinados com ES256, e o Supabase local assina com a
+chave de `supabase/signing_keys.json` (`[auth] signing_keys_path` no
+`supabase/config.toml`). O arquivo guarda uma chave privada: o git o ignora, e
+ele nunca vai para um commit nem é compartilhado. Crie-o uma vez, na raiz do
+repositório, antes do primeiro `db:start:local`:
 
 ```sh
 printf '[]\n' > supabase/signing_keys.json
@@ -169,102 +111,306 @@ chmod 600 supabase/signing_keys.json
 SUPABASE_TELEMETRY_DISABLED=1 npx supabase gen signing-key --algorithm ES256 --append
 ```
 
-The CLI 2.122.1 reads the configured file before writing to it, so it must
-already exist as an empty JSON array; `--append` then writes the new key into
-it. The key applies only when the stack starts: if it is running, restart it
-with `npm run db:stop:local` and `npm run db:start:local`, then sign in again,
-since tokens issued before the restart are HS256 and get 401.
+O CLI 2.122.1 lê o arquivo antes de escrever nele, por isso ele começa como uma
+lista JSON vazia; o `--append` grava a chave nova ali. A chave só vale a partir
+do próximo `db:start:local`.
 
-The local API URL is `http://127.0.0.1:54321`. The backend's
-`SUPABASE_SERVICE_ROLE_KEY` takes the local secret key (`sb_secret_…`) alone,
-for every route; it goes only into the backend's own `.env`, and the backend
-sends it in the `apikey` header alone. No frontend needs any Supabase value:
-the app talks only to this backend, so never copy a Supabase key, the
-publishable one included, into a frontend. `npx supabase status` prints every
-local key on the terminal, so run it only where nobody else reads the output.
+### 3.2 Subir e parar
 
-`supabase/config.toml` sets GoTrue's `minimum_password_length` to 15, the
-backend's own minimum; a change to it applies when the stack restarts. The
-seeded account signs in with its short password (the minimum applies only
-when a password is set) and has its active `account_status` row.
+```sh
+SUPABASE_TELEMETRY_DISABLED=1 npm run db:start:local   # supabase start
+SUPABASE_TELEMETRY_DISABLED=1 npm run db:stop:local    # supabase stop (guarda os dados)
+```
 
-**Migrations and database tests.** `npx supabase migration up --local` applies
-new migrations to a running stack; the access functions' migration ends with
-`notify pgrst, 'reload schema'`, so PostgREST sees them at once. `npx supabase
-test db` runs the pgTAP tests of `supabase/tests/` against the local stack
-(privileges, the session and admin functions, the advisory lock through
-`dblink`, and the first-admin grant); every test rolls back. They are not part
-of `npm run pipeline`.
+- Na primeira vez, o `db:start:local` baixa as imagens do Docker e demora
+  alguns minutos.
+- Num banco novo, ele aplica sozinho as migrations de `supabase/migrations/`
+  e, depois, o `supabase/seed.sql`. Não há nada para rodar à mão.
+- No fim, ele mostra os endereços e as chaves locais. A `Secret key` (começa
+  com `sb_secret_`) vai para o `.env` do backend (passo 4). Para vê-la de novo:
+  `SUPABASE_TELEMETRY_DISABLED=1 npx supabase status`. Esses comandos imprimem
+  todas as chaves locais: rode-os onde ninguém mais lê a tela.
+- O `db:stop:local` para os containers e guarda o banco no volume do Docker:
+  no próximo `db:start:local`, as contas e os dados continuam lá.
+- Para aplicar uma migration nova com o stack no ar:
+  `SUPABASE_TELEMETRY_DISABLED=1 npx supabase migration up --local`.
 
-**First admin, locally.** On an account under `example.com` that exists in the
-local stack:
+Ficam ligados só quatro containers: Postgres, Kong (o gateway da API, na porta
+`54321`), GoTrue (Auth) e PostgREST. Realtime, Studio, SMTP local, Storage,
+Edge Runtime e Analytics estão desligados.
+
+### 3.3 Usuário de teste do seed
+
+O seed cria uma conta para entrar localmente:
+
+- e-mail: `default@example.com`
+- senha: `123@Mudar`
+
+Ela só existe no ambiente local: a senha é pública. O cadastro está fechado,
+então essa é a única conta até você criar outras pela Gestão (passo 6). O seed
+se recusa a rodar fora do Supabase local do CLI: ele confere o segredo JWT
+padrão do CLI 2.122.1.
+
+### 3.4 O que apaga os dados
+
+> [!WARNING]
+> - `npm run db:reset:local` recria o banco local do zero e aplica de novo as
+>   migrations e o seed: **apaga todos os dados locais** (contas criadas,
+>   senhas trocadas, cargos, aulas e o admin).
+> - `supabase stop --no-backup` (ou `npm run db:stop:local -- --no-backup`)
+>   para os containers e **apaga os volumes**, com o banco junto.
+>
+> Nenhum dos dois tem volta. O `npm run db:stop:local` sem `--no-backup`
+> guarda os dados.
+
+> [!CAUTION]
+> Rode `supabase db reset` e `supabase db push --include-seed` só com
+> `--local`. Nunca com `--linked`, `--project-ref` ou `--db-url` (nem com
+> `--remote`, no CLI 3.x), nunca rode `supabase config push` e nunca ligue o
+> Supabase Branching ou a integração com o GitHub neste repositório. Qualquer
+> um deles plantaria a conta do seed, com a senha pública, num projeto
+> hospedado, ou mandaria para ele esta configuração local de Auth.
+
+### 3.5 Portas do Supabase
+
+Por padrão, o CLI publica as portas do stack em todas as interfaces de rede
+(`0.0.0.0`). Numa rede compartilhada, qualquer pessoa poderia entrar com a
+senha pública do seed ou abrir o Postgres na porta `54322` com a senha padrão.
+Confira a coluna Ports do `docker ps`: `0.0.0.0:54321->…` está aberta para a
+rede; `127.0.0.1:54321->…` é só local. Restringir é escolha sua, por exemplo
+com `"ip": "127.0.0.1"` no `daemon.json` do Docker ou com um firewall; este
+repositório não muda nenhum dos dois.
+
+## 4. Variáveis de ambiente
+
+Todas as variáveis são só do servidor: nenhuma vai para o frontend nem para a
+sala da aula ao vivo. Crie o `.env` a partir do `.env.example`, na raiz do
+repositório (o git ignora o `.env`):
+
+```sh
+cp .env.example .env
+chmod 600 .env
+```
+
+Para rodar localmente, preencha estas linhas e deixe as outras vazias:
+
+```dotenv
+NODE_ENV=development
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_SERVICE_ROLE_KEY=<a Secret key do passo 3.2>
+APP_ORIGIN=http://127.0.0.1:5173
+```
+
+| Variável | Valor local | Para que serve |
+| --- | --- | --- |
+| `PORT` | vazia | Porta do servidor; `3000` quando vazia ou ausente. Mantenha a 3000: o frontend procura o backend nela. |
+| `NODE_ENV` | `development` | Tem de ser exatamente `development` para rodar localmente. Assim o servidor aceita `http://127.0.0.1` em `SUPABASE_URL` e `APP_ORIGIN`, escuta só em `127.0.0.1`, ignora o `TRUST_PROXY` e usa o cookie `oglab-rt-dev`, sem `Secure`. Com outro valor, ou vazio, ele recusa `http` e o loopback (exige `https`), pede o `TRUST_PROXY`, e as rotas de sessão e da Gestão respondem 503. |
+| `SUPABASE_URL` | `http://127.0.0.1:54321` | Origem do Supabase, sem caminho e sem `/` no fim. Use `127.0.0.1`: `localhost` é recusado. |
+| `SUPABASE_SERVICE_ROLE_KEY` | a `Secret key` local (`sb_secret_…`) | A chave secreta do projeto, usada em toda chamada ao Supabase. Ela passa por cima do RLS e alcança a API de admin do GoTrue, por isso fica só no `.env` do backend. A chave `service_role` antiga (um JWT) e a chave publicável são recusadas. |
+| `APP_ORIGIN` | `http://127.0.0.1:5173` | A origem do frontend. Toda escrita de sessão e da Gestão precisa chegar com o `Origin` igual a ela. Em `development` aceita `http://127.0.0.1` com porta; fora dele, só `https`. |
+| `TRUST_PROXY` | vazia | Os proxies na frente do servidor: de 1 a 99 saltos, ou uma lista de CIDRs separados por vírgula. Em `development` fica desligado; fora dele é obrigatório (em produção, use os CIDRs dos proxies). |
+| `ZOOM_SDK_CLIENT_ID`, `ZOOM_SDK_CLIENT_SECRET` | vazias | O app Meeting SDK do Zoom, que assina a entrada na aula. |
+| `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID`, `ZOOM_S2S_CLIENT_SECRET` | vazias | O app Server-to-Server OAuth do Zoom (reuniões e inscritos). |
+| `ZOOM_REGISTRANT_ID_KEY` | vazia | A chave HMAC que transforma o id do usuário no e-mail pseudônimo do inscrito no Zoom: 64 ou mais caracteres hexadecimais minúsculos, por exemplo de `openssl rand -hex 32`. Trocar a chave deixa órfãos os inscritos já criados no Zoom. |
+| `ZOOM_REGISTRANT_EMAIL_DOMAIN` | vazia | Um domínio que a OGLAB controla, em minúsculas e sem `@`, para esse e-mail. |
+
+As variáveis do Zoom são opcionais para o resto: só a entrada na aula ao vivo
+(`POST /academy/live-classes/{id}/join`) precisa delas. Sem elas, o servidor
+avisa no início, uma linha por variável,
+`[config] ZOOM_… is missing or invalid; the routes that need it answer 503.`,
+e só essa rota responde 503. O login, a Gestão e a lista de aulas funcionam.
+
+Uma variável ausente ou inválida aparece no log pelo nome, nunca pelo valor. O
+servidor sobe mesmo assim, o `/health` responde 200, e as rotas que precisam
+dela respondem 503.
+
+O `npm start` e o `npm run watch` não leem o `.env`. Suba o servidor com os
+comandos do passo 5, que passam `--env-file=.env`. Uma variável já exportada no
+terminal vale mais que a do arquivo.
+
+## 5. Build e start
+
+```sh
+npm run build                        # compila src/ para dist/
+node --env-file=.env dist/index.js   # sobe em http://127.0.0.1:3000
+```
+
+Durante o desenvolvimento, para recompilar e reiniciar o servidor a cada
+mudança nos arquivos TypeScript:
+
+```sh
+npx tsc-watch --project tsconfig.build.json --onSuccess "node --env-file=.env dist/index.js"
+```
+
+É o mesmo que o `npm run watch`, mas lendo o `.env`. O `npm start`
+(`node dist/index.js`) e o `npm run watch` só servem com as variáveis já
+exportadas no terminal.
+
+O servidor escuta na porta `3000` (ou na `PORT`): com `NODE_ENV=development`,
+só em `127.0.0.1`; fora disso, em todas as interfaces. Ele registra no log o
+endereço em que escuta e cada requisição concluída, com método, caminho, status
+e duração. Para conferir:
+
+```sh
+curl http://127.0.0.1:3000/health
+# {"status":"ok"}
+```
+
+## 6. Primeiro admin para a Gestão
+
+A Gestão (a tela `/gestao` do frontend, sobre as rotas `/admin` do backend) só
+abre para uma conta ativa com o cargo `admin`, e nenhuma conta nasce admin. O
+roteiro `supabase/scripts/grant-first-admin.sql` dá esse cargo a uma conta que
+já existe; é o caminho do operador, nunca da interface. Ele:
+
+- registra a conta como ativa, se ela ainda não tem linha em `account_status`;
+- dá o cargo `admin` e arma a troca de senha obrigatória, que vence em 7 dias;
+- grava uma linha em `access_audit_log` a cada execução que muda algo; rodar
+  de novo não muda nada, a não ser rearmar por mais 7 dias uma troca pendente
+  que venceu;
+- recusa, sem mudar nada, um e-mail desconhecido e uma conta inativa (escolha
+  uma conta ativa).
+
+No banco local, com o stack no ar, na raiz do repositório:
 
 ```sh
 docker exec -i supabase_db_og-lab-be psql -U postgres -d postgres \
-  -v ON_ERROR_STOP=1 -v email=person@example.com \
+  -v ON_ERROR_STOP=1 -v email=default@example.com \
   < supabase/scripts/grant-first-admin.sql
 ```
 
-The seed creates one account for local sign-in:
+Depois:
 
-- email: `default@example.com`
-- password: `123@Mudar`
+1. Suba o backend (passo 5) e o frontend (passo 8).
+2. Abra `http://127.0.0.1:5173` e entre com `default@example.com` e `123@Mudar`.
+3. O primeiro acesso força a troca de senha. A senha nova precisa de pelo menos
+   15 caracteres e no máximo 72 bytes, não pode estar na lista de senhas
+   comuns (`data/password-blocklist.txt`) e não pode ser o e-mail, a parte dele
+   antes do `@` nem o nome da conta.
+4. Depois da troca, a Gestão abre. Ali você cria contas e cargos; cada conta
+   nova recebe uma senha temporária de 16 caracteres, mostrada uma vez, com
+   troca obrigatória no primeiro acesso.
 
-Sign-ups are disabled, so this is the only account, and its password is
-public. The seed refuses to run unless the database uses the CLI's default
-local JWT secret: with a custom `[auth] jwt_secret` or
-`SUPABASE_AUTH_JWT_SECRET`, `db:start:local` fails at the seed.
+Se a troca vencer, a conta recebe 401 até você rodar o roteiro de novo. Depois
+da troca, `123@Mudar` não vale mais para essa conta; só um `db:reset:local`
+devolve a senha do seed, e ele apaga todo o resto. Num projeto hospedado, o
+cabeçalho do roteiro mostra como rodá-lo com `psql` ou no SQL editor do
+Supabase.
 
-A database volume created before the seed, for example by another branch's
-stack with the same `project_id`, has no such account, so sign-in fails with
-invalid credentials; `npm run db:reset:local` recreates it with the seed and
-deletes all local data.
+## 7. Testes e checks
 
-`supabase/config.toml` leaves four containers enabled: Postgres, Kong (the API
-gateway on port `54321`), GoTrue (Auth) and PostgREST. Realtime, Studio, local
-SMTP, Storage, Edge Runtime and Analytics are disabled.
+| Comando | O que faz | O que precisa no ar |
+| --- | --- | --- |
+| `npm test` | Testes do Jest com cobertura (em `coverage/`); exige 100% de statements, branches, functions e lines | Nada: os testes usam substitutos locais do Supabase e do Zoom |
+| `npm run lint` | ESLint, sem nenhum aviso | Nada |
+| `npm run typecheck` | TypeScript estrito, no código e nos testes | Nada |
+| `npm run build` | Compila para `dist/` | Nada |
+| `npm run check` | `lint`, `typecheck`, `npm test -- --ci` e `build`, nessa ordem | Nada |
+| `npm run pipeline` | `npm ci`, `check` e `npm audit --audit-level=moderate` | Internet (o registro do npm); reinstala o `node_modules` |
+| `SUPABASE_TELEMETRY_DISABLED=1 npx supabase test db` | Testes pgTAP de `supabase/tests/`: privilégios, funções de sessão e de admin, o lock e o primeiro admin; cada teste desfaz o que fez | O Supabase local no ar (passo 3). Não tem script npm e fica fora do `pipeline` |
 
-**Ports.** By default the CLI publishes the stack's ports on all network
-interfaces. On a reachable network, anyone could then sign in with the public
-password, or reach Postgres on port `54322` with its default password. Check
-the Ports column of `docker ps`: `0.0.0.0:54321->…` is reachable from the
-network, while `127.0.0.1:54321->…` is local only. Restricting it is your
-choice, for example with `"ip": "127.0.0.1"` in Docker's `daemon.json` or with
-a firewall; this repository changes neither.
+Não há script de smoke. Para conferir à mão, rode o `curl` do `/health` (passo 5)
+e entre pelo frontend.
 
-**Telemetry.** Set `SUPABASE_TELEMETRY_DISABLED=1` in your shell to turn off
-the CLI's telemetry.
+O ESLint recusa os tipos `any`, `unknown` e `never` explícitos, type assertions,
+non-null assertions, comentários de supressão do TypeScript e configuração
+inline do ESLint. As checagens estritas do TypeScript valem para o código e
+para os testes. Os testes ficam em pastas `__tests__` ao lado do código que
+cobrem (por exemplo, `src/__tests__` testa os arquivos que ficam direto em
+`src`).
 
-> [!WARNING]
-> Run `supabase db reset` and `supabase db push --include-seed` only with
-> `--local`. Never run them with `--linked`, `--project-ref` or `--db-url`
-> (or, on CLI 3.x, `--remote`), never run `supabase config push`, and never
-> turn on Supabase Branching or the GitHub integration for this repository,
-> because preview branches run `supabase/seed.sql`. Remote migration scripts
-> that take `--project-ref` must never add `--include-seed`. Each of these
-> would plant the seeded account and its public password on a hosted project,
-> or push this local auth configuration to one.
+Escolhas de dependência fora do padrão, decisões de versão, overrides e patches
+de pacotes ficam no [registro de decisões de dependência](docs/dependency-decisions.md).
 
-## Quality checks
+Rode `npm run pipeline` antes de dar push numa branch ou de abrir ou atualizar
+um pull request. O GitHub Actions e o deploy automático estão desligados, então
+as checagens rodam localmente (veja [docs/ci-cd.md](docs/ci-cd.md)).
+
+## 8. Com o frontend
+
+No og-lab-fe (veja o README dele), o `npm run dev:be` sobe o app em
+`http://127.0.0.1:5173` e repassa `/session`, `/admin` e `/academy` ao backend
+em `http://127.0.0.1:3000`, com o `Origin` do navegador. Por isso o
+`APP_ORIGIN` é `http://127.0.0.1:5173`, e o app abre em `127.0.0.1`, nunca em
+`localhost`.
+
+Não há tela para criar aulas ao vivo: a equipe grava as linhas em
+`public.live_classes`. Para ver uma aula na lista localmente:
 
 ```sh
-npm run pipeline
+docker exec supabase_db_og-lab-be psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+  "insert into public.live_classes (id, title, starts_at, ends_at, time_zone, meeting_number)
+   values ('aula-teste', 'Aula de teste', now() + interval '1 day',
+           now() + interval '1 day 1 hour', 'America/Sao_Paulo', '123456789');"
 ```
 
-This command installs exactly the versions in `package-lock.json`, then runs
-ESLint, strict TypeScript checks, Jest unit tests with 100% statement, branch,
-function, and line coverage, the production build, and an npm audit that fails
-on moderate-or-higher vulnerabilities.
+Uma aula sem cargos aparece para qualquer conta. O número da reunião é
+fictício: entrar na aula precisa de uma reunião real e das variáveis do Zoom.
 
-ESLint rejects explicit `any`, `unknown`, and `never` types, type assertions,
-non-null assertions, TypeScript suppression comments, and inline ESLint
-configuration. TypeScript's strict compiler checks apply to application and
-test code. Tests live in `__tests__` directories beside the source paths they
-cover (for example, `src/__tests__` contains tests for files directly in `src`).
+## 9. Problemas comuns
 
-Non-standard dependency choices, version decisions, overrides, and package
-patches are documented in the [dependency decision ledger](docs/dependency-decisions.md).
+**WSL: o Windows não abre a porta 54321 (nem outra que o Docker publica em `0.0.0.0`).**
+Não precisa abrir. Rode o Supabase, o backend e o frontend dentro do WSL:
 
-Run `npm run pipeline` before pushing a branch or opening/updating a pull
-request. GitHub Actions and automated deployment are currently disabled;
-quality checks must be run locally.
+- o backend fala com o Supabase dentro do WSL, por
+  `SUPABASE_URL=http://127.0.0.1:54321`;
+- o navegador do Windows fala só com o frontend, em `http://127.0.0.1:5173`, e
+  o frontend repassa as rotas ao backend em `127.0.0.1:3000`. O WSL encaminha
+  ao Windows as portas que escutam em `127.0.0.1`, como a 5173 e a 3000.
+
+Não aponte o `SUPABASE_URL` para o IP do Windows nem para `localhost`. Para
+olhar o banco, use o `psql` do container, no terminal do WSL (o Studio está
+desligado): `docker exec -it supabase_db_og-lab-be psql -U postgres -d postgres`.
+
+**WSL: o Windows também não abre `http://127.0.0.1:5173`.**
+Confira dentro do WSL que os servidores estão no ar
+(`curl http://127.0.0.1:3000/health` e o log do Vite). Se dentro do WSL
+respondem e o Windows não, o encaminhamento do WSL travou: no PowerShell, rode
+`wsl --shutdown`, abra o terminal do WSL de novo e suba outra vez o Docker, o
+Supabase, o backend e o frontend. Os dados do banco continuam no volume.
+
+**O login falha ou as escritas recebem 403.**
+O app foi aberto em `http://localhost:5173` em vez de `http://127.0.0.1:5173`,
+ou o `APP_ORIGIN` não é a origem do frontend. Os dois precisam ser
+`http://127.0.0.1:5173`.
+
+**As rotas de sessão e da Gestão respondem 503.**
+Leia o começo do log: ele cita o nome da variável ausente ou inválida. Os casos
+comuns são o servidor ter subido sem `--env-file=.env` (com `npm start`), o
+`NODE_ENV` não ser exatamente `development` (então `http://127.0.0.1` é
+recusado e o `TRUST_PROXY` vira obrigatório), o `SUPABASE_URL` usar
+`localhost` ou terminar em `/`, e a chave não começar com `sb_secret_`.
+
+**Todo pedido com token recebe 401.**
+O stack subiu antes de existir a chave ES256 (passo 3.1) e assina os tokens em
+HS256. Pare e suba o stack de novo (`db:stop:local` e `db:start:local`) e
+entre outra vez.
+
+**O login com `default@example.com` diz que o e-mail ou a senha estão errados.**
+A senha já foi trocada (passo 6), ou o volume do banco é anterior ao seed (por
+exemplo, criado por outra branch com o mesmo `project_id`). O
+`npm run db:reset:local` recria o banco com o seed, e apaga todos os dados
+locais.
+
+**O `db:start:local` falha no seed.**
+O seed só roda com o segredo JWT padrão do CLI 2.122.1. Não defina
+`[auth] jwt_secret` nem `SUPABASE_AUTH_JWT_SECRET`, e use o CLI do projeto
+(`npm run db:*:local` ou `npx supabase`), não um global.
+
+**Porta ocupada (54321, 54322, 3000 ou 5173).**
+Outro stack do Supabase ou outro servidor está usando a porta. Veja com
+`docker ps` e pare o outro stack, na pasta dele, com
+`SUPABASE_TELEMETRY_DISABLED=1 npx supabase stop`. O frontend não troca de
+porta: com a 5173 ocupada, ele para.
+
+**O `npm ci` avisa `EBADENGINE`.**
+O Node é anterior ao 24. Rode `nvm install` e `nvm use` na raiz do repositório.
+
+**No WSL, o `node` ou o `npm` vem do Windows.**
+O `which node npm` mostra `/mnt/c/...`. Instale o Node dentro do WSL com o nvm
+e abra um terminal novo.
+
+**`permission denied` ao usar o Docker.**
+Com o Docker Engine (Linux ou WSL), ponha o seu usuário no grupo `docker`
+(`sudo usermod -aG docker $USER`) e abra outra sessão. Com o Docker Desktop,
+ligue a integração WSL da sua distribuição.
