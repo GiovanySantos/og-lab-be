@@ -207,6 +207,26 @@ describe('CircuitBreaker', () => {
     expect(() => breaker.admit()).not.toThrow();
   });
 
+  it('counts a failed probe from an earlier open period once a newer probe closed it', async () => {
+    const clock = new ManualClock();
+    const breaker = new CircuitBreaker(clock);
+    const inFlight = breaker.admit();
+
+    breaker.open(1_000);
+    await clock.advance(1_000);
+
+    const staleProbe = breaker.admit();
+
+    inFlight.tripped(1_000);
+    await clock.advance(1_000);
+    breaker.admit().succeeded();
+    failTimes(breaker, 4);
+
+    expect(() => breaker.admit()).not.toThrow();
+    staleProbe.failed();
+    expect(() => breaker.admit()).toThrow(CircuitOpenError);
+  });
+
   it('settles a permit once: later outcomes do nothing', () => {
     const breaker = new CircuitBreaker(new ManualClock());
     const permit = breaker.admit();
