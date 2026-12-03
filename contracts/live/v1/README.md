@@ -1,6 +1,6 @@
 # Live class contract v1
 
-The contract between the app, the room and og-lab-be for joining a live class, from the «Contract» section of `docs/specs/live-class-zoom.md`. It is committed before either side's code. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
+The contract between the app, the room and og-lab-be for joining a live class, from the «Contract» section of og-lab-fe's `docs/specs/live-class-zoom.md`. It is committed before either side's code. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 
@@ -20,7 +20,7 @@ Live v1 adds `headers` (L3), so each fixture holds `endpoint`, `status`, `header
 | Fixture | Status | When |
 |---|---|---|
 | `join.default.json` | 200 | The student may join: the body carries the join payload below. |
-| `contracts/auth/v1/unauthorized.json` | 401 | No token, or a token that fails the checks of backend item 1; an inactive account or one with no `account_status` row; a session with no open registry row (ended, expired or unknown); or an expired pending password change (`docs/specs/auth-layer.md` in og-lab-fe, removed after the batch closed; `git show 4ecd1a5:docs/specs/auth-layer.md`). Reused from the auth contract, with no copy here. |
+| `contracts/auth/v1/unauthorized.json` | 401 | No token, or a token that fails the checks of backend item 1; an inactive account or one with no `account_status` row; a session with no open registry row (ended, expired or unknown); or an expired pending password change (`docs/specs/auth-layer.md` in og-lab-fe, removed once the work was done; `git show 4ecd1a5:docs/specs/auth-layer.md`). Reused from the auth contract, with no copy here. |
 | `join.forbidden.json` | 403 | The token is valid, but the account cannot join: it has no display name (Q4), or its Zoom registrant is `denied`. |
 | `contracts/auth/v1/password-change-required.json` | 403 | The account has a pending password change. Reused from the auth contract, with no copy here; the app tells it from `join.forbidden.json` by its exact `error` string. |
 | `join.not-found.json` | 404 | Unknown class id, or a class this account cannot access, whatever its status (ACESSO-05, ACESSO-07). |

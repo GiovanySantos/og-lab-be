@@ -18,8 +18,8 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
 - `admin/v1/`: the whole folder, its `README.md` included, for the `/admin`
   routes (`3811a9c`).
 - The `README.md` of `live/v1/`, `session/v1/` and `admin/v1/` again from
-  `30dba11`, which points them at the auth layer spec in og-lab-fe's history
-  after its removal.
+  `c1e19fa`, their current wording in og-lab-fe: they point at the auth layer
+  spec in og-lab-fe's history and say both copies stay byte-identical.
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
