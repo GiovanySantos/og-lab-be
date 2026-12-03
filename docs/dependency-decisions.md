@@ -246,10 +246,11 @@ for the recording requirements.
   between 1 s and 60 s, 30 s when absent or unreadable), where overlapping
   calls keep the later deadline and a probe admitted before the breaker
   opened again settles as an ordinary call (PR #5 review, 2026-12-03). They
-  have 100% statement, branch, function, and line coverage. A rate-limit, queue or
-  circuit-breaker library would cover neither the refusing key cap nor an open
-  period set by `Retry-After` without extra code around it, and would add a
-  runtime dependency to a backend that depends only on `express` and `jose`.
+  have 100% statement, branch, function, and line coverage. A rate-limit,
+  queue or circuit-breaker library would cover neither the refusing key cap
+  nor an open period set by `Retry-After` without extra code around it, and
+  would add a runtime dependency to a backend that depends only on `express`
+  and `jose`.
 - **Alternatives and compatibility:** A general-purpose rate limiter for the
   limits, a queue library for the join queue and a circuit-breaker library for
   Zoom were rejected for the reason above. The classes sit behind the
@@ -265,7 +266,10 @@ for the recording requirements.
   Node 22.23.3 is below the `engines` requirement of Node 24, so on
   2026-12-03 the whole suite ran again on Node 24.23.0 with
   `npm test -- --ci`: 46 suites and 1,150 tests passed, with 100% statement,
-  branch, function, and line coverage.
+  branch, function, and line coverage. After the PR #5 review changes, also
+  on 2026-12-03 and Node 24.23.0, `npm run pipeline` ran the whole suite once
+  more: 46 suites and 1,155 tests passed, with 100% statement, branch,
+  function, and line coverage.
 - **Revisit/remove when:** The backend runs more than one instance, which
   needs a shared store (a later decision under A3 and E3); a limit rule
   changes so that a library covers it without extra code; or a reviewed
