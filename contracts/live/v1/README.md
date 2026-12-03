@@ -1,6 +1,6 @@
 # Live class contract v1
 
-The contract between the app, the room and og-lab-be for joining a live class, from the «Contract» section of `docs/specs/live-class-zoom.md`. It is committed before either side's code. The backend keeps a byte-identical copy of this folder, which the Tech Lead checks with `cmp` at integration, so a change here is a contract change and goes through the Tech Lead.
+The contract between the app, the room and og-lab-be for joining a live class, from the «Contract» section of `docs/specs/live-class-zoom.md`. It is committed before either side's code. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 

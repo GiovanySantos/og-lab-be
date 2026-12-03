@@ -1,6 +1,6 @@
 # Staff contract v1
 
-The contract between the app's «Gestão» area and og-lab-be's `/admin` routes, from the «Contracts» section of `docs/specs/auth-layer.md` in og-lab-fe (removed after the batch closed; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. The backend keeps a byte-identical copy of this folder, which the Tech Lead checks with `cmp` at integration, so a change here is a contract change and goes through the Tech Lead.
+The contract between the app's «Gestão» area and og-lab-be's `/admin` routes, from the «Contracts» section of `docs/specs/auth-layer.md` in og-lab-fe (removed after the batch closed; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 
