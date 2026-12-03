@@ -130,6 +130,23 @@ describe('CircuitBreaker', () => {
     expect(() => breaker.admit()).toThrow(CircuitOpenError);
   });
 
+  it('keeps the later deadline when overlapping calls trip it', async () => {
+    const clock = new ManualClock();
+    const breaker = new CircuitBreaker(clock);
+    const first = breaker.admit();
+    const longer = breaker.admit();
+    const shorter = breaker.admit();
+
+    first.tripped(30_000);
+    longer.tripped(60_000);
+    shorter.tripped(1_000);
+
+    await clock.advance(59_999);
+    expect(() => breaker.admit()).toThrow(CircuitOpenError);
+    await clock.advance(1);
+    expect(() => breaker.admit()).not.toThrow();
+  });
+
   it('settles a permit once: later outcomes do nothing', () => {
     const breaker = new CircuitBreaker(new ManualClock());
     const permit = breaker.admit();

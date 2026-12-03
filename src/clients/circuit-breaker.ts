@@ -25,7 +25,7 @@ export interface BreakerPermit {
   succeeded(): void;
   /** A timeout, network error or 5xx. */
   failed(): void;
-  /** Opens the breaker for `openForMs`, whatever its state. */
+  /** Opens the breaker for at least `openForMs`, whatever its state. */
   tripped(openForMs: number): void;
   /** The call ended for a reason that says nothing about the service. */
   abandoned(): void;
@@ -63,8 +63,11 @@ export class CircuitBreaker {
     return this.permit(true);
   }
 
+  /** Opens it for at least `forMs`: a pause that runs longer is kept. */
   public open(forMs: number): void {
-    this.openUntil = this.clock.now() + forMs;
+    const until: number = this.clock.now() + forMs;
+
+    this.openUntil = this.openUntil === null ? until : Math.max(this.openUntil, until);
     this.probing = false;
     this.failures = [];
   }
