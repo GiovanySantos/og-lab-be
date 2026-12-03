@@ -260,6 +260,10 @@ for the recording requirements.
   `circuit-breaker.test.ts`): 4 suites and 48 tests passed, with 100%
   statement, branch, function, and line coverage of the four files. The
   Zoom client's tests cover the `Retry-After` rule (`rateLimitOpenMs`).
+  Node 22.23.3 is below the `engines` requirement of Node 24, so on
+  2026-12-03 the whole suite ran again on Node 24.23.0 with
+  `npm test -- --ci`: 46 suites and 1,150 tests passed, with 100% statement,
+  branch, function, and line coverage.
 - **Revisit/remove when:** The backend runs more than one instance, which
   needs a shared store (a later decision under A3 and E3); a limit rule
   changes so that a library covers it without extra code; or a reviewed
