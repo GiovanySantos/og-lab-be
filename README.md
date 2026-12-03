@@ -224,16 +224,18 @@ Uma variável ausente ou inválida aparece no log pelo nome, nunca pelo valor. O
 servidor sobe mesmo assim, o `/health` responde 200, e as rotas que precisam
 dela respondem 503.
 
-O `npm start` e o `npm run watch` leem o `.env` da raiz do repositório quando
-ele existe (`node --env-file-if-exists=.env`). Uma variável já exportada no
+O `npm run start:local` lê o `.env` da raiz do repositório e não sobe sem ele
+(`node --env-file=.env`); o `npm run watch` lê o `.env` quando ele existe
+(`node --env-file-if-exists=.env`). O `npm start` não lê arquivo nenhum: é o
+comando de produção (veja «Produção», no passo 5). Uma variável já exportada no
 terminal vale mais que a do arquivo: `NODE_ENV=development npm run watch` roda
 em `development` mesmo com o `NODE_ENV` vazio no `.env`.
 
 ## 5. Build e start
 
 ```sh
-npm run build   # compila src/ para dist/
-npm start       # sobe em http://127.0.0.1:3000, lendo o .env
+npm run build         # compila src/ para dist/
+npm run start:local   # sobe em http://127.0.0.1:3000, lendo o .env
 ```
 
 Durante o desenvolvimento, para recompilar e reiniciar o servidor a cada
@@ -243,8 +245,10 @@ mudança nos arquivos TypeScript:
 npm run watch
 ```
 
-Sem o `.env`, os dois sobem do mesmo jeito: o Node avisa que não achou o
-arquivo e segue só com as variáveis do terminal.
+Sem o `.env`, o `start:local` para na hora, com um erro do Node que diz que não
+achou o arquivo; o `watch` sobe assim mesmo: o Node avisa que não achou o
+arquivo e segue só com as variáveis do terminal. Localmente, não use o
+`npm start`: ele não lê o `.env`.
 
 O servidor escuta na porta `3000` (ou na `PORT`): com `NODE_ENV=development`,
 só em `127.0.0.1`; fora disso, em todas as interfaces. Ele registra no log o
@@ -255,6 +259,18 @@ e duração. Para conferir:
 curl http://127.0.0.1:3000/health
 # {"status":"ok"}
 ```
+
+### Produção
+
+Em produção, o servidor sobe com `npm start` (`node dist/index.js`), que não lê
+arquivo nenhum. Um `.env` de desenvolvimento lido num servidor subiria o
+backend em `development`: cookie sem `Secure`, `TRUST_PROXY` ignorado e
+`http://127.0.0.1` aceito. Por isso:
+
+- nenhum `.env` na pasta do app;
+- todas as variáveis no ambiente do processo, com `NODE_ENV=production`
+  explícito;
+- o deploy não copia o `.env`.
 
 ## 6. Primeiro admin para a Gestão
 
@@ -376,8 +392,10 @@ ou o `APP_ORIGIN` não é a origem do frontend. Os dois precisam ser
 
 **As rotas de sessão e da Gestão respondem 503.**
 Leia o começo do log: ele cita o nome da variável ausente ou inválida. Os casos
-comuns são o `.env` não estar na raiz do repositório (o servidor avisa no
-início que não o achou), o `NODE_ENV` não ser exatamente `development` (então `http://127.0.0.1` é
+comuns são o backend ter subido com `npm start`, que não lê o `.env` (use
+`npm run start:local` ou `npm run watch`), o `.env` não estar na raiz do
+repositório (o `start:local` nem sobe, e o `watch` avisa no início que não o
+achou), o `NODE_ENV` não ser exatamente `development` (então `http://127.0.0.1` é
 recusado e o `TRUST_PROXY` vira obrigatório), o `SUPABASE_URL` usar
 `localhost` ou terminar em `/`, e a chave não começar com `sb_secret_`.
 

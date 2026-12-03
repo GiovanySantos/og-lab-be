@@ -16,23 +16,38 @@ backend on a new machine, in Brazilian Portuguese, is the root
 ```sh
 npm ci
 npm run build
-npm start
+npm run start:local
 ```
 
 During development, use `npm run watch` to rebuild and restart the server when
 TypeScript source files change. The server logs its listening URL and each
 completed HTTP request with its method, path, status, and duration.
 
-`npm start` and `npm run watch` read `.env` from the repository root when it
-exists (`node --env-file-if-exists=.env`); without it, Node notes that the file
-is missing and the server starts with the environment alone. A variable
-already set in the environment wins over the file, so
+`npm run start:local` reads `.env` from the repository root
+(`node --env-file=.env`) and stops at once, with Node's error, when the file
+is missing. `npm run watch` reads it when it exists
+(`node --env-file-if-exists=.env`); without it, Node notes that the file is
+missing and the server starts with the environment alone. A variable already
+set in the environment wins over the file, so
 `NODE_ENV=development npm run watch` runs in development whatever `.env` says.
+`npm start` (`node dist/index.js`) reads no file.
 
 The server listens on port `3000` by default, also when `PORT` is empty. Set
 `PORT` to use another port. With `NODE_ENV=development` it listens on
 `127.0.0.1` only; otherwise it keeps Node's default, every interface.
 The `GET /health` endpoint returns the service health status.
+
+### Production
+
+In production the server starts with `npm start`, which reads no file. A
+development `.env` read on a server would start it in development: the session
+cookie without `Secure`, `TRUST_PROXY` ignored and `http://127.0.0.1` accepted.
+So:
+
+- keep no `.env` in the app's folder;
+- set every variable in the process environment, with `NODE_ENV=production`
+  explicitly;
+- never copy `.env` in a deploy.
 
 ## Live classes
 
@@ -108,8 +123,9 @@ It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
 
 Every variable is server-only: none of them belongs in the frontend or the
 live class room. `.env.example` lists them with empty values; copy it to `.env`
-(which git ignores) and fill it in locally: `npm start` and `npm run watch`
-read it (see [Getting started](#getting-started)).
+(which git ignores) and fill it in locally: `npm run start:local` and
+`npm run watch` read it, and `npm start` does not (see
+[Getting started](#getting-started) and [Production](#production)).
 
 - `SUPABASE_URL`: the project origin, with no path and no trailing slash, over
   `https`; `http://127.0.0.1` with a port is accepted only when
