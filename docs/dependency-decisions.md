@@ -243,8 +243,10 @@ for the recording requirements.
   sign-in failure limit that counts only refused sign-ins (`check` before the
   GoTrue call, `record` only on a refusal), and a Zoom breaker that an
   account-level 429 opens for the duration of Zoom's `Retry-After` (kept
-  between 1 s and 60 s, 30 s when absent or unreadable). They have 100%
-  statement, branch, function, and line coverage. A rate-limit, queue or
+  between 1 s and 60 s, 30 s when absent or unreadable), where overlapping
+  calls keep the later deadline and a probe admitted before the breaker
+  opened again settles as an ordinary call (PR #5 review, 2026-12-03). They
+  have 100% statement, branch, function, and line coverage. A rate-limit, queue or
   circuit-breaker library would cover neither the refusing key cap nor an open
   period set by `Retry-After` without extra code around it, and would add a
   runtime dependency to a backend that depends only on `express` and `jose`.
