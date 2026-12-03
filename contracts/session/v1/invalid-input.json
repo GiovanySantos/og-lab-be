@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /session, POST /session/refresh, POST /session/logout, POST /session/password",
+  "status": 400,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Invalid session request."
+  }
+}

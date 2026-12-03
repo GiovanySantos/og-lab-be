@@ -18,4 +18,21 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testEnvironment: 'node',
   testMatch: ['**/__tests__/**/*.test.ts'],
+  // jose 6 ships only ES modules. Node loads it through require(esm), but
+  // Jest supports that only from Node 24.9, so its build is compiled to
+  // CommonJS for the tests (DD-003).
+  transform: {
+    '^.+\\.ts$': 'ts-jest',
+    '/node_modules/jose/.+\\.js$': [
+      'ts-jest',
+      {
+        tsconfig: {
+          allowJs: true,
+          isolatedModules: true,
+          module: 'commonjs',
+        },
+      },
+    ],
+  },
+  transformIgnorePatterns: ['/node_modules/(?!jose/)'],
 };

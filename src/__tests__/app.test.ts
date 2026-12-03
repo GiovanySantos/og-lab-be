@@ -1,5 +1,8 @@
+import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../app.js';
+import { fixtures } from './support/contracts.js';
+import { settle } from './support/manual-clock.js';
 
 describe('createApp', () => {
   afterEach(() => {
@@ -22,5 +25,171 @@ describe('createApp', () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringMatching(/^\[HTTP\] GET \/health 200 \d+ms$/),
     );
+  });
+
+  it('logs the path without its query string, also inside a mounted router (M7)', async () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const inner = Router();
+    inner.get('/accounts', (_request: Request, response: Response) => {
+      response.status(204).end();
+    });
+    const outer = Router();
+    outer.use('/admin', inner);
+
+    await request(createApp({ routers: [outer] }))
+      .get('/admin/accounts?search=ana%40example.com&page=2')
+      .expect(204);
+
+    expect(log.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] GET \/admin\/accounts 204 \d+ms$/)]]);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/ana|example|search|page/);
+  });
+
+  describe('trust proxy (M6)', () => {
+    function echoIp(trustProxy?: Parameters<typeof createApp>[0]): Express {
+      const router = Router();
+      router.get('/ip', (request: Request, response: Response) => {
+        response.status(200).json({ ip: request.ip });
+      });
+
+      return createApp({ routers: [router], ...trustProxy });
+    }
+
+    it('ignores X-Forwarded-For when it is off, so req.ip is the socket address', async () => {
+      const response = await request(echoIp())
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+
+      expect(response.text).toMatch(/^\{"ip":"(::ffff:)?127\.0\.0\.1"\}$/);
+    });
+
+    it('ignores it when trust proxy is false', async () => {
+      const response = await request(echoIp({ trustProxy: false }))
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+
+      expect(response.text).toMatch(/^\{"ip":"(::ffff:)?127\.0\.0\.1"\}$/);
+    });
+
+    it('uses the configured hop with a hop count', async () => {
+      const response = await request(echoIp({ trustProxy: 1 }))
+        .get('/ip')
+        .set('X-Forwarded-For', '198.51.100.9, 203.0.113.7');
+
+      expect(response.body).toEqual({ ip: '203.0.113.7' });
+    });
+
+    it('trusts only the listed CIDRs', async () => {
+      const trusted = await request(echoIp({ trustProxy: ['127.0.0.1/32', '::ffff:127.0.0.1/128'] }))
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+      const untrusted = await request(echoIp({ trustProxy: ['10.0.0.0/8'] }))
+        .get('/ip')
+        .set('X-Forwarded-For', '203.0.113.7');
+
+      expect(trusted.body).toEqual({ ip: '203.0.113.7' });
+      expect(untrusted.text).toMatch(/^\{"ip":"(::ffff:)?127\.0\.0\.1"\}$/);
+    });
+  });
+
+  it('never sends x-powered-by', async () => {
+    const response = await request(createApp()).get('/health');
+
+    expect(response.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('mounts the routers it is given', async () => {
+    const router = Router();
+    router.get('/mounted', (_request: Request, response: Response) => {
+      response.status(204).end();
+    });
+
+    await request(createApp({ routers: [router] })).get('/mounted').expect(204);
+  });
+
+  it('answers an unhandled failure with the 503 fixture and logs only its class name', async () => {
+    class UnexpectedFailure extends Error {}
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const router = Router();
+    router.get('/fails', () => {
+      throw new UnexpectedFailure('secret detail');
+    });
+
+    const response = await request(createApp({ routers: [router] })).get('/fails');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual(fixtures.joinUnavailable.body);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.headers['x-powered-by']).toBeUndefined();
+    expect(log).toHaveBeenCalledWith('[HTTP] request failed: UnexpectedFailure');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret');
+  });
+
+  it('logs a failure that is not an Error as NonError, without its content', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const router = Router();
+    router.get('/fails', (_request: Request, _response: Response, next: NextFunction) => {
+      next({ detail: 'secret detail' });
+    });
+
+    const response = await request(createApp({ routers: [router] })).get('/fails');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual(fixtures.joinUnavailable.body);
+    expect(log.mock.calls).toEqual([['[HTTP] request failed: NonError']]);
+  });
+
+  describe('a failure after the headers were sent', () => {
+    class LateFailure extends Error {}
+
+    function streamingApp(env: string): Express {
+      const router = Router();
+      router.get('/streams', (_request: Request, response: Response) => {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.write('partial');
+        throw new LateFailure('secret detail');
+      });
+
+      const app = createApp({ routers: [router] });
+      app.set('env', env);
+
+      return app;
+    }
+
+    it.each(['production', 'development'])(
+      'cuts the response in %s, so Express prints neither the stack nor the message',
+      async (env) => {
+        const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        const outcome = await request(streamingApp(env))
+          .get('/streams')
+          .then(
+            () => 'answered',
+            () => 'cut',
+          );
+        await settle();
+
+        expect(outcome).toBe('cut');
+        expect(log.mock.calls).toEqual([
+          ['[HTTP] request failed after the headers were sent: LateFailure'],
+        ]);
+      },
+    );
+
+    it("hands it to Express's own handler in test, where that handler prints nothing", async () => {
+      const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const outcome = await request(streamingApp('test'))
+        .get('/streams')
+        .then(
+          () => 'answered',
+          () => 'cut',
+        );
+      await settle();
+
+      expect(outcome).toBe('cut');
+      expect(log.mock.calls).toEqual([
+        ['[HTTP] request failed after the headers were sent: LateFailure'],
+      ]);
+    });
   });
 });

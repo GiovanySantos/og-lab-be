@@ -9,7 +9,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
-    "watch": "tsc-watch --project tsconfig.build.json --onSuccess \"node dist/index.js\"",
+    "start:local": "node --env-file=.env dist/index.js",
+    "watch": "tsc-watch --project tsconfig.build.json --onSuccess \"node --env-file-if-exists=.env dist/index.js\"",
+    "db:start:local": "supabase start",
+    "db:stop:local": "supabase stop",
+    "db:reset:local": "supabase db reset --local",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "jest --coverage",
@@ -17,7 +21,8 @@
     "pipeline": "npm ci && npm run check && npm audit --audit-level=moderate"
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "jose": "^6.2.18"
   },
   "overrides": {
     "js-yaml@3.15.2": {
@@ -32,6 +37,7 @@
     "eslint": "^10.13.0",
     "globals": "^17.13.0",
     "jest": "^30.5.2",
+    "supabase": "2.122.1",
     "supertest": "^7.3.1",
     "ts-jest": "^29.4.15",
     "tsc-watch": "^7.2.1",

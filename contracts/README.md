@@ -1,0 +1,31 @@
+# API contract fixtures
+
+Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
+
+- `live/v1/`: the whole folder, its `README.md` included, for
+  `POST /academy/live-classes/{id}/join` (taken from `895efa5`, "Add the live
+  class v1 contract"; the `README.md` again from `3811a9c`, which adds the
+  per-account access rule).
+- `academy/v1/live-classes.*.json`: the academy v1 fixtures for
+  `GET /academy/live-classes` (`895efa5`).
+- `auth/v1/unauthorized.json`: the 401 body every authenticated route reuses
+  (`895efa5`), and `auth/v1/password-change-required.json`, the 403 every
+  authenticated route outside `/session` answers while a password change is
+  pending (`3811a9c`).
+- `session/v1/`: the whole folder, its `README.md` included, for the `/session`
+  routes (`3811a9c`, "Add the session and staff contracts and retire the
+  GoTrue fixtures").
+- `admin/v1/`: the whole folder, its `README.md` included, for the `/admin`
+  routes (`3811a9c`).
+- The `README.md` of `live/v1/`, `session/v1/` and `admin/v1/` again from
+  `c1e19fa`, their current wording in og-lab-fe: they point at the auth layer
+  spec in og-lab-fe's history and say both copies stay byte-identical.
+
+The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
+deleted in `3811a9c`, were never copied here, so nothing is removed.
+
+Do not edit these files here. A contract change is made in og-lab-fe first and
+copied again, so `cmp` against the frontend's copy stays clean. Only tests read
+them: the route tests compare statuses, pinned headers and bodies with these
+fixtures. Production code never imports them, because
+`live/v1/join.default.json` holds a JWT-shaped fake signature.

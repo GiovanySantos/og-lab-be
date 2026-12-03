@@ -1,0 +1,9 @@
+{
+  "endpoint": "POST /session/logout",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Set-Cookie": "__Secure-oglab-rt=; Max-Age=0; Path=/session; HttpOnly; Secure; SameSite=Strict"
+  },
+  "body": null
+}

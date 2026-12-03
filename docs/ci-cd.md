@@ -21,6 +21,10 @@ failure:
 6. `npm audit --audit-level=moderate` fails on moderate- or higher-severity
    dependency advisories.
 
+The database's pgTAP tests (`supabase/tests/`) are not part of the pipeline:
+they need the local Supabase stack running and are run with
+`npx supabase test db` (see the README).
+
 ## Pull requests and pushes
 
 GitHub cannot enforce a local script as a required status check. Contributors

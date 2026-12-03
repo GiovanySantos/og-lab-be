@@ -1,0 +1,7 @@
+{
+  "endpoint": "GET /academy/live-classes",
+  "status": 200,
+  "body": {
+    "liveClasses": []
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "endpoint": "GET /academy/live-classes",
+  "status": 503,
+  "body": {
+    "error": "Live class schedule is temporarily unavailable."
+  }
+}

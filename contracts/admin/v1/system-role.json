@@ -1,0 +1,10 @@
+{
+  "endpoint": "PATCH /admin/roles/{id}, DELETE /admin/roles/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The system role cannot be renamed or deleted."
+  }
+}

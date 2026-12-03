@@ -1,0 +1,13 @@
+{
+  "endpoint": "GET /admin/accounts",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "accounts": [],
+    "page": 1,
+    "pageSize": 25,
+    "total": 0
+  }
+}

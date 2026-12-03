@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /session, POST /session/refresh, POST /session/logout, POST /session/password",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Request refused."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "endpoint": "PATCH /admin/roles/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "role": {
+      "id": "a7d3e9b1-4c2f-4a8e-b5d6-0e1f2a3b4c5d",
+      "name": "Mentoria avançada",
+      "isSystem": false,
+      "accountCount": 0,
+      "liveClassCount": 1
+    }
+  }
+}

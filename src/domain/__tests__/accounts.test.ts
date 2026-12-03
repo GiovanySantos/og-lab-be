@@ -1,0 +1,636 @@
+import { acceptingAuthentication } from '../../__tests__/support/authentication.js';
+import { COHORT_ROLE_ID, STUDENT } from '../../__tests__/support/live-class-fixtures.js';
+import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
+import {
+  AccessRefusedError,
+  AccountAdministration,
+  ACCOUNTS_PAGE_SIZE,
+  generateTemporaryPassword,
+  isUuid,
+  parseDisplayName,
+  parseEmail,
+  parsePage,
+  parseRoleIds,
+  parseRoleName,
+  parseSearch,
+  TEMPORARY_PASSWORD_ALPHABET,
+  TEMPORARY_PASSWORD_LENGTH,
+  type AccessAdministration,
+  type Account,
+  type AccountDirectory,
+  type Role,
+  type StoredLiveClass,
+} from '../accounts.js';
+import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
+import { ADMIN_ROLE_ID, type AccessContext } from '../students.js';
+
+const ADMIN: AccessContext = { ...STUDENT, id: '3b9e7d21-5a4f-4e8c-b6d0-2c7f1e9a8b35', roleIds: [ADMIN_ROLE_ID], isAdmin: true };
+const TARGET = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
+const NOW = Date.parse('2026-11-12T22:30:00Z');
+const ACCOUNT: Account = {
+  id: TARGET,
+  email: 'ana.souza@example.com',
+  displayName: 'Ana Souza',
+  status: 'active',
+  mustChangePassword: false,
+  roleIds: [COHORT_ROLE_ID],
+  createdAt: Date.parse('2026-11-10T13:20:05Z'),
+};
+const ROLE: Role = { id: COHORT_ROLE_ID, name: 'Turma 2026', isSystem: false, accountCount: 1, liveClassCount: 2 };
+const CLASS: StoredLiveClass = {
+  id: 'lvc_8n2w5t',
+  title: 'História e cultura',
+  startsAt: Date.parse('2026-11-16T21:00:00Z'),
+  endsAt: Date.parse('2026-11-16T23:00:00Z'),
+  timeZone: 'America/Sao_Paulo',
+  roleIds: [COHORT_ROLE_ID],
+};
+/** Shaped like an Error, but not one. */
+const NOT_AN_ERROR: Error = { name: 'Down', message: 'down' };
+
+class FixedLimiter implements AttemptLimiter {
+  public taken: string[] = [];
+
+  public constructor(private readonly admission: Admission = ADMITTED) {}
+
+  public take(key: string): Admission {
+    this.taken.push(key);
+    return this.admission;
+  }
+
+  public check(): Admission {
+    return this.admission;
+  }
+
+  public record(): void {
+    return;
+  }
+}
+
+function subject(actor: AccessContext = ADMIN) {
+  const store = {
+    listAccounts: jest.fn<ReturnType<AccessAdministration['listAccounts']>, Parameters<AccessAdministration['listAccounts']>>(
+      () => Promise.resolve({ accounts: [ACCOUNT], total: 1 }),
+    ),
+    getAccount: jest.fn<ReturnType<AccessAdministration['getAccount']>, Parameters<AccessAdministration['getAccount']>>(
+      () => Promise.resolve(ACCOUNT),
+    ),
+    listRoles: jest.fn<ReturnType<AccessAdministration['listRoles']>, Parameters<AccessAdministration['listRoles']>>(() =>
+      Promise.resolve([ROLE]),
+    ),
+    listLiveClasses: jest.fn<
+      ReturnType<AccessAdministration['listLiveClasses']>,
+      Parameters<AccessAdministration['listLiveClasses']>
+    >(() => Promise.resolve([CLASS])),
+    registerAccount: jest.fn<
+      ReturnType<AccessAdministration['registerAccount']>,
+      Parameters<AccessAdministration['registerAccount']>
+    >(() => Promise.resolve({ ...ACCOUNT, mustChangePassword: true })),
+    recordRename: jest.fn<ReturnType<AccessAdministration['recordRename']>, Parameters<AccessAdministration['recordRename']>>(
+      () => Promise.resolve({ ...ACCOUNT, displayName: 'Ana Lima' }),
+    ),
+    setActive: jest.fn<ReturnType<AccessAdministration['setActive']>, Parameters<AccessAdministration['setActive']>>(() =>
+      Promise.resolve({ ...ACCOUNT, status: 'inactive' }),
+    ),
+    preparePasswordReset: jest.fn<
+      ReturnType<AccessAdministration['preparePasswordReset']>,
+      Parameters<AccessAdministration['preparePasswordReset']>
+    >(() => Promise.resolve()),
+    confirmPasswordReset: jest.fn<
+      ReturnType<AccessAdministration['confirmPasswordReset']>,
+      Parameters<AccessAdministration['confirmPasswordReset']>
+    >(() => Promise.resolve()),
+    setAccountRoles: jest.fn<
+      ReturnType<AccessAdministration['setAccountRoles']>,
+      Parameters<AccessAdministration['setAccountRoles']>
+    >(() => Promise.resolve(ACCOUNT)),
+    setLiveClassRoles: jest.fn<
+      ReturnType<AccessAdministration['setLiveClassRoles']>,
+      Parameters<AccessAdministration['setLiveClassRoles']>
+    >(() => Promise.resolve(CLASS)),
+    createRole: jest.fn<ReturnType<AccessAdministration['createRole']>, Parameters<AccessAdministration['createRole']>>(() =>
+      Promise.resolve(ROLE),
+    ),
+    renameRole: jest.fn<ReturnType<AccessAdministration['renameRole']>, Parameters<AccessAdministration['renameRole']>>(() =>
+      Promise.resolve(ROLE),
+    ),
+    deleteRole: jest.fn<ReturnType<AccessAdministration['deleteRole']>, Parameters<AccessAdministration['deleteRole']>>(() =>
+      Promise.resolve(),
+    ),
+  };
+  const directory = {
+    create: jest.fn<ReturnType<AccountDirectory['create']>, Parameters<AccountDirectory['create']>>(() =>
+      Promise.resolve({ kind: 'created', userId: TARGET }),
+    ),
+    rename: jest.fn<ReturnType<AccountDirectory['rename']>, Parameters<AccountDirectory['rename']>>(() =>
+      Promise.resolve('done'),
+    ),
+    ban: jest.fn<ReturnType<AccountDirectory['ban']>, Parameters<AccountDirectory['ban']>>(() => Promise.resolve('done')),
+    unban: jest.fn<ReturnType<AccountDirectory['unban']>, Parameters<AccountDirectory['unban']>>(() =>
+      Promise.resolve('done'),
+    ),
+    setPassword: jest.fn<ReturnType<AccountDirectory['setPassword']>, Parameters<AccountDirectory['setPassword']>>(() =>
+      Promise.resolve('done'),
+    ),
+  };
+  const clock = new ManualClock(NOW);
+  const authentication = acceptingAuthentication(actor, clock);
+  const limiters = { reads: new FixedLimiter(), writes: new FixedLimiter() };
+  const log = jest.fn<undefined, [string]>();
+  let draws = 0;
+  const randomInt = jest.fn<number, [number]>((max) => {
+    draws += 1;
+    return draws % max;
+  });
+  const administration = new AccountAdministration({
+    authentication,
+    store,
+    directory,
+    limiters,
+    randomInt,
+    clock,
+    log,
+  });
+
+  return { store, directory, authentication, limiters, log, clock, randomInt, administration };
+}
+
+describe('the staff inputs (L5, L7, N10, N11, criterion 22)', () => {
+  it('pages accounts by 25', () => {
+    expect(ACCOUNTS_PAGE_SIZE).toBe(25);
+  });
+
+  it('accepts lower-case UUIDs only', () => {
+    expect(isUuid(TARGET)).toBe(true);
+    expect(isUuid(TARGET.toUpperCase())).toBe(false);
+    expect(isUuid('7')).toBe(false);
+  });
+
+  it.each([
+    { value: '  Elisa.Prado@Example.com ', email: 'elisa.prado@example.com' },
+    { value: `${'a'.repeat(242)}@example.com`, email: `${'a'.repeat(242)}@example.com` },
+  ])('trims and lower-cases the e-mail $value', ({ value, email }) => {
+    expect(parseEmail(value)).toBe(email);
+  });
+
+  it.each(['', 'elisa', 'a@b@c', '@example.com', 'elisa@', 'eli sa@example.com', `${'a'.repeat(243)}@example.com`, `a${String.fromCodePoint(0x200b)}@example.com`])(
+    'refuses the e-mail %j',
+    (value) => {
+      expect(parseEmail(value)).toBeNull();
+    },
+  );
+
+  it('normalizes a display name to NFC and trims it, up to 64 UTF-16 units', () => {
+    expect(parseDisplayName(`  Jose${String.fromCodePoint(0x301)} Prado `)).toBe(`Jos${String.fromCodePoint(0xe9)} Prado`);
+    expect(parseDisplayName('x'.repeat(64))).toBe('x'.repeat(64));
+  });
+
+  it.each([
+    { label: '65 units', value: 'x'.repeat(65) },
+    { label: 'U+200B', value: `Ana${String.fromCodePoint(0x200b)}` },
+    { label: 'a control character', value: 'Ana\tSouza' },
+    { label: 'only spaces', value: '   ' },
+  ])('refuses a display name with $label', ({ value }) => {
+    expect(parseDisplayName(value)).toBeNull();
+  });
+
+  it('accepts a role name of 1 to 40 code points in NFC', () => {
+    expect(parseRoleName(' Mentoria ')).toBe('Mentoria');
+    expect(parseRoleName(String.fromCodePoint(0x1f331).repeat(40))).toHaveLength(80);
+  });
+
+  it.each([
+    { label: 'U+200B', value: `Turma${String.fromCodePoint(0x200b)}` },
+    { label: 'U+202E', value: `Turma${String.fromCodePoint(0x202e)}` },
+    { label: 'U+FEFF', value: `${String.fromCodePoint(0xfeff)}Turma` },
+    { label: '41 code points', value: 'x'.repeat(41) },
+    { label: 'nothing', value: ' ' },
+  ])('refuses a role name with $label (criterion 29)', ({ value }) => {
+    expect(parseRoleName(value)).toBeNull();
+  });
+
+  it('accepts up to 50 distinct UUIDs and refuses a repeat, a non-UUID or 51', () => {
+    const ids = Array.from({ length: 51 }, (_unused, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`);
+
+    expect(parseRoleIds(ids.slice(0, 50))).toHaveLength(50);
+    expect(parseRoleIds([])).toEqual([]);
+    expect(parseRoleIds(ids)).toBeNull();
+    expect(parseRoleIds([COHORT_ROLE_ID, COHORT_ROLE_ID])).toBeNull();
+    expect(parseRoleIds(['turma'])).toBeNull();
+  });
+
+  it('accepts a search of 2 to 100 code points after trimming', () => {
+    expect(parseSearch(' an ')).toBe('an');
+    expect(parseSearch('x'.repeat(100))).toBe('x'.repeat(100));
+    expect(parseSearch(' a ')).toBeNull();
+    expect(parseSearch('x'.repeat(101))).toBeNull();
+  });
+
+  it.each([
+    { value: '1', page: 1 },
+    { value: '1000', page: 1_000 },
+    { value: '0', page: null },
+    { value: '1001', page: null },
+    { value: '1.5', page: null },
+    { value: '01', page: null },
+    { value: '-1', page: null },
+    { value: '', page: null },
+  ])('reads the page $value as $page', ({ value, page }) => {
+    expect(parsePage(value)).toBe(page);
+  });
+});
+
+describe('generateTemporaryPassword (criterion 21)', () => {
+  it('draws 16 characters from the 57 letters and digits with no look-alike', () => {
+    const randomInt = jest.fn<number, [number]>((max) => max - 1);
+
+    expect(TEMPORARY_PASSWORD_ALPHABET).toHaveLength(57);
+    expect(TEMPORARY_PASSWORD_ALPHABET).not.toMatch(/[0O1lI]/);
+    expect(new Set(TEMPORARY_PASSWORD_ALPHABET).size).toBe(57);
+    expect(TEMPORARY_PASSWORD_LENGTH).toBe(16);
+    expect(generateTemporaryPassword(randomInt)).toBe('9'.repeat(16));
+    expect(randomInt.mock.calls).toEqual(Array.from({ length: 16 }, () => [57]));
+  });
+});
+
+describe('AccountAdministration.admit (criterion 19)', () => {
+  it('admits an active admin and counts a read or a write against its own limit', async () => {
+    const s = subject();
+
+    await expect(s.administration.admit('token', 'read', fixedDeadline())).resolves.toEqual({ kind: 'admitted', actor: ADMIN });
+    await s.administration.admit('token', 'write', fixedDeadline());
+
+    expect(s.limiters.reads.taken).toEqual([ADMIN.id]);
+    expect(s.limiters.writes.taken).toEqual([ADMIN.id]);
+  });
+
+  it('answers unauthorized without a token', async () => {
+    await expect(subject().administration.admit(null, 'read', fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+  });
+
+  it('answers password-change-required before the admin check', async () => {
+    const s = subject({ ...ADMIN, mustChangePassword: true });
+
+    await expect(s.administration.admit('token', 'read', fixedDeadline())).resolves.toEqual({
+      kind: 'password-change-required',
+    });
+  });
+
+  it('answers forbidden to an active non-admin, with no limit spent', async () => {
+    const s = subject(STUDENT);
+
+    await expect(s.administration.admit('token', 'write', fixedDeadline())).resolves.toEqual({ kind: 'forbidden' });
+    expect(s.limiters.writes.taken).toEqual([]);
+  });
+
+  it('answers rate-limited past the account\'s limit', async () => {
+    const s = subject();
+    const administration = new AccountAdministration({
+      authentication: s.authentication,
+      store: s.store,
+      directory: s.directory,
+      limiters: { reads: new FixedLimiter({ admitted: false, retryAfterSeconds: 12 }), writes: new FixedLimiter() },
+      randomInt: s.randomInt,
+      clock: s.clock,
+      log: s.log,
+    });
+
+    await expect(administration.admit('token', 'read', fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 12,
+    });
+  });
+});
+
+describe('AccountAdministration accounts', () => {
+  it('lists accounts through the store as the actor', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(s.administration.listAccounts(ADMIN, 'ana', 2, deadline)).resolves.toEqual({
+      kind: 'done',
+      value: { accounts: [ACCOUNT], total: 1 },
+    });
+    expect(s.store.listAccounts).toHaveBeenCalledWith(ADMIN.id, 'ana', 2, deadline);
+  });
+
+  it('creates: checks the role ids, then GoTrue with a temporary password, then registers (criterion 21)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    const result = await s.administration.createAccount(
+      ADMIN,
+      { email: 'elisa.prado@example.com', displayName: 'Elisa Prado', roleIds: [COHORT_ROLE_ID] },
+      deadline,
+    );
+
+    expect(result.kind).toBe('done');
+
+    const temporaryPassword = result.kind === 'done' ? result.value.temporaryPassword : '';
+
+    expect(temporaryPassword).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{16}$/);
+    expect(s.directory.create).toHaveBeenCalledWith('elisa.prado@example.com', temporaryPassword, 'Elisa Prado', deadline);
+    expect(s.store.registerAccount).toHaveBeenCalledWith(ADMIN.id, TARGET, [COHORT_ROLE_ID], deadline);
+    expect(s.store.listRoles.mock.invocationCallOrder[0]).toBeLessThan(s.directory.create.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('refuses an unknown role id with invalid input and no GoTrue call', async () => {
+    const s = subject();
+
+    await expect(
+      s.administration.createAccount(
+        ADMIN,
+        { email: 'e@example.com', displayName: 'E', roleIds: ['a7d3e9b1-4c2f-4a8e-b5d6-0e1f2a3b4c5d'] },
+        fixedDeadline(),
+      ),
+    ).resolves.toEqual({ kind: 'refused', refusal: 'invalid-input' });
+    expect(s.directory.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { answer: 'email-taken', refusal: 'email-taken' },
+    { answer: 'invalid-email', refusal: 'invalid-input' },
+  ] as const)('maps GoTrue\'s $answer to $refusal, registering nothing', async ({ answer, refusal }) => {
+    const s = subject();
+    s.directory.create.mockResolvedValue({ kind: answer });
+
+    await expect(
+      s.administration.createAccount(ADMIN, { email: 'e@example.com', displayName: 'E', roleIds: [] }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'refused', refusal });
+    expect(s.store.registerAccount).not.toHaveBeenCalled();
+  });
+
+  it('retries the registration once after GoTrue created the account', async () => {
+    const s = subject();
+    s.store.registerAccount.mockRejectedValueOnce(new Error('blip'));
+
+    const result = await s.administration.createAccount(
+      ADMIN,
+      { email: 'e@example.com', displayName: 'E', roleIds: [] },
+      fixedDeadline(),
+    );
+
+    expect(result.kind).toBe('done');
+    expect(s.store.registerAccount).toHaveBeenCalledTimes(2);
+    expect(s.log).not.toHaveBeenCalled();
+  });
+
+  it('fails after a second failure, logging the action and the target id alone', async () => {
+    const s = subject();
+    const failure = new Error('down');
+    s.store.registerAccount.mockRejectedValue(failure);
+
+    await expect(
+      s.administration.createAccount(ADMIN, { email: 'e@example.com', displayName: 'Elisa', roleIds: [] }, fixedDeadline()),
+    ).rejects.toBe(failure);
+    expect(s.log.mock.calls).toEqual([[`[admin] register failed after GoTrue changed the account: ${TARGET}`]]);
+  });
+
+  it('does not retry a refusal after GoTrue', async () => {
+    const s = subject();
+    s.store.registerAccount.mockRejectedValue(new AccessRefusedError('invalid-input'));
+
+    await expect(
+      s.administration.createAccount(ADMIN, { email: 'e@example.com', displayName: 'E', roleIds: [] }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'refused', refusal: 'invalid-input' });
+    expect(s.store.registerAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('renames: reads the current name, renames at GoTrue, then records the previous and the new name', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(s.administration.renameAccount(ADMIN, TARGET, 'Ana Lima', deadline)).resolves.toMatchObject({
+      kind: 'done',
+      value: { displayName: 'Ana Lima' },
+    });
+    expect(s.directory.rename).toHaveBeenCalledWith(TARGET, 'Ana Lima', deadline);
+    expect(s.store.recordRename).toHaveBeenCalledWith(ADMIN.id, TARGET, 'Ana Souza', 'Ana Lima', deadline);
+  });
+
+  it('answers a rename to the same name with the account, calling nothing else', async () => {
+    const s = subject();
+
+    await expect(s.administration.renameAccount(ADMIN, TARGET, 'Ana Souza', fixedDeadline())).resolves.toEqual({
+      kind: 'done',
+      value: ACCOUNT,
+    });
+    expect(s.directory.rename).not.toHaveBeenCalled();
+  });
+
+  it('answers not-found when the store or GoTrue does not know the account', async () => {
+    const s = subject();
+    s.store.getAccount.mockRejectedValueOnce(new AccessRefusedError('not-found'));
+    s.directory.rename.mockResolvedValueOnce('not-found');
+
+    await expect(s.administration.renameAccount(ADMIN, TARGET, 'X', fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
+    await expect(s.administration.renameAccount(ADMIN, TARGET, 'X', fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
+  });
+
+  it('deactivates: the database first, then the ban, then the database again (criterion 23)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(s.administration.deactivate(ADMIN, TARGET, deadline)).resolves.toMatchObject({
+      kind: 'done',
+      value: { status: 'inactive' },
+    });
+    expect(s.store.setActive.mock.calls).toEqual([
+      [ADMIN.id, TARGET, false, deadline],
+      [ADMIN.id, TARGET, false, deadline],
+    ]);
+    expect(s.store.setActive.mock.invocationCallOrder[0]).toBeLessThan(s.directory.ban.mock.invocationCallOrder[0] ?? 0);
+    expect(s.directory.ban.mock.invocationCallOrder[0]).toBeLessThan(s.store.setActive.mock.invocationCallOrder[1] ?? 0);
+  });
+
+  it('refuses self before any call, and maps the database\'s last-admin', async () => {
+    const s = subject();
+
+    await expect(s.administration.deactivate(ADMIN, ADMIN.id, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'self',
+    });
+    expect(s.store.setActive).not.toHaveBeenCalled();
+
+    s.store.setActive.mockRejectedValueOnce(new AccessRefusedError('last-admin'));
+
+    await expect(s.administration.deactivate(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'last-admin',
+    });
+    expect(s.directory.ban).not.toHaveBeenCalled();
+  });
+
+  it('fails when the ban fails after the database change, which a repeat fixes', async () => {
+    const s = subject();
+    const failure = new Error('GoTrue down');
+    s.directory.ban.mockRejectedValue(failure);
+
+    await expect(s.administration.deactivate(ADMIN, TARGET, fixedDeadline())).rejects.toBe(failure);
+    expect(s.store.setActive).toHaveBeenCalledTimes(1);
+  });
+
+  it('reactivates: the unban first, then the database', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await s.administration.reactivate(ADMIN, TARGET, deadline);
+
+    expect(s.directory.unban).toHaveBeenCalledWith(TARGET, deadline);
+    expect(s.store.setActive).toHaveBeenCalledWith(ADMIN.id, TARGET, true, deadline);
+    expect(s.directory.unban.mock.invocationCallOrder[0]).toBeLessThan(s.store.setActive.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('answers not-found to a reactivation GoTrue does not know, before the database', async () => {
+    const s = subject();
+    s.directory.unban.mockResolvedValue('not-found');
+
+    await expect(s.administration.reactivate(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
+    expect(s.store.setActive).not.toHaveBeenCalled();
+  });
+
+  it('resets: prepare, then GoTrue\'s password update, then confirm (criterion 24)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    const result = await s.administration.resetPassword(ADMIN, TARGET, deadline);
+    const temporaryPassword = result.kind === 'done' ? result.value.temporaryPassword : '';
+
+    expect(temporaryPassword).toHaveLength(16);
+    expect(s.store.preparePasswordReset).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+    expect(s.directory.setPassword).toHaveBeenCalledWith(TARGET, temporaryPassword, deadline);
+    expect(s.store.confirmPasswordReset).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+    expect(s.store.preparePasswordReset.mock.invocationCallOrder[0]).toBeLessThan(
+      s.directory.setPassword.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(s.directory.setPassword.mock.invocationCallOrder[0]).toBeLessThan(
+      s.store.confirmPasswordReset.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('refuses a reset of the actor itself, and fails with no confirm when GoTrue fails after prepare', async () => {
+    const s = subject();
+    const failure = new Error('GoTrue down');
+
+    await expect(s.administration.resetPassword(ADMIN, ADMIN.id, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'self',
+    });
+
+    s.directory.setPassword.mockRejectedValue(failure);
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).rejects.toBe(failure);
+    expect(s.store.confirmPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed confirm by action and target after its retry', async () => {
+    const s = subject();
+    s.store.confirmPasswordReset.mockRejectedValue(NOT_AN_ERROR);
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).rejects.toBe(NOT_AN_ERROR);
+    expect(s.store.confirmPasswordReset).toHaveBeenCalledTimes(2);
+    expect(s.log.mock.calls).toEqual([[`[admin] confirm the reset failed after GoTrue changed the account: ${TARGET}`]]);
+  });
+
+  it('sets an account\'s roles with the expected set, and passes a stale refusal on (criterion 28)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await s.administration.setAccountRoles(ADMIN, TARGET, [COHORT_ROLE_ID], [], deadline);
+    expect(s.store.setAccountRoles).toHaveBeenCalledWith(ADMIN.id, TARGET, [COHORT_ROLE_ID], [], deadline);
+
+    s.store.setAccountRoles.mockRejectedValue(new AccessRefusedError('stale'));
+
+    await expect(s.administration.setAccountRoles(ADMIN, TARGET, [], [], deadline)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'stale',
+    });
+  });
+
+  it('throws any other failure, so the route answers 503', async () => {
+    const s = subject();
+    const failure = new Error('database down');
+    s.store.listAccounts.mockRejectedValue(failure);
+
+    await expect(s.administration.listAccounts(ADMIN, null, 1, fixedDeadline())).rejects.toBe(failure);
+  });
+});
+
+describe('AccountAdministration roles and classes', () => {
+  it('lists, creates, renames and deletes roles through the store', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(s.administration.listRoles(ADMIN, deadline)).resolves.toEqual({ kind: 'done', value: [ROLE] });
+    await expect(s.administration.createRole(ADMIN, 'Monitoria', deadline)).resolves.toEqual({ kind: 'done', value: ROLE });
+    await expect(s.administration.renameRole(ADMIN, COHORT_ROLE_ID, 'Turma', deadline)).resolves.toEqual({
+      kind: 'done',
+      value: ROLE,
+    });
+    await expect(s.administration.deleteRole(ADMIN, COHORT_ROLE_ID, deadline)).resolves.toEqual({ kind: 'done', value: null });
+    expect(s.store.createRole).toHaveBeenCalledWith(ADMIN.id, 'Monitoria', deadline);
+    expect(s.store.renameRole).toHaveBeenCalledWith(ADMIN.id, COHORT_ROLE_ID, 'Turma', deadline);
+    expect(s.store.deleteRole).toHaveBeenCalledWith(ADMIN.id, COHORT_ROLE_ID, deadline);
+  });
+
+  it('lists the classes that have not ended with their status by the clock', async () => {
+    const s = subject();
+    const live: StoredLiveClass = { ...CLASS, id: 'lvc_4h7q1r', startsAt: NOW - 60_000, endsAt: NOW + 60_000 };
+    const ended: StoredLiveClass = { ...CLASS, id: 'lvc_0e1n2d', startsAt: NOW - 120_000, endsAt: NOW };
+    s.store.listLiveClasses.mockResolvedValue([live, CLASS, ended]);
+
+    await expect(s.administration.listLiveClasses(ADMIN, fixedDeadline())).resolves.toEqual({
+      kind: 'done',
+      value: [
+        { ...live, status: 'live' },
+        { ...CLASS, status: 'scheduled' },
+      ],
+    });
+  });
+
+  it('sets a class\'s roles with its status by the clock', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    const live: StoredLiveClass = { ...CLASS, startsAt: NOW - 60_000, endsAt: NOW + 60_000 };
+
+    await expect(
+      s.administration.setLiveClassRoles(ADMIN, CLASS.id, [COHORT_ROLE_ID], [], deadline),
+    ).resolves.toEqual({ kind: 'done', value: { ...CLASS, status: 'scheduled' } });
+    expect(s.store.setLiveClassRoles).toHaveBeenCalledWith(ADMIN.id, CLASS.id, [COHORT_ROLE_ID], [], deadline);
+
+    s.store.setLiveClassRoles.mockResolvedValue(live);
+
+    await expect(s.administration.setLiveClassRoles(ADMIN, CLASS.id, [], [], deadline)).resolves.toEqual({
+      kind: 'done',
+      value: { ...live, status: 'live' },
+    });
+  });
+
+  it('answers the committed change as live, never not-found, when the class ends right after the write (L5)', async () => {
+    const s = subject();
+    const ended: StoredLiveClass = { ...CLASS, startsAt: NOW - 2, endsAt: NOW - 1 };
+    s.store.setLiveClassRoles.mockResolvedValue(ended);
+
+    await expect(
+      s.administration.setLiveClassRoles(ADMIN, CLASS.id, [COHORT_ROLE_ID], [], fixedDeadline()),
+    ).resolves.toEqual({ kind: 'done', value: { ...ended, status: 'live' } });
+  });
+
+  it('still answers not-found when the database refuses a class that has ended', async () => {
+    const s = subject();
+    s.store.setLiveClassRoles.mockRejectedValue(new AccessRefusedError('not-found'));
+
+    await expect(
+      s.administration.setLiveClassRoles(ADMIN, CLASS.id, [], [], fixedDeadline()),
+    ).resolves.toEqual({ kind: 'refused', refusal: 'not-found' });
+  });
+});

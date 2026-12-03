@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/roles, PATCH /admin/roles/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A role with this name already exists."
+  }
+}

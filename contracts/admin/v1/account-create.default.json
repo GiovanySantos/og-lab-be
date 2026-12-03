@@ -1,0 +1,19 @@
+{
+  "endpoint": "POST /admin/accounts",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "account": {
+      "id": "7a1b3c5d-9e2f-4a6b-8c0d-e1f2a3b4c5d6",
+      "email": "elisa.prado@example.com",
+      "displayName": "Elisa Prado",
+      "status": "active",
+      "mustChangePassword": true,
+      "roleIds": ["5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50"],
+      "createdAt": "2026-11-30T14:05:12.000Z"
+    },
+    "temporaryPassword": "Hq7tWk3mZp9xRd4N"
+  }
+}

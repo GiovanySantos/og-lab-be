@@ -1,0 +1,18 @@
+{
+  "endpoint": "PATCH /admin/accounts/{id}, POST /admin/accounts/{id}/deactivate, POST /admin/accounts/{id}/reactivate, PUT /admin/accounts/{id}/roles",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "account": {
+      "id": "6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14",
+      "email": "ana.souza@example.com",
+      "displayName": "Ana Souza",
+      "status": "active",
+      "mustChangePassword": false,
+      "roleIds": ["5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50"],
+      "createdAt": "2026-11-10T13:20:05.000Z"
+    }
+  }
+}

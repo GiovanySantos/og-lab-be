@@ -1,0 +1,32 @@
+{
+  "endpoint": "GET /admin/roles",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "roles": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "admin",
+        "isSystem": true,
+        "accountCount": 1,
+        "liveClassCount": 0
+      },
+      {
+        "id": "a7d3e9b1-4c2f-4a8e-b5d6-0e1f2a3b4c5d",
+        "name": "Mentoria",
+        "isSystem": false,
+        "accountCount": 0,
+        "liveClassCount": 1
+      },
+      {
+        "id": "5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50",
+        "name": "Turma 2026",
+        "isSystem": false,
+        "accountCount": 1,
+        "liveClassCount": 2
+      }
+    ]
+  }
+}

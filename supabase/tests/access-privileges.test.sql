@@ -1,0 +1,292 @@
+-- Privileges of the auth layer's tables, sequence and functions (auth layer
+-- spec, criteria 26 and 34; H4, M11, N12). Read with the has_*_privilege
+-- functions, which count grants to public, never from a catalogue's grantee
+-- list alone. Runs with `supabase test db`; everything rolls back.
+
+begin;
+
+select plan(21);
+
+create temporary table expected_tables (name text primary key) on commit drop;
+insert into expected_tables values
+  ('public.account_status'),
+  ('public.app_sessions'),
+  ('public.roles'),
+  ('public.user_roles'),
+  ('public.live_class_roles'),
+  ('public.access_audit_log');
+
+-- Every function these migrations create, whether the backend calls it, and
+-- its volatility: s for reads, i for the pure set comparison, v for writes.
+create temporary table expected_functions (
+  signature text primary key,
+  backend boolean not null,
+  volatility "char" not null
+) on commit drop;
+insert into expected_functions values
+  ('public.access_context(uuid,uuid)', true, 's'),
+  ('public.session_open(uuid,uuid,boolean)', true, 'v'),
+  ('public.session_end(uuid,uuid,text)', true, 'v'),
+  ('public.session_end_by_refresh_token(text,text)', true, 'v'),
+  ('public.account_password_changed(uuid,uuid)', true, 'v'),
+  ('public.admin_list_accounts(uuid,text,integer)', true, 's'),
+  ('public.admin_get_account(uuid,uuid)', true, 's'),
+  ('public.admin_list_roles(uuid)', true, 's'),
+  ('public.admin_list_live_classes(uuid)', true, 's'),
+  ('public.admin_register_account(uuid,uuid,uuid[])', true, 'v'),
+  ('public.admin_record_rename(uuid,uuid,text,text)', true, 'v'),
+  ('public.admin_set_active(uuid,uuid,boolean)', true, 'v'),
+  ('public.admin_prepare_password_reset(uuid,uuid)', true, 'v'),
+  ('public.admin_confirm_password_reset(uuid,uuid)', true, 'v'),
+  ('public.admin_set_account_roles(uuid,uuid,uuid[],uuid[])', true, 'v'),
+  ('public.admin_set_live_class_roles(uuid,text,uuid[],uuid[])', true, 'v'),
+  ('public.admin_create_role(uuid,text)', true, 'v'),
+  ('public.admin_rename_role(uuid,uuid,text)', true, 'v'),
+  ('public.admin_delete_role(uuid,uuid)', true, 'v'),
+  ('public.access_require_admin(uuid)', false, 's'),
+  ('public.access_is_last_active_admin(uuid)', false, 's'),
+  ('public.access_check_role_ids(uuid[])', false, 's'),
+  ('public.access_same_role_set(uuid[],uuid[])', false, 'i'),
+  ('public.access_role_list(uuid[])', false, 's'),
+  ('public.access_account_json(uuid)', false, 's'),
+  ('public.access_role_json(uuid)', false, 's'),
+  ('public.access_live_class_json(text)', false, 's'),
+  ('public.access_end_account_sessions(uuid,text,uuid)', false, 'v'),
+  ('public.operator_grant_admin(text)', false, 'v'),
+  ('public.roles_protect_system()', false, 'v'),
+  ('public.access_audit_log_refuse_change()', false, 'v');
+
+create temporary table outsider_roles (name text primary key) on commit drop;
+insert into outsider_roles values ('anon'), ('authenticated'), ('public');
+
+-- Runs p_sql as p_role and returns 'ok' or the SQLSTATE it raised.
+create function pg_temp.try_as(p_role text, p_sql text)
+returns text
+language plpgsql
+as $$
+begin
+  execute format('set local role %I', p_role);
+
+  begin
+    execute p_sql;
+  exception when others then
+    reset role;
+    return sqlstate;
+  end;
+
+  reset role;
+  return 'ok';
+end;
+$$;
+
+-- The list is complete: every function in public but the live class
+-- batch's trigger function is one of these migrations'.
+select set_eq(
+  $$
+    select p.oid::regprocedure::text
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname <> 'live_classes_check_time_zone'
+  $$,
+  $$ select signature::regprocedure::text from expected_functions $$,
+  'the expected list names every new function'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s %s', t.name, r.name, p.privilege) order by 1)
+    from expected_tables t
+    cross join outsider_roles r
+    cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p(privilege)
+    where has_table_privilege(r.name, t.name, p.privilege)
+  ),
+  null,
+  'anon, authenticated and public hold no table privilege'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', t.name, r.name) order by 1)
+    from expected_tables t
+    cross join outsider_roles r
+    where has_any_column_privilege(r.name, t.name, 'SELECT, INSERT, UPDATE, REFERENCES')
+  ),
+  null,
+  'anon, authenticated and public hold no column privilege'
+);
+
+select is(
+  (
+    select array_agg(t.name order by 1)
+    from expected_tables t
+    where not has_table_privilege('service_role', t.name, 'SELECT')
+  ),
+  null,
+  'service_role may select every new table'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', t.name, p.privilege) order by 1)
+    from expected_tables t
+    cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p(privilege)
+    where has_table_privilege('service_role', t.name, p.privilege)
+  ),
+  null,
+  'service_role holds nothing but select on the new tables'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', t.name, p.privilege) order by 1)
+    from expected_tables t
+    cross join unnest(array['INSERT', 'UPDATE', 'REFERENCES']) as p(privilege)
+    where has_any_column_privilege('service_role', t.name, p.privilege)
+  ),
+  null,
+  'service_role holds no column privilege but select'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', r.name, p.privilege) order by 1)
+    from (select name from outsider_roles union all select 'service_role') r
+    cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(privilege)
+    where has_sequence_privilege(r.name, 'public.access_audit_log_id_seq', p.privilege)
+  ),
+  null,
+  'nobody but its owner may use the audit log sequence'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', f.signature, r.name) order by 1)
+    from expected_functions f
+    cross join outsider_roles r
+    where has_function_privilege(r.name, f.signature, 'EXECUTE')
+  ),
+  null,
+  'anon, authenticated and public may execute no new function'
+);
+
+select is(
+  (
+    select array_agg(f.signature order by 1)
+    from expected_functions f
+    where has_function_privilege('service_role', f.signature, 'EXECUTE') <> f.backend
+  ),
+  null,
+  'service_role may execute exactly the functions the backend calls'
+);
+
+select ok(
+  not has_function_privilege('service_role', 'public.operator_grant_admin(text)', 'EXECUTE'),
+  'service_role may not execute operator_grant_admin'
+);
+
+select is(
+  (
+    select array_agg(f.signature order by 1)
+    from expected_functions f
+    join pg_proc p on p.oid = f.signature::regprocedure
+    where not p.prosecdef
+      or pg_get_userbyid(p.proowner) <> 'postgres'
+      or not coalesce('search_path=""' = any (p.proconfig), false)
+  ),
+  null,
+  'every new function is SECURITY DEFINER, owned by postgres, with an empty search_path'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', f.signature, p.provolatile) order by 1)
+    from expected_functions f
+    join pg_proc p on p.oid = f.signature::regprocedure
+    where p.provolatile <> f.volatility
+  ),
+  null,
+  'reads are STABLE and writes VOLATILE'
+);
+
+select is(
+  (
+    select array_agg(t.name order by 1)
+    from expected_tables t
+    join pg_class c on c.oid = t.name::regclass
+    where not c.relrowsecurity
+  ),
+  null,
+  'every new table has row level security on'
+);
+
+select is(
+  pg_temp.try_as('service_role', $$ insert into public.access_audit_log (action) values ('role_created') $$),
+  '42501',
+  'service_role cannot insert into the audit log'
+);
+
+select is(
+  pg_temp.try_as('service_role', $$ update public.access_audit_log set action = 'role_created' $$),
+  '42501',
+  'service_role cannot update the audit log'
+);
+
+select is(
+  pg_temp.try_as('service_role', $$ delete from public.access_audit_log $$),
+  '42501',
+  'service_role cannot delete from the audit log'
+);
+
+select is(
+  pg_temp.try_as('service_role', $$ truncate public.access_audit_log $$),
+  '42501',
+  'service_role cannot truncate the audit log'
+);
+
+select is(
+  (
+    select array_agg(format('%s %s', t.table_name, t.result) order by 1)
+    from (
+      select 'roles' as table_name, pg_temp.try_as('service_role', $$ insert into public.roles (name) values ('Direto') $$) as result
+      union all
+      select 'user_roles', pg_temp.try_as('service_role', $$ insert into public.user_roles (user_id, role_id) values ('00000000-0000-4000-8000-0000000000ff', '00000000-0000-4000-8000-000000000001') $$)
+      union all
+      select 'live_class_roles', pg_temp.try_as('service_role', $$ insert into public.live_class_roles (live_class_id, role_id) values ('lvc_x', '00000000-0000-4000-8000-000000000001') $$)
+      union all
+      select 'account_status', pg_temp.try_as('service_role', $$ insert into public.account_status (user_id, is_active) values ('00000000-0000-4000-8000-0000000000ff', true) $$)
+      union all
+      select 'app_sessions', pg_temp.try_as('service_role', $$ insert into public.app_sessions (session_id, user_id, remember, ends_at) values (gen_random_uuid(), '00000000-0000-4000-8000-0000000000ff', false, now()) $$)
+    ) t
+    where t.result <> '42501'
+  ),
+  null,
+  'service_role cannot insert into roles, user_roles, live_class_roles, account_status or app_sessions'
+);
+
+-- As the owner, the triggers refuse every change to a written row.
+insert into public.access_audit_log (action) values ('role_created');
+
+select throws_ok(
+  $$ update public.access_audit_log set action = 'role_renamed' $$,
+  'OGA10',
+  null,
+  'the trigger refuses an update by the owner'
+);
+
+select throws_ok(
+  $$ delete from public.access_audit_log $$,
+  'OGA10',
+  null,
+  'the trigger refuses a delete by the owner'
+);
+
+select throws_ok(
+  $$ truncate public.access_audit_log $$,
+  'OGA10',
+  null,
+  'the trigger refuses a truncate by the owner'
+);
+
+select * from finish();
+
+rollback;

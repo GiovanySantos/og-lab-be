@@ -1,0 +1,37 @@
+-- Grants the admin role to an existing account: the operator's first-admin
+-- script (auth layer spec, «Data model and migrations»). Versioned and
+-- idempotent; never run through the UI.
+--
+-- Run it with psql, passing the account's e-mail as a variable:
+--
+--   psql "<connection>" -v ON_ERROR_STOP=1 -v email=person@example.com \
+--     -f supabase/scripts/grant-first-admin.sql
+--
+-- For the local stack, from the repository root:
+--
+--   docker exec -i supabase_db_og-lab-be psql -U postgres -d postgres \
+--     -v ON_ERROR_STOP=1 -v email=person@example.com \
+--     < supabase/scripts/grant-first-admin.sql
+--
+-- Or, in the Supabase SQL editor, replace :'email' below with the quoted
+-- address, such as 'person@example.com'.
+--
+-- What it does (public.operator_grant_admin, executable by postgres only):
+-- - registers an account that has no account_status row, as active;
+-- - refuses an INACTIVE account, raising SQLSTATE 55000 ("the account is
+--   inactive, and its GoTrue ban would remain") and changing nothing:
+--   deactivation bans the account at GoTrue and only the staff panel's
+--   «Reativar» lifts that ban, so reactivate it there first or choose an
+--   active account;
+-- - when the account does not hold admin, grants it and arms the forced
+--   password change with a 7-day expiry, so the first sign-in, with the
+--   account's current password, sets a password under the password rule;
+-- - when it already holds admin and its pending change has expired,
+--   re-arms the expiry for 7 days; it never arms a change on an admin with
+--   none pending;
+-- - each run that changes something writes one access_audit_log row with a
+--   null actor; a run that changes nothing, such as a second run right after
+--   the first, writes none;
+-- - an unknown e-mail raises, and nothing changes.
+
+select public.operator_grant_admin(:'email');

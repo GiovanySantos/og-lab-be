@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /admin route with an {id}",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Not found."
+  }
+}

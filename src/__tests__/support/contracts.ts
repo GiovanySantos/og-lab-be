@@ -1,0 +1,202 @@
+import type { Response } from 'supertest';
+import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
+import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
+import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
+import adminAccountCreate from '../../../contracts/admin/v1/account-create.default.json';
+import adminAccount from '../../../contracts/admin/v1/account.default.json';
+import adminAccountsDefault from '../../../contracts/admin/v1/accounts.default.json';
+import adminAccountsEmpty from '../../../contracts/admin/v1/accounts.empty.json';
+import adminEmailTaken from '../../../contracts/admin/v1/email-taken.json';
+import adminForbidden from '../../../contracts/admin/v1/forbidden.json';
+import adminInvalidInput from '../../../contracts/admin/v1/invalid-input.json';
+import adminLastAdmin from '../../../contracts/admin/v1/last-admin.json';
+import adminLiveClass from '../../../contracts/admin/v1/live-class.default.json';
+import adminLiveClasses from '../../../contracts/admin/v1/live-classes.default.json';
+import adminNameTaken from '../../../contracts/admin/v1/name-taken.json';
+import adminNotFound from '../../../contracts/admin/v1/not-found.json';
+import adminPasswordReset from '../../../contracts/admin/v1/password-reset.default.json';
+import adminRateLimited from '../../../contracts/admin/v1/rate-limited.json';
+import adminRoleCreate from '../../../contracts/admin/v1/role-create.default.json';
+import adminRoleDelete from '../../../contracts/admin/v1/role-delete.default.json';
+import adminRoleGuardsLive from '../../../contracts/admin/v1/role-guards-live.json';
+import adminRole from '../../../contracts/admin/v1/role.default.json';
+import adminRoles from '../../../contracts/admin/v1/roles.default.json';
+import adminSelf from '../../../contracts/admin/v1/self.json';
+import adminStale from '../../../contracts/admin/v1/stale.json';
+import adminSystemRole from '../../../contracts/admin/v1/system-role.json';
+import adminUnavailable from '../../../contracts/admin/v1/unavailable.json';
+import passwordChangeRequired from '../../../contracts/auth/v1/password-change-required.json';
+import unauthorized from '../../../contracts/auth/v1/unauthorized.json';
+import joinDefault from '../../../contracts/live/v1/join.default.json';
+import joinForbidden from '../../../contracts/live/v1/join.forbidden.json';
+import joinNotFound from '../../../contracts/live/v1/join.not-found.json';
+import joinNotLive from '../../../contracts/live/v1/join.not-live.json';
+import joinRateLimited from '../../../contracts/live/v1/join.rate-limited.json';
+import joinUnavailable from '../../../contracts/live/v1/join.unavailable.json';
+import sessionCreateDefault from '../../../contracts/session/v1/create.default.json';
+import sessionCreateInvalidCredentials from '../../../contracts/session/v1/create.invalid-credentials.json';
+import sessionCreateMustChangePassword from '../../../contracts/session/v1/create.must-change-password.json';
+import sessionCreateRemember from '../../../contracts/session/v1/create.remember.json';
+import sessionForbidden from '../../../contracts/session/v1/forbidden.json';
+import sessionInvalidInput from '../../../contracts/session/v1/invalid-input.json';
+import sessionLogout from '../../../contracts/session/v1/logout.default.json';
+import sessionPasswordDefault from '../../../contracts/session/v1/password.default.json';
+import sessionPasswordNotRequired from '../../../contracts/session/v1/password.not-required.json';
+import sessionPasswordWeak from '../../../contracts/session/v1/password.weak.json';
+import sessionRateLimited from '../../../contracts/session/v1/rate-limited.json';
+import sessionRefreshDefault from '../../../contracts/session/v1/refresh.default.json';
+import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-session.json';
+import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
+import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
+
+/** The copies of og-lab-fe 895efa5's and 3811a9c's fixtures; only tests import them. */
+export const fixtures = {
+  liveClassesDefault,
+  liveClassesEmpty,
+  liveClassesError,
+  unauthorized,
+  passwordChangeRequired,
+  joinDefault,
+  joinForbidden,
+  joinNotFound,
+  joinNotLive,
+  joinRateLimited,
+  joinUnavailable,
+  sessionCreateDefault,
+  sessionCreateInvalidCredentials,
+  sessionCreateMustChangePassword,
+  sessionCreateRemember,
+  sessionForbidden,
+  sessionInvalidInput,
+  sessionLogout,
+  sessionPasswordDefault,
+  sessionPasswordNotRequired,
+  sessionPasswordWeak,
+  sessionRateLimited,
+  sessionRefreshDefault,
+  sessionRefreshNoSession,
+  sessionRefreshRemember,
+  sessionUnavailable,
+  adminAccountCreate,
+  adminAccount,
+  adminAccountsDefault,
+  adminAccountsEmpty,
+  adminEmailTaken,
+  adminForbidden,
+  adminInvalidInput,
+  adminLastAdmin,
+  adminLiveClass,
+  adminLiveClasses,
+  adminNameTaken,
+  adminNotFound,
+  adminPasswordReset,
+  adminRateLimited,
+  adminRoleCreate,
+  adminRoleDelete,
+  adminRoleGuardsLive,
+  adminRole,
+  adminRoles,
+  adminSelf,
+  adminStale,
+  adminSystemRole,
+  adminUnavailable,
+};
+
+type ErrorFixture = {
+  readonly status: number;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body: { readonly error: string };
+};
+
+const JOIN_KEYS = [
+  'meetingNumber',
+  'passcode',
+  'signature',
+  'userName',
+  'userEmail',
+  'registrantToken',
+];
+
+/**
+ * Checks an answer against an error fixture: the status, every pinned
+ * header (`Retry-After` by form: a positive whole number of seconds;
+ * `Set-Cookie` is compared by the session tests themselves) and the exact
+ * body. Every API answer, the 401 included, is `no-store`.
+ */
+export function expectErrorFixture(response: Response, fixture: ErrorFixture): void {
+  expect(response.status).toBe(fixture.status);
+  expect(response.headers['cache-control']).toBe('no-store');
+
+  for (const [name, value] of Object.entries(fixture.headers ?? {})) {
+    const actual: string | undefined = response.get(name);
+
+    if (name.toLowerCase() === 'retry-after') {
+      expect(actual).toMatch(/^[1-9][0-9]*$/);
+    } else if (name.toLowerCase() !== 'set-cookie') {
+      expect(actual).toBe(value);
+    }
+  }
+
+  expect(response.body).toEqual(fixture.body);
+}
+
+type CookieParts = { readonly name: string; readonly value: string; readonly attributes: readonly string[]; readonly maxAge: string | null };
+
+function cookieParts(header: string): CookieParts {
+  const [pair = '', ...attributes] = header.split(';').map((part) => part.trim());
+  const separator: number = pair.indexOf('=');
+  const maxAge: string | undefined = attributes.find((attribute) => /^max-age=/i.test(attribute));
+
+  return {
+    name: pair.slice(0, separator),
+    value: pair.slice(separator + 1),
+    attributes: attributes
+      .filter((attribute) => !/^(max-age|expires)=/i.test(attribute))
+      .map((attribute) => attribute.toLowerCase())
+      .sort(),
+    maxAge: maxAge === undefined ? null : maxAge.replace(/^max-age=/i, ''),
+  };
+}
+
+/**
+ * Compares a `Set-Cookie` with a session v1 fixture's by form: the same
+ * name and attributes in any order, a value of the refresh token's form (or
+ * empty on a clear), and `Max-Age` only where the fixture has it, a whole
+ * number from 1 to 604800 on a set and 0 on a clear.
+ */
+export function expectCookieForm(actual: string | undefined, fixture: string): void {
+  const expected: CookieParts = cookieParts(fixture);
+  const received: CookieParts = cookieParts(actual ?? '');
+
+  expect(received.name).toBe(expected.name);
+  expect(received.attributes).toEqual(expected.attributes);
+  expect(received.attributes).not.toContainEqual(expect.stringMatching(/^domain=/));
+
+  if (expected.value === '') {
+    expect(received.value).toBe('');
+    expect(received.maxAge).toBe('0');
+    return;
+  }
+
+  expect(received.value).toMatch(/^[A-Za-z0-9_-]{8,256}$/);
+
+  if (expected.maxAge === null) {
+    expect(received.maxAge).toBeNull();
+  } else {
+    expect(received.maxAge).toMatch(/^[1-9][0-9]*$/);
+    expect(Number(received.maxAge)).toBeLessThanOrEqual(604_800);
+  }
+}
+
+/** Checks a 200 join answer against join.default.json by status, headers, keys and types. */
+export function expectJoinFixture(response: Response): void {
+  const fixture = fixtures.joinDefault;
+
+  expect(response.status).toBe(fixture.status);
+  expect(response.get('Cache-Control')).toBe(fixture.headers['Cache-Control']);
+  expect(Object.keys(fixture.body.join).sort()).toEqual([...JOIN_KEYS].sort());
+  expect(response.body).toEqual({
+    join: Object.fromEntries(JOIN_KEYS.map((key) => [key, expect.stringMatching(/\S/)])),
+  });
+  expect(response.text).toMatch(/"meetingNumber":"[0-9]{9,}"/);
+}
