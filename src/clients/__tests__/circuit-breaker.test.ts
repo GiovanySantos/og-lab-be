@@ -147,6 +147,66 @@ describe('CircuitBreaker', () => {
     expect(() => breaker.admit()).not.toThrow();
   });
 
+  it('ignores the success of a probe admitted before the breaker opened again', async () => {
+    const clock = new ManualClock();
+    const breaker = new CircuitBreaker(clock);
+    const inFlight = breaker.admit();
+
+    breaker.open(1_000);
+    await clock.advance(1_000);
+
+    const staleProbe = breaker.admit();
+
+    inFlight.tripped(60_000);
+    staleProbe.succeeded();
+
+    expect(() => breaker.admit()).toThrow(CircuitOpenError);
+    await clock.advance(59_999);
+    expect(() => breaker.admit()).toThrow(CircuitOpenError);
+    await clock.advance(1);
+    expect(() => breaker.admit()).not.toThrow();
+  });
+
+  it('keeps one probe when a probe from an earlier open period is abandoned', async () => {
+    const clock = new ManualClock();
+    const breaker = new CircuitBreaker(clock);
+    const inFlight = breaker.admit();
+
+    breaker.open(1_000);
+    await clock.advance(1_000);
+
+    const staleProbe = breaker.admit();
+
+    inFlight.tripped(1_000);
+    await clock.advance(1_000);
+
+    const probe = breaker.admit();
+
+    staleProbe.abandoned();
+
+    expect(() => breaker.admit()).toThrow(CircuitOpenError);
+    probe.succeeded();
+    expect(() => breaker.admit()).not.toThrow();
+  });
+
+  it('settles a failed probe from an earlier open period as an ordinary call', async () => {
+    const clock = new ManualClock();
+    const breaker = new CircuitBreaker(clock);
+    const inFlight = breaker.admit();
+
+    breaker.open(1_000);
+    await clock.advance(1_000);
+
+    const staleProbe = breaker.admit();
+
+    inFlight.tripped(1_000);
+    await clock.advance(1_000);
+    breaker.admit().abandoned();
+    staleProbe.failed();
+
+    expect(() => breaker.admit()).not.toThrow();
+  });
+
   it('settles a permit once: later outcomes do nothing', () => {
     const breaker = new CircuitBreaker(new ManualClock());
     const permit = breaker.admit();

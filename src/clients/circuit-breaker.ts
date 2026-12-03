@@ -36,11 +36,14 @@ export interface BreakerPermit {
  * memory (an explicit decision: lost on restart, correct for one process).
  * Open: every call is refused. After the open period it is half-open: one
  * call probes, and its success closes the breaker while its failure opens it
- * again.
+ * again. A probe admitted before the breaker opened again settles as an
+ * ordinary call, so it cannot end a newer open period.
  */
 export class CircuitBreaker {
   private openUntil: number | null = null;
   private probing = false;
+  /** Counts the times the breaker opened; a probe holds the count it was admitted under. */
+  private generation = 0;
   private failures: number[] = [];
 
   public constructor(
@@ -51,7 +54,7 @@ export class CircuitBreaker {
   /** Admits one call, or throws `CircuitOpenError`. */
   public admit(): BreakerPermit {
     if (this.openUntil === null) {
-      return this.permit(false);
+      return this.permit(null);
     }
 
     if (this.clock.now() < this.openUntil || this.probing) {
@@ -60,7 +63,7 @@ export class CircuitBreaker {
 
     this.probing = true;
 
-    return this.permit(true);
+    return this.permit(this.generation);
   }
 
   /** Opens it for at least `forMs`: a pause that runs longer is kept. */
@@ -68,11 +71,13 @@ export class CircuitBreaker {
     const until: number = this.clock.now() + forMs;
 
     this.openUntil = this.openUntil === null ? until : Math.max(this.openUntil, until);
+    this.generation += 1;
     this.probing = false;
     this.failures = [];
   }
 
-  private permit(probe: boolean): BreakerPermit {
+  /** `probeOf` is the generation a probe was admitted under; null for a call admitted while closed. */
+  private permit(probeOf: number | null): BreakerPermit {
     let settled = false;
     const settle = (outcome: () => void): void => {
       if (!settled) {
@@ -80,18 +85,19 @@ export class CircuitBreaker {
         outcome();
       }
     };
+    const probe = (): boolean => probeOf === this.generation;
 
     return {
       succeeded: () => {
         settle(() => {
-          if (probe) {
+          if (probe()) {
             this.close();
           }
         });
       },
       failed: () => {
         settle(() => {
-          if (probe) {
+          if (probe()) {
             this.open(this.options.openMs);
           } else {
             this.recordFailure();
@@ -105,7 +111,7 @@ export class CircuitBreaker {
       },
       abandoned: () => {
         settle(() => {
-          if (probe) {
+          if (probe()) {
             this.probing = false;
           }
         });
