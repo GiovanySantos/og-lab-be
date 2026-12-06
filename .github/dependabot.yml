@@ -1,0 +1,45 @@
+# Weekly update pull requests for the npm packages and for the GitHub Actions,
+# which the workflows pin by commit SHA (Dependabot keeps the SHA and the version
+# comment in step). Every update goes to dev through CI like any other change.
+# A non-standard version choice still needs its entry in docs/dependency-decisions.md.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    # A release must be a week old before it is proposed: most malicious
+    # releases are caught and pulled within days.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The Supabase CLI is pinned exactly (DD-002) and updated deliberately.
+      - dependency-name: supabase
+      # @types/node follows the Node major the project runs (Node 24).
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+      # TypeScript 7 waits for typescript-eslint, as in og-lab-fe.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

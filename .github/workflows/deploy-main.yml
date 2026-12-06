@@ -1,0 +1,68 @@
+name: Deploy main
+
+# The only way into main: no pull request and no commit goes there directly.
+# A collaborator runs this job from Actions › «Deploy main» › Run workflow, on
+# the dev branch; GitHub lets only people with write access run a workflow by
+# hand. The job moves main forward to dev's last commit (a fast-forward, so main
+# is always a copy of dev) once that commit passed CI.
+#
+# The push uses a deploy key, the one actor main's ruleset lets through. Its
+# private half is the secret MAIN_DEPLOY_KEY of the «main» environment, which
+# only runs from dev, so no other branch or workflow can reach it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Move main to dev
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: main
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: dev
+          fetch-depth: 0
+          ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
+          persist-credentials: true
+
+      - name: Check that dev's last commit passed CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          result=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=CI%20passed&per_page=1" \
+            --jq '.check_runs[0] | "\(.status) \(.conclusion)"')
+          if [ "$result" != 'completed success' ]; then
+            echo "::error::«CI passed» on dev ($sha) is '$result', not a success: wait for it, or fix dev first."
+            exit 1
+          fi
+
+      - name: Check that main can move forward to dev
+        run: |
+          if git merge-base --is-ancestor HEAD origin/main; then
+            echo "::notice::main already has every commit of dev: nothing to deploy."
+            echo "NOTHING_TO_DEPLOY=1" >> "$GITHUB_ENV"
+          elif ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "::error::main has commits that dev does not: main only moves forward to dev."
+            exit 1
+          fi
+
+      - name: Move main to dev
+        if: env.NOTHING_TO_DEPLOY != '1'
+        run: |
+          echo "main: $(git rev-parse --short origin/main) → $(git rev-parse --short HEAD)"
+          git log --oneline origin/main..HEAD
+          git push origin HEAD:refs/heads/main

@@ -339,8 +339,24 @@ Escolhas de dependência fora do padrão, decisões de versão, overrides e patc
 de pacotes ficam no [registro de decisões de dependência](docs/dependency-decisions.md).
 
 Rode `npm run pipeline` antes de dar push numa branch ou de abrir ou atualizar
-um pull request. O GitHub Actions e o deploy automático estão desligados, então
-as checagens rodam localmente (veja [docs/ci-cd.md](docs/ci-cd.md)).
+um pull request. O GitHub Actions roda as mesmas checagens em todo pull request
+e em todo push na `dev` e no `main`, e o check «CI passed» precisa estar verde
+para o merge na `dev` (veja [docs/ci-cd.md](docs/ci-cd.md)).
+
+### Fluxo de branches
+
+```
+feature/*  ──PR──▶  dev  ──job «Deploy main»──▶  main
+```
+
+- Toda mudança entra pela `dev`, por pull request, com o «CI passed» verde,
+  merge por squash e uma aprovação. Giovany e Otavio podem mergear sem a
+  aprovação, mas nunca sem o PR nem sem o CI.
+- Nenhum PR e nenhum commit vai direto para o `main`. O único caminho é o job
+  «Deploy main»: em **Actions › Deploy main › Run workflow**, escolha a branch
+  `dev` e rode. Só quem tem permissão de escrita consegue rodá-lo. Ele confere
+  se o último commit da `dev` passou no CI e avança o `main` até ele
+  (fast-forward).
 
 ## 8. Com o frontend
 
