@@ -292,5 +292,7 @@ Non-standard dependency choices, version decisions, overrides, and package
 patches are documented in the [dependency decision ledger](dependency-decisions.md).
 
 Run `npm run pipeline` before pushing a branch or opening/updating a pull
-request. GitHub Actions and automated deployment are currently disabled;
-quality checks must be run locally.
+request. GitHub Actions runs the same checks on every pull request and on
+pushes to `dev` and `main`; «CI passed» must be green to merge into `dev`.
+Changes reach `dev` by pull request, and `main` only through the «Deploy main»
+job; see [CI/CD](ci-cd.md).

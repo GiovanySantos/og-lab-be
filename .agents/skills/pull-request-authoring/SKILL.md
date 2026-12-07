@@ -1,6 +1,6 @@
 ---
 name: pull-request-authoring
-description: "Prepare and open a pull request for OG Lab: target main, follow the development and production deployment flow, and write the required English title, type, description, context and motivation, and AI usage disclosure."
+description: "Prepare and open a pull request for OG Lab: target dev, follow the development and production deployment flow, and write the required English title, type, description, context and motivation, and AI usage disclosure."
 ---
 
 # Pull request authoring
@@ -9,13 +9,13 @@ Use this skill when preparing, creating, or updating a pull request for the OG L
 
 ## Branch and deployment flow
 
-1. Keep implementation work on a feature branch; do not commit implementation directly to `main`.
-2. Open every pull request with `main` as its base branch.
-3. GitHub Actions CI/CD is currently disabled. Run `npm run pipeline` from the repository root and require it to pass immediately before opening or updating the PR. Do not substitute partial checks or claim a pass without evidence.
+1. Keep implementation work on a feature branch; do not commit implementation directly to `dev` or `main`.
+2. Open every pull request with `dev` as its base branch. `main` takes no pull request: it moves only through the «Deploy main» job (`docs/ci-cd.md`).
+3. Run `npm run pipeline` from the repository root and require it to pass immediately before opening or updating the PR; GitHub Actions then runs the same checks, and «CI passed» must be green to merge. Do not substitute partial checks or claim a pass without evidence.
 4. Before pushing any branch changes, run `npm run pipeline` and require success. If it fails or prerequisites are unavailable, do not push; report the blocker.
-5. After the pipeline passes, commit the requested changes and push them to the current feature branch by default. Never push directly to `main`; honor an explicit request not to commit or push and report any publication blocker.
-6. A pull request does not itself deploy to production. Do not merge a pull request, trigger a deployment, or claim a production release unless explicitly requested and authorized.
-7. Before opening the PR, inspect the branch diff against `main` and check the working tree. Report checks that could not be run; never claim a check passed without evidence.
+5. After the pipeline passes, commit the requested changes and push them to the current feature branch by default. Never push directly to `dev` or `main`; honor an explicit request not to commit or push and report any publication blocker.
+6. A pull request does not itself reach `main` or deploy to production. Do not merge a pull request, run «Deploy main», trigger a deployment, or claim a production release unless explicitly requested and authorized.
+7. Before opening the PR, inspect the branch diff against `dev` and check the working tree. Report checks that could not be run; never claim a check passed without evidence.
 8. Before opening the PR, complete the project-wide [customization and architecture consistency review](../../../AGENTS.md#customization-and-architecture-consistency), including a fresh inventory of all project instructions, skills, and custom agents against the final branch state.
 
 ## Pull request title and description
@@ -37,6 +37,6 @@ Use this skill when preparing, creating, or updating a pull request for the OG L
 ## Create and verify the PR
 
 1. Ensure the description follows the required template and accurately reflects the branch diff.
-2. Create the PR with `base: main`, the current feature branch as `head`, and the English title and description. Use the available GitHub MCP pull-request creation tool when available; otherwise use the authenticated GitHub workflow already configured for the environment.
+2. Create the PR with `base: dev`, the current feature branch as `head`, and the English title and description. Use the available GitHub MCP pull-request creation tool when available; otherwise use the authenticated GitHub workflow already configured for the environment.
 3. Verify the returned PR URL, base branch, head branch, title, and open state. Report the link and any checks that remain outstanding.
 4. Do not merge the PR or deploy to production unless separately requested and authorized.

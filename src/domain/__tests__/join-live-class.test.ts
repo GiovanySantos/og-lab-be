@@ -124,7 +124,7 @@ describe('joinLiveClass', () => {
     expect(subject.openMeetingServices).not.toHaveBeenCalled();
   });
 
-  it.each([
+  it.each<{ readonly label: string; readonly error: RegistrantDeniedError | DisplayNameRejectedError }>([
     { label: 'whose registration was denied', error: new RegistrantDeniedError() },
     { label: 'whose display name the meeting cannot take', error: new DisplayNameRejectedError() },
   ])('forbids a student $label, without signing', async ({ error }) => {

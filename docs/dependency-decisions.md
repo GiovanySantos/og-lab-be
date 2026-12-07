@@ -274,3 +274,66 @@ for the recording requirements.
   needs a shared store (a later decision under A3 and E3); a limit rule
   changes so that a library covers it without extra code; or a reviewed
   library is needed for another reason.
+
+### DD-006: Override `glob` in the Jest toolchain
+
+- **Status:** Active
+- **Recorded:** 2026-12-07
+- **Scope:** The npm override `"glob": "^14.0.6"` in `package.json`, applied to
+  every package that resolves `glob`. Development dependencies only:
+  `npm audit --omit=dev` is clean without it.
+- **Selected dependency:** `glob@^14.0.6` (resolved to 14.0.8), replacing
+  `glob@13.0.7` and `glob@10.5.0`.
+- **Dependency path:** `jest` → `@jest/core` → `@jest/reporters`,
+  `jest-config` and `jest-runtime` → `glob@^13`; `ts-jest` → `@jest/transform`
+  → `babel-plugin-istanbul` → `test-exclude@7.0.2` → `glob@^10`.
+- **Reason:** `npm audit --audit-level=moderate`, the pipeline's last step,
+  failed on two moderate `glob` advisories about `ignore` patterns (an absolute
+  `ignore` pattern silently bypassed when `root` or `cwd` is set, and `ignore`
+  patterns lacking the `braceExpandMax` limit), fixed only in `glob` 14.0.6, a
+  major that Jest 30 and `test-exclude` 7 do not declare yet.
+- **Alternatives and compatibility:** `npm audit fix --force` proposed
+  breaking changes to the test runner. Lowering the pipeline's audit level for
+  development dependencies would have left the advisories in place, and
+  waiting for Jest would have kept the pipeline and CI failing. `glob` 14 keeps
+  the `glob`/`globSync` API these callers use and supports Node 18, 20 and
+  22+. The override deliberately crosses the declared majors for the test
+  toolchain only; the runtime is untouched.
+- **Validation:** `npm ci` from the updated lockfile, then `npm run pipeline`:
+  lint, strict type-check, 1155 Jest tests across 46 suites with 100%
+  statement, branch, function and line coverage (coverage collection goes
+  through `test-exclude`), the production build, and `npm audit
+  --audit-level=moderate` with zero vulnerabilities.
+- **Revisit/remove when:** Jest and `test-exclude` declare `glob` 14.0.6 or a
+  later fixed version themselves. Remove the override then, and confirm with a
+  clean install, `npm audit --audit-level=moderate` and `npm run pipeline`.
+
+### DD-007: Override `minimatch` in the Jest and ESLint toolchains
+
+- **Status:** Active
+- **Recorded:** 2026-12-07
+- **Scope:** The npm override `"minimatch": "^11.0.10"` in `package.json`,
+  applied to every package that resolves `minimatch`. Development dependencies
+  only.
+- **Selected dependency:** `minimatch@^11.0.10` (resolved to 11.0.10),
+  replacing `minimatch@10.2.6` and `minimatch@9.0.9`.
+- **Dependency path:** `glob` (DD-006) and `test-exclude@7.0.2` under the Jest
+  toolchain; `eslint`, `@eslint/config-array` and
+  `@typescript-eslint/typescript-estree` already resolved 11.0.10.
+- **Reason:** `npm audit --audit-level=moderate` failed on
+  [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+  (denial of service through globparts amplification) and
+  [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+  (`escape()` output that matches more or less than the literal input), fixed
+  in `minimatch` 11.0.8 and 11.0.1, a major the Jest toolchain does not
+  declare yet.
+- **Alternatives and compatibility:** As for DD-006. `minimatch` 11 keeps the
+  `minimatch` export these callers use; the override crosses the declared
+  majors for development toolchains only.
+- **Validation:** The same run as DD-006: `npm ci`, then `npm run pipeline`
+  with 100% coverage and zero vulnerabilities; ESLint linted the whole
+  repository.
+- **Revisit/remove when:** Every consumer declares `minimatch` 11.0.8 or a
+  later fixed version itself (with DD-006 gone, only `test-exclude` remains to
+  move). Remove the override then, and confirm with a clean install, `npm audit
+  --audit-level=moderate` and `npm run pipeline`.

@@ -1,0 +1,15 @@
+# Every pull request asks a code owner for review.
+* @GiovanySantos
+
+# Security-sensitive areas, listed on their own so that a second reviewer can
+# be added to them with a one-line change.
+/.github/                         @GiovanySantos
+/supabase/                        @GiovanySantos
+/contracts/                       @GiovanySantos
+/src/routes/                      @GiovanySantos
+/src/domain/access.ts             @GiovanySantos
+/src/domain/sessions.ts           @GiovanySantos
+/src/domain/passwords.ts          @GiovanySantos
+/src/repositories/supabase-*      @GiovanySantos
+/src/config.ts                    @GiovanySantos
+/SECURITY.md                      @GiovanySantos
