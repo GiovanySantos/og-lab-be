@@ -4,13 +4,25 @@ This repository contains the Node.js monolithic backend for the OG Lab social ne
 
 Before changing dependency manifests, lockfiles, package patches, overrides, or resolution rules, read the [dependency decisions instruction](.github/instructions/dependency-decisions.instructions.md). Record every non-standard dependency or version choice and its rationale in the [dependency decision ledger](docs/dependency-decisions.md) in the same change.
 
+## How a change reaches dev and main
+
+Read [docs/workflow.md](docs/workflow.md) before you branch, commit, push or open a pull request. In short:
+
+```
+your branch  --pull request-->  dev  --«Deploy main» job-->  main
+```
+
+- Branch from `origin/dev`. Open every pull request against `dev`, never `main`.
+- Run `npm run pipeline` (and `npx supabase test db` when `supabase/` changes) and see it pass before every push and before opening or updating a pull request.
+- Push only your own branch. Never push to `dev` or `main`, never approve or merge a pull request, and run «Deploy main» only when explicitly asked.
+
 ## Project guidelines
 
 - Use English for all project artifacts and agent communication, including source code, tests, comments, documentation, commit messages, branch/PR descriptions, and AI usage disclosures. Use another language only when explicitly requested or required by an external interface.
 - The one standing exception: the root `README.md` is in Brazilian Portuguese at the request of Otavio Speht, who delivered this work, not of the repository owner (2026-12-01), and `docs/reference.md` is the technical reference in English.
 - The selected initial stack is Node.js 24+, TypeScript 6, Express 5, Jest 30 with ts-jest 29, ESLint 10, and npm. Check `package.json` and the checked-in tool configurations for current versions and commands; do not rely on stale version examples in guidance.
 - The application is implemented under `src/`; place Jest unit tests in a `__tests__` directory within the source path they cover (for example, `src/__tests__/` for files directly under `src/`).
-- GitHub Actions runs CI (`.github/workflows/ci.yml`) on every pull request and on pushes to `dev` and `main`, and the «CI passed» check is required to merge into `dev`. Still run `npm run pipeline` before pushing any branch or opening/updating a pull request and require it to pass. Every change reaches `dev` through a pull request; `main` moves only through the «Deploy main» job. See `docs/ci-cd.md`.
+- GitHub Actions runs CI (`.github/workflows/ci.yml`) on every pull request and on pushes to `dev` and `main`, and the «CI passed» check is required to merge into `dev`. Still run `npm run pipeline` before pushing any branch or opening/updating a pull request and require it to pass. Every change reaches `dev` through a pull request; `main` moves only through the «Deploy main» job. See `docs/workflow.md` and `docs/ci-cd.md`.
 - Supabase is the first external service and Zoom the second (the live class join); the architecture must allow other services to be added without coupling business rules to vendors.
 - Caching is a future capability, not a requirement to add Redis or in-memory cache components to every change. Do not implement or wire caching until a task explicitly requires it and the applicable policy is decided; never invent cache precedence, TTLs, invalidation, or strategy. The in-memory state already decided (the JWKS key set, the live class join limits and circuit breaker, the session and staff rate limits, and the password blocklist loaded at start) is recorded in the architecture instructions; the access context (status, session, roles) is read from the database on every request and never cached.
 - Preserve the layer and dependency rules in the architecture instructions. Declare repository ports in the domain, implement them in repository adapters, inject dependencies explicitly, and construct concrete dependencies at a composition root.
@@ -35,4 +47,4 @@ Before changing dependency manifests, lockfiles, package patches, overrides, or 
 
 ## Cross-agent usage
 
-Treat this `AGENTS.md` and its referenced documents as the shared project guidelines regardless of agent provider or editor. The skills in `.agents/skills/` are on-demand workflows: use the architecture consultation skill for architecture questions, analysis, or decisions, and the pull request authoring skill when preparing a pull request. If a provider does not discover these skills automatically, read the relevant `SKILL.md` directly. Keep these shared documents as the source of truth; do not duplicate their content in provider-specific files.
+Treat this `AGENTS.md` and its referenced documents as the shared project guidelines regardless of agent provider or editor. The skills in `.agents/skills/` are on-demand workflows: use the architecture consultation skill for architecture questions, analysis, or decisions, and the pull request authoring skill when preparing a pull request. If a provider does not discover these skills automatically, read the relevant `SKILL.md` directly. Keep these shared documents as the source of truth; do not duplicate their content in provider-specific files. `CLAUDE.md` only imports this file (`@AGENTS.md`), because Claude Code reads `CLAUDE.md` rather than `AGENTS.md`; keep it that way.
