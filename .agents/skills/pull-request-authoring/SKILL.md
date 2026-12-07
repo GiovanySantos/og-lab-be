@@ -9,7 +9,9 @@ Use this skill when preparing, creating, or updating a pull request for the OG L
 
 ## Branch and deployment flow
 
-1. Keep implementation work on a feature branch; do not commit implementation directly to `dev` or `main`.
+The whole flow, step by step, is in [docs/workflow.md](../../../docs/workflow.md); the steps below are the ones that bind a pull request.
+
+1. Keep implementation work on a feature branch created from `origin/dev`; do not commit implementation directly to `dev` or `main`.
 2. Open every pull request with `dev` as its base branch. `main` takes no pull request: it moves only through the «Deploy main» job (`docs/ci-cd.md`).
 3. Run `npm run pipeline` from the repository root and require it to pass immediately before opening or updating the PR; GitHub Actions then runs the same checks, and «CI passed» must be green to merge. Do not substitute partial checks or claim a pass without evidence.
 4. Before pushing any branch changes, run `npm run pipeline` and require success. If it fails or prerequisites are unavailable, do not push; report the blocker.

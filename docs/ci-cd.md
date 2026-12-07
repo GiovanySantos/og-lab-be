@@ -47,6 +47,9 @@ pgTAP tests stay outside CI, as they stay outside the pipeline.
 
 ## Branch flow
 
+The step-by-step workflow, for people and AI agents, is in
+[workflow.md](workflow.md); this section describes the protections behind it.
+
 ```
 feature/*  --pull request-->  dev  --«Deploy main» job-->  main
 ```

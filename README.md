@@ -357,6 +357,9 @@ feature/*  ──PR──▶  dev  ──job «Deploy main»──▶  main
   `dev` e rode. Só quem tem permissão de escrita consegue rodá-lo. Ele confere
   se o último commit da `dev` passou no CI e avança o `main` até ele
   (fast-forward).
+- O passo a passo completo, que também orienta quem desenvolve com IA, está
+  em [docs/workflow.md](docs/workflow.md); o [AGENTS.md](AGENTS.md) é o ponto
+  de entrada que os agentes de IA leem primeiro.
 
 ## 8. Com o frontend
 

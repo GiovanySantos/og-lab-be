@@ -24,7 +24,7 @@ These instructions define the architectural direction for the OG Lab social netw
   - **Password blocklist (DD-004).** Loaded once at start into a `Set`; missing, unreadable or empty, the forced change answers 503.
   - The Zoom Server-to-Server token is not cached: it is fetched again for each join (T3, open).
 - Express is the selected HTTP framework. Jest with ts-jest and V8 coverage is the selected unit test and coverage tool. TypeScript's compiler is the build tool; npm scripts define the supported build and quality commands. No DI library has been selected: inject dependencies explicitly and compose concrete dependencies at the application entry point without introducing a container unless separately decided.
-- GitHub Actions runs CI on every pull request and on pushes to `dev` and `main`; the local quality gate `npm run pipeline` runs the same checks, before pushing changes or opening/updating a pull request. Changes reach `dev` by pull request and `main` only through the «Deploy main» job. Consult `docs/ci-cd.md` for the checks and the branch flow.
+- GitHub Actions runs CI on every pull request and on pushes to `dev` and `main`; the local quality gate `npm run pipeline` runs the same checks, before pushing changes or opening/updating a pull request. Changes reach `dev` by pull request and `main` only through the «Deploy main» job. Consult `docs/ci-cd.md` for the checks and the protections, and `docs/workflow.md` for the step-by-step change workflow.
 
 ## Layers and responsibilities
 
