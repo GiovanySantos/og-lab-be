@@ -123,6 +123,37 @@ jobs:
       - name: Bundle size (the free plan takes 3 MB compressed)
         run: gzip -c "$RUNNER_TEMP/worker/worker.js" | wc -c
 
+  supabase-cli:
+    name: Supabase CLI config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Runs «Deploy Cloudflare»'s `supabase db push` the way the deploy job
+      # does, against an address where nothing listens: it must load
+      # supabase/config.toml and the migrations and fail only at the
+      # connection, so a config the CLI cannot load fails here, not on main.
+      - name: db push loads the config and fails only at the connection
+        env:
+          SUPABASE_TELEMETRY_DISABLED: '1'
+        run: |
+          printf '[]\n' > supabase/signing_keys.json
+          set +e
+          output=$(npx --no-install supabase db push --dry-run --yes \
+            --db-url 'postgresql://postgres:unused@127.0.0.1:9/postgres' 2>&1)
+          set -e
+          echo "$output"
+          # The CLI prints JSON or plain text depending on its environment;
+          # this message appears in both.
+          grep -q 'failed to connect to postgres' <<< "$output"
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
@@ -167,7 +198,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [lint, typecheck, test, build, audit, worker, docker, dependency-review]
+    needs: [lint, typecheck, test, build, audit, worker, supabase-cli, docker, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

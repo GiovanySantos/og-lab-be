@@ -164,12 +164,21 @@ main moves («Deploy main»)
        1. Wait for CI passed   «CI passed» green on the pushed commit (read-only token)
        2. Bundle the Worker    wrangler deploy --dry-run, no secret
        3. Migrate and deploy   environment production:
+            supabase/signing_keys.json = []   (see below)
             supabase db push --db-url $SUPABASE_DB_URL_BETA   (never --include-seed)
             supabase db push --db-url $SUPABASE_DB_URL_PROD
             wrangler deploy --secrets-file <JSON, deleted after>
             wrangler deployments status: the new version takes 100% of the traffic
 ```
 
+- **The signing key file.** `supabase db push` loads `supabase/config.toml`
+  even with `--db-url`, and its `[auth] signing_keys_path` names the local
+  stack's git-ignored ES256 key file, so the CLI stops before connecting when
+  the file is absent (the first deploy, 2026-12-08). The job writes an empty
+  JWK set there and removes it afterwards: `db push` never uses a signing key,
+  so no key exists on the runner. CI's «Supabase CLI config» job runs the same
+  command against an address where nothing listens and requires it to fail
+  only at the connection.
 - **No public smoke check.** The Worker has no address the runner could call,
   so the workflow checks that the upload succeeded (Cloudflare refuses a
   version that throws at startup) and that the version it uploaded serves all
