@@ -240,6 +240,9 @@ backend's own minimum; a change to it applies when the stack restarts. The
 seeded account signs in with its short password (the minimum applies only
 when a password is set) and has its active `account_status` row.
 
+It also wires the pt-BR Auth e-mail templates of `supabase/templates/`; the
+hosted projects take them by hand (see [email.md](email.md)).
+
 **Migrations and database tests.** `npx supabase migration up --local` applies
 new migrations to a running stack; the access functions' migration ends with
 `notify pgrst, 'reload schema'`, so PostgREST sees them at once. `npx supabase

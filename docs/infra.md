@@ -16,6 +16,7 @@ below were taken by the repository owner on 2026-12-07 and 2026-12-08.
 | 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows): each rate limiter of an environment over 8 shards picked by the SHA-256 of the key, the join limiter one per environment; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
 | 2026-12-08 | Monitoring uses Cloudflare alone: no third-party or unverified service receives OG Lab data. A second Worker, **`oglab-monitor`**, with no public address, probes both sites and `oglab-api`'s `/health` every 5 minutes and writes the results to Workers Analytics Engine; see [monitoring.md](monitoring.md). |
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
+| 2026-12-08 | Supabase Auth sends through **Resend** (`smtp.resend.com:465`, sender `nao-responda@oglab.app.br`, «OG Lab») in both projects. Its e-mails use the pt-BR templates in `supabase/templates/` (invite, recovery, magic link, e-mail change, reauthentication; confirm signup is unused, sign-ups being off), pasted by hand in each project. No OG Lab flow sends one, so they carry **no link and no code** and only `{{ .SiteURL }}`; Resend's open and click tracking stay off. A future e-mail flow uses `{{ .TokenHash }}` with a confirm page on the app's origin. See [email.md](email.md). |
 
 ## Architecture
 
@@ -163,6 +164,9 @@ deploys anything.
    | Secure email change | Authentication › Sign In / Providers › Email › *Secure email change* | On |
    | Legacy API keys | Settings › API Keys › *Legacy API keys* | Disabled: the backend uses `sb_secret_…` alone and refuses a `service_role` JWT |
    | JWT signing key | Settings › JWT Keys | An ECC (P-256) key as the current key, so tokens are ES256 and verified against the JWKS; the legacy HS256 secret revoked once no token signed with it is live |
+
+   Then set the Auth e-mails (Site URL, templates, SMTP, the e-mail rate
+   limit and Resend's tracking) as [email.md](email.md) describes.
 
 2. **GitHub environment `production`.** Settings › Environments › New
    environment `production`; under *Deployment branches and tags*, choose
