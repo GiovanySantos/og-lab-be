@@ -21,7 +21,8 @@ failure:
    coverage and the build output.
 5. `npm run build` compiles the production application.
 6. `npm audit --audit-level=moderate` fails on moderate- or higher-severity
-   dependency advisories.
+   dependency advisories, then `npm audit --prefix deploy` does the same for
+   the deploy tooling's lockfile (wrangler, DD-008).
 
 The database's pgTAP tests (`supabase/tests/`) are not part of the pipeline:
 they need the local Supabase stack running and are run with
@@ -32,17 +33,21 @@ they need the local Supabase stack running and are run with
 | Workflow | Job | What it checks |
 |---|---|---|
 | `ci.yml` | Lint, Typecheck, Tests and coverage, Build | The pipeline's `npm run lint`, `npm run typecheck`, `npm test -- --ci` (100% coverage) and `npm run build`, one job each |
-| `ci.yml` | Dependency audit | `npm audit --audit-level=moderate`, as in the pipeline |
+| `ci.yml` | Dependency audit | `npm audit --audit-level=moderate` of both lockfiles, as in the pipeline |
+| `ci.yml` | Worker bundle | `npm ci --prefix deploy`, then `wrangler deploy --dry-run`: bundles `src/worker.ts` with `wrangler.jsonc`, without credentials, and prints the compressed size |
+| `ci.yml` | Docker image | Builds the `Dockerfile`, starts it with no variable and checks that `/health` answers, the container turns healthy and runs as `node` |
 | `ci.yml` | Dependency review | Pull requests only: refuses a new dependency with a moderate or worse advisory |
 | `ci.yml` | CI passed | Passes only when every other job passed or was skipped: the check the `dev` ruleset requires |
 | `codeql.yml` | CodeQL | Static security analysis of the TypeScript and of the workflows, also weekly |
 | `deploy-main.yml` | Deploy main | Run by hand from `dev`: fast-forwards `main` to `dev`'s last commit once it passed CI |
+| `deploy-cloudflare.yml` | Deploy Cloudflare | On every push to `main`: waits for «CI passed» on the commit, bundles the Worker with no secret, then, in the `production` environment, applies the migrations to beta and prod and deploys the Worker `oglab-api` with its secrets |
 
 `ci.yml` and `codeql.yml` run on every pull request, forks included, and on
 pushes to `dev` and `main`, with the Node version of `.nvmrc`, a read-only
 token, no secrets and no install scripts. The actions are pinned by commit SHA,
-and Dependabot (`.github/dependabot.yml`) proposes their updates and the npm
-ones every week, against `dev`, only for releases at least 7 days old. The
+and Dependabot (`.github/dependabot.yml`) proposes their updates, the npm ones
+(the app's and `deploy/`'s) and the `Dockerfile`'s base image every week,
+against `dev`, only for releases at least 7 days old. The
 pgTAP tests stay outside CI, as they stay outside the pipeline.
 
 ## Branch flow
@@ -71,14 +76,30 @@ feature/*  --pull request-->  dev  --«Deploy main» job-->  main
 
 ## Deployment
 
-Moving `main` deploys nothing yet: hosting is not configured. Before adding a
-deployment workflow:
+Moving `main` deploys to Cloudflare (decisions of 2026-12-07; the full picture,
+every secret and the one-time steps are in [infra.md](infra.md)):
 
-1. Select development and production hosting targets and the supported
-   deployment mechanism.
-2. Configure scoped credentials as GitHub Actions secrets or OIDC, as supported
-   by the hosting provider; never store credentials in the repository.
-3. Configure a GitHub `production` environment with required reviewers and any
-   deployment restrictions.
-4. Deploy only from `main`, after «Deploy main» moved it, and only after all
-   required checks pass.
+```
+«Deploy main» moves main ─▶ push to main ─▶ Deploy Cloudflare
+   1. Wait for CI passed   every «CI passed» check of the commit green (read-only token)
+   2. Bundle the Worker    wrangler deploy --dry-run, no secret
+   3. Migrate and deploy   environment production (main only):
+        supabase db push --db-url <beta session pooler>
+        supabase db push --db-url <prod session pooler>
+        wrangler deploy --secrets-file <JSON, deleted after>
+        wrangler deployments status: the new version takes 100% of the traffic
+```
+
+- The trigger is `push` to `main`, never `workflow_run` or
+  `pull_request_target`. The token is read-only, the actions are pinned by SHA
+  and no install script runs.
+- Only the deploy job sees secrets, through the GitHub environment
+  `production`, whose deployments are restricted to `main`. It runs no code of
+  the app's dependencies: it installs them so wrangler can bundle them, and
+  runs only wrangler (pinned in `deploy/`, DD-008) and the Supabase CLI
+  devDependency (DD-002).
+- The migrations reach beta first and stop the deploy when they fail, so prod
+  is untouched. They never include the seed.
+- The Worker has no public address, so there is no HTTP smoke check: the
+  upload fails when the Worker throws at startup, and the last step checks
+  that the uploaded version serves all of the traffic.

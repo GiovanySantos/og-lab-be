@@ -19,6 +19,25 @@ export const LIVE_CLASS_VARIABLES = [
 /** The session and staff routes' own variables (auth layer spec, «Config»). */
 export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY'] as const;
 
+/**
+ * The environments one backend serves (2026-12-07): the frontend Worker of
+ * each sets `x-env-id` to its id, which picks the Supabase project.
+ */
+export const ENVIRONMENT_IDS = ['prod', 'beta'] as const;
+
+/** The one environment of a development run, against the local Supabase stack. */
+export const LOCAL_ENVIRONMENT = 'local' as const;
+
+/**
+ * The variables each environment sets for itself, suffixed `_PROD` or
+ * `_BETA` outside development (`SUPABASE_URL_PROD`, …). Every other
+ * variable (`NODE_ENV`, `TRUST_PROXY`, the Zoom ones) is shared.
+ */
+export const PER_ENVIRONMENT_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ORIGIN'] as const;
+
+export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
+/** Every environment the app can serve: `prod`, `beta`, or `local` in development. */
+export type EnvironmentKey = EnvironmentId | typeof LOCAL_ENVIRONMENT;
 export type LiveClassVariable = (typeof LIVE_CLASS_VARIABLES)[number];
 export type SessionVariable = (typeof SESSION_VARIABLES)[number];
 
@@ -224,4 +243,68 @@ function parseOrigin(value: string): URL | null {
   } catch {
     return null;
   }
+}
+
+export type EnvironmentConfiguration = {
+  /** `prod`, `beta`, or `local` in development. */
+  readonly id: EnvironmentKey;
+  readonly live: LiveConfiguration;
+  readonly session: SessionConfiguration;
+};
+
+export type ApplicationConfiguration = {
+  /** `NODE_ENV` is exactly `development`. */
+  readonly development: boolean;
+  /** One entry per environment, built from that environment's own variables. */
+  readonly environments: readonly EnvironmentConfiguration[];
+  /** The names, never the values, of the missing or invalid variables, each once. */
+  readonly invalid: readonly string[];
+};
+
+/**
+ * Reads every environment's configuration. Outside development there are
+ * two, `prod` and `beta`, each from its suffixed variables
+ * (`SUPABASE_URL_PROD`, `APP_ORIGIN_BETA`, …) plus the shared ones; the
+ * unsuffixed `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `APP_ORIGIN`
+ * are ignored there. In development there is one, `local`, from the
+ * unsuffixed variables, against the local Supabase stack.
+ */
+export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): ApplicationConfiguration {
+  const development: boolean = environment['NODE_ENV'] === 'development';
+
+  if (development) {
+    const live: LiveConfiguration = readLiveConfiguration(environment);
+    const session: SessionConfiguration = readSessionConfiguration(environment);
+
+    return {
+      development,
+      environments: [{ id: LOCAL_ENVIRONMENT, live, session }],
+      invalid: [...live.invalid, ...session.invalid],
+    };
+  }
+
+  const invalid = new Set<string>();
+  const environments: EnvironmentConfiguration[] = ENVIRONMENT_IDS.map((id) => {
+    const suffix = `_${id.toUpperCase()}`;
+    const view: NodeJS.ProcessEnv = { ...environment };
+
+    for (const name of PER_ENVIRONMENT_VARIABLES) {
+      view[name] = environment[`${name}${suffix}`];
+    }
+
+    const live: LiveConfiguration = readLiveConfiguration(view);
+    const session: SessionConfiguration = readSessionConfiguration(view);
+
+    for (const name of [...live.invalid, ...session.invalid]) {
+      invalid.add(isPerEnvironment(name) ? `${name}${suffix}` : name);
+    }
+
+    return { id, live, session };
+  });
+
+  return { development, environments, invalid: [...invalid] };
+}
+
+function isPerEnvironment(name: string): boolean {
+  return PER_ENVIRONMENT_VARIABLES.some((variable) => variable === name);
 }

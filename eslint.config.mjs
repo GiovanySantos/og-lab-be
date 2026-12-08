@@ -5,7 +5,7 @@ const typeScriptFiles = ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'];
 
 export default tseslint.config(
   {
-    ignores: ['coverage/**', 'dist/**'],
+    ignores: ['coverage/**', 'dist/**', '.wrangler/**', 'deploy/**'],
   },
   ...tseslint.configs.strictTypeChecked.map((config) => ({
     ...config,

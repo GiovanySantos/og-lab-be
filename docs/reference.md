@@ -49,6 +49,13 @@ So:
   explicitly;
 - never copy `.env` in a deploy.
 
+Production runs on Cloudflare: the Worker `oglab-api` (`src/worker.ts`,
+`wrangler.jsonc`) serves both environments, `prod` and `beta`, picked by the
+`x-env-id` header the frontend Workers set, and «Deploy Cloudflare» deploys it
+when `main` moves. The Node entry and the `Dockerfile` stay supported for a
+VPS. The architecture, every variable and secret per environment and the
+one-time steps are in [infra.md](infra.md).
+
 ## Live classes
 
 The academy's live classes are served by two routes, both behind a Supabase
@@ -120,6 +127,14 @@ if it has no `account_status` row, grants `admin` and arms the forced change.
 It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
 
 ### Environment
+
+Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
+`SUPABASE_SERVICE_ROLE_KEY_PROD` and `APP_ORIGIN_PROD`, and the same with
+`_BETA`; the unsuffixed three below are read only when `NODE_ENV=development`,
+for the one local environment. A request outside development must carry
+`x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
+`TRUST_PROXY` and the Zoom variables are shared. See [infra.md](infra.md) for
+the Worker, where `NODE_ENV` and `TRUST_PROXY` are fixed.
 
 Every variable is server-only: none of them belongs in the frontend or the
 live class room. `.env.example` lists them with empty values; copy it to `.env`
@@ -279,8 +294,9 @@ npm run pipeline
 
 This command installs exactly the versions in `package-lock.json`, then runs
 ESLint, strict TypeScript checks, Jest unit tests with 100% statement, branch,
-function, and line coverage, the production build, and an npm audit that fails
-on moderate-or-higher vulnerabilities.
+function, and line coverage, the production build, and an npm audit of both
+lockfiles (the app's and `deploy/`'s) that fails on moderate-or-higher
+vulnerabilities.
 
 ESLint rejects explicit `any`, `unknown`, and `never` types, type assertions,
 non-null assertions, TypeScript suppression comments, and inline ESLint

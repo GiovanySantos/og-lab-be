@@ -18,7 +18,7 @@ type Doubles = {
   dependencies: JoinRequestDependencies;
   verify: jest.Mock<Promise<VerifiedToken>, [string]>;
   read: jest.Mock<Promise<AccessRead>, [string, string, Deadline]>;
-  admit: jest.Mock<AccountAdmission, [string]>;
+  admit: jest.Mock<Promise<AccountAdmission>, [string]>;
   release: jest.Mock<undefined, []>;
   enter: jest.Mock<Promise<() => void>, [Deadline]>;
   leave: jest.Mock<undefined, []>;
@@ -30,7 +30,7 @@ function doubles(): Doubles {
   const authentication = acceptingAuthentication(STUDENT, clock);
   const { verify, read } = authentication;
   const release = jest.fn<undefined, []>();
-  const admit = jest.fn<AccountAdmission, [string]>(() => ({ admitted: true, release }));
+  const admit = jest.fn<Promise<AccountAdmission>, [string]>(() => Promise.resolve({ admitted: true, release }));
   const leave = jest.fn<undefined, []>();
   const enter = jest.fn<Promise<() => void>, [Deadline]>(() => Promise.resolve(leave));
   const findById = jest.fn<Promise<LiveClass | null>, [string, Deadline]>(() =>
@@ -112,7 +112,7 @@ describe('requestJoin', () => {
 
   it('answers rate-limited for the account before the queue or the catalogue', async () => {
     const subject = doubles();
-    subject.admit.mockReturnValue({ admitted: false, retryAfterSeconds: 12 });
+    subject.admit.mockResolvedValue({ admitted: false, retryAfterSeconds: 12 });
 
     await expect(
       requestJoin(subject.dependencies, 'token', LIVE_CLASS.id, fixedDeadline()),

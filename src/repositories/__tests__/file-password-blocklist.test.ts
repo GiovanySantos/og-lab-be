@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FilePasswordBlocklist, PASSWORD_BLOCKLIST_PATH } from '../file-password-blocklist.js';
+import { FilePasswordBlocklist, passwordBlocklistPath } from '../file-password-blocklist.js';
 
 describe('FilePasswordBlocklist', () => {
   let folder: string;
@@ -16,9 +16,9 @@ describe('FilePasswordBlocklist', () => {
   });
 
   it('loads the versioned file of DD-004: its SHA-256, entry count and form', () => {
-    const text: string = readFileSync(PASSWORD_BLOCKLIST_PATH, 'utf8');
+    const text: string = readFileSync(passwordBlocklistPath(), 'utf8');
     const entries: string[] = text.split('\n').filter((entry) => entry !== '');
-    const blocklist = FilePasswordBlocklist.load(PASSWORD_BLOCKLIST_PATH);
+    const blocklist = FilePasswordBlocklist.load(passwordBlocklistPath());
 
     expect(createHash('sha256').update(text).digest('hex')).toBe(
       '1fd10f4e94b117e6e62ec48748dbb945c44255cdaa985a22b39b830b47d2d7c7',
@@ -55,5 +55,19 @@ describe('FilePasswordBlocklist', () => {
     writeFileSync(path, '\n');
 
     expect(FilePasswordBlocklist.load(path)).toBeNull();
+  });
+});
+
+describe('FilePasswordBlocklist.fromText', () => {
+  it('reads the contents the Worker bundles, one entry per line', () => {
+    const blocklist = FilePasswordBlocklist.fromText('senha12345\nqwertyuiop\n\n');
+
+    expect(blocklist?.size).toBe(2);
+    expect(blocklist?.has('qwertyuiop')).toBe(true);
+    expect(blocklist?.has('')).toBe(false);
+  });
+
+  it('returns null for empty contents (fail closed)', () => {
+    expect(FilePasswordBlocklist.fromText('\n\n')).toBeNull();
   });
 });

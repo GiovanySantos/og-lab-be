@@ -95,8 +95,59 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      # Reads the lockfile only; nothing is installed. The same level as the pipeline.
+      # Reads the lockfiles only; nothing is installed. The same level as the pipeline.
       - run: npm audit --audit-level=moderate
+      # The deploy tooling (wrangler), pinned apart in deploy/.
+      - run: npm audit --prefix deploy --audit-level=moderate
+
+  worker:
+    name: Worker bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            deploy/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix deploy
+      # Bundles src/worker.ts as «Deploy Cloudflare» would and checks the
+      # configuration, without credentials and without uploading anything.
+      - run: npx --prefix deploy --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+      - name: Bundle size (the free plan takes 3 MB compressed)
+        run: gzip -c "$RUNNER_TEMP/worker/worker.js" | wc -c
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag og-lab-be:ci .
+      # Boots the image with no variable at all: /health answers and the
+      # HEALTHCHECK turns the container healthy, while every other route 404s
+      # or 503s.
+      - name: /health answers and the container turns healthy
+        run: |
+          docker run --detach --name og-lab-be --publish 127.0.0.1:3000:3000 og-lab-be:ci
+          for attempt in $(seq 1 30); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' og-lab-be)" = healthy ]; then
+              curl --fail --silent --show-error http://127.0.0.1:3000/health
+              test "$(docker exec og-lab-be id -un)" = node
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs og-lab-be
+          exit 1
 
   dependency-review:
     name: Dependency review
@@ -116,7 +167,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [lint, typecheck, test, build, audit, dependency-review]
+    needs: [lint, typecheck, test, build, audit, worker, docker, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

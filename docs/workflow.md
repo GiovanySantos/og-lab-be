@@ -26,6 +26,7 @@ git switch -c feature/<topic> origin/dev
 - Follow [AGENTS.md](../AGENTS.md), the [architecture instructions](../.github/instructions/software-architecture.instructions.md) and the documents they point to.
 - Change the tests with the code: every production file keeps 100% statement, branch, function and line coverage. Do not skip or delete a test, exclude code from coverage, or add a lint or type suppression to get a green run.
 - A database change is a new migration under `supabase/migrations/`. Never edit a migration that already reached `dev`: databases that applied it would not see the edit. Add pgTAP tests under `supabase/tests/` for new functions and grants.
+- Keep every migration additive (expand/contract): «Deploy Cloudflare» applies it to the beta and prod databases before the new Worker replaces the old one, and one Worker version serves both databases. Drop or rename a column only in a later release, once no deployed code reads it.
 - A dependency, version, override or resolution change is recorded in the [dependency decision ledger](dependency-decisions.md) in the same pull request (see the [dependency decisions instruction](../.github/instructions/dependency-decisions.instructions.md)).
 
 ## 3. Run the local gate
@@ -34,7 +35,13 @@ git switch -c feature/<topic> origin/dev
 npm run pipeline
 ```
 
-- It runs everything CI runs: a clean `npm ci`, lint, strict type-check, Jest with 100% coverage, the production build and `npm audit --audit-level=moderate` (see [ci-cd.md](ci-cd.md)).
+- It runs a clean `npm ci`, lint, strict type-check, Jest with 100% coverage, the production build and `npm audit --audit-level=moderate` of the app's and of `deploy/`'s lockfiles (see [ci-cd.md](ci-cd.md)). CI also bundles the Worker and builds the Docker image; when you change `src/worker.ts`, `wrangler.jsonc`, `deploy/` or the `Dockerfile`, run those too:
+
+  ```sh
+  npm ci --prefix deploy --ignore-scripts
+  npx --prefix deploy --no-install wrangler deploy --dry-run --outdir /tmp/worker
+  docker build -t og-lab-be .
+  ```
 - When the change touches `supabase/`, also run the database tests against the local stack, which CI does not run:
 
   ```sh
@@ -64,7 +71,7 @@ npm run pipeline
 
   | Check | Required to merge | Notes |
   |---|---|---|
-  | «CI passed» | Yes | Passes only when every `ci.yml` job passed: lint, typecheck, tests and coverage, build, dependency audit and dependency review |
+  | «CI passed» | Yes | Passes only when every `ci.yml` job passed: lint, typecheck, tests and coverage, build, dependency audit, Worker bundle, Docker image and dependency review |
   | CodeQL | No, but never ignore it | Static security analysis of the TypeScript and of the workflows |
 
 - If a check fails, push a new commit that fixes the cause. Never re-run blindly hoping for green, never push an empty commit and never close and reopen the pull request to restart CI.
@@ -82,13 +89,14 @@ npm run pipeline
 - A person with write access runs **Actions › Deploy main › Run workflow** with the branch `dev` selected.
 - The job checks that `dev`'s last commit passed «CI passed» and that `main` is its ancestor, then fast-forwards `main` to it with the deploy key, the only actor `main`'s ruleset lets through.
 - An AI agent runs it only when explicitly asked to.
-- Moving `main` deploys nothing yet: hosting is not configured.
+- Moving `main` deploys: «Deploy Cloudflare» waits for «CI passed» on the commit, applies the migrations to the beta database, then to the prod database, and deploys the Worker `oglab-api` (see [infra.md](infra.md)). Running «Deploy main» is therefore a production release.
 
 ## 8. Dependabot
 
 - Dependabot opens its pull requests against `dev`, every week, only for releases at least 7 days old, grouped into minor and patch updates.
 - They run the same CI and need the same review as any other pull request. Close one when another pull request already includes its update, saying which one.
 - The Supabase CLI (DD-002) and the TypeScript and `@types/node` majors are excluded on purpose (see [`.github/dependabot.yml`](../.github/dependabot.yml)). An update that changes the lockfile still follows the dependency decision ledger.
+- Dependabot also watches `deploy/` (wrangler, DD-008) and the `Dockerfile`'s base image digest (DD-010), with the same cooldown.
 
 ## 9. Changes that span og-lab-fe and og-lab-be
 
@@ -103,7 +111,8 @@ npm run pipeline
 - Merge or approve a pull request as an AI agent.
 - Skip, disable or weaken a test, the 100% coverage, a lint rule or a CI job to get green.
 - Edit a migration that already reached `dev`, or run `db reset` or `db push --include-seed` against anything but the local stack.
-- Use `pull_request_target`, add a secret to `ci.yml`, or unpin an action from its commit SHA.
+- Use `pull_request_target` or `workflow_run`, add a secret to `ci.yml`, or unpin an action from its commit SHA.
+- Add a public route, a workers.dev address or preview URLs to the Worker, or run `supabase db push --include-seed` against a hosted project.
 - Rewrite the history of a branch someone else works on.
 - Commit a secret, a key or a `.env` file.
 

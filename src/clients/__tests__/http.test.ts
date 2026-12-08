@@ -32,7 +32,7 @@ describe('timedCall', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
-      redirect: 'error',
+      redirect: 'manual',
     });
     expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
     expect(clock.pendingTimers()).toBe(0);
@@ -51,6 +51,33 @@ describe('timedCall', () => {
     );
 
     expect(result).toMatchObject({ status: 204, body: null });
+  });
+
+  it.each([300, 301, 302, 307, 308, 399])(
+    'fails a %i answer as a NetworkError: the redirect is never followed, on Node or on Workers',
+    async (status) => {
+      const { fetch, calls } = fakeFetch(() => ({ status, body: {} }));
+
+      await expect(
+        timedCall(fetch, new ManualClock(), URL_UNDER_TEST, { method: 'GET', headers: {} }, fixedDeadline(), 4_000),
+      ).rejects.toBeInstanceOf(NetworkError);
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it.each([299, 400])('keeps a %i answer', async (status) => {
+    const { fetch } = fakeFetch(() => ({ status, body: {} }));
+
+    const result = await timedCall(
+      fetch,
+      new ManualClock(),
+      URL_UNDER_TEST,
+      { method: 'GET', headers: {} },
+      fixedDeadline(),
+      4_000,
+    );
+
+    expect(result.status).toBe(status);
   });
 
   it('sends nothing once the deadline has no time left', async () => {

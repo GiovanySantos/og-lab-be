@@ -1,0 +1,227 @@
+# Infrastructure
+
+Where the backend runs, how a request reaches it, every variable and secret it
+needs, and the one-time steps before the first «Deploy main». The decisions
+below were taken by the repository owner on 2026-12-07 and 2026-12-08.
+
+## Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-07 | Everything runs on Cloudflare, on the free plan. The frontend (og-lab-fe) is already live as assets-only Workers: `oglab-app-prod` on <https://oglab.app.br> and `oglab-app-beta` on <https://beta.oglab.app.br>. |
+| 2026-12-07 | **One backend serves both environments**: the Cloudflare Worker `oglab-api`, with **no public route, no workers.dev address and no preview URLs** (`workers_dev: false`, `preview_urls: false`, no `routes`). Only the frontend Workers reach it, through a **service binding**. |
+| 2026-12-07 | The header **`x-env-id`** picks the Supabase project: `prod` → project `oglab-prod`, `beta` → project `oglab-beta`, both in São Paulo (`sa-east-1`). A missing or unknown value answers 404 with no body; only `GET /health` works without it. |
+| 2026-12-07 | The backend deploys only through «Deploy main» (a push to `main` after CI): the migrations go to the beta database, then to the prod database, then the Worker is deployed. Migrations stay additive (expand/contract), since one backend version serves both databases. |
+| 2026-12-07 | The Node entry (`src/index.ts`) and a Docker image stay supported, so moving to a VPS later is only a deploy change. |
+| 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows), one per environment and limiter; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
+| 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. |
+
+## Architecture
+
+```
+browser ──https──▶ oglab.app.br       (Worker oglab-app-prod) ─┐
+browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ service binding
+                                                               │ /session, /admin, /academy
+                                                               │ x-env-id: prod | beta
+                                                               │ X-Forwarded-For: <CF-Connecting-IP>
+                                                               ▼
+                                         Worker oglab-api (this repository, no public address)
+                                           ├─ x-env-id: prod ─▶ Supabase oglab-prod (sa-east-1)
+                                           ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
+                                           └─ Durable Objects RateLimiterObject, JoinLimiterObject
+                                              (named prod:<limiter> and beta:<limiter>)
+```
+
+- Each frontend Worker gets a small script (og-lab-fe's change) that forwards
+  `/session`, `/admin` and `/academy` to `oglab-api` through its service
+  binding, **strips any `x-env-id` the browser sent and sets its own**, and
+  sets `X-Forwarded-For` to the request's `CF-Connecting-IP`, replacing any
+  value the browser sent. The browser keeps talking to its own origin, so the
+  session cookie, `Origin` and `Sec-Fetch-Site` checks work as before.
+- `src/worker.ts` is the Worker entry: it builds the same Express app as the
+  Node entry once per isolate and serves it through `httpServerHandler` from
+  `cloudflare:node` (`nodejs_compat`, compatibility date 2026-11-25, which is
+  later than the 2025-09-01 Express on Workers needs).
+- `src/composition.ts` builds each environment once, from its own
+  configuration: its Supabase clients, its JWKS verifier (so a token issued by
+  one project is refused by the other), its `APP_ORIGIN` check and its
+  limiters. `src/routes/environment-selection.ts` hands each request to the
+  environment its `x-env-id` names.
+- Every request log line names the environment (`[HTTP] prod POST /session
+  200 12ms`, `-` when none was selected, so an unknown header value is never
+  logged), and the session and staff use cases prefix their lines with it
+  (`[beta] [session] …`). No log holds a secret, a token, a password or an
+  e-mail.
+
+### Client address and `TRUST_PROXY`
+
+| Runtime | Where the client address comes from | `TRUST_PROXY` |
+|---|---|---|
+| Workers | The last entry of `X-Forwarded-For`, which the frontend Worker sets to `CF-Connecting-IP`. The backend has no public address, so nothing else can set it. | Fixed at `1` by `src/worker-environment.ts`; a `TRUST_PROXY` secret would be ignored. |
+| Node (VPS, Docker) | Express's `trust proxy`, as before. | Required outside development: the hop count or the CIDRs of the proxies in front. The proxy must also set `x-env-id` (and strip the client's), as the frontend Worker does. |
+| Node in development | The socket's address. | Off. |
+
+Either way, `src/routes/client-address.ts` then normalizes the address (an
+IPv4-mapped IPv6 address becomes IPv4; other IPv6 addresses key the limiters by
+their /64).
+
+## Variables
+
+### Per environment
+
+Outside development each environment reads its own suffixed set; the
+unsuffixed `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `APP_ORIGIN` are
+ignored. Both sets are validated at start like before: a missing or invalid
+one is logged by name alone and that environment's routes answer 503, while
+the other environment keeps working.
+
+| Variable | prod | beta | Where it comes from |
+|---|---|---|---|
+| `SUPABASE_URL_PROD` / `SUPABASE_URL_BETA` | `https://<oglab-prod ref>.supabase.co` | `https://<oglab-beta ref>.supabase.co` | Supabase › project › **Connect** (or Settings › API): the project URL, with no trailing slash. |
+| `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | Supabase › Settings › **API Keys** › Secret keys. A legacy `service_role` JWT is refused. |
+| `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | Fixed; written in the deploy workflow, not a secret. |
+
+### Shared
+
+| Variable | Workers | Node |
+|---|---|---|
+| `NODE_ENV` | Always `production` (set by the entry). | `production` in the process environment; `development` only locally. |
+| `TRUST_PROXY` | Always `1` (see above). | Required outside development. |
+| `PORT` | Not used. | `3000` when absent. |
+| `ZOOM_*` (7 variables) | Not uploaded while the live class is disabled: the join answers 503. | Optional; only the join needs them. |
+
+### Development
+
+`NODE_ENV=development` keeps today's single local set (`SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY`, `APP_ORIGIN`) against the local Supabase stack,
+as the README's step 4 shows. That one `local` environment answers requests
+without `x-env-id` (the frontend's Vite proxy sends none) and with `prod` or
+`beta` (a local frontend Worker would send them); any other value still
+answers 404.
+
+## Secrets of the GitHub `production` environment
+
+«Deploy Cloudflare» (`.github/workflows/deploy-cloudflare.yml`) reads them
+only in its deploy job, which runs in the `production` environment.
+
+| Secret | Value |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **only** the permission *Account › Workers Scripts › Edit*, on the OG Lab account alone. It uploads the Worker, its secrets and its Durable Object migration, and reads its deployments. |
+| `CLOUDFLARE_ACCOUNT_ID` | The account id (Cloudflare dashboard › Workers & Pages › Account details). |
+| `SUPABASE_URL_PROD` | The oglab-prod project URL. |
+| `SUPABASE_SERVICE_ROLE_KEY_PROD` | The oglab-prod secret key (`sb_secret_…`). |
+| `SUPABASE_URL_BETA` | The oglab-beta project URL. |
+| `SUPABASE_SERVICE_ROLE_KEY_BETA` | The oglab-beta secret key (`sb_secret_…`). |
+| `SUPABASE_DB_URL_PROD` | The oglab-prod **session pooler** connection string, with the database password: Supabase › **Connect** › Connection string › *Session pooler* (port 5432), for example `postgresql://postgres.<ref>:<password>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`. The direct connection is IPv6-only and GitHub's runners have no IPv6. |
+| `SUPABASE_DB_URL_BETA` | The same for oglab-beta. |
+
+The workflow uploads the Worker secrets with each version (`wrangler deploy
+--secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*` and
+`APP_ORIGIN_*`. Secrets left out are not deleted from the Worker.
+
+## One-time steps before the first «Deploy main»
+
+1. **Supabase projects.** Create `oglab-prod` and `oglab-beta` in São Paulo
+   (`sa-east-1`) on the free plan. Do not enable Branching or the GitHub
+   integration, and never run `supabase config push` (see the architecture
+   instructions). Note each project's URL, secret key and session pooler
+   connection string.
+2. **GitHub environment `production`.** Settings › Environments › New
+   environment `production`; under *Deployment branches and tags*, choose
+   *Selected branches and tags* and add `main` alone. Add the eight secrets
+   above as environment secrets (not repository secrets). Required reviewers
+   are optional.
+3. **Cloudflare API token.** My Profile › API Tokens › Create token › Custom:
+   *Account › Workers Scripts › Edit*, account resources: the OG Lab account
+   only; no zone permission. Store it as `CLOUDFLARE_API_TOKEN`.
+4. **First «Deploy main».** It applies every migration to beta and prod and
+   creates the Worker `oglab-api` with its Durable Objects. Nothing reaches it
+   until the frontend binds it.
+5. **First admin, in each project.** After the migrations, sign up the
+   account (or create it in Supabase › Authentication › Users), then run
+   `supabase/scripts/grant-first-admin.sql` once per project: in the project's
+   SQL editor, replacing `:'email'` with the quoted address, or with `psql`
+   over the session pooler connection string:
+
+   ```sh
+   psql "$SUPABASE_DB_URL_BETA" -v ON_ERROR_STOP=1 -v email=person@example.com \
+     -f supabase/scripts/grant-first-admin.sql
+   psql "$SUPABASE_DB_URL_PROD" -v ON_ERROR_STOP=1 -v email=person@example.com \
+     -f supabase/scripts/grant-first-admin.sql
+   ```
+
+   Never run `supabase/seed.sql` against a hosted project: it plants an
+   account with a public password.
+6. **Frontend binding (og-lab-fe).** Add to `oglab-app-prod` and
+   `oglab-app-beta` a service binding to `oglab-api` and the forwarding script
+   described in «Architecture», with `x-env-id: prod` and `x-env-id: beta`.
+
+## The deploy
+
+```
+main moves («Deploy main»)
+  └─ Deploy Cloudflare
+       1. Wait for CI passed   «CI passed» green on the pushed commit (read-only token)
+       2. Bundle the Worker    wrangler deploy --dry-run, no secret
+       3. Migrate and deploy   environment production:
+            supabase db push --db-url $SUPABASE_DB_URL_BETA   (never --include-seed)
+            supabase db push --db-url $SUPABASE_DB_URL_PROD
+            wrangler deploy --secrets-file <JSON, deleted after>
+            wrangler deployments status: the new version takes 100% of the traffic
+```
+
+- **No public smoke check.** The Worker has no address the runner could call,
+  so the workflow checks that the upload succeeded (Cloudflare refuses a
+  version that throws at startup) and that the version it uploaded serves all
+  of the traffic. The first real request is the frontend's.
+- **Migrations are additive.** Beta, then prod, then the Worker: the Worker of
+  the previous commit keeps serving while the databases move, so a migration
+  must work with both the old and the new code (expand now, contract in a
+  later release). A failed beta migration stops the deploy before prod.
+- **Rollback.** `wrangler rollback` (or the dashboard) returns the Worker to an
+  earlier version. Migrations are not rolled back; an expand migration does not
+  need it.
+- **Security model**, as in og-lab-fe: a `push` trigger, never `workflow_run`
+  or `pull_request_target`; a read-only token; actions pinned by SHA; no
+  install scripts; the only tools the deploy job runs are wrangler, pinned in
+  `deploy/` (DD-008), and the Supabase CLI devDependency (DD-002). The app's
+  dependencies are installed so wrangler can bundle them, never executed.
+
+## Workers free plan limits
+
+| Limit | Where this backend stands |
+|---|---|
+| 10 ms CPU per request (I/O wait does not count) | Most requests spend well under it: JSON, one ES256 verification, a few `fetch` calls. **Risk:** the first request of each isolate also builds the app (Express, both environments' compositions, parsing the 1,951-entry blocklist into a `Set`), which runs at module load and may exceed it on a cold start; Cloudflare allows startup work its own budget, but watch the Worker's CPU metrics after the first deploy. |
+| 128 MB memory per isolate | The bundle is about 1.4 MB (357 KB compressed, of the 3 MB the free plan allows); the limiters' state lives in Durable Objects, not in the isolate. |
+| 50 subrequests per request | A request makes at most a handful: GoTrue, a few PostgREST calls, the JWKS fetch when the key set is cold, and one Durable Object call per limiter it takes (a sign-in: up to three). The live class join, disabled, would add the Zoom calls. Well under the limit. |
+| Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh, «Sair», forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A small community stays far below; a busy staff panel or a brute-force attempt counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. |
+| Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. |
+
+## Live class
+
+The live class is disabled in the product. On Workers its join answers 503,
+since the Zoom variables are not uploaded. Its per-account limiter already runs
+in a Durable Object (`JoinLimiterObject`, memory only: its window is one
+minute and a join in flight lasts at most 15 s, and a lost release is freed at
+the deadline), but the join queue and the Zoom circuit breaker are per isolate,
+so their caps multiply with the isolates. Before enabling it on Workers,
+decide whether they move to a Durable Object too, whether beta gets its own
+Zoom account, and upload the Zoom secrets.
+
+## Node and Docker
+
+The Node entry and the image stay supported for a later VPS:
+
+```sh
+docker build -t og-lab-be .
+docker run --rm -p 3000:3000 --env-file <production env file> og-lab-be
+```
+
+The image (multi-stage, `node:24-alpine` pinned by digest, `npm ci
+--omit=dev`, the `node` user, a `HEALTHCHECK` on `/health`) holds no `.env`, no
+`supabase/`, no tests and no coverage. Its environment needs `NODE_ENV=production`
+(the image's default), both suffixed sets, `TRUST_PROXY`, and a reverse proxy
+in front that sets `x-env-id` and `X-Forwarded-For` as the frontend Worker
+does. On Node the limiters stay in process memory (correct for one process).
+CI's «Docker image» job builds it and checks that `/health` answers and the
+container turns healthy.

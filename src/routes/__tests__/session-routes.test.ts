@@ -452,7 +452,7 @@ describe('every session route', () => {
       .set('Cookie', '__Secure-oglab-rt=OldCookie123')
       .send(SIGN_IN);
 
-    expect(info.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] POST \/session 200 \d+ms$/)]]);
+    expect(info.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] - POST \/session 200 \d+ms$/)]]);
     jest.restoreAllMocks();
   });
 });

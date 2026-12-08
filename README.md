@@ -19,6 +19,17 @@ sessões, a Gestão e cada variável em detalhe), está em
 O navegador abre só o frontend. Só o backend fala com o Supabase, e nenhum
 valor do Supabase vai para o frontend.
 
+Em produção, tudo roda na Cloudflare (plano gratuito):
+
+| Peça | Como roda | Endereço |
+| --- | --- | --- |
+| Frontend prod e beta (og-lab-fe) | Workers `oglab-app-prod` e `oglab-app-beta` | <https://oglab.app.br> e <https://beta.oglab.app.br> |
+| Backend (este repositório) | Um único Worker, `oglab-api`, para os dois ambientes | Nenhum endereço público: só os Workers do frontend chegam nele, por service binding, com o cabeçalho `x-env-id: prod` ou `x-env-id: beta` |
+| Supabase | Projetos `oglab-prod` e `oglab-beta`, em São Paulo | Um por ambiente, escolhido pelo `x-env-id` |
+
+A arquitetura, as variáveis e os segredos de cada ambiente e os passos únicos
+antes do primeiro deploy estão em [docs/infra.md](docs/infra.md) (em inglês).
+
 ## 1. Pré-requisitos
 
 ### Node.js 24
@@ -214,6 +225,14 @@ APP_ORIGIN=http://127.0.0.1:5173
 | `ZOOM_REGISTRANT_ID_KEY` | vazia | A chave HMAC que transforma o id do usuário no e-mail pseudônimo do inscrito no Zoom: 64 ou mais caracteres hexadecimais minúsculos, por exemplo de `openssl rand -hex 32`. Trocar a chave deixa órfãos os inscritos já criados no Zoom. |
 | `ZOOM_REGISTRANT_EMAIL_DOMAIN` | vazia | Um domínio que a OGLAB controla, em minúsculas e sem `@`, para esse e-mail. |
 
+Essas são as variáveis do desenvolvimento local, um único ambiente. Fora de
+`development`, cada ambiente tem o seu conjunto, com sufixo: `SUPABASE_URL_PROD`,
+`SUPABASE_SERVICE_ROLE_KEY_PROD` e `APP_ORIGIN_PROD`, e o mesmo com `_BETA`; as
+três sem sufixo são ignoradas, e cada requisição precisa do cabeçalho
+`x-env-id` (`prod` ou `beta`), senão recebe 404 (o `/health` responde sem ele).
+Em `development` o cabeçalho é opcional: sem ele, ou com `prod` ou `beta`, a
+requisição vai para o stack local. Veja [docs/infra.md](docs/infra.md).
+
 As variáveis do Zoom são opcionais para o resto: só a entrada na aula ao vivo
 (`POST /academy/live-classes/{id}/join`) precisa delas. Sem elas, o servidor
 avisa no início, uma linha por variável,
@@ -272,6 +291,21 @@ backend em `development`: cookie sem `Secure`, `TRUST_PROXY` ignorado e
   explícito;
 - o deploy não copia o `.env`.
 
+A produção de hoje é o Worker `oglab-api` na Cloudflare (`src/worker.ts` e
+`wrangler.jsonc`), que o workflow «Deploy Cloudflare» publica quando o `main`
+avança; os valores são segredos do Worker, nunca um arquivo. O `npm start` e a
+imagem Docker continuam valendo para um VPS no futuro:
+
+```sh
+docker build -t og-lab-be .
+docker run --rm -p 3000:3000 --env-file <arquivo de produção> og-lab-be
+```
+
+A imagem não leva `.env`, `supabase/`, testes nem coverage, roda com o usuário
+`node` e tem `HEALTHCHECK` no `/health`. Na frente dela, um proxy precisa
+definir o `x-env-id` e o `X-Forwarded-For`, como o Worker do frontend faz
+(veja [docs/infra.md](docs/infra.md)).
+
 ## 6. Primeiro admin para a Gestão
 
 A Gestão (a tela `/gestao` do frontend, sobre as rotas `/admin` do backend) só
@@ -311,7 +345,10 @@ Se a troca vencer, a conta recebe 401 até você rodar o roteiro de novo. Depois
 da troca, `123@Mudar` não vale mais para essa conta; só um `db:reset:local`
 devolve a senha do seed, e ele apaga todo o resto. Num projeto hospedado, o
 cabeçalho do roteiro mostra como rodá-lo com `psql` ou no SQL editor do
-Supabase.
+Supabase. Rode-o uma vez em cada projeto, `oglab-beta` e `oglab-prod`, depois
+do primeiro deploy, que aplica as migrations (veja
+[docs/infra.md](docs/infra.md)). Nunca rode o `supabase/seed.sql` num projeto
+hospedado.
 
 ## 7. Testes e checks
 
@@ -322,7 +359,7 @@ Supabase.
 | `npm run typecheck` | TypeScript estrito, no código e nos testes | Nada |
 | `npm run build` | Compila para `dist/` | Nada |
 | `npm run check` | `lint`, `typecheck`, `npm test -- --ci` e `build`, nessa ordem | Nada |
-| `npm run pipeline` | `npm ci`, `check` e `npm audit --audit-level=moderate` | Internet (o registro do npm); reinstala o `node_modules` |
+| `npm run pipeline` | `npm ci`, `check` e `npm audit --audit-level=moderate` (do app e do `deploy/`) | Internet (o registro do npm); reinstala o `node_modules` |
 | `SUPABASE_TELEMETRY_DISABLED=1 npx supabase test db` | Testes pgTAP de `supabase/tests/`: privilégios, funções de sessão e de admin, o lock e o primeiro admin; cada teste desfaz o que fez | O Supabase local no ar (passo 3). Não tem script npm e fica fora do `pipeline` |
 
 Não há script de smoke. Para conferir à mão, rode o `curl` do `/health` (passo 5)
@@ -357,6 +394,10 @@ feature/*  ──PR──▶  dev  ──job «Deploy main»──▶  main
   `dev` e rode. Só quem tem permissão de escrita consegue rodá-lo. Ele confere
   se o último commit da `dev` passou no CI e avança o `main` até ele
   (fast-forward).
+- Quando o `main` avança, o workflow «Deploy Cloudflare» espera o «CI passed»
+  desse commit, aplica as migrations no banco beta, depois no prod, e publica
+  o Worker `oglab-api`. Por isso toda migration precisa ser aditiva: a mesma
+  versão do backend serve os dois bancos.
 - O passo a passo completo, que também orienta quem desenvolve com IA, está
   em [docs/workflow.md](docs/workflow.md); o [AGENTS.md](AGENTS.md) é o ponto
   de entrada que os agentes de IA leem primeiro.
@@ -403,6 +444,10 @@ Confira dentro do WSL que os servidores estão no ar
 respondem e o Windows não, o encaminhamento do WSL travou: no PowerShell, rode
 `wsl --shutdown`, abra o terminal do WSL de novo e suba outra vez o Docker, o
 Supabase, o backend e o frontend. Os dados do banco continuam no volume.
+
+**Toda rota fora o `/health` responde 404.**
+O backend não está em `development` e a requisição chegou sem o cabeçalho
+`x-env-id` (`prod` ou `beta`). Localmente, confira o `NODE_ENV=development`.
 
 **O login falha ou as escritas recebem 403.**
 O app foi aberto em `http://localhost:5173` em vez de `http://127.0.0.1:5173`,

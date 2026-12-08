@@ -236,7 +236,7 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     const elisa = fake.userByEmail('elisa.prado@example.com');
 
     expect(adminCalls().filter((call) => call.endsWith('admin_register_account'))).toHaveLength(2);
-    expect(logged).toContain(`[admin] register failed after GoTrue changed the account: ${String(elisa?.id)}`);
+    expect(logged).toContain(`[local] [admin] register failed after GoTrue changed the account: ${String(elisa?.id)}`);
     expect(logged.join('\n')).not.toMatch(/elisa/i);
     expect(fake.status.has(String(elisa?.id))).toBe(false);
   });
@@ -451,9 +451,9 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     expect(output).not.toMatch(/@example\.com/);
     expect(output).not.toContain('Elisa');
     expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
-      '[HTTP] POST /session 200',
-      '[HTTP] GET /admin/accounts 200',
-      '[HTTP] POST /admin/accounts 201',
+      '[HTTP] local POST /session 200',
+      '[HTTP] local GET /admin/accounts 200',
+      '[HTTP] local POST /admin/accounts 201',
     ]);
   });
 });

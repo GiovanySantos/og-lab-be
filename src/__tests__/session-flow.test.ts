@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { inProcessLimiters } from '../clients/in-process-limiters.js';
 import { composeApplication, type Infrastructure } from '../composition.js';
 import { expectErrorFixture, fixtures } from './support/contracts.js';
 import { ADMIN_ROLE, FakeSupabase } from './support/fake-supabase.js';
@@ -298,7 +299,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     expect(reused.get('Set-Cookie')?.[0]).toContain('Max-Age=0');
     expect(fake.registry.get(String(sessionId))?.endReason).toBe('reuse_detected');
     expect(fake.sessionsOf(ANA)).toEqual([]);
-    expect(logged).toContain('[session] refresh token reuse detected; the session was ended');
+    expect(logged).toContain('[local] [session] refresh token reuse detected; the session was ended');
 
     const child = await write(composed, '/session/refresh')
       .set('Cookie', `oglab-rt-dev=${cookieValue(rotated)}`)
@@ -328,8 +329,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     }
 
     expect(logged.filter((line) => line.includes('no session to end'))).toEqual([
-      '[session] refresh token reuse detected with no session to end (1 so far)',
-      '[session] refresh token reuse detected with no session to end (2 so far)',
+      '[local] [session] refresh token reuse detected with no session to end (1 so far)',
+      '[local] [session] refresh token reuse detected with no session to end (2 so far)',
     ]);
     expectNothingSecretLogged(['rtUnknownToken']);
   });
@@ -379,7 +380,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     expectErrorFixture(response, fixtures.sessionUnavailable);
     expect(cookieValue(response)).toMatch(/^rt\d{10}$/);
     expect(cookieValue(response)).not.toBe(cookieValue(created));
-    expect(logged).toContain('[session] refresh failed after GoTrue rotated the token: SupabaseRestError');
+    expect(logged).toContain('[local] [session] refresh failed after GoTrue rotated the token: SupabaseRestError');
   });
 
   it('answers 503 and keeps the cookie when the database fails on the reuse path (N1)', async () => {
@@ -546,7 +547,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       const response = await signIn(composed).set('Cookie', 'oglab-rt-dev=rtOldCookie01');
 
       expect(response.status).toBe(200);
-      expect(logged).toContain("[session] ending the replaced cookie's session failed: SupabaseRestError");
+      expect(logged).toContain("[local] [session] ending the replaced cookie's session failed: SupabaseRestError");
     });
   });
 
@@ -640,7 +641,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
         fixtures.unauthorized,
       );
       expect(fake.status.get(BRUNO)).toEqual({ active: true, mustChange: true, expiresAt: NOW + 7 * DAY });
-      expect(logged).toContain('[session] the password change found no pending change on an open session');
+      expect(logged).toContain('[local] [session] the password change found no pending change on an open session');
 
       const again = await signIn(composed, { email: 'bruno.lima@example.com', password: resetPassword });
 
@@ -660,6 +661,34 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       );
       expect(logged).toContain(
         '[config] the password blocklist is missing or unreadable; POST /session/password answers 503.',
+      );
+    });
+
+    it('reads the blocklist from the text the Worker bundles, and no file', async () => {
+      const composed = app(
+        {},
+        { blocklistText: 'uma frase longa e minha\n', blocklistPath: '/nonexistent/password-blocklist.txt' },
+      );
+      const token = await brunoSignsIn(composed);
+
+      expectErrorFixture(
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ newPassword: 'uma frase longa e minha' }),
+        fixtures.sessionPasswordWeak,
+      );
+      expect(logged.join('\n')).not.toContain('blocklist is missing');
+    });
+
+    it('answers 503 with empty blocklist text (fail closed)', async () => {
+      const composed = app({}, { blocklistText: '' });
+      const token = await brunoSignsIn(composed);
+
+      expectErrorFixture(
+        await write(composed, '/session/password')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ newPassword: 'uma frase longa e minha' }),
+        fixtures.sessionUnavailable,
       );
     });
 
@@ -810,8 +839,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
   describe('outside development (criteria 2 and 10)', () => {
     const PRODUCTION = {
-      SUPABASE_URL: 'https://project.supabase.example.com',
-      APP_ORIGIN: 'https://academia.example.com',
+      NODE_ENV: 'production',
+      SUPABASE_URL_PROD: 'https://project.supabase.example.com',
+      SUPABASE_SERVICE_ROLE_KEY_PROD: SECRET,
+      APP_ORIGIN_PROD: 'https://academia.example.com',
       TRUST_PROXY: '1',
     };
 
@@ -823,6 +854,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     ])('uses __Secure-oglab-rt with Secure under $label, and ignores oglab-rt-dev', async ({ environment }) => {
       const response = await request(app({ ...PRODUCTION, ...environment }))
         .post('/session/refresh')
+        .set('x-env-id', 'prod')
         .set('Origin', 'https://academia.example.com')
         .set('Content-Type', 'application/json')
         .set('Cookie', 'oglab-rt-dev=rt0000000001')
@@ -834,12 +866,13 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     });
 
     it('answers 503 on every session route without TRUST_PROXY', async () => {
-      const composed = app({ ...PRODUCTION, NODE_ENV: 'production', TRUST_PROXY: '' });
+      const composed = app({ ...PRODUCTION, TRUST_PROXY: '' });
 
       for (const path of ['/session', '/session/refresh', '/session/logout', '/session/password']) {
         expectErrorFixture(
           await request(composed)
             .post(path)
+            .set('x-env-id', 'prod')
             .set('Origin', 'https://academia.example.com')
             .set('Content-Type', 'application/json')
             .send({}),
@@ -849,6 +882,105 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
       expect(logged).toContain('[config] TRUST_PROXY is missing or invalid; the routes that need it answer 503.');
     });
+
+    it('answers 404 with no body without x-env-id, or with an unknown one, and logs no header value', async () => {
+      const composed = app(PRODUCTION);
+
+      for (const header of [undefined, 'staging', 'PROD', 'local', '']) {
+        const pending = request(composed)
+          .post('/session/refresh')
+          .set('Origin', 'https://academia.example.com')
+          .set('Content-Type', 'application/json');
+        const response = await (header === undefined ? pending : pending.set('x-env-id', header)).send({});
+
+        expect(response.status).toBe(404);
+        expect(response.text).toBe('');
+      }
+
+      await request(composed).get('/health').expect(200, { status: 'ok' });
+      await request(composed).get('/health').set('x-env-id', 'staging').expect(200);
+      expect(fake.journal).toEqual([]);
+      expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
+        ...new Array<string>(5).fill('[HTTP] - POST /session/refresh 404'),
+        '[HTTP] - GET /health 200',
+        '[HTTP] - GET /health 200',
+      ]);
+      expect(logged.join('\n')).not.toContain('staging');
+    });
+
+    it('answers 503 for beta while only prod is configured, logging the suffixed names alone', async () => {
+      const composed = app(PRODUCTION);
+
+      expectErrorFixture(
+        await request(composed)
+          .post('/session/refresh')
+          .set('x-env-id', 'beta')
+          .set('Origin', 'https://beta.example.com')
+          .set('Content-Type', 'application/json')
+          .send({}),
+        fixtures.sessionUnavailable,
+      );
+      expect(logged).toEqual(
+        expect.arrayContaining(
+          ['SUPABASE_URL_BETA', 'SUPABASE_SERVICE_ROLE_KEY_BETA', 'APP_ORIGIN_BETA'].map(
+            (name) => `[config] ${name} is missing or invalid; the routes that need it answer 503.`,
+          ),
+        ),
+      );
+      expect(logged.join('\n')).not.toMatch(/_PROD is missing/);
+    });
+  });
+
+  describe('in development', () => {
+    it.each([undefined, 'prod', 'beta', 'local'])(
+      'serves the local stack for x-env-id %s',
+      async (header) => {
+        const composed = app();
+        const pending = write(composed, '/session').send({ email: ANA_EMAIL, password: ANA_PASSWORD, remember: false });
+
+        expect((await (header === undefined ? pending : pending.set('x-env-id', header))).status).toBe(200);
+      },
+    );
+
+    it('answers 404 for an unknown x-env-id', async () => {
+      const response = await write(app(), '/session').set('x-env-id', 'staging').send({});
+
+      expect(response.status).toBe(404);
+    });
+  });
+
+  it('builds the limiters through the infrastructure, once per environment and by name (the Worker)', async () => {
+    const built: string[] = [];
+    const composed = app(
+      {},
+      {
+        limiters: (environment) => {
+          const local = inProcessLimiters(clock);
+
+          return {
+            attempts: (name, rate) => {
+              built.push(`${environment}:${name}:${String(rate.limit)}/${String(rate.windowMs)}`);
+              return local.attempts(name, rate);
+            },
+            joins: (options) => {
+              built.push(`${environment}:joins`);
+              return local.joins(options);
+            },
+          };
+        },
+      },
+    );
+
+    expect((await signIn(composed)).status).toBe(200);
+    expect(built).toEqual([
+      'local:signInPerAddress:20/300000',
+      'local:signInFailures:5/900000',
+      'local:refreshPerAddress:120/300000',
+      'local:logoutPerAddress:30/300000',
+      'local:passwordPerAccount:5/900000',
+      'local:staffReads:120/60000',
+      'local:staffWrites:60/60000',
+    ]);
   });
 
   it('logs only paths, never a query string, an e-mail, a password or a token (criterion 36)', async () => {
@@ -861,9 +993,9 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     await write(composed, '/session/refresh').set('Cookie', `oglab-rt-dev=${cookieValue(created)}`).send({});
 
     expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
-      '[HTTP] POST /session 200',
-      '[HTTP] GET /academy/live-classes 200',
-      '[HTTP] POST /session/refresh 200',
+      '[HTTP] local POST /session 200',
+      '[HTTP] local GET /academy/live-classes 200',
+      '[HTTP] local POST /session/refresh 200',
     ]);
     expectNothingSecretLogged([accessTokenOf(created), cookieValue(created)]);
   });

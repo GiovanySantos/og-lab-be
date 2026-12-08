@@ -30,6 +30,36 @@ updates:
     commit-message:
       prefix: deps
 
+  # The deploy tooling of the Worker (wrangler), pinned exactly apart from the
+  # app's dependencies (DD-008).
+  - package-ecosystem: npm
+    directory: /deploy
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: deps
+
+  # The Node image of the Dockerfile, pinned by digest.
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      # The image follows the Node major the project runs (Node 24).
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: deps
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev

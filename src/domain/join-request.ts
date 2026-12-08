@@ -12,7 +12,7 @@ export type AccountAdmission =
 
 /** This account's own limits: joins in flight and joins per minute. */
 export interface AccountJoinLimiter {
-  admit(studentId: string): AccountAdmission;
+  admit(studentId: string): Promise<AccountAdmission>;
 }
 
 /** The global caps every join shares. */
@@ -57,7 +57,7 @@ export async function requestJoin(
     return { kind: 'password-change-required' };
   }
 
-  const admission: AccountAdmission = dependencies.limiter.admit(student.id);
+  const admission: AccountAdmission = await dependencies.limiter.admit(student.id);
 
   if (!admission.admitted) {
     return { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };

@@ -1,0 +1,15 @@
+{
+  "name": "og-lab-be-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The deploy tooling of the Worker oglab-api, pinned apart from the app's dependencies. Installed with npm ci --prefix deploy --ignore-scripts.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  },
+  "overrides": {
+    "ws": "8.23.1"
+  }
+}

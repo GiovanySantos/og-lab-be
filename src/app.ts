@@ -8,6 +8,7 @@ import express, {
 } from 'express';
 import type { TrustProxy } from './config.js';
 import { JOIN_UNAVAILABLE_BODY } from './routes/contract-bodies.js';
+import { environmentOf } from './routes/environment-selection.js';
 import { securityHeaders } from './routes/security-headers.js';
 
 type HealthResponse = {
@@ -45,7 +46,7 @@ export function createApp(options: AppOptions = {}): Express {
 
       response.on('finish', () => {
         console.info(
-          `[HTTP] ${request.method} ${path} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
+          `[HTTP] ${environmentOf(response)} ${loggable(request.method)} ${loggable(path)} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
         );
       });
 
@@ -72,6 +73,15 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(terminalErrorHandler);
 
   return app;
+}
+
+/**
+ * A request value as one log line: CR, LF and every other control character
+ * are dropped, so no value can forge or split a log entry.
+ */
+export function loggable(value: string): string {
+  // CR and LF first and by name, which CodeQL's log injection model recognises.
+  return value.replace(/\r|\n/g, '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
 }
 
 /**

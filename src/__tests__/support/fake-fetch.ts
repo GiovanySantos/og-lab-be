@@ -3,7 +3,7 @@ import type { JsonValue } from '../../clients/json.js';
 
 export type FakeCall = HttpRequest & {
   readonly url: string;
-  readonly redirect: 'error';
+  readonly redirect: 'manual';
   readonly signal: AbortSignal;
 };
 

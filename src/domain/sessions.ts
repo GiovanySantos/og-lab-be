@@ -201,13 +201,13 @@ export class SessionService {
     const { gateway, verifier, registry, limiters } = this.dependencies;
     const email: string = input.email.trim().toLowerCase();
     const failureKey = `${input.client.key}|${email}`;
-    const admission: Admission = limiters.signInPerAddress.take(input.client.key);
+    const admission: Admission = await limiters.signInPerAddress.take(input.client.key);
 
     if (!admission.admitted) {
       return limited(admission.retryAfterSeconds);
     }
 
-    const failures: Admission = limiters.signInFailures.check(failureKey);
+    const failures: Admission = await limiters.signInFailures.check(failureKey);
 
     if (!failures.admitted) {
       return limited(failures.retryAfterSeconds);
@@ -229,7 +229,7 @@ export class SessionService {
     }
 
     if (answer.kind === 'refused') {
-      limiters.signInFailures.record(failureKey);
+      await limiters.signInFailures.record(failureKey);
       return { kind: 'invalid-credentials' };
     }
 
@@ -251,7 +251,7 @@ export class SessionService {
     }
 
     if (!read.open) {
-      limiters.signInFailures.record(failureKey);
+      await limiters.signInFailures.record(failureKey);
       return { kind: 'invalid-credentials' };
     }
 
@@ -267,7 +267,7 @@ export class SessionService {
     deadline: Deadline,
   ): Promise<RefreshOutcome> {
     const { gateway, verifier, reader, registry, clock, limiters, log } = this.dependencies;
-    const admission: Admission = limiters.refreshPerAddress.take(input.client.key);
+    const admission: Admission = await limiters.refreshPerAddress.take(input.client.key);
 
     if (!admission.admitted) {
       return limited(admission.retryAfterSeconds);
@@ -346,7 +346,7 @@ export class SessionService {
     deadline: Deadline,
   ): Promise<LogoutOutcome> {
     const { verifier, registry, limiters } = this.dependencies;
-    const admission: Admission = limiters.logoutPerAddress.take(input.client.key);
+    const admission: Admission = await limiters.logoutPerAddress.take(input.client.key);
 
     if (!admission.admitted) {
       return limited(admission.retryAfterSeconds);
@@ -388,7 +388,7 @@ export class SessionService {
       return { kind: 'unauthorized' };
     }
 
-    const admission: Admission = limiters.passwordPerAccount.take(account.id);
+    const admission: Admission = await limiters.passwordPerAccount.take(account.id);
 
     if (!admission.admitted) {
       return limited(admission.retryAfterSeconds);

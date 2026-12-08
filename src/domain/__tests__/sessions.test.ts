@@ -32,18 +32,19 @@ class CountingLimiter implements AttemptLimiter {
   public recorded: string[] = [];
   public refuseWith: Admission | null = null;
 
-  public take(key: string): Admission {
+  public take(key: string): Promise<Admission> {
     this.taken.push(key);
-    return this.refuseWith ?? ADMITTED;
+    return Promise.resolve(this.refuseWith ?? ADMITTED);
   }
 
-  public check(key: string): Admission {
+  public check(key: string): Promise<Admission> {
     this.checked.push(key);
-    return this.refuseWith ?? ADMITTED;
+    return Promise.resolve(this.refuseWith ?? ADMITTED);
   }
 
-  public record(key: string): void {
+  public record(key: string): Promise<void> {
     this.recorded.push(key);
+    return Promise.resolve();
   }
 }
 

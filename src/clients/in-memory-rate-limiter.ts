@@ -1,4 +1,4 @@
-import { ADMITTED, refusedFor, type Admission, type AttemptLimiter } from '../domain/limits.js';
+import { ADMITTED, refusedFor, type Admission } from '../domain/limits.js';
 import type { Clock } from '../domain/time.js';
 
 export type RateLimit = {
@@ -8,6 +8,9 @@ export type RateLimit = {
   /** Keys the limiter holds at most; a new key past it is refused. */
   readonly maxKeys: number;
 };
+
+/** Told of every attempt the limiter stores, so a copy can outlive the process. */
+export type AttemptJournal = (key: string, at: number) => void;
 
 /** Each limiter holds at most this many keys (E3, T18). */
 export const MAX_LIMITER_KEYS = 10_000;
@@ -21,12 +24,17 @@ export const MAX_LIMITER_KEYS = 10_000;
  * keys in the order of their newest attempt, so expiry walks it from the
  * oldest key and stops at the first one still in its window: no attempt
  * sweeps the whole map (M6).
+ *
+ * Synchronous: on Node it serves the `AttemptLimiter` port through
+ * `inProcessLimiters`; on Workers it runs inside a Durable Object, which
+ * journals each stored attempt to its SQLite storage.
  */
-export class InMemoryRateLimiter implements AttemptLimiter {
+export class InMemoryRateLimiter {
   public constructor(
     private readonly clock: Clock,
     private readonly rate: RateLimit,
     private readonly attempts: Map<string, number[]> = new Map(),
+    private readonly journal: AttemptJournal = () => undefined,
   ) {}
 
   public take(key: string): Admission {
@@ -69,6 +77,7 @@ export class InMemoryRateLimiter implements AttemptLimiter {
     if (times === undefined) {
       if (this.attempts.size < this.rate.maxKeys) {
         this.attempts.set(key, [now]);
+        this.journal(key, now);
       }
 
       return;
@@ -77,6 +86,7 @@ export class InMemoryRateLimiter implements AttemptLimiter {
     times.push(now);
     this.attempts.delete(key);
     this.attempts.set(key, times);
+    this.journal(key, now);
   }
 
   /** Drops keys with no attempt left in the window, from the oldest, up to the first live one. */
