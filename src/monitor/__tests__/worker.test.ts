@@ -69,12 +69,57 @@ describe('runProbes', () => {
     expect(JSON.stringify([log.mock.calls, points])).not.toMatch(/oglab\.app|https/);
   });
 
-  it('still logs when the dataset binding is missing', async () => {
+  it('still logs when the dataset binding is missing, and names the targets it skipped', async () => {
     const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     await runProbes({ API: { fetch: () => Promise.resolve(new Response(null, { status: 503 })) } }, fetch, () => 0);
 
     expect(log.mock.calls).toEqual([[expect.objectContaining({ target: 'api-health', up: false, status: 503 })]]);
+    expect(warn.mock.calls).toEqual([[{ type: 'probe-config', skipped: ['site-prod', 'site-beta'] }]]);
+  });
+
+  it('keeps credentials, addresses, e-mails, URLs and query strings out of the probes, logs and data points', async () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { dataset, points } = recordingDataset();
+    const apiRequests: Request[] = [];
+    const fetcher = jest.fn<Promise<Response>, Parameters<typeof fetch>>(() =>
+      Promise.reject(new TypeError('connect 203.0.113.7 ana@example.com ?token=secret')),
+    );
+
+    await runProbes(
+      {
+        SITE_PROD_URL: 'https://oglab.app.br/?token=secret',
+        SITE_BETA_URL: 'https://beta.oglab.app.br',
+        API: {
+          fetch: (request) => {
+            apiRequests.push(request);
+            return Promise.resolve(new Response('{"email":"ana@example.com","ip":"203.0.113.7"}', { status: 200 }));
+          },
+        },
+        PROBES: dataset,
+      },
+      fetcher,
+      () => 0,
+    );
+
+    // The probes send no credential: no cookie, no Authorization, no custom header.
+    for (const [, init] of fetcher.mock.calls) {
+      expect(Object.keys(init ?? {}).sort()).toEqual(['redirect', 'signal']);
+    }
+    expect([...(apiRequests[0]?.headers.keys() ?? [])]).toEqual([]);
+
+    const output = JSON.stringify([log.mock.calls, points]);
+
+    for (const secret of ['203.0.113.7', 'ana@example.com', 'token', 'secret', 'https', 'oglab.app.br', '?']) {
+      expect(output).not.toContain(secret);
+    }
+    // Exactly these fields, and nothing else.
+    expect(log.mock.calls).toEqual([
+      [{ type: 'probe', target: 'site-prod', up: false, status: 0, duration_ms: 0, error: 'TypeError' }],
+      [{ type: 'probe', target: 'site-beta', up: false, status: 0, duration_ms: 0, error: 'TypeError' }],
+      [{ type: 'probe', target: 'api-health', up: true, status: 200, duration_ms: 0, error: null }],
+    ]);
   });
 });
 

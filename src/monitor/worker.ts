@@ -1,4 +1,11 @@
-import { probe, writeProbeResult, type MetricsDataset, type ProbeResult, type ProbeTarget } from './probes.js';
+import {
+  probe,
+  writeProbeResult,
+  type MetricsDataset,
+  type ProbeResult,
+  type ProbeTarget,
+  type ProbeTargetName,
+} from './probes.js';
 
 /**
  * The `oglab-monitor` Worker (monitor/wrangler.jsonc, docs/monitoring.md).
@@ -54,9 +61,22 @@ export function probeTargets(env: MonitorBindings, fetcher: typeof fetch): Probe
   return targets;
 }
 
-/** Probes every target at once, then logs and stores each result. */
+const ALL_TARGETS: readonly ProbeTargetName[] = ['site-prod', 'site-beta', 'api-health'];
+
+/**
+ * Probes every target at once, then logs and stores each result. A target
+ * left out for a missing binding or URL is logged by name, so it never goes
+ * silently unwatched.
+ */
 export async function runProbes(env: MonitorBindings, fetcher: typeof fetch, now: () => number): Promise<ProbeResult[]> {
-  const results: ProbeResult[] = await Promise.all(probeTargets(env, fetcher).map((target) => probe(target, now)));
+  const targets: ProbeTarget[] = probeTargets(env, fetcher);
+  const skipped: ProbeTargetName[] = ALL_TARGETS.filter((name) => !targets.some((target) => target.name === name));
+
+  if (skipped.length > 0) {
+    console.warn({ type: 'probe-config', skipped });
+  }
+
+  const results: ProbeResult[] = await Promise.all(targets.map((target) => probe(target, now)));
 
   for (const result of results) {
     // An object, which Workers Logs indexes field by field.
