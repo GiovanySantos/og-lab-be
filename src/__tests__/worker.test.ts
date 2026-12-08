@@ -73,9 +73,11 @@ describe('the Worker entry', () => {
       limit: 20,
       windowMs: 300_000,
       maxKeys: 10_000,
+      atCap: 'refuse',
     });
 
     await expect(limiter?.take('203.0.113.7')).resolves.toEqual({ admitted: true });
-    expect(names).toEqual(['prod:signInPerAddress']);
+    expect(names).toEqual([expect.stringMatching(/^prod:signInPerAddress:[0-7]$/)]);
+    expect(rateStub.take).toHaveBeenCalledWith(expect.objectContaining({ limit: 20 }), expect.stringMatching(/^[0-9a-f]{64}$/));
   });
 });

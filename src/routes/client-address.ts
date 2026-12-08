@@ -9,7 +9,9 @@ const DOTTED_TAIL = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
  * address (`::ffff:0:0/96`), which `req.ip` gives for an IPv4 client
  * whenever the server listens on `::`, becomes its IPv4 address, both for
  * the limiter keys and for `Sb-Forwarded-For`. Any other IPv6 address keys
- * the limiters by its /64, and GoTrue gets it whole. `null` when there is no
+ * the limiters by its /56, the smallest prefix an ISP commonly hands one
+ * customer, so one subscriber cannot spread over 256 keys (M-1); GoTrue gets
+ * it whole. `null` when there is no
  * address to read.
  */
 export function clientAddressOf(ip: string | undefined): ClientAddress | null {
@@ -35,8 +37,10 @@ export function clientAddressOf(ip: string | undefined): ClientAddress | null {
     return { key: ipv4, forwarded: ipv4 };
   }
 
+  const prefix: number[] = groups.slice(0, 4).map((group, index) => (index === 3 ? group & 0xff00 : group));
+
   return {
-    key: `${groups.slice(0, 4).map((group) => group.toString(16)).join(':')}::/64`,
+    key: `${prefix.map((group) => group.toString(16)).join(':')}::/56`,
     forwarded: address,
   };
 }

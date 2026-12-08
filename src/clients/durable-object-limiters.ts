@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AccountAdmission } from '../domain/join-request.js';
 import type { Admission } from '../domain/limits.js';
 import type { AccountLimiterOptions } from './in-memory-account-limiter.js';
@@ -28,26 +29,47 @@ export interface ObjectNamespace<Id, Stub> {
   get(id: Id): Stub;
 }
 
+/** Each rate limiter of an environment is spread over this many Durable Objects (M-1). */
+export const LIMITER_SHARDS = 8;
+
 /**
- * The Workers runtime's limiters: one Durable Object per environment and
- * limiter (`prod:signInPerAddress`, `beta:joins`, …), so every isolate of
- * an environment shares one count and the two environments never share
- * one. A stub is opened per call, never kept across requests. A failed call
- * rejects, and the route answers 503 (fail closed).
+ * A limiter key as an object sees it: the SHA-256 of the key, in hex, so no
+ * address or e-mail is ever stored in a Durable Object (L-6), and the shard
+ * that holds it, from the hash's first four bytes.
+ */
+export function shardedKey(key: string, shards: number): { readonly hash: string; readonly shard: number } {
+  const digest: Buffer = createHash('sha256').update(key, 'utf8').digest();
+
+  return { hash: digest.toString('hex'), shard: digest.readUInt32BE(0) % shards };
+}
+
+/**
+ * The Workers runtime's limiters: each rate limiter of an environment is
+ * `shards` Durable Objects (`prod:signInPerAddress:0` … `:7`), and a key goes
+ * to the shard its hash picks, so every isolate of an environment shares one
+ * count per key, the two environments never share one, and the key cap of
+ * one object holds per shard (M-1). The join limiter is one object per
+ * environment (`beta:joins`). A stub is opened per call, never kept across
+ * requests. A failed call rejects, and the route answers 503 (fail closed).
  */
 export function durableObjectLimiters<RateId, JoinId>(
   environment: string,
   rates: ObjectNamespace<RateId, RateLimiterRpc>,
   joins: ObjectNamespace<JoinId, JoinLimiterRpc>,
+  shards: number = LIMITER_SHARDS,
 ): LimiterFactory {
   return {
     attempts: (name, rate) => {
-      const stub = (): RateLimiterRpc => rates.get(rates.idFromName(`${environment}:${name}`));
+      const call = <T>(key: string, method: (stub: RateLimiterRpc, hash: string) => Promise<T>): Promise<T> => {
+        const { hash, shard } = shardedKey(key, shards);
+
+        return method(rates.get(rates.idFromName(`${environment}:${name}:${String(shard)}`)), hash);
+      };
 
       return {
-        take: (key) => stub().take(rate, key),
-        check: (key) => stub().check(rate, key),
-        record: (key) => stub().record(rate, key),
+        take: (key) => call(key, (stub, hash) => stub.take(rate, hash)),
+        check: (key) => call(key, (stub, hash) => stub.check(rate, hash)),
+        record: (key) => call(key, (stub, hash) => stub.record(rate, hash)),
       };
     },
     joins: (options) => {

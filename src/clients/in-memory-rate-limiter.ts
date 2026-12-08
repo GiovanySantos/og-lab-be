@@ -5,8 +5,16 @@ export type RateLimit = {
   /** Attempts one key may make within the window. */
   readonly limit: number;
   readonly windowMs: number;
-  /** Keys the limiter holds at most; a new key past it is refused. */
+  /** Keys the limiter holds at most. */
   readonly maxKeys: number;
+  /**
+   * What a new key meets at the cap: `refuse` fails closed, for keys only an
+   * authenticated account can make (its id); `evict` drops the key whose
+   * newest attempt is oldest and admits the new one, for keys an anonymous
+   * caller chooses (an address, an e-mail), so filling the map can never
+   * refuse everyone else (M-1).
+   */
+  readonly atCap: 'refuse' | 'evict';
 };
 
 /** Told of every attempt the limiter stores, so a copy can outlive the process. */
@@ -20,10 +28,12 @@ export const MAX_LIMITER_KEYS = 10_000;
  * spec: lost on restart, correct for one process, T17). It keeps only the
  * times of each key's attempts within its window.
  *
- * At its key cap a new key is refused, fail closed (T18). The map keeps its
- * keys in the order of their newest attempt, so expiry walks it from the
- * oldest key and stops at the first one still in its window: no attempt
- * sweeps the whole map (M6).
+ * At its key cap a new key is refused, fail closed (T18), or, for a limiter
+ * whose keys an anonymous caller chooses, takes the place of the key whose
+ * newest attempt is oldest (M-1). The map keeps its keys in the order of
+ * their newest attempt, so expiry walks it from the oldest key and stops at
+ * the first one still in its window, and eviction drops its first key: no
+ * attempt sweeps the whole map (M6).
  *
  * Synchronous: on Node it serves the `AttemptLimiter` port through
  * `inProcessLimiters`; on Workers it runs inside a Durable Object, which
@@ -55,7 +65,9 @@ export class InMemoryRateLimiter {
     const times: number[] | undefined = this.current(key, now);
 
     if (times === undefined) {
-      return this.attempts.size >= this.rate.maxKeys ? this.refusedAtCap(now) : ADMITTED;
+      return this.attempts.size >= this.rate.maxKeys && this.rate.atCap === 'refuse'
+        ? this.refusedAtCap(now)
+        : ADMITTED;
     }
 
     const [oldest] = times;
@@ -75,6 +87,10 @@ export class InMemoryRateLimiter {
     const times: number[] | undefined = this.current(key, now);
 
     if (times === undefined) {
+      if (this.attempts.size >= this.rate.maxKeys && this.rate.atCap === 'evict') {
+        this.evictOldest();
+      }
+
       if (this.attempts.size < this.rate.maxKeys) {
         this.attempts.set(key, [now]);
         this.journal(key, now);
@@ -97,6 +113,14 @@ export class InMemoryRateLimiter {
       }
 
       this.attempts.delete(key);
+    }
+  }
+
+  /** Drops the key whose newest attempt is oldest: the map's first. */
+  private evictOldest(): void {
+    for (const [key] of this.attempts) {
+      this.attempts.delete(key);
+      return;
     }
   }
 

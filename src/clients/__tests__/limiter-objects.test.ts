@@ -30,7 +30,7 @@ function stateOf(database: DatabaseSync): DurableObjectState {
 }
 
 describe('RateLimiterObject', () => {
-  const rate = { limit: 2, windowMs: 60_000, maxKeys: 10 };
+  const rate = { limit: 2, windowMs: 60_000, maxKeys: 10, atCap: 'refuse' } as const;
   let database: DatabaseSync;
 
   beforeEach(() => {

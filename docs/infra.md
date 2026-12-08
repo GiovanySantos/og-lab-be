@@ -13,7 +13,7 @@ below were taken by the repository owner on 2026-12-07 and 2026-12-08.
 | 2026-12-07 | The header **`x-env-id`** picks the Supabase project: `prod` → project `oglab-prod`, `beta` → project `oglab-beta`, both in São Paulo (`sa-east-1`). A missing or unknown value answers 404 with no body; only `GET /health` works without it. |
 | 2026-12-07 | The backend deploys only through «Deploy main» (a push to `main` after CI): the migrations go to the beta database, then to the prod database, then the Worker is deployed. Migrations stay additive (expand/contract), since one backend version serves both databases. |
 | 2026-12-07 | The Node entry (`src/index.ts`) and a Docker image stay supported, so moving to a VPS later is only a deploy change. |
-| 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows), one per environment and limiter; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
+| 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows): each rate limiter of an environment over 8 shards picked by the SHA-256 of the key, the join limiter one per environment; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. |
 
 ## Architecture
@@ -29,7 +29,7 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: prod ─▶ Supabase oglab-prod (sa-east-1)
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            └─ Durable Objects RateLimiterObject, JoinLimiterObject
-                                              (named prod:<limiter> and beta:<limiter>)
+                                              (named prod:<limiter>:<shard 0-7>, beta:joins, …)
 ```
 
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
@@ -63,7 +63,7 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
 
 Either way, `src/routes/client-address.ts` then normalizes the address (an
 IPv4-mapped IPv6 address becomes IPv4; other IPv6 addresses key the limiters by
-their /64).
+their /56, the prefix an ISP commonly hands one customer).
 
 ## Variables
 
@@ -202,9 +202,36 @@ main moves («Deploy main»)
 |---|---|
 | 10 ms CPU per request (I/O wait does not count) | Most requests spend well under it: JSON, one ES256 verification, a few `fetch` calls. **Risk:** the first request of each isolate also builds the app (Express, both environments' compositions, parsing the 1,951-entry blocklist into a `Set`), which runs at module load and may exceed it on a cold start; Cloudflare allows startup work its own budget, but watch the Worker's CPU metrics after the first deploy. |
 | 128 MB memory per isolate | The bundle is about 1.4 MB (357 KB compressed, of the 3 MB the free plan allows); the limiters' state lives in Durable Objects, not in the isolate. |
-| 50 subrequests per request | A request makes at most a handful: GoTrue, a few PostgREST calls, the JWKS fetch when the key set is cold, and one Durable Object call per limiter it takes (a sign-in: up to three). The live class join, disabled, would add the Zoom calls. Well under the limit. |
-| Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh, «Sair», forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A small community stays far below; a busy staff panel or a brute-force attempt counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. |
+| 50 subrequests per request | A request makes at most a handful: GoTrue, a few PostgREST calls, the JWKS fetch when the key set is cold, and one Durable Object call per limiter step (a sign-in: up to five, three checks and, on a wrong password, two records). The live class join, disabled, would add the Zoom calls. Well under the limit. |
+| Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh with a cookie, «Sair» with a cookie or Bearer, forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A refresh with no cookie and a «Sair» with neither cookie nor Bearer answer before any limiter, so anonymous noise costs nothing there. A small community stays far below; a busy staff panel or a flood of sign-ins counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. The WAF rule and the alerts below keep an eye on it. |
 | Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. |
+
+### Edge rate limit and usage alerts
+
+The backend's own limits stop abuse per address, but each request they see
+still costs a Worker request and a Durable Object call. Two dashboard settings,
+both on the free plan, keep a flood away from those quotas. They are
+configured by hand, once, by the owner; nothing in this repository deploys
+them.
+
+1. **WAF rate limiting rule** on the `oglab.app.br` zone (Security › WAF ›
+   Rate limiting rules › Create rule; the free plan allows one rule):
+   - *If incoming requests match*: `starts_with(http.request.uri.path, "/session")`,
+     which covers `oglab.app.br` and `beta.oglab.app.br`;
+   - *With the same characteristics*: IP;
+   - *When rate exceeds*: 30 requests per 10 seconds (the free plan's only
+     period);
+   - *Then take action*: Block, for 10 seconds.
+
+   A person never comes near it (a sign-in, a refresh every few minutes, a
+   «Sair»); it only cuts off a script before it reaches the frontend Worker,
+   the binding and the limiters. Raise it if a shared address (a school
+   network behind one NAT) ever trips it.
+2. **Usage notifications** (Notifications › Add › *Usage Based Billing* or
+   the Workers and Durable Objects usage alerts the account offers): alert the
+   owner's e-mail when Workers requests pass 70,000 a day and when Durable
+   Objects requests or SQLite rows written pass 70,000 a day, so a flood is
+   seen before the 100,000 quota turns the session routes into 503s.
 
 ## Live class
 
