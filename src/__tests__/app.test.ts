@@ -1,6 +1,6 @@
 import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
-import { createApp } from '../app.js';
+import { createApp, loggable } from '../app.js';
 import { fixtures } from './support/contracts.js';
 import { settle } from './support/manual-clock.js';
 
@@ -191,5 +191,17 @@ describe('createApp', () => {
         ['[HTTP] request failed after the headers were sent: LateFailure'],
       ]);
     });
+  });
+});
+
+describe('loggable', () => {
+  it('drops CR, LF and every other control character, so a value cannot split a log entry', () => {
+    expect(loggable('/session\r\n[HTTP] prod GET /forged 200 1ms')).toBe('/session[HTTP] prod GET /forged 200 1ms');
+    expect(loggable('GET\u0000\t\u001b[31m\u007f\u0085\u009f')).toBe('GET[31m');
+  });
+
+  it('keeps an ordinary method and path', () => {
+    expect(loggable('POST')).toBe('POST');
+    expect(loggable('/admin/accounts/%0A%0D')).toBe('/admin/accounts/%0A%0D');
   });
 });

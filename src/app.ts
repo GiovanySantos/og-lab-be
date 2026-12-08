@@ -46,7 +46,7 @@ export function createApp(options: AppOptions = {}): Express {
 
       response.on('finish', () => {
         console.info(
-          `[HTTP] ${environmentOf(response)} ${request.method} ${path} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
+          `[HTTP] ${environmentOf(response)} ${loggable(request.method)} ${loggable(path)} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
         );
       });
 
@@ -73,6 +73,14 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(terminalErrorHandler);
 
   return app;
+}
+
+/**
+ * A request value as one log line: CR, LF and every other control character
+ * are dropped, so no value can forge or split a log entry.
+ */
+export function loggable(value: string): string {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
 }
 
 /**

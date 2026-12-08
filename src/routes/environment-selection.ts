@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import type { EnvironmentKey } from '../config.js';
 
 /**
  * The header the frontend Worker sets to `prod` or `beta` on every request it
@@ -8,16 +9,34 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 export const ENVIRONMENT_HEADER = 'x-env-id';
 
 export type EnvironmentSelection = {
-  /** Each accepted `x-env-id` value and the routers of its environment. */
-  readonly environments: ReadonlyMap<string, Router>;
+  /** The routers of each environment this app serves; absent keys answer 404. */
+  readonly environments: Readonly<Partial<Record<EnvironmentKey, Router>>>;
   /**
    * The environment of a request without the header: `local` in development,
    * `null` elsewhere, where such a request answers 404.
    */
-  readonly fallback: string | null;
+  readonly fallback: EnvironmentKey | null;
 };
 
-const selected = new WeakMap<Response, string>();
+const selected = new WeakMap<Response, EnvironmentKey>();
+
+/**
+ * The environment a header value names, from an explicit allowlist: the
+ * result is always one of the known keys, never the client's own string, so
+ * no value the client chooses selects the router that is called.
+ */
+export function environmentKeyOf(value: string): EnvironmentKey | null {
+  switch (value) {
+    case 'prod':
+      return 'prod';
+    case 'beta':
+      return 'beta';
+    case 'local':
+      return 'local';
+    default:
+      return null;
+  }
+}
 
 /**
  * Picks the request's environment from `x-env-id` and hands the request to
@@ -28,8 +47,9 @@ export function createEnvironmentRouter(selection: EnvironmentSelection): Router
   const router = Router();
 
   router.use((request: Request, response: Response, next: NextFunction): void => {
-    const id: string | null = request.get(ENVIRONMENT_HEADER) ?? selection.fallback;
-    const environment: Router | undefined = id === null ? undefined : selection.environments.get(id);
+    const header: string | undefined = request.get(ENVIRONMENT_HEADER);
+    const id: EnvironmentKey | null = header === undefined ? selection.fallback : environmentKeyOf(header);
+    const environment: Router | undefined = id === null ? undefined : selection.environments[id];
 
     if (id === null || environment === undefined) {
       next();

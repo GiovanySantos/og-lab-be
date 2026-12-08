@@ -26,7 +26,7 @@ export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY'] as const;
 export const ENVIRONMENT_IDS = ['prod', 'beta'] as const;
 
 /** The one environment of a development run, against the local Supabase stack. */
-export const LOCAL_ENVIRONMENT = 'local';
+export const LOCAL_ENVIRONMENT = 'local' as const;
 
 /**
  * The variables each environment sets for itself, suffixed `_PROD` or
@@ -36,6 +36,8 @@ export const LOCAL_ENVIRONMENT = 'local';
 export const PER_ENVIRONMENT_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ORIGIN'] as const;
 
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
+/** Every environment the app can serve: `prod`, `beta`, or `local` in development. */
+export type EnvironmentKey = EnvironmentId | typeof LOCAL_ENVIRONMENT;
 export type LiveClassVariable = (typeof LIVE_CLASS_VARIABLES)[number];
 export type SessionVariable = (typeof SESSION_VARIABLES)[number];
 
@@ -245,7 +247,7 @@ function parseOrigin(value: string): URL | null {
 
 export type EnvironmentConfiguration = {
   /** `prod`, `beta`, or `local` in development. */
-  readonly id: string;
+  readonly id: EnvironmentKey;
   readonly live: LiveConfiguration;
   readonly session: SessionConfiguration;
 };

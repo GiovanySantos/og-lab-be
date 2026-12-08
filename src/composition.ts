@@ -16,6 +16,7 @@ import {
   readApplicationConfiguration,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
+  type EnvironmentKey,
   type LiveConfiguration,
   type SessionConfiguration,
   type SupabaseSettings,
@@ -340,17 +341,17 @@ export function composeApplication(
     console.warn(`[config] ${name} is missing or invalid; the routes that need it answer 503.`);
   }
 
-  const environments = new Map<string, Router>();
+  const environments: Partial<Record<EnvironmentKey, Router>> = {};
 
   for (const entry of configuration.environments) {
-    environments.set(entry.id, composeEnvironment(entry, infrastructure));
+    environments[entry.id] = composeEnvironment(entry, infrastructure);
   }
 
-  const local: Router | undefined = environments.get(LOCAL_ENVIRONMENT);
+  const local: Router | undefined = environments[LOCAL_ENVIRONMENT];
 
   if (local !== undefined) {
     for (const id of ENVIRONMENT_IDS) {
-      environments.set(id, local);
+      environments[id] = local;
     }
   }
 
