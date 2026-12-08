@@ -51,6 +51,7 @@ export type AdminBodyName =
   | 'self'
   | 'stale'
   | 'systemRole'
+  | 'targetIsAdmin'
   | 'unavailable';
 
 /** The fixed error bodies of contracts/admin/v1. */
@@ -77,6 +78,8 @@ export const ADMIN_BODIES: Readonly<Record<AdminBodyName, ErrorBody>> = {
   stale: { error: 'The role set changed since it was read.' },
   /** system-role.json */
   systemRole: { error: 'The system role cannot be renamed or deleted.' },
+  /** target-is-admin.json */
+  targetIsAdmin: { error: 'This action cannot target another admin account.' },
   /** unavailable.json */
   unavailable: { error: 'Staff area is temporarily unavailable.' },
 };

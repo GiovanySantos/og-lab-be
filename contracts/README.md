@@ -16,7 +16,8 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   routes (`3811a9c`, "Add the session and staff contracts and retire the
   GoTrue fixtures").
 - `admin/v1/`: the whole folder, its `README.md` included, for the `/admin`
-  routes (`3811a9c`).
+  routes (`3811a9c`); `target-is-admin.json` and the `README.md` again from
+  og-lab-fe `PENDING` (security audit L-3).
 - The `README.md` of `live/v1/`, `session/v1/` and `admin/v1/` again from
   `c1e19fa`, their current wording in og-lab-fe: they point at the auth layer
   spec in og-lab-fe's history and say both copies stay byte-identical.

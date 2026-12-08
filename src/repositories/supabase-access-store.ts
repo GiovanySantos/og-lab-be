@@ -18,7 +18,7 @@ import {
 import type { Deadline } from '../domain/time.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the access functions raise for a refusal (20261130120500). */
+/** The SQLSTATEs the access functions raise for a refusal (20261130120500, 20261208120100). */
 const REFUSALS: ReadonlyMap<string, AdminRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
@@ -29,6 +29,7 @@ const REFUSALS: ReadonlyMap<string, AdminRefusal> = new Map([
   ['OGA07', 'name-taken'],
   ['OGA08', 'system-role'],
   ['OGA09', 'role-guards-live'],
+  ['OGA10', 'target-is-admin'],
 ]);
 
 /** Calls a database function through PostgREST's `/rpc` with named arguments. */

@@ -121,6 +121,14 @@ and 60 writes per minute per account. New accounts and resets get a 16-character
 temporary password shown once, valid 7 days, with a forced change at the next
 sign-in. Every change writes one row to `access_audit_log`.
 
+No admin acts on another admin: deactivating, resetting the password of, or
+removing `admin` from an account that holds `admin` answers 409
+`target-is-admin.json` (SQLSTATE `OGA10`, checked in the domain and again in the
+database). Only the operator, with direct SQL, may do those to an admin. An
+admin may drop their own `admin` role only while another admin who can sign
+in remains: active, with no pending change or an unexpired one, and neither
+banned nor deleted at GoTrue (`last-admin.json` otherwise).
+
 The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
 on an existing account (see the script's header): it registers the account
 if it has no `account_status` row, grants `admin` and arms the forced change.

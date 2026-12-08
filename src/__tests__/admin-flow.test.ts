@@ -249,6 +249,7 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
 
     expect(response.body).toMatchObject({ account: { id: ANA, status: 'inactive' } });
     expect(adminCalls()).toEqual([
+      'POST /rest/v1/rpc/admin_get_account',
       'POST /rest/v1/rpc/admin_set_active',
       `PUT /auth/v1/admin/users/${ANA}`,
       'POST /rest/v1/rpc/admin_set_active',
@@ -277,6 +278,41 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     expectErrorFixture(await staff('post', `/admin/accounts/${ADMIN}/deactivate`, token).send({}), fixtures.adminSelf);
     expectErrorFixture(await staff('post', `/admin/accounts/${ADMIN}/password-reset`, token).send({}), fixtures.adminSelf);
     expect(adminCalls()).toEqual([]);
+  });
+
+  it('refuses to deactivate, reset or demote another admin with 409 target-is-admin.json, before GoTrue (L-3)', async () => {
+    const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+    const carol = '7d2e4b61-3c5a-4f8e-a1b9-0e6f2d4c8a13';
+
+    fake.addUser({ id: carol, email: 'carol.admin@example.com', password: ADMIN_PASSWORD, displayName: 'Carol Admin', roles: [ADMIN_ROLE] });
+    fake.journal.length = 0;
+
+    expectErrorFixture(await staff('post', `/admin/accounts/${carol}/deactivate`, token).send({}), fixtures.adminTargetIsAdmin);
+    expectErrorFixture(await staff('post', `/admin/accounts/${carol}/password-reset`, token).send({}), fixtures.adminTargetIsAdmin);
+    expectErrorFixture(
+      await staff('put', `/admin/accounts/${carol}/roles`, token).send({ roleIds: [], expectedRoleIds: [ADMIN_ROLE] }),
+      fixtures.adminTargetIsAdmin,
+    );
+    expect(adminCalls()).toEqual([
+      'POST /rest/v1/rpc/admin_get_account',
+      'POST /rest/v1/rpc/admin_get_account',
+      'POST /rest/v1/rpc/admin_get_account',
+    ]);
+    expect(fake.users.get(carol)?.banned).toBe(false);
+
+    await staff('put', `/admin/accounts/${carol}/roles`, token)
+      .send({ roleIds: [ADMIN_ROLE, COHORT], expectedRoleIds: [ADMIN_ROLE] })
+      .expect(200);
+    await staff('post', `/admin/accounts/${carol}/reactivate`, token).send({}).expect(200);
+  });
+
+  it('reads no target before the admin\'s own role change, which the database\'s last-admin rule keeps', async () => {
+    const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+
+    await staff('put', `/admin/accounts/${ADMIN}/roles`, token)
+      .send({ roleIds: [], expectedRoleIds: [ADMIN_ROLE] })
+      .expect(200);
+    expect(adminCalls()).toEqual(['POST /rest/v1/rpc/admin_set_account_roles']);
   });
 
   it('reactivates: the unban first, every time; the old session stays dead (criterion 23, L10)', async () => {
@@ -322,6 +358,7 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     expect(reset.text).toBe(JSON.stringify({ temporaryPassword }));
     expect(temporaryPassword).toMatch(TEMPORARY);
     expect(adminCalls()).toEqual([
+      'POST /rest/v1/rpc/admin_get_account',
       'POST /rest/v1/rpc/admin_prepare_password_reset',
       `PUT /auth/v1/admin/users/${ANA}`,
       'POST /rest/v1/rpc/admin_confirm_password_reset',
