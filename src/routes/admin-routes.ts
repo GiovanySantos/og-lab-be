@@ -63,6 +63,7 @@ const REFUSED: Readonly<Record<AdminRefusal, { readonly status: number; readonly
   forbidden: { status: 403, body: 'forbidden' },
   'not-found': { status: 404, body: 'notFound' },
   self: { status: 409, body: 'self' },
+  'target-is-admin': { status: 409, body: 'targetIsAdmin' },
   'last-admin': { status: 409, body: 'lastAdmin' },
   stale: { status: 409, body: 'stale' },
   'invalid-input': { status: 400, body: 'invalidInput' },

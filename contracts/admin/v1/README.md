@@ -40,10 +40,10 @@ Inputs (L5, L7, N11), checked before any store or GoTrue call; anything else get
 | `GET /admin/accounts` | `accounts.default.json`, `accounts.empty.json` (200) | |
 | `POST /admin/accounts` | `account-create.default.json` (201) | `email-taken.json` (409) |
 | `PATCH /admin/accounts/{id}` | `account.default.json` (200) | |
-| `POST /admin/accounts/{id}/deactivate` | `account.default.json` | `self.json`, `last-admin.json` (409) |
+| `POST /admin/accounts/{id}/deactivate` | `account.default.json` | `self.json`, `target-is-admin.json`, `last-admin.json` (409) |
 | `POST /admin/accounts/{id}/reactivate` | `account.default.json` | |
-| `POST /admin/accounts/{id}/password-reset` | `password-reset.default.json` (200) | `self.json` |
-| `PUT /admin/accounts/{id}/roles` | `account.default.json` | `last-admin.json`, `stale.json` (409) |
+| `POST /admin/accounts/{id}/password-reset` | `password-reset.default.json` (200) | `self.json`, `target-is-admin.json` |
+| `PUT /admin/accounts/{id}/roles` | `account.default.json` | `target-is-admin.json`, `last-admin.json`, `stale.json` (409) |
 | `GET /admin/roles` | `roles.default.json` (200) | |
 | `POST /admin/roles` | `role-create.default.json` (201) | `name-taken.json` (409) |
 | `PATCH /admin/roles/{id}` | `role.default.json` (200) | `name-taken.json`, `system-role.json` (409) |
@@ -86,3 +86,4 @@ Where the spec leaves a choice, the contract takes the reading that fails closed
 9. **`Retry-After`** is a positive whole number of seconds written in digits, never `0` and never an HTTP date; the fixture's `60` is an example.
 10. **Exact keys.** Each body has exactly the keys above; a missing or extra key or a wrong type makes it off-contract in the app's validator.
 11. **The same people as the session contract.** Ana Souza is a student holding «Turma 2026»; Bruno Lima holds `admin`; Carla Mendes is inactive; the account of `daniel.rocha@example.com` was created outside the panel, has no name and no `account_status` row.
+12. **No admin acts on another admin.** Deactivating, resetting the password of, or removing the `admin` role from an account that holds `admin`, other than the signed-in one, answers `target-is-admin.json`; only the operator, with direct SQL, may do these to an admin. `self.json` still wins for the signed-in account, and an admin may still drop their own `admin` role while another admin who can sign in remains (`last-admin.json` otherwise). Reactivating or renaming an admin, and adding roles to one, stay allowed.

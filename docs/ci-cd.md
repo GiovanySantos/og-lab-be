@@ -40,8 +40,8 @@ they need the local Supabase stack running and are run with
 | `ci.yml` | Dependency review | Pull requests only: refuses a new dependency with a moderate or worse advisory |
 | `ci.yml` | CI passed | Passes only when every other job passed or was skipped: the check the `dev` ruleset requires |
 | `codeql.yml` | CodeQL | Static security analysis of the TypeScript and of the workflows, also weekly |
-| `deploy-main.yml` | Deploy main | Run by hand from `dev`: fast-forwards `main` to `dev`'s last commit once it passed CI |
-| `deploy-cloudflare.yml` | Deploy Cloudflare | On every push to `main`: waits for «CI passed» on the commit, bundles the Worker with no secret, then, in the `production` environment, applies the migrations to beta and prod and deploys the Worker `oglab-api` with its secrets |
+| `deploy-main.yml` | Deploy main | Run by hand from `dev`: fast-forwards `main` to `dev`'s last commit once it passed CI (every «CI passed» check run of the GitHub Actions app, `app_id=15368`, finished green) |
+| `deploy-cloudflare.yml` | Deploy Cloudflare | On every push to `main`: waits for every «CI passed» check run of the GitHub Actions app on the commit, bundles the Worker with no secret, then, in the `production` environment, applies the migrations to beta and prod and deploys the Worker `oglab-api` with its secrets |
 
 `ci.yml` and `codeql.yml` run on every pull request, forks included, and on
 pushes to `dev` and `main`, with the Node version of `.nvmrc`, a read-only

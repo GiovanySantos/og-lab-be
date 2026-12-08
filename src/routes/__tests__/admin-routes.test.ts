@@ -187,6 +187,7 @@ describe('contract bodies (admin v1)', () => {
       self: fixtures.adminSelf.body,
       stale: fixtures.adminStale.body,
       systemRole: fixtures.adminSystemRole.body,
+      targetIsAdmin: fixtures.adminTargetIsAdmin.body,
       unavailable: fixtures.adminUnavailable.body,
     });
   });
@@ -277,6 +278,7 @@ describe('refusals', () => {
     { refusal: 'name-taken', fixture: fixtures.adminNameTaken },
     { refusal: 'system-role', fixture: fixtures.adminSystemRole },
     { refusal: 'role-guards-live', fixture: fixtures.adminRoleGuardsLive },
+    { refusal: 'target-is-admin', fixture: fixtures.adminTargetIsAdmin },
     { refusal: 'email-taken', fixture: fixtures.adminEmailTaken },
   ])('answers $refusal with its fixture on every route', async ({ refusal, fixture }) => {
     const admin = doubles();

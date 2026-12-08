@@ -7,7 +7,10 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   class v1 contract"; the `README.md` again from `3811a9c`, which adds the
   per-account access rule).
 - `academy/v1/live-classes.*.json`: the academy v1 fixtures for
-  `GET /academy/live-classes` (`895efa5`).
+  `GET /academy/live-classes` (`895efa5`), and `academy/v1/README.md`, which
+  records that every `/academy` route answers the 403 of a pending password
+  change after its 401 checks (`3955493`, og-lab-fe PR #24, security audit).
+  The `courses.*` fixtures are not copied: no backend route serves them yet.
 - `auth/v1/unauthorized.json`: the 401 body every authenticated route reuses
   (`895efa5`), and `auth/v1/password-change-required.json`, the 403 every
   authenticated route outside `/session` answers while a password change is
@@ -16,7 +19,9 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   routes (`3811a9c`, "Add the session and staff contracts and retire the
   GoTrue fixtures").
 - `admin/v1/`: the whole folder, its `README.md` included, for the `/admin`
-  routes (`3811a9c`).
+  routes (`3811a9c`); `target-is-admin.json` and the `README.md` again from
+  og-lab-fe `3955493` ("Refuse admin actions on another admin, and write down
+  the academy 403", og-lab-fe PR #24; security audit L-3).
 - The `README.md` of `live/v1/`, `session/v1/` and `admin/v1/` again from
   `c1e19fa`, their current wording in og-lab-fe: they point at the auth layer
   spec in og-lab-fe's history and say both copies stay byte-identical.

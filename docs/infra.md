@@ -14,7 +14,7 @@ below were taken by the repository owner on 2026-12-07 and 2026-12-08.
 | 2026-12-07 | The backend deploys only through «Deploy main» (a push to `main` after CI): the migrations go to the beta database, then to the prod database, then the Worker is deployed. Migrations stay additive (expand/contract), since one backend version serves both databases. |
 | 2026-12-07 | The Node entry (`src/index.ts`) and a Docker image stay supported, so moving to a VPS later is only a deploy change. |
 | 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows): each rate limiter of an environment over 8 shards picked by the SHA-256 of the key, the join limiter one per environment; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
-| 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. |
+| 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
 
 ## Architecture
 
@@ -47,6 +47,13 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
   one project is refused by the other), its `APP_ORIGIN` check and its
   limiters. `src/routes/environment-selection.ts` hands each request to the
   environment its `x-env-id` names.
+- **Workers observability (security audit L-4).** `wrangler.jsonc` keeps
+  console logs (`observability.logs.enabled`) and turns off invocation logs
+  (`invocation_logs: false`). An invocation log records the full request URL,
+  and the staff list's `?search=` can carry an e-mail. The pinned wrangler
+  (DD-008) has no option to redact a query string, so turning the logs off is
+  the only way to keep it out. The app's own request lines, below, already
+  hold the path alone.
 - Every request log line names the environment (`[HTTP] prod POST /session
   200 12ms`, `-` when none was selected, so an unknown header value is never
   logged), and the session and staff use cases prefix their lines with it
@@ -79,7 +86,7 @@ the other environment keeps working.
 |---|---|---|---|
 | `SUPABASE_URL_PROD` / `SUPABASE_URL_BETA` | `https://<oglab-prod ref>.supabase.co` | `https://<oglab-beta ref>.supabase.co` | Supabase › project › **Connect** (or Settings › API): the project URL, with no trailing slash. |
 | `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | Supabase › Settings › **API Keys** › Secret keys. A legacy `service_role` JWT is refused. |
-| `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | Fixed; written in the deploy workflow, not a secret. |
+| `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
 
 ### Shared
 
@@ -119,17 +126,41 @@ The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*` and
 `APP_ORIGIN_*`. Secrets left out are not deleted from the Worker.
 
+### Variables of the GitHub `production` environment
+
+| Variable | Value |
+|---|---|
+| `APP_ORIGIN_PROD` | `https://oglab.app.br` |
+| `APP_ORIGIN_BETA` | `https://beta.oglab.app.br` |
+
+Settings › Environments › `production` › Environment variables › Add
+variable. **Create both before merging the change that reads them
+(2026-12-08)**; until then the next «Deploy Cloudflare» stops before it
+deploys anything.
+
 ## One-time steps before the first «Deploy main»
 
 1. **Supabase projects.** Create `oglab-prod` and `oglab-beta` in São Paulo
    (`sa-east-1`) on the free plan. Do not enable Branching or the GitHub
    integration, and never run `supabase config push` (see the architecture
    instructions). Note each project's URL, secret key and session pooler
-   connection string.
+   connection string. Then set Auth in **each** project by hand, in the
+   dashboard (`supabase/config.toml` configures only the local stack):
+
+   | Setting | Where | Value |
+   |---|---|---|
+   | Sign-ups | Authentication › Sign In / Providers › *Allow new users to sign up* | Off: only the staff panel creates accounts |
+   | Anonymous sign-ins | Authentication › Sign In / Providers › *Allow anonymous sign-ins* | Off |
+   | Minimum password length | Authentication › Sign In / Providers › Email › *Minimum password length* | 15 |
+   | Secure email change | Authentication › Sign In / Providers › Email › *Secure email change* | On |
+   | Legacy API keys | Settings › API Keys › *Legacy API keys* | Disabled: the backend uses `sb_secret_…` alone and refuses a `service_role` JWT |
+   | JWT signing key | Settings › JWT Keys | An ECC (P-256) key as the current key, so tokens are ES256 and verified against the JWKS; the legacy HS256 secret revoked once no token signed with it is live |
+
 2. **GitHub environment `production`.** Settings › Environments › New
    environment `production`; under *Deployment branches and tags*, choose
    *Selected branches and tags* and add `main` alone. Add the eight secrets
-   above as environment secrets (not repository secrets). Required reviewers
+   above as environment secrets (not repository secrets), and the two
+   `APP_ORIGIN_*` variables as environment variables. Required reviewers
    are optional.
 3. **Cloudflare API token.** My Profile › API Tokens › Create token › Custom:
    *Account › Workers Scripts › Edit*, account resources: the OG Lab account
@@ -137,8 +168,8 @@ The workflow uploads the Worker secrets with each version (`wrangler deploy
 4. **First «Deploy main».** It applies every migration to beta and prod and
    creates the Worker `oglab-api` with its Durable Objects. Nothing reaches it
    until the frontend binds it.
-5. **First admin, in each project.** After the migrations, sign up the
-   account (or create it in Supabase › Authentication › Users), then run
+5. **First admin, in each project.** After the migrations, create the user
+   in Supabase › Authentication › Users › *Add user* (sign-ups are off), then run
    `supabase/scripts/grant-first-admin.sql` once per project: in the project's
    SQL editor, replacing `:'email'` with the quoted address, or with `psql`
    over the session pooler connection string:
@@ -252,8 +283,15 @@ in a Durable Object (`JoinLimiterObject`, memory only: its window is one
 minute and a join in flight lasts at most 15 s, and a lost release is freed at
 the deadline), but the join queue and the Zoom circuit breaker are per isolate,
 so their caps multiply with the isolates. Before enabling it on Workers,
-decide whether they move to a Durable Object too, whether beta gets its own
-Zoom account, and upload the Zoom secrets.
+decide whether they move to a Durable Object too, and upload the Zoom secrets.
+
+**Before enabling it (security audit L-5):** prod and beta must each get
+their own Zoom credentials (Server-to-Server OAuth and Meeting SDK apps) and
+their own `ZOOM_REGISTRANT_ID_KEY`. Sharing them would let a beta account
+register in, or be correlated with, prod meetings, and a leaked beta key would
+expose prod's pseudonyms. The `ZOOM_*` variables would then become per
+environment (suffixed `_PROD` and `_BETA`, like the Supabase set), a code
+change to make together with enabling the feature.
 
 ## Node and Docker
 

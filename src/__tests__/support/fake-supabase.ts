@@ -4,6 +4,7 @@ import { importJWK, jwtVerify, SignJWT } from 'jose';
 import { asObject, type JsonObject, type JsonValue } from '../../clients/json.js';
 import type { ManualClock } from './manual-clock.js';
 import { parseJson, sendJson, type RecordedRequest, type StandInServer } from './stand-in-server.js';
+import { ADMIN_ROLE_ID } from '../../domain/students.js';
 import { TEST_KID, type SigningKeys } from './supabase-tokens.js';
 
 export const ADMIN_ROLE = '00000000-0000-4000-8000-000000000001';
@@ -118,6 +119,10 @@ export class FakeSupabase {
 
   public rowsOf(userId: string): FakeRow[] {
     return [...this.registry.values()].filter((row) => row.userId === userId);
+  }
+
+  public holdsAdmin(userId: string): boolean {
+    return this.userRoles.has(`${userId}|${ADMIN_ROLE_ID}`);
   }
 
   public roleIdsOf(userId: string): string[] {
@@ -568,6 +573,10 @@ export class FakeSupabase {
             return refusal('OGA03');
           }
 
+          if (this.holdsAdmin(user)) {
+            return refusal('OGA10');
+          }
+
           if (status?.active === true) {
             status.active = false;
             audit('account_deactivated', { target: user });
@@ -596,6 +605,10 @@ export class FakeSupabase {
           return refusal('OGA03');
         }
 
+        if (this.holdsAdmin(user)) {
+          return refusal('OGA10');
+        }
+
         const status: FakeStatus = this.status.get(user) ?? { active: false, mustChange: false, expiresAt: null };
 
         this.status.set(user, status);
@@ -616,6 +629,10 @@ export class FakeSupabase {
       }
       case 'admin_confirm_password_reset': {
         const status: FakeStatus | undefined = this.status.get(user);
+
+        if (user !== actor && this.holdsAdmin(user)) {
+          return refusal('OGA10');
+        }
 
         if (status?.mustChange !== true) {
           return { status: 400, body: { code: 'P0001' } };
@@ -640,6 +657,10 @@ export class FakeSupabase {
 
         if (!sameSet(current, expected)) {
           return refusal('OGA05');
+        }
+
+        if (user !== actor && current.includes(ADMIN_ROLE_ID) && !ids.includes(ADMIN_ROLE_ID)) {
+          return refusal('OGA10');
         }
 
         if (sameSet(current, ids)) {

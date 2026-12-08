@@ -556,6 +556,77 @@ describe('AccountAdministration accounts', () => {
     });
   });
 
+  describe('another admin as the target (L-3)', () => {
+    const OTHER_ADMIN: Account = { ...ACCOUNT, roleIds: [ADMIN_ROLE_ID] };
+
+    it('refuses to deactivate another admin, read from the database, before any write or ban', async () => {
+      const s = subject();
+      const deadline = fixedDeadline();
+      s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
+
+      await expect(s.administration.deactivate(ADMIN, TARGET, deadline)).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      expect(s.store.getAccount).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+      expect(s.store.setActive).not.toHaveBeenCalled();
+      expect(s.directory.ban).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reset another admin\'s password, so no temporary password reaches this admin', async () => {
+      const s = subject();
+      s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
+
+      await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      expect(s.store.preparePasswordReset).not.toHaveBeenCalled();
+      expect(s.directory.setPassword).not.toHaveBeenCalled();
+    });
+
+    it('refuses a role set that removes admin from another admin, and allows one that keeps it', async () => {
+      const s = subject();
+      const deadline = fixedDeadline();
+      s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
+
+      await expect(
+        s.administration.setAccountRoles(ADMIN, TARGET, [COHORT_ROLE_ID], [ADMIN_ROLE_ID], deadline),
+      ).resolves.toEqual({ kind: 'refused', refusal: 'target-is-admin' });
+      expect(s.store.setAccountRoles).not.toHaveBeenCalled();
+
+      await s.administration.setAccountRoles(ADMIN, TARGET, [ADMIN_ROLE_ID, COHORT_ROLE_ID], [ADMIN_ROLE_ID], deadline);
+      expect(s.store.setAccountRoles).toHaveBeenCalledTimes(1);
+      expect(s.store.getAccount).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads no target for the admin\'s own roles: the database\'s last-admin rule decides', async () => {
+      const s = subject();
+      s.store.setAccountRoles.mockRejectedValue(new AccessRefusedError('last-admin'));
+
+      await expect(s.administration.setAccountRoles(ADMIN, ADMIN.id, [], [ADMIN_ROLE_ID], fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'last-admin',
+      });
+      expect(s.store.getAccount).not.toHaveBeenCalled();
+    });
+
+    it('passes on the database\'s own target-is-admin and not-found refusals', async () => {
+      const s = subject();
+      s.store.setActive.mockRejectedValueOnce(new AccessRefusedError('target-is-admin'));
+      s.store.getAccount.mockResolvedValueOnce(ACCOUNT).mockRejectedValueOnce(new AccessRefusedError('not-found'));
+
+      await expect(s.administration.deactivate(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'not-found',
+      });
+    });
+  });
+
   it('throws any other failure, so the route answers 503', async () => {
     const s = subject();
     const failure = new Error('database down');

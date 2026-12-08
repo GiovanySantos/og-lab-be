@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/accounts/{id}/deactivate, POST /admin/accounts/{id}/password-reset, PUT /admin/accounts/{id}/roles",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This action cannot target another admin account."
+  }
+}

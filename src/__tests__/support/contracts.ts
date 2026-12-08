@@ -24,6 +24,7 @@ import adminRoles from '../../../contracts/admin/v1/roles.default.json';
 import adminSelf from '../../../contracts/admin/v1/self.json';
 import adminStale from '../../../contracts/admin/v1/stale.json';
 import adminSystemRole from '../../../contracts/admin/v1/system-role.json';
+import adminTargetIsAdmin from '../../../contracts/admin/v1/target-is-admin.json';
 import adminUnavailable from '../../../contracts/admin/v1/unavailable.json';
 import passwordChangeRequired from '../../../contracts/auth/v1/password-change-required.json';
 import unauthorized from '../../../contracts/auth/v1/unauthorized.json';
@@ -99,6 +100,7 @@ export const fixtures = {
   adminSelf,
   adminStale,
   adminSystemRole,
+  adminTargetIsAdmin,
   adminUnavailable,
 };
 

@@ -620,6 +620,9 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       const carla = fake.addUser({ email: 'carla.mendes@example.com', password: 'a senha da carla nos testes', roles: [ADMIN_ROLE] });
       const resetPassword = 'Zr8mPq2vLx6tNc4K';
 
+      // Only an account without the admin role can be reset by another admin (L-3).
+      fake.userRoles.delete(`${BRUNO}|${ADMIN_ROLE}`);
+
       // A reset runs between GoTrue's 200 and the database call.
       fake.override = (recorded) => {
         const bruno = fake.users.get(BRUNO);

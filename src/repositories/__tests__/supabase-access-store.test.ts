@@ -365,6 +365,7 @@ describe('SupabaseAccessStore as the staff panel\'s functions', () => {
     ['OGA07', 'name-taken'],
     ['OGA08', 'system-role'],
     ['OGA09', 'role-guards-live'],
+    ['OGA10', 'target-is-admin'],
   ])('turns the SQLSTATE %s into the refusal %s', async (code, refusal) => {
     const store = new SupabaseAccessStore({ rpc: () => Promise.reject(new SupabaseRestError(400, code)) });
     const pending = store.getAccount(USER, USER, fixedDeadline());
