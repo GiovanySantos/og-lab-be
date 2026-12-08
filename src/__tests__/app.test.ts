@@ -129,7 +129,7 @@ describe('createApp', () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const router = Router();
     router.post('/session/:id', (request: Request, response: Response) => {
-      response.status(401).json({ seen: request.params.id });
+      response.status(401).json({ seen: request.params['id'] });
     });
     router.get('/admin/accounts', () => {
       throw new Error('ana@example.com 203.0.113.7 secret-token');
