@@ -150,7 +150,9 @@ jobs:
             --db-url 'postgresql://postgres:unused@127.0.0.1:9/postgres' 2>&1)
           set -e
           echo "$output"
-          grep -q '"code":"DbConnectError"' <<< "$output"
+          # The CLI prints JSON or plain text depending on its environment;
+          # this message appears in both.
+          grep -q 'failed to connect to postgres' <<< "$output"
 
   docker:
     name: Docker image

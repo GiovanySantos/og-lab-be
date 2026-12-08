@@ -35,7 +35,7 @@ they need the local Supabase stack running and are run with
 | `ci.yml` | Lint, Typecheck, Tests and coverage, Build | The pipeline's `npm run lint`, `npm run typecheck`, `npm test -- --ci` (100% coverage) and `npm run build`, one job each |
 | `ci.yml` | Dependency audit | `npm audit --audit-level=moderate` of both lockfiles, as in the pipeline |
 | `ci.yml` | Worker bundle | `npm ci --prefix deploy`, then `wrangler deploy --dry-run`: bundles `src/worker.ts` with `wrangler.jsonc`, without credentials, and prints the compressed size |
-| `ci.yml` | Supabase CLI config | Runs the deploy's `supabase db push` (with `--dry-run`) against an address where nothing listens and requires it to fail only at the connection, so a `supabase/config.toml` the CLI cannot load fails in CI rather than on `main` |
+| `ci.yml` | Supabase CLI config | Runs the deploy's `supabase db push` (with `--dry-run`) against an address where nothing listens and requires it to fail only at the connection («failed to connect to postgres»), so a `supabase/config.toml` the CLI cannot load fails in CI rather than on `main` |
 | `ci.yml` | Docker image | Builds the `Dockerfile`, starts it with no variable and checks that `/health` answers, the container turns healthy and runs as `node` |
 | `ci.yml` | Dependency review | Pull requests only: refuses a new dependency with a moderate or worse advisory |
 | `ci.yml` | CI passed | Passes only when every other job passed or was skipped: the check the `dev` ruleset requires |
