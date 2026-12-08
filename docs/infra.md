@@ -258,7 +258,7 @@ main moves («Deploy main»)
 | Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh with a cookie, «Sair» with a cookie or Bearer, forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A refresh with no cookie and a «Sair» with neither cookie nor Bearer answer before any limiter, so anonymous noise costs nothing there. A small community stays far below; a busy staff panel or a flood of sign-ins counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. The WAF rule and the alerts below keep an eye on it. |
 | Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. `oglab-monitor` adds 288 cron invocations and 288 `/health` requests a day; its probes of the sites hit static assets, which are free. |
 | Cron Triggers on the free plan: 5 per account | `oglab-monitor` uses 1. |
-| Workers Analytics Engine on the free plan: 100,000 data points written and 10,000 SQL queries a day, kept 3 months | `oglab-monitor` writes 864 a day. |
+| Workers Analytics Engine on the free plan: 100,000 data points written and 10,000 SQL queries a day, kept 3 months | One data point per `oglab-api` request (`METRICS`, dataset `oglab_requests`), so bounded by the requests above, plus the 864 a day `oglab-monitor` writes; see [monitoring.md](monitoring.md). |
 
 ### Edge rate limit and usage alerts
 

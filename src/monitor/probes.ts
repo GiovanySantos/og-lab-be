@@ -1,3 +1,5 @@
+import type { AnalyticsEngineDataset } from '../clients/analytics-engine.js';
+
 /**
  * The availability probes of `oglab-monitor` (docs/monitoring.md,
  * «Availability»). Each probe makes one request and reduces it to a result
@@ -25,14 +27,8 @@ export type ProbeResult = {
   readonly error: string | null;
 };
 
-/** The part of a Workers Analytics Engine dataset binding a probe writes to. */
-export type MetricsDataset = {
-  writeDataPoint(point: {
-    readonly indexes?: readonly string[];
-    readonly blobs?: readonly string[];
-    readonly doubles?: readonly number[];
-  }): void;
-};
+/** The part of a Workers Analytics Engine dataset binding a probe writes to, as oglab-api's. */
+export type MetricsDataset = AnalyticsEngineDataset;
 
 /** A probe's budget: well under a five-minute cron interval, far over a healthy answer. */
 export const PROBE_TIMEOUT_MS = 10_000;

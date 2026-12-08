@@ -76,10 +76,101 @@ with the filters `$workers.scriptName = oglab-api` and `type = request`.
 
 Set the time range to *Last 24 hours* to review a day, or *Last 1 hour* during
 an incident. Add `env = prod` (or `beta`) to read one environment. Workers Logs
-keeps 7 days, so for anything older use the metrics store (planned below).
+keeps 7 days, so for anything older use the metrics store below.
 
 In the search bar the same filters read, for example, `type = request AND
 status >= 500`.
+
+## Metrics store: Workers Analytics Engine
+
+Workers Analytics Engine is included on the Workers Free plan: 100,000 data
+points written and 10,000 SQL read queries a day, with data kept for 3 months.
+Cloudflare does not bill it yet. Each `oglab-api` request writes one data point
+(`src/clients/analytics-engine.ts`) to the dataset **`oglab_requests`**
+through the `METRICS` binding in `wrangler.jsonc`. The Node entry writes
+nothing.
+
+| Column | Holds |
+|---|---|
+| `index1`, `blob1` | `env` (`prod`, `beta`, or `-` for `/health` and requests with no environment) |
+| `blob2` | `route`, the template or folder group |
+| `blob3` | `method` |
+| `blob4` | The status class: `2xx`, `3xx`, `4xx` or `5xx` |
+| `blob5` | The error class, empty when none |
+| `double1` | `status` |
+| `double2` | `duration_ms` |
+
+Requests to `oglab-api` are capped by the account's 100,000 Workers requests a
+day, so its data points stay within the 100,000 writes. Past the daily
+allowance a write is dropped, and the request itself is not affected.
+
+### Queries
+
+Send them to the SQL API (`POST https://api.cloudflare.com/client/v4/accounts/<account id>/analytics_engine/sql`,
+`Authorization: Bearer <token>` with *Account › Account Analytics › Read*, the
+query as the body). Analytics Engine samples at high volume, so every count
+multiplies by `_sample_interval`.
+
+5xx rate per environment, last 24 hours:
+
+```sql
+SELECT blob1 AS env,
+       sum(_sample_interval) AS requests,
+       sumIf(_sample_interval, blob4 = '5xx') AS server_errors,
+       sumIf(_sample_interval, blob4 = '5xx') / sum(_sample_interval) AS server_error_rate
+FROM oglab_requests
+WHERE timestamp > NOW() - INTERVAL '1' DAY AND blob1 IN ('prod', 'beta')
+GROUP BY env
+```
+
+401, 403 and 429 counts (and the rest of the 4xx), per environment:
+
+```sql
+SELECT blob1 AS env, double1 AS status, sum(_sample_interval) AS requests
+FROM oglab_requests
+WHERE timestamp > NOW() - INTERVAL '1' DAY AND blob4 = '4xx'
+GROUP BY env, status
+ORDER BY env, status
+```
+
+p50 and p95 latency per route:
+
+```sql
+SELECT blob2 AS route,
+       quantileExactWeighted(0.5)(double2, _sample_interval) AS p50_ms,
+       quantileExactWeighted(0.95)(double2, _sample_interval) AS p95_ms,
+       sum(_sample_interval) AS requests
+FROM oglab_requests
+WHERE timestamp > NOW() - INTERVAL '1' DAY AND blob1 IN ('prod', 'beta')
+GROUP BY route
+ORDER BY p95_ms DESC
+```
+
+The error rate over the last 5 minutes, the alert window: the first query with
+`INTERVAL '5' MINUTE`.
+
+## Saturation: quotas and CPU
+
+On the free plan the limits that bite first are daily and per request (see
+[infra.md](infra.md), «Workers free plan limits»):
+
+| Limit | Where to read it in the Cloudflare dashboard |
+|---|---|
+| **100,000 Workers requests a day**, shared by `oglab-app-prod`, `oglab-app-beta`, `oglab-api` and `oglab-monitor` (static assets are free) | **Workers & Pages › Overview**: the account's requests today, against the plan's daily limit. Per Worker, **Workers & Pages › *worker* › Metrics › Requests**. The day resets at 00:00 UTC. |
+| **100,000 Durable Object requests and 100,000 SQLite rows written a day** (the rate limiters) | **Workers & Pages › Durable Objects › *namespace* (`RateLimiterObject`) › Metrics**. |
+| **10 ms CPU per request** | **Workers & Pages › oglab-api › Metrics**: *CPU time* (median and p99) and the *Errors* chart, whose breakdown names invocations stopped for exceeding their resources (the CPU limit among them). A request over the limit fails before the app answers, so it never reaches the request record or `oglab_requests`. |
+| **100,000 Analytics Engine data points written and 10,000 SQL queries a day** | No dashboard counter: count the day's rows with `SELECT sum(_sample_interval) FROM oglab_requests WHERE timestamp >= toStartOfInterval(NOW(), INTERVAL '1' DAY)`. Each request writes one data point. |
+| **0.5 GB of logs a day, kept 7 days** | **Workers & Pages › Observability**. Past the allowance, ingestion stops until 00:00 UTC. |
+
+The usage notifications in [infra.md](infra.md) («Edge rate limit and usage
+alerts») e-mail the owner when Workers or Durable Object requests pass 70,000
+in a day. That is Cloudflare's own e-mail to the account owner, not a third
+party.
+
+The «Saúde» page (planned below) will show today's Workers and Durable Object
+requests and the CPU-limit errors, read server-side from Cloudflare's GraphQL
+Analytics API (`workersInvocationsAdaptive`, `durableObjectsInvocationsAdaptiveGroups`)
+with the same read-only analytics token.
 
 ## Availability: `oglab-monitor`
 
@@ -170,7 +261,7 @@ requests would otherwise page the owner for noise.
 
 1. The monitor's cron, after its probes, reads a `HealthSnapshot`:
    - the last two probe results per target from `oglab_probes`;
-   - the last 5 minutes from the request metrics dataset (a later PR);
+   - the last 5 minutes from the request metrics dataset, `oglab_requests`;
    - today's quota use from the GraphQL Analytics API.
    That needs an *Account Analytics Read* token as a monitor secret: one SQL
    query and one GraphQL query per run, 576 of the 10,000 daily read queries.
@@ -188,11 +279,7 @@ are the only alerts.
 
 ## Planned
 
-The parts below are in progress, each in its own pull request. They fill in
-this page as they land:
+The part below is designed but paused (2026-12-08): the owner works on
+sign-in, e-mail and courses first.
 
-- **Metrics store.** Workers Analytics Engine datapoints per request, for the
-  error rate, the 429, 401 and 403 counts, and latency over 3 months.
-- **Saturation.** Daily request quota and CPU-limit errors, read in the
-  Cloudflare dashboard.
 - **The «Saúde» page** in «Gestão», served by an admin route.

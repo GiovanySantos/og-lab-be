@@ -23,6 +23,9 @@
       { "name": "JOIN_LIMITER", "class_name": "JoinLimiterObject" }
     ]
   },
+  // One data point per request (docs/monitoring.md, «Metrics store»); the
+  // dataset is created on the first write. Workers Free: 100,000 written a day.
+  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "oglab_requests" }],
   // SQLite-backed classes, the only kind the free plan allows.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] }],
   // Console logs only (security audit L-4). An invocation log records the full
