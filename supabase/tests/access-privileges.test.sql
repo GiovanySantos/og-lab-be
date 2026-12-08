@@ -14,7 +14,16 @@ insert into expected_tables values
   ('public.roles'),
   ('public.user_roles'),
   ('public.live_class_roles'),
-  ('public.access_audit_log');
+  ('public.access_audit_log'),
+  ('public.access_levels'),
+  ('public.access_plans'),
+  ('public.access_areas'),
+  ('public.access_pages'),
+  ('public.access_rules'),
+  ('public.access_rule_roles'),
+  ('public.account_access'),
+  ('public.account_overrides'),
+  ('public.xp_events');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure set comparison, v for writes.
@@ -54,7 +63,39 @@ insert into expected_functions values
   ('public.access_end_account_sessions(uuid,text,uuid)', false, 'v'),
   ('public.operator_grant_admin(text)', false, 'v'),
   ('public.roles_protect_system()', false, 'v'),
-  ('public.access_audit_log_refuse_change()', false, 'v');
+  ('public.access_audit_log_refuse_change()', false, 'v'),
+  ('public.access_rules_drop_empty()', false, 'v'),
+  ('public.xp_events_refuse_change()', false, 'v'),
+  ('public.access_instant(timestamptz)', false, 's'),
+  ('public.access_require_account(uuid)', false, 's'),
+  ('public.access_holds_admin(uuid)', false, 's'),
+  ('public.access_require_other_member(uuid,uuid)', false, 's'),
+  ('public.access_check_reason(text)', false, 'i'),
+  ('public.access_check_future(timestamptz)', false, 's'),
+  ('public.access_is_rule_target(text,text)', false, 's'),
+  ('public.access_require_rule_target(text,text)', false, 's'),
+  ('public.access_account_row(uuid)', false, 's'),
+  ('public.access_lock_account_row(uuid)', false, 'v'),
+  ('public.access_promote(uuid)', false, 'v'),
+  ('public.access_rule_json(text,text)', false, 's'),
+  ('public.access_rule_allows(text,text,public.account_access)', false, 's'),
+  ('public.access_account_access_json(uuid)', false, 's'),
+  ('public.access_levels_json()', false, 's'),
+  ('public.access_decide(uuid,text,text)', true, 's'),
+  ('public.access_my_access(uuid)', true, 's'),
+  ('public.admin_access_catalog(uuid)', true, 's'),
+  ('public.admin_access_rules(uuid)', true, 's'),
+  ('public.admin_access_check(uuid,uuid,text,text)', true, 's'),
+  ('public.admin_get_account_access(uuid,uuid)', true, 's'),
+  ('public.admin_set_access_rule(uuid,text,text,jsonb,jsonb)', true, 'v'),
+  ('public.admin_set_level_thresholds(uuid,integer[],integer[])', true, 'v'),
+  ('public.admin_set_account_level(uuid,uuid,text,text)', true, 'v'),
+  ('public.admin_set_account_plan(uuid,uuid,text,text)', true, 'v'),
+  ('public.admin_set_account_standing(uuid,uuid,text,timestamptz,text,text)', true, 'v'),
+  ('public.admin_set_account_progression(uuid,uuid,boolean,boolean)', true, 'v'),
+  ('public.admin_adjust_account_xp(uuid,uuid,integer,text)', true, 'v'),
+  ('public.admin_add_account_override(uuid,uuid,text,text,text,text,timestamptz)', true, 'v'),
+  ('public.admin_remove_account_override(uuid,uuid,uuid)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
@@ -149,13 +190,14 @@ select is(
 
 select is(
   (
-    select array_agg(format('%s %s', r.name, p.privilege) order by 1)
+    select array_agg(format('%s %s %s', q.name, r.name, p.privilege) order by 1)
     from (select name from outsider_roles union all select 'service_role') r
     cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(privilege)
-    where has_sequence_privilege(r.name, 'public.access_audit_log_id_seq', p.privilege)
+    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq']) as q(name)
+    where has_sequence_privilege(r.name, q.name, p.privilege)
   ),
   null,
-  'nobody but its owner may use the audit log sequence'
+  'nobody but its owner may use the audit log and XP event sequences'
 );
 
 select is(

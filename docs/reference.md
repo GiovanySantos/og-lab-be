@@ -132,6 +132,23 @@ admin may drop their own `admin` role only while another admin who can sign
 in remains: active, with no pending change or an unexpired one, and neither
 banned nor deleted at GoTrue (`last-admin.json` otherwise).
 
+Access by area (contracts/access/v1, og-lab-fe decision "Roles, plans and
+access by area", 2026-12-08) lives in the database: the catalogue of levels
+(Novato to Breeder), plans, areas, pages and actions, fixed by migration; the
+rules «Acesso» edits; each account's level, plan, standing, progression and
+XP (`account_access`, defaults when it has no row); per-account exceptions
+(`account_overrides`); and the append-only `xp_events`. The six functions
+(Mestre, Moderador, COOP, Parceiro OG Lab, Empreendedor, Criador de conteúdo)
+are ordinary roles with the fixed ids `00000000-0000-4000-8000-000000000301`
+to `…306`. `access_decide` gives the decision for one account, target and
+action, in the contract's order (admin, inactive, standing, deny, allow, page
+rule, area rule, closed); `access_context` and `session_open` refuse a
+suspended or banned account as a deactivated one, and suspending or banning
+ends every session of the account, the backend's and GoTrue's. Deleting a
+role removes it from every rule, and a rule left allowing no one is removed,
+so its page follows its area again. The `/access` and `/admin/access` routes
+that call these functions come in a later change.
+
 The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
 on an existing account (see the script's header): it registers the account
 if it has no `account_status` row, grants `admin` and arms the forced change.
