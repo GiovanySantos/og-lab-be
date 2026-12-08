@@ -1,7 +1,7 @@
 import { isSelfAction } from './access.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { liveClassStatus, type LiveClassStatus } from './live-classes.js';
-import { authenticate, type AccessContext, type AuthenticationDependencies } from './students.js';
+import { ADMIN_ROLE_ID, authenticate, type AccessContext, type AuthenticationDependencies } from './students.js';
 import type { Clock, Deadline } from './time.js';
 
 /** Accounts per page of the staff list. */
@@ -59,6 +59,7 @@ export type AdminRefusal =
   | 'forbidden'
   | 'not-found'
   | 'self'
+  | 'target-is-admin'
   | 'last-admin'
   | 'stale'
   | 'invalid-input'
@@ -323,9 +324,9 @@ export class AccountAdministration {
   }
 
   /**
-   * Refuses self first; then the database change (rows ended, GoTrue
-   * sessions deleted), the ban, and the same function once more, which
-   * deletes any session opened in between (H3, P2, P8).
+   * Refuses self first, then another admin (L-3); then the database change
+   * (rows ended, GoTrue sessions deleted), the ban, and the same function
+   * once more, which deletes any session opened in between (H3, P2, P8).
    */
   public deactivate(actor: AccessContext, userId: string, deadline: Deadline): Promise<AdminResult<Account>> {
     const { store, directory } = this.dependencies;
@@ -335,6 +336,7 @@ export class AccountAdministration {
         throw new AccessRefusedError('self');
       }
 
+      await this.refuseAnotherAdmin(actor, userId, deadline);
       await store.setActive(actor.id, userId, false, deadline);
       found(await directory.ban(userId, deadline));
 
@@ -354,8 +356,10 @@ export class AccountAdministration {
   }
 
   /**
-   * Prepare (the account cannot sign in with either password), GoTrue's
-   * password update, then confirm (M5). An inactive account stays inactive.
+   * Refuses self, then another admin, whose temporary password would reach
+   * this admin (L-3); then prepare (the account cannot sign in with either
+   * password), GoTrue's password update, and confirm (M5). An inactive
+   * account stays inactive.
    */
   public resetPassword(
     actor: AccessContext,
@@ -369,6 +373,7 @@ export class AccountAdministration {
         throw new AccessRefusedError('self');
       }
 
+      await this.refuseAnotherAdmin(actor, userId, deadline);
       await store.preparePasswordReset(actor.id, userId, deadline);
 
       const temporaryPassword: string = generateTemporaryPassword(randomInt);
@@ -382,6 +387,7 @@ export class AccountAdministration {
     });
   }
 
+  /** A set that removes admin from another admin is refused (L-3); the database re-checks it under its lock. */
   public setAccountRoles(
     actor: AccessContext,
     userId: string,
@@ -389,9 +395,15 @@ export class AccountAdministration {
     expectedRoleIds: readonly string[],
     deadline: Deadline,
   ): Promise<AdminResult<Account>> {
-    return refusable(() =>
-      this.dependencies.store.setAccountRoles(actor.id, userId, roleIds, expectedRoleIds, deadline),
-    );
+    const { store } = this.dependencies;
+
+    return refusable(async () => {
+      if (!roleIds.includes(ADMIN_ROLE_ID)) {
+        await this.refuseAnotherAdmin(actor, userId, deadline);
+      }
+
+      return store.setAccountRoles(actor.id, userId, roleIds, expectedRoleIds, deadline);
+    });
   }
 
   public listRoles(actor: AccessContext, deadline: Deadline): Promise<AdminResult<readonly Role[]>> {
@@ -456,6 +468,24 @@ export class AccountAdministration {
       // as ended right then still answers the success, as live (L5).
       return this.managed(stored) ?? { ...stored, status: 'live' };
     });
+  }
+
+  /**
+   * Only the operator, with direct SQL, deactivates, resets or demotes an
+   * admin (L-3): the panel refuses another account that holds admin, read
+   * from the database, before any GoTrue call. The signed-in account is the
+   * self rule's (or, for its own roles, the last-admin rule's).
+   */
+  private async refuseAnotherAdmin(actor: AccessContext, userId: string, deadline: Deadline): Promise<void> {
+    if (isSelfAction(actor.id, userId)) {
+      return;
+    }
+
+    const target: Account = await this.dependencies.store.getAccount(actor.id, userId, deadline);
+
+    if (target.roleIds.includes(ADMIN_ROLE_ID)) {
+      throw new AccessRefusedError('target-is-admin');
+    }
   }
 
   private managed(liveClass: StoredLiveClass): ManagedLiveClass | null {

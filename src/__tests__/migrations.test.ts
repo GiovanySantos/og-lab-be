@@ -79,6 +79,8 @@ describe('migration privileges', () => {
       '20261130120500_create_access_functions.sql',
       '20261130130000_require_open_session_for_password_change.sql',
       '20261130130100_refuse_inactive_first_admin.sql',
+      '20261208120000_count_only_usable_admins.sql',
+      '20261208120100_refuse_actions_on_other_admins.sql',
     ]);
   });
 
@@ -142,12 +144,55 @@ describe('migration privileges', () => {
     expect(privilegeLines('20261130130100_refuse_inactive_first_admin.sql')).toEqual([
       `revoke all on function public.operator_grant_admin(text) from ${EVERYONE};`,
     ]);
+    expect(privilegeLines('20261208120000_count_only_usable_admins.sql')).toEqual([
+      `revoke all on function public.access_is_last_active_admin(uuid) from ${EVERYONE};`,
+    ]);
+
+    const replaced = [
+      'admin_set_active(uuid, uuid, boolean)',
+      'admin_prepare_password_reset(uuid, uuid)',
+      'admin_confirm_password_reset(uuid, uuid)',
+      'admin_set_account_roles(uuid, uuid, uuid[], uuid[])',
+    ];
+
+    expect(privilegeLines('20261208120100_refuse_actions_on_other_admins.sql')).toEqual([
+      ...replaced.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...replaced.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('refuses another admin as the target with OGA10 in each replaced function (L-3)', () => {
+    const bodies: string[] = migration('20261208120100_refuse_actions_on_other_admins.sql')
+      .split('create or replace function ')
+      .slice(1);
+
+    expect(bodies.map((body) => body.slice(0, body.indexOf('(')))).toEqual([
+      'public.admin_set_active',
+      'public.admin_prepare_password_reset',
+      'public.admin_confirm_password_reset',
+      'public.admin_set_account_roles',
+    ]);
+
+    for (const body of bodies) {
+      expect(body).toContain("using errcode = 'OGA10'");
+      expect(body.indexOf("errcode = 'OGA03'") < body.indexOf("errcode = 'OGA10'")).toBe(true);
+    }
+  });
+
+  it('counts only admins who can still sign in as another admin (L-7)', () => {
+    const body: string = migration('20261208120000_count_only_usable_admins.sql');
+
+    expect(body).toContain('and (not s.must_change_password or s.temporary_password_expires_at > now())');
+    expect(body).toContain('and (u.banned_until is null or u.banned_until <= now())');
+    expect(body).toContain('and u.deleted_at is null');
   });
 
   it.each([
     '20261130120500_create_access_functions.sql',
     '20261130130000_require_open_session_for_password_change.sql',
     '20261130130100_refuse_inactive_first_admin.sql',
+    '20261208120000_count_only_usable_admins.sql',
+    '20261208120100_refuse_actions_on_other_admins.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -156,7 +201,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => file.startsWith('20261130'))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }

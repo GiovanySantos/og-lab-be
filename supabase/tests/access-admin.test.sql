@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(88);
+select plan(99);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_name text)
 returns void
@@ -263,7 +263,7 @@ select is(
   'the staff class list has every class that has not ended, restricted ones included'
 );
 
--- Criterion 27: the last active admin.
+-- Criterion 27: the last active admin; L-3: no admin acts on another admin.
 
 select throws_ok(
   $$ select public.admin_set_active('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001', false) $$,
@@ -271,48 +271,81 @@ select throws_ok(
   null,
   'an admin cannot deactivate their own account'
 );
-select is(
-  (public.admin_set_account_roles(
-    'a2000000-0000-4000-8000-000000000001',
-    'a2000000-0000-4000-8000-000000000002',
-    '{}',
-    '{00000000-0000-4000-8000-000000000001}'
-  )) -> 'roleIds',
-  '[]'::jsonb,
-  'an admin removes admin from the other active admin'
+select throws_ok(
+  $$ select public.admin_set_account_roles('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002', '{}', '{00000000-0000-4000-8000-000000000001}') $$,
+  'OGA10',
+  null,
+  'an admin cannot remove admin from another admin (L-3)'
 );
-select is(pg_temp.audit_delta(), 1, 'that change writes one audit row');
+select throws_ok(
+  $$ select public.admin_set_active('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002', false) $$,
+  'OGA10',
+  null,
+  'an admin cannot deactivate another admin (L-3)'
+);
+select throws_ok(
+  $$ select public.admin_set_active('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000003', false) $$,
+  'OGA10',
+  null,
+  'an admin cannot deactivate another admin even when it is already inactive'
+);
+select throws_ok(
+  $$ select public.admin_prepare_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002') $$,
+  'OGA10',
+  null,
+  'an admin cannot reset another admin''s password (L-3)'
+);
+select throws_ok(
+  $$ select public.admin_confirm_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002') $$,
+  'OGA10',
+  null,
+  'nor confirm a reset of another admin'
+);
+select is(
+  (public.admin_set_account_roles('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002', '{00000000-0000-4000-8000-000000000001,b2000000-0000-4000-8000-000000000001}', '{00000000-0000-4000-8000-000000000001}')) -> 'roleIds',
+  '["00000000-0000-4000-8000-000000000001", "b2000000-0000-4000-8000-000000000001"]'::jsonb,
+  'an admin may still add a role to another admin, keeping admin'
+);
+select public.admin_set_account_roles('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002', '{00000000-0000-4000-8000-000000000001}', '{00000000-0000-4000-8000-000000000001,b2000000-0000-4000-8000-000000000001}');
+select is(pg_temp.audit_delta(), 2, 'the refusals write no audit row; the two role changes write one each');
+
+-- L-7: another admin counts for the last-admin rule only while it can sign in.
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), false, 'with Bruno usable, Alice is not the last admin');
+
+update public.account_status
+set must_change_password = true, temporary_password_expires_at = now() + interval '1 day'
+where user_id = 'a2000000-0000-4000-8000-000000000002';
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), false, 'an admin with an unexpired pending change counts');
+
+update public.account_status
+set temporary_password_expires_at = now() - interval '1 second'
+where user_id = 'a2000000-0000-4000-8000-000000000002';
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), true, 'an admin whose temporary password expired does not count');
 select throws_ok(
   $$ select public.admin_set_account_roles('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001', '{}', '{00000000-0000-4000-8000-000000000001}') $$,
   'OGA04',
   null,
-  'removing admin from the last active admin fails in the database'
+  'so Alice cannot remove her own admin role then'
 );
-select throws_ok(
-  $$ select public.admin_set_active('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001', false) $$,
-  'OGA03',
-  null,
-  'deactivating the last active admin fails in the database'
-);
-select is(
-  (select count(*)::integer
-   from public.account_status s
-   join public.user_roles r on r.user_id = s.user_id
-   where s.is_active and r.role_id = '00000000-0000-4000-8000-000000000001'
-     and s.user_id::text like 'a2000000-%'),
-  1,
-  'after the two removals in sequence, one active admin stays'
-);
-select is(pg_temp.audit_delta(), 0, 'the refusals write no audit row');
 
--- Restore Bruno as an admin for the rest of the file.
-select public.admin_set_account_roles(
-  'a2000000-0000-4000-8000-000000000001',
-  'a2000000-0000-4000-8000-000000000002',
-  '{00000000-0000-4000-8000-000000000001}',
-  '{}'
-);
-select pg_temp.audit_delta();
+update public.account_status
+set temporary_password_expires_at = '-infinity'
+where user_id = 'a2000000-0000-4000-8000-000000000002';
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), true, 'an admin whose reset is only prepared does not count');
+
+update public.account_status
+set must_change_password = false, temporary_password_expires_at = null
+where user_id = 'a2000000-0000-4000-8000-000000000002';
+update auth.users set banned_until = now() + interval '1 day' where id = 'a2000000-0000-4000-8000-000000000002';
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), true, 'an admin GoTrue bans does not count');
+
+update auth.users set banned_until = now() - interval '1 second', deleted_at = now() where id = 'a2000000-0000-4000-8000-000000000002';
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), true, 'an admin GoTrue deleted does not count');
+
+update auth.users set banned_until = null, deleted_at = null where id = 'a2000000-0000-4000-8000-000000000002';
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000001'), false, 'Bruno counts again once he can sign in');
+select is(public.access_is_last_active_admin('a2000000-0000-4000-8000-000000000004'), false, 'a student is never the last admin');
+select is(pg_temp.audit_delta(), 0, 'the refusals write no audit row');
 
 -- Criteria 22 and 28 (M3, N11): role sets.
 
@@ -634,11 +667,14 @@ select is(
 );
 select is(pg_temp.audit_delta(), 0, 'confirm writes no audit row');
 
--- Tech Lead's decision: an inactive account may be reset and stays inactive.
-select public.admin_prepare_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000003');
-select public.admin_confirm_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000003');
+-- Tech Lead's decision: an inactive account may be reset and stays inactive
+-- (Vera, inactive and not an admin; an inactive admin is refused, L-3).
+select pg_temp.make_user('a2000000-0000-4000-8000-00000000000a', 'vera.pgtap@example.com', 'Vera Inativa');
+insert into public.account_status (user_id, is_active) values ('a2000000-0000-4000-8000-00000000000a', false);
+select public.admin_prepare_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-00000000000a');
+select public.admin_confirm_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-00000000000a');
 select is(
-  public.admin_get_account('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000003') ->> 'status',
+  public.admin_get_account('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-00000000000a') ->> 'status',
   'inactive',
   'a reset of an inactive account leaves it inactive'
 );
