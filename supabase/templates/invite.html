@@ -4,16 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>OG Lab: convite recebido</title>
+    <title>OG Lab: convite</title>
   </head>
   <body style="margin:0;padding:0;background-color:#ffffff;">
     <main style="max-width:560px;margin:0 auto;padding:24px 16px;font-family:Arial,Helvetica,sans-serif;">
-      <h1 style="margin:0 0 24px;font-size:22px;line-height:1.3;color:#1a1a1a;">Convite recebido</h1>
+      <h1 style="margin:0 0 24px;font-size:22px;line-height:1.3;color:#1a1a1a;">Convite para o OG Lab</h1>
       <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;">Olá,</p>
-      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;">Este endereço recebeu um convite para o OG Lab.</p>
-      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;">No OG Lab, as contas são criadas pela equipe, que entrega uma senha temporária para o primeiro acesso. Por isso este e-mail não traz link nem código. Se você esperava este convite, fale com a equipe do OG Lab pelo canal que você já usa.</p>
-      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;"><strong>Se você não fez esse pedido, ignore este e-mail.</strong> Nada muda na sua conta e você não precisa responder.</p>
-      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;"><strong>O OG Lab nunca pede sua senha por e-mail.</strong> Desconfie de qualquer mensagem que peça sua senha, um código ou que você clique em um link para entrar.</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;">A equipe do OG Lab criou uma conta para este endereço de e-mail. Para entrar, defina sua senha na página do OG Lab:</p>
+      <p style="margin:0 0 24px;"><a href="{{ .SiteURL }}/definir-senha?token_hash={{ .TokenHash }}&amp;type=invite" style="display:inline-block;padding:12px 20px;background-color:#1a1a1a;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;border-radius:4px;">Definir minha senha</a></p>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#4a4a4a;word-break:break-all;">Se o botão não funcionar, copie este endereço e cole no navegador:<br>
+      {{ .SiteURL }}/definir-senha?token_hash={{ .TokenHash }}&amp;type=invite</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;">O link vale por 1 hora e só pode ser usado uma vez. Se ele expirar, peça um novo convite à equipe do OG Lab.</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;"><strong>Se você não esperava este convite, ignore este e-mail.</strong> Sem uma senha definida, ninguém entra na conta.</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#1a1a1a;"><strong>O OG Lab nunca pede sua senha por e-mail.</strong> Você escolhe a senha só na página do OG Lab, no endereço acima. Desconfie de qualquer mensagem que peça sua senha ou um código.</p>
       <hr style="margin:24px 0;border:0;border-top:1px solid #d0d0d0;">
       <p style="margin:0;font-size:14px;line-height:1.5;color:#4a4a4a;">OG Lab: {{ .SiteURL }}<br>
       Este é um e-mail automático. Respostas para este endereço não são lidas.</p>

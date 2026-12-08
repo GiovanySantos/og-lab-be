@@ -250,17 +250,17 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# OG Lab's Auth e-mails, in pt-BR (docs/email.md). No OG Lab flow sends one:
-# accounts and password resets go through the staff panel. They carry no link
-# and no code, so a request made outside the app delivers no usable token.
+# OG Lab's Auth e-mails, in pt-BR (docs/email.md). Invite and recovery link to
+# the app's own set-password page with {{ .TokenHash }}; magic link, e-mail
+# change and reauthentication are unused, so they carry no link and no code.
 # The hosted projects take the same subject and body by hand, in the
 # dashboard; signups are off, so there is no `confirmation` template.
 [auth.email.template.invite]
-subject = "OG Lab: convite recebido"
+subject = "OG Lab: defina sua senha para entrar"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
-subject = "OG Lab: pedido de redefinição de senha"
+subject = "OG Lab: redefinição de senha"
 content_path = "./supabase/templates/recovery.html"
 
 [auth.email.template.magic_link]
