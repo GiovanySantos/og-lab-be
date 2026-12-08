@@ -81,6 +81,24 @@ describe('migration privileges', () => {
       '20261130130100_refuse_inactive_first_admin.sql',
       '20261208120000_count_only_usable_admins.sql',
       '20261208120100_refuse_actions_on_other_admins.sql',
+      '20261208130000_revoke_default_privileges.sql',
+    ]);
+  });
+
+  it('revokes the default privileges of anon, authenticated and PUBLIC on what postgres creates', () => {
+    const statements: string[] = migration('20261208130000_revoke_default_privileges.sql')
+      .split('\n')
+      .filter((line) => !line.startsWith('--'))
+      .join(' ')
+      .split(';')
+      .map((statement) => statement.replace(/\s+/g, ' ').trim())
+      .filter((statement) => statement !== '');
+
+    expect(statements).toEqual([
+      'alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated',
+      'alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated',
+      'alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated',
+      'alter default privileges for role postgres revoke execute on functions from public',
     ]);
   });
 
