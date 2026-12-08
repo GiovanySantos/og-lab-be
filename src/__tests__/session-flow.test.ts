@@ -1000,6 +1000,25 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     ]);
   });
 
+  it('answers 403 password-change-required on every route outside /session while a change is pending (security audit)', async () => {
+    const composed = app();
+    const created = await signIn(composed, { email: 'bruno.lima@example.com', password: TEMPORARY });
+    const bearer = `Bearer ${accessTokenOf(created)}`;
+
+    expect(created.body).toMatchObject({ session: { user: { isAdmin: true, mustChangePassword: true } } });
+
+    // The join needs the Zoom variables; without them it answers 503 to everyone and serves nothing.
+    // With them, composition.test.ts shows its 403 for a pending change.
+
+    for (const pending of [
+      request(composed).get('/academy/live-classes').set('Authorization', bearer),
+      request(composed).get('/admin/accounts').set('Authorization', bearer),
+      write(composed, '/admin/roles').set('Authorization', bearer).send({ name: 'Nova' }),
+    ]) {
+      expectErrorFixture(await pending, fixtures.passwordChangeRequired);
+    }
+  });
+
   it('logs only paths, never a query string, an e-mail, a password or a token (criterion 36)', async () => {
     const composed = app();
     const created = await signIn(composed);

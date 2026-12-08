@@ -152,6 +152,17 @@ The workflow uploads the Worker secrets with each version (`wrangler deploy
 
    Never run `supabase/seed.sql` against a hosted project: it plants an
    account with a public password.
+
+   **Default privileges.** The migration `20261208130000` revokes postgres's
+   default privileges in `public` from `anon`, `authenticated` and (for
+   functions) `PUBLIC`, in both projects. `supabase_admin`'s defaults in
+   `public` still grant them everything, because the migration role is not a
+   member of `supabase_admin` and may not change them. Only Supabase's own
+   tooling creates objects as `supabase_admin`, and each migration here still
+   revokes explicitly. To check a project, run this in its SQL editor:
+   `select pg_get_userbyid(defaclrole), defaclobjtype, defaclacl from
+   pg_default_acl where defaclnamespace = 'public'::regnamespace;`. The
+   `postgres` rows should list only `postgres` and `service_role`.
 6. **Frontend binding (og-lab-fe).** Add to `oglab-app-prod` and
    `oglab-app-beta` a service binding to `oglab-api` and the forwarding script
    described in «Architecture», with `x-env-id: prod` and `x-env-id: beta`.
