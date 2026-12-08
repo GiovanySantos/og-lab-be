@@ -14,7 +14,9 @@ below were taken by the repository owner on 2026-12-07 and 2026-12-08.
 | 2026-12-07 | The backend deploys only through «Deploy main» (a push to `main` after CI): the migrations go to the beta database, then to the prod database, then the Worker is deployed. Migrations stay additive (expand/contract), since one backend version serves both databases. |
 | 2026-12-07 | The Node entry (`src/index.ts`) and a Docker image stay supported, so moving to a VPS later is only a deploy change. |
 | 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows): each rate limiter of an environment over 8 shards picked by the SHA-256 of the key, the join limiter one per environment; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
+| 2026-12-08 | Monitoring uses Cloudflare alone: no third-party or unverified service receives OG Lab data. A second Worker, **`oglab-monitor`**, with no public address, probes both sites and `oglab-api`'s `/health` every 5 minutes and writes the results to Workers Analytics Engine; see [monitoring.md](monitoring.md). |
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
+| 2026-12-08 | Supabase Auth sends through **Resend** (`smtp.resend.com:465`, sender `nao-responda@oglab.app.br`, «OG Lab») in both projects, with Resend's open and click tracking off. Accounts are created by an admin **invite by e-mail**, and passwords are recovered by e-mail («Esqueci minha senha» and the admin's reset). The invite and recovery templates in `supabase/templates/` (pt-BR, pasted by hand in each project) link to the app's own page with `{{ .TokenHash }}`, **never `{{ .ConfirmationURL }}`**, valid 1 hour. Magic link, e-mail change and reauthentication stay unused and carry no link and no code; confirm signup is unused, sign-ups being off. See [email.md](email.md). |
 
 ## Architecture
 
@@ -30,6 +32,11 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            └─ Durable Objects RateLimiterObject, JoinLimiterObject
                                               (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+
+Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
+  ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)
+  ├─ GET /health ─service binding─▶ oglab-api
+  └─ one data point per probe ─▶ Analytics Engine dataset oglab_probes
 ```
 
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
@@ -54,11 +61,13 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
   (DD-008) has no option to redact a query string, so turning the logs off is
   the only way to keep it out. The app's own request lines, below, already
   hold the path alone.
-- Every request log line names the environment (`[HTTP] prod POST /session
-  200 12ms`, `-` when none was selected, so an unknown header value is never
-  logged), and the session and staff use cases prefix their lines with it
-  (`[beta] [session] …`). No log holds a secret, a token, a password or an
-  e-mail.
+- Every request yields one structured record (environment, method, route
+  template, status, `duration_ms`, error class; `-` when no environment was
+  selected, so an unknown header value is never logged), which the Worker logs
+  as an object for Workers Logs to index; see [monitoring.md](monitoring.md).
+  The session and staff use cases prefix their own lines with the environment
+  (`[beta] [session] …`). No log holds a secret, a token, a password, an
+  e-mail, an address or a query string.
 
 ### Client address and `TRUST_PROXY`
 
@@ -156,6 +165,9 @@ deploys anything.
    | Legacy API keys | Settings › API Keys › *Legacy API keys* | Disabled: the backend uses `sb_secret_…` alone and refuses a `service_role` JWT |
    | JWT signing key | Settings › JWT Keys | An ECC (P-256) key as the current key, so tokens are ES256 and verified against the JWKS; the legacy HS256 secret revoked once no token signed with it is live |
 
+   Then set the Auth e-mails (Site URL, templates, SMTP, the e-mail rate
+   limit and Resend's tracking) as [email.md](email.md) describes.
+
 2. **GitHub environment `production`.** Settings › Environments › New
    environment `production`; under *Deployment branches and tags*, choose
    *Selected branches and tags* and add `main` alone. Add the eight secrets
@@ -211,6 +223,8 @@ main moves («Deploy main»)
             supabase db push --db-url $SUPABASE_DB_URL_PROD
             wrangler deploy --secrets-file <JSON, deleted after>
             wrangler deployments status: the new version takes 100% of the traffic
+            wrangler deploy --config monitor/wrangler.jsonc --var SITE_*_URL:<APP_ORIGIN_*>
+            wrangler deployments status (oglab-monitor): 100% of the traffic
 ```
 
 - **The signing key file.** `supabase db push` loads `supabase/config.toml`
@@ -246,7 +260,9 @@ main moves («Deploy main»)
 | 128 MB memory per isolate | The bundle is about 1.4 MB (357 KB compressed, of the 3 MB the free plan allows); the limiters' state lives in Durable Objects, not in the isolate. |
 | 50 subrequests per request | A request makes at most a handful: GoTrue, a few PostgREST calls, the JWKS fetch when the key set is cold, and one Durable Object call per limiter step (a sign-in: up to five, three checks and, on a wrong password, two records). The live class join, disabled, would add the Zoom calls. Well under the limit. |
 | Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh with a cookie, «Sair» with a cookie or Bearer, forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A refresh with no cookie and a «Sair» with neither cookie nor Bearer answer before any limiter, so anonymous noise costs nothing there. A small community stays far below; a busy staff panel or a flood of sign-ins counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. The WAF rule and the alerts below keep an eye on it. |
-| Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. |
+| Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. `oglab-monitor` adds 288 cron invocations and 288 `/health` requests a day; its probes of the sites hit static assets, which are free. |
+| Cron Triggers on the free plan: 5 per account | `oglab-monitor` uses 1. |
+| Workers Analytics Engine on the free plan: 100,000 data points written and 10,000 SQL queries a day, kept 3 months | One data point per `oglab-api` request (`METRICS`, dataset `oglab_requests`), so bounded by the requests above, plus the 864 a day `oglab-monitor` writes; see [monitoring.md](monitoring.md). |
 
 ### Edge rate limit and usage alerts
 

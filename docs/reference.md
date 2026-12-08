@@ -52,7 +52,7 @@ So:
 Production runs on Cloudflare: the Worker `oglab-api` (`src/worker.ts`,
 `wrangler.jsonc`) serves both environments, `prod` and `beta`, picked by the
 `x-env-id` header the frontend Workers set, and «Deploy Cloudflare» deploys it
-when `main` moves. The Node entry and the `Dockerfile` stay supported for a
+when `main` moves, followed by the availability monitor `oglab-monitor` ([monitoring.md](monitoring.md)). The Node entry and the `Dockerfile` stay supported for a
 VPS. The architecture, every variable and secret per environment and the
 one-time steps are in [infra.md](infra.md).
 
@@ -256,6 +256,9 @@ local key on the terminal, so run it only where nobody else reads the output.
 backend's own minimum; a change to it applies when the stack restarts. The
 seeded account signs in with its short password (the minimum applies only
 when a password is set) and has its active `account_status` row.
+
+It also wires the pt-BR Auth e-mail templates of `supabase/templates/`; the
+hosted projects take them by hand (see [email.md](email.md)).
 
 **Migrations and database tests.** `npx supabase migration up --local` applies
 new migrations to a running stack; the access functions' migration ends with

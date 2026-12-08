@@ -8,7 +8,12 @@ import express, {
 } from 'express';
 import type { TrustProxy } from './config.js';
 import { JOIN_UNAVAILABLE_BODY } from './routes/contract-bodies.js';
-import { environmentOf } from './routes/environment-selection.js';
+import {
+  recordFailure,
+  requestLogLine,
+  requestRecordOf,
+  type RequestRecord,
+} from './routes/request-telemetry.js';
 import { securityHeaders } from './routes/security-headers.js';
 
 type HealthResponse = {
@@ -23,11 +28,22 @@ export type AppOptions = {
    * `X-Forwarded-For` is ignored and `req.ip` is the socket's address.
    */
   readonly trustProxy?: TrustProxy | false;
+  /**
+   * Receives the record of every finished request. One JSON line on the
+   * console when absent (Node); the Worker logs the record as an object,
+   * which Workers Logs indexes field by field.
+   */
+  readonly recordRequest?: (record: RequestRecord) => void;
 };
+
+function logRequestLine(record: RequestRecord): void {
+  console.info(requestLogLine(record));
+}
 
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
   const trustProxy: TrustProxy | false = options.trustProxy ?? false;
+  const recordRequest: (record: RequestRecord) => void = options.recordRequest ?? logRequestLine;
 
   app.disable('x-powered-by');
   app.set('trust proxy', typeof trustProxy === 'object' ? [...trustProxy] : trustProxy);
@@ -40,14 +56,13 @@ export function createApp(options: AppOptions = {}): Express {
       next: NextFunction,
     ): void => {
       const startedAt = Date.now();
-      // The path alone (M7): a query string such as ?search= can hold an
-      // e-mail. Read now, since a mounted router rewrites the URL.
+      // The path alone (M7), and only to name the folder of a request no
+      // route matched: a query string such as ?search= can hold an e-mail.
+      // Read now, since a mounted router rewrites the URL.
       const path: string = request.path;
 
       response.on('finish', () => {
-        console.info(
-          `[HTTP] ${environmentOf(response)} ${loggable(request.method)} ${loggable(path)} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
-        );
+        recordRequest(requestRecordOf(request, response, path, Date.now() - startedAt));
       });
 
       next();
@@ -76,15 +91,6 @@ export function createApp(options: AppOptions = {}): Express {
 }
 
 /**
- * A request value as one log line: CR, LF and every other control character
- * are dropped, so no value can forge or split a log entry.
- */
-export function loggable(value: string): string {
-  // CR and LF first and by name, which CodeQL's log injection model recognises.
-  return value.replace(/\r|\n/g, '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
-}
-
-/**
  * Answers any unhandled failure with the join contract's 503 body and logs
  * only the error's class name: no message, URL, body or stack.
  *
@@ -95,6 +101,8 @@ export function loggable(value: string): string {
  */
 const terminalErrorHandler: ErrorRequestHandler = (error, request, response, next) => {
   const name: string = error instanceof Error ? error.constructor.name : 'NonError';
+
+  recordFailure(response, name);
 
   if (response.headersSent) {
     console.error(`[HTTP] request failed after the headers were sent: ${name}`);

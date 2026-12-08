@@ -12,7 +12,7 @@ const rateStub = {
 };
 const joinStub = { admit: jest.fn(), release: jest.fn() };
 const names: string[] = [];
-const bindings: WorkerBindings = {
+const baseBindings: WorkerBindings = {
   RATE_LIMITER: {
     idFromName: (name: string) => {
       names.push(name);
@@ -23,6 +23,7 @@ const bindings: WorkerBindings = {
   JOIN_LIMITER: { idFromName: () => ({}), get: () => joinStub },
   SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
 };
+let bindings: WorkerBindings = baseBindings;
 const listen = jest.fn();
 const composeApplication = jest.fn<Pick<Express, 'listen'>, [NodeJS.ProcessEnv, Infrastructure]>(() => ({
   listen,
@@ -79,5 +80,39 @@ describe('the Worker entry', () => {
     await expect(limiter?.take('203.0.113.7')).resolves.toEqual({ admitted: true });
     expect(names).toEqual([expect.stringMatching(/^prod:signInPerAddress:[0-7]$/)]);
     expect(rateStub.take).toHaveBeenCalledWith(expect.objectContaining({ limit: 20 }), expect.stringMatching(/^[0-9a-f]{64}$/));
+  });
+
+  it('logs each request record as an object, which Workers Logs indexes field by field', () => {
+    loadWorker();
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const record = { env: 'prod', method: 'GET', route: '/admin/accounts', status: 200, duration_ms: 4, error: null };
+
+    composeApplication.mock.calls[0]?.[1].recordRequest?.(record);
+
+    expect(log.mock.calls).toEqual([[{ type: 'request', ...record }]]);
+    log.mockRestore();
+  });
+
+  it('also writes each request record to the METRICS dataset when it is bound', () => {
+    const writeDataPoint = jest.fn();
+    bindings = { ...baseBindings, METRICS: { writeDataPoint } };
+    loadWorker();
+    bindings = baseBindings;
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    composeApplication.mock.calls[0]?.[1].recordRequest?.({
+      env: 'beta',
+      method: 'POST',
+      route: '/session',
+      status: 429,
+      duration_ms: 9,
+      error: null,
+    });
+
+    expect(writeDataPoint.mock.calls).toEqual([
+      [{ indexes: ['beta'], blobs: ['beta', '/session', 'POST', '4xx', ''], doubles: [429, 9] }],
+    ]);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 });

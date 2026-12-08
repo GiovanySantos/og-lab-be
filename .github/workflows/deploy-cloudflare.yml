@@ -9,7 +9,8 @@ name: Deploy Cloudflare
 # 3. In the «production» environment (restricted to main): applies the
 #    migrations to the beta database, then to the prod database, then uploads
 #    the Worker oglab-api with its secrets, then checks the new version took
-#    all the traffic.
+#    all the traffic, then deploys the availability monitor oglab-monitor
+#    (monitor/wrangler.jsonc), which has no secret.
 #
 # Security model, as in og-lab-fe: a `push` trigger only, never `workflow_run`
 # or `pull_request_target`; a read-only token; actions pinned by commit SHA; no
@@ -81,6 +82,10 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix deploy
       - run: npx --prefix deploy --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+      - run: >-
+          npx --prefix deploy --no-install wrangler deploy --dry-run --config monitor/wrangler.jsonc
+          --var SITE_PROD_URL:https://oglab.app.br --var SITE_BETA_URL:https://beta.oglab.app.br
+          --outdir "$RUNNER_TEMP/monitor"
 
   deploy:
     name: Migrate and deploy oglab-api
@@ -187,3 +192,27 @@ jobs:
           jq -e --arg version "$version" \
             '.versions | length == 1 and .[0].version_id == $version and .[0].percentage == 100' \
             "$RUNNER_TEMP/status.json"
+
+      # After oglab-api, which its service binding names. The monitor holds no
+      # secret: its two site URLs are the production environment's variables,
+      # already checked above.
+      - name: Deploy the availability monitor
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
+          APP_ORIGIN_BETA: ${{ vars.APP_ORIGIN_BETA }}
+          SHA: ${{ github.sha }}
+        run: |
+          npx --prefix deploy --no-install wrangler deploy --config monitor/wrangler.jsonc \
+            --var "SITE_PROD_URL:$APP_ORIGIN_PROD" --var "SITE_BETA_URL:$APP_ORIGIN_BETA" \
+            --message "main $SHA" | tee "$RUNNER_TEMP/monitor-deploy.log"
+          grep -oE 'Current Version ID: [0-9a-f-]+' "$RUNNER_TEMP/monitor-deploy.log" | awk '{ print $4 }' \
+            > "$RUNNER_TEMP/monitor-version-id"
+          test -s "$RUNNER_TEMP/monitor-version-id"
+          version=$(cat "$RUNNER_TEMP/monitor-version-id")
+          npx --prefix deploy --no-install wrangler deployments status --config monitor/wrangler.jsonc --json \
+            > "$RUNNER_TEMP/monitor-status.json"
+          jq -e --arg version "$version" \
+            '.versions | length == 1 and .[0].version_id == $version and .[0].percentage == 100' \
+            "$RUNNER_TEMP/monitor-status.json"

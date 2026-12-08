@@ -1,6 +1,7 @@
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import blocklistText from '../data/password-blocklist.txt';
+import { writeRequestMetric } from './clients/analytics-engine.js';
 import { durableObjectLimiters } from './clients/durable-object-limiters.js';
 import { systemClock } from './clients/system-clock.js';
 import { composeApplication } from './composition.js';
@@ -26,6 +27,15 @@ composeApplication(processEnvironmentOf(env), {
   clock: systemClock,
   blocklistText,
   limiters: (environment) => durableObjectLimiters(environment, env.RATE_LIMITER, env.JOIN_LIMITER),
+  // An object, not a string: Workers Logs indexes its fields; and one
+  // Analytics Engine data point (docs/monitoring.md).
+  recordRequest: (record) => {
+    console.info({ type: 'request', ...record });
+
+    if (env.METRICS !== undefined) {
+      writeRequestMetric(env.METRICS, record);
+    }
+  },
 }).listen(WORKER_PORT);
 
 export default httpServerHandler({ port: WORKER_PORT });
