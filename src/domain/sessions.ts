@@ -124,6 +124,8 @@ export type SessionLimiters = {
   readonly signInPerAddress: AttemptLimiter;
   /** Failed sign-ins: 5 per 15 min per address and e-mail. */
   readonly signInFailures: AttemptLimiter;
+  /** Failed sign-ins: 50 per hour per e-mail, from any address (L-6). */
+  readonly signInFailuresPerEmail: AttemptLimiter;
   /** Refreshes: 120 per 5 min per address. */
   readonly refreshPerAddress: AttemptLimiter;
   /** «Sair»: 30 per 5 min per address. */
@@ -213,6 +215,12 @@ export class SessionService {
       return limited(failures.retryAfterSeconds);
     }
 
+    const emailFailures: Admission = await limiters.signInFailuresPerEmail.check(email);
+
+    if (!emailFailures.admitted) {
+      return limited(emailFailures.retryAfterSeconds);
+    }
+
     const answer: SignInAnswer = await gateway.signIn(
       email,
       normalizePassword(input.password),
@@ -229,7 +237,7 @@ export class SessionService {
     }
 
     if (answer.kind === 'refused') {
-      await limiters.signInFailures.record(failureKey);
+      await this.recordFailure(failureKey, email);
       return { kind: 'invalid-credentials' };
     }
 
@@ -251,7 +259,7 @@ export class SessionService {
     }
 
     if (!read.open) {
-      await limiters.signInFailures.record(failureKey);
+      await this.recordFailure(failureKey, email);
       return { kind: 'invalid-credentials' };
     }
 
@@ -267,14 +275,16 @@ export class SessionService {
     deadline: Deadline,
   ): Promise<RefreshOutcome> {
     const { gateway, verifier, reader, registry, clock, limiters, log } = this.dependencies;
+
+    // Before the limiter: a request with no cookie takes no slot and writes no row (M-1, L-1).
+    if (input.token === null) {
+      return { kind: 'no-session' };
+    }
+
     const admission: Admission = await limiters.refreshPerAddress.take(input.client.key);
 
     if (!admission.admitted) {
       return limited(admission.retryAfterSeconds);
-    }
-
-    if (input.token === null) {
-      return { kind: 'no-session' };
     }
 
     const answer: RefreshAnswer = await gateway.refresh(input.token, input.client, deadline);
@@ -335,7 +345,8 @@ export class SessionService {
    * being down never blocks it. With both, the cookie's token then ends its
    * session too, best effort, in case it names another one (L1); when it
    * names the Bearer's, that session's tokens are already gone and it finds
-   * nothing. Nothing to end still ends well.
+   * nothing. Nothing to end still ends well, and with neither a Bearer nor a
+   * cookie it ends before the limiter, taking no slot (M-1, L-1).
    */
   public async logout(
     input: {
@@ -346,6 +357,11 @@ export class SessionService {
     deadline: Deadline,
   ): Promise<LogoutOutcome> {
     const { verifier, registry, limiters } = this.dependencies;
+
+    if (input.accessToken === null && input.token === null) {
+      return { kind: 'ended' };
+    }
+
     const admission: Admission = await limiters.logoutPerAddress.take(input.client.key);
 
     if (!admission.admitted) {
@@ -432,6 +448,14 @@ export class SessionService {
       case 'rate-limited':
         return limited(GOTRUE_RETRY_AFTER_SECONDS);
     }
+  }
+
+  /** A wrong password counts against the address and e-mail, and against the e-mail alone (L-6). */
+  private async recordFailure(failureKey: string, email: string): Promise<void> {
+    const { limiters } = this.dependencies;
+
+    await limiters.signInFailures.record(failureKey);
+    await limiters.signInFailuresPerEmail.record(email);
   }
 
   /** Best effort (N2): a failure or a token that names nothing never fails the sign-in. */

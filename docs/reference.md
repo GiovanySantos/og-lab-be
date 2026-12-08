@@ -102,9 +102,12 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   conectado» gives it a `Max-Age`; both kinds end 7 days after the sign-in.
 - Every session and staff write needs `Origin` equal to `APP_ORIGIN`,
   `Content-Type: application/json` and no cross-site `Sec-Fetch-Site`. The
-  limits are in memory, per process: sign-in 20 per 5 min per address and 5
-  failures per 15 min per address and e-mail, refresh 120 and logout 30 per
-  5 min per address, the forced change 5 per 15 min per account.
+  limits live in process memory on Node and in Durable Objects on Workers:
+  sign-in 20 per 5 min per address, 5 failures per 15 min per address and
+  e-mail and 50 failures per hour per e-mail, refresh 120 and logout 30 per
+  5 min per address (a refresh with no cookie, or a logout with neither cookie
+  nor Bearer, takes no slot), the forced change 5 per 15 min per account. An
+  IPv6 client counts by its /56.
 - A chosen password has at least 15 Unicode code points and at most 72 UTF-8
   bytes after NFKC, is not on the bundled blocklist (`data/password-blocklist.txt`,
   DD-004) and is not the account's e-mail, its local part or its display

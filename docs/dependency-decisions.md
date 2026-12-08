@@ -291,6 +291,13 @@ for the recording requirements.
   `CircuitBreaker` stay per isolate on Workers (the live class is disabled in
   the product). No package was added: the Durable Objects are part of the
   Workers runtime, and the SQL tests use Node's built-in `node:sqlite`.
+- **Update 2026-12-08 (security audit M-1, L-6):** still no package. The
+  refusing key cap now applies only to limiters keyed by an authenticated
+  account; the limiters whose keys an anonymous caller chooses evict their
+  oldest key at the cap (`atCap: 'evict'`), each Workers limiter is spread
+  over 8 Durable Objects by the SHA-256 of the key (which is all an object
+  stores), and a new limiter counts failed sign-ins per e-mail. A library
+  would still not cover the per-limiter cap behaviour without extra code.
 
 ### DD-006: Override `glob` in the Jest toolchain
 

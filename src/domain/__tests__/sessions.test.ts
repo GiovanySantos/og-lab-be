@@ -72,6 +72,7 @@ function subject(context: AccessContext = STUDENT) {
   const limiters = {
     signInPerAddress: new CountingLimiter(),
     signInFailures: new CountingLimiter(),
+    signInFailuresPerEmail: new CountingLimiter(),
     refreshPerAddress: new CountingLimiter(),
     logoutPerAddress: new CountingLimiter(),
     passwordPerAccount: new CountingLimiter(),
@@ -158,6 +159,8 @@ describe('SessionService.create', () => {
     expect(s.limiters.signInPerAddress.taken).toEqual(['203.0.113.7']);
     expect(s.limiters.signInFailures.checked).toEqual(['203.0.113.7|ana@example.com']);
     expect(s.limiters.signInFailures.recorded).toEqual([]);
+    expect(s.limiters.signInFailuresPerEmail.checked).toEqual(['ana@example.com']);
+    expect(s.limiters.signInFailuresPerEmail.recorded).toEqual([]);
   });
 
   it('gives a remembered session a Max-Age of the seconds left to its 7 days', async () => {
@@ -226,12 +229,24 @@ describe('SessionService.create', () => {
     expect(s.signIn).not.toHaveBeenCalled();
   });
 
-  it('answers invalid credentials for a refused grant and counts the failure', async () => {
+  it('refuses before GoTrue when the e-mail failed too often from any address (L-6)', async () => {
+    const s = subject();
+    s.limiters.signInFailuresPerEmail.refuseWith = { admitted: false, retryAfterSeconds: 3_600 };
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 3_600,
+    });
+    expect(s.signIn).not.toHaveBeenCalled();
+  });
+
+  it('answers invalid credentials for a refused grant and counts the failure, per address and e-mail and per e-mail', async () => {
     const s = subject();
     s.signIn.mockResolvedValue({ kind: 'refused' });
 
     await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({ kind: 'invalid-credentials' });
     expect(s.limiters.signInFailures.recorded).toEqual(['203.0.113.7|ana@example.com']);
+    expect(s.limiters.signInFailuresPerEmail.recorded).toEqual(['ana@example.com']);
     expect(s.open).not.toHaveBeenCalled();
   });
 
@@ -260,6 +275,7 @@ describe('SessionService.create', () => {
 
     await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({ kind: 'invalid-credentials' });
     expect(s.limiters.signInFailures.recorded).toHaveLength(1);
+    expect(s.limiters.signInFailuresPerEmail.recorded).toEqual(['ana@example.com']);
   });
 
   it('fails, setting nothing, when GoTrue returns a refresh token outside the cookie form', async () => {
@@ -384,13 +400,15 @@ describe('SessionService.refresh', () => {
     expect(s.refresh).not.toHaveBeenCalled();
   });
 
-  it('answers no-session with no GoTrue call when no cookie was accepted', async () => {
+  it('answers no-session with no GoTrue call and no limiter slot when no cookie was accepted (M-1)', async () => {
     const s = subject();
+    s.limiters.refreshPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 7 };
 
     await expect(s.service().refresh({ token: null, client: CLIENT }, fixedDeadline())).resolves.toEqual({
       kind: 'no-session',
     });
     expect(s.refresh).not.toHaveBeenCalled();
+    expect(s.limiters.refreshPerAddress.taken).toEqual([]);
   });
 
   it('answers no-session for a refused token and 429 for GoTrue\'s 429', async () => {
@@ -574,6 +592,17 @@ describe('SessionService.logout', () => {
 
     expect(s.endByRefreshToken).toHaveBeenCalledTimes(1);
     expect(s.verify).not.toHaveBeenCalled();
+    expect(s.limiters.logoutPerAddress.taken).toEqual(['203.0.113.7']);
+  });
+
+  it('ends well with neither a Bearer nor a cookie before taking a limiter slot (M-1)', async () => {
+    const s = subject();
+    s.limiters.logoutPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 3 };
+
+    await expect(
+      s.service().logout({ accessToken: null, token: null, client: CLIENT }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'ended' });
+    expect(s.limiters.logoutPerAddress.taken).toEqual([]);
   });
 
   it('fails, so the cookie stays, when the database is down', async () => {
@@ -591,8 +620,9 @@ describe('SessionService.logout', () => {
     s.limiters.logoutPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 3 };
 
     await expect(
-      s.service().logout({ accessToken: null, token: null, client: CLIENT }, fixedDeadline()),
+      s.service().logout({ accessToken: null, token: 'rt0000000001', client: CLIENT }, fixedDeadline()),
     ).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 3 });
+    expect(s.endByRefreshToken).not.toHaveBeenCalled();
   });
 });
 

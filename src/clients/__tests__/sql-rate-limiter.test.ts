@@ -25,7 +25,7 @@ function rows(database: DatabaseSync): { key: string; at: number }[] {
 }
 
 describe('openSqlRateLimiter', () => {
-  const rate = { limit: 3, windowMs: 1_000, maxKeys: 2 };
+  const rate = { limit: 3, windowMs: 1_000, maxKeys: 2, atCap: 'refuse' } as const;
   let database: DatabaseSync;
 
   beforeEach(() => {
@@ -119,5 +119,24 @@ describe('openSqlRateLimiter', () => {
     database.prepare("INSERT INTO attempts (key, at) VALUES ('a', 'not a time')").run();
 
     expect(openSqlRateLimiter(sqlOf(database), clock, { ...rate, limit: 1 }).take('a')).toEqual(ADMITTED);
+  });
+
+  it('evicts at the cap without deleting rows, and a reload keeps the keys with the newest attempts (M-1)', async () => {
+    const clock = new ManualClock(0);
+    const evicting = { ...rate, atCap: 'evict' } as const;
+    const limiter = openSqlRateLimiter(sqlOf(database), clock, evicting);
+
+    limiter.record('a');
+    await clock.advance(10);
+    limiter.record('b');
+    await clock.advance(10);
+    expect(limiter.take('c')).toEqual(ADMITTED);
+    expect(rows(database).map((row) => row.key)).toEqual(['a', 'b', 'c']);
+
+    const reopened = openSqlRateLimiter(sqlOf(database), clock, { ...evicting, limit: 1 });
+
+    expect(reopened.take('b').admitted).toBe(false);
+    expect(reopened.take('c').admitted).toBe(false);
+    expect(reopened.check('a')).toEqual(ADMITTED);
   });
 });

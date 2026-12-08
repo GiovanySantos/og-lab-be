@@ -10,7 +10,7 @@ import {
   type AuthReply,
 } from '../supabase-auth-gateway.js';
 
-const CLIENT: ClientAddress = { key: '2001:db8:1:2::/64', forwarded: '2001:db8:1:2::7' };
+const CLIENT: ClientAddress = { key: '2001:db8:1:0::/56', forwarded: '2001:db8:1:2::7' };
 const TOKENS = { access_token: 'access.token.value', refresh_token: 'rt0000000001', expires_in: 3_600 };
 
 function gatewayAnswering(status: number, body: JsonValue | null): {

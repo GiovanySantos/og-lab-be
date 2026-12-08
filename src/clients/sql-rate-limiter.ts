@@ -16,6 +16,9 @@ export interface SqlExecutor {
  * deploy. It loads the live attempts once, oldest first, so the map keeps
  * its keys in the order of their newest attempt, and each stored attempt
  * costs one inserted row and, once it leaves the window, one deleted row.
+ * An evicted key's rows are not deleted (that would cost a write per
+ * eviction): they leave with the window, and a reload past the cap keeps
+ * the keys with the newest attempts.
  */
 export function openSqlRateLimiter(sql: SqlExecutor, clock: Clock, rate: RateLimit): InMemoryRateLimiter {
   sql.exec('CREATE TABLE IF NOT EXISTS attempts (key TEXT NOT NULL, at INTEGER NOT NULL)');
@@ -34,6 +37,15 @@ export function openSqlRateLimiter(sql: SqlExecutor, clock: Clock, rate: RateLim
       attempts.delete(key);
       attempts.set(key, times);
     }
+  }
+
+  // An evicted key's rows stay until they leave the window: keep the newest keys up to the cap.
+  for (const [key] of attempts) {
+    if (attempts.size <= rate.maxKeys) {
+      break;
+    }
+
+    attempts.delete(key);
   }
 
   return new InMemoryRateLimiter(clock, rate, attempts, (key, at) => {
