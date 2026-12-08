@@ -40,6 +40,7 @@ jobs:
       contents: read
       checks: read
     steps:
+      # Only check runs of the GitHub Actions app (id 15368) count, as in «Deploy main».
       - name: Every «CI passed» of this commit finished green
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,7 +48,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           for attempt in $(seq 1 80); do
-            results=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=CI%20passed&per_page=100" \
+            results=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=CI%20passed&app_id=15368&per_page=100" \
               --jq '[.check_runs[] | "\(.status) \(.conclusion)"]')
             total=$(jq 'length' <<< "$results")
             pending=$(jq '[.[] | select(startswith("completed ") | not)] | length' <<< "$results")
@@ -146,13 +147,15 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY_PROD: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_PROD }}
           SUPABASE_URL_BETA: ${{ secrets.SUPABASE_URL_BETA }}
           SUPABASE_SERVICE_ROLE_KEY_BETA: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_BETA }}
-          APP_ORIGIN_PROD: https://oglab.app.br
-          APP_ORIGIN_BETA: https://beta.oglab.app.br
+          # Variables of the production environment (not secrets): the owner
+          # creates them before this change merges; an empty one stops the job.
+          APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
+          APP_ORIGIN_BETA: ${{ vars.APP_ORIGIN_BETA }}
           SHA: ${{ github.sha }}
         run: |
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SUPABASE_URL_PROD SUPABASE_SERVICE_ROLE_KEY_PROD \
-            SUPABASE_URL_BETA SUPABASE_SERVICE_ROLE_KEY_BETA; do
-            test -n "${!name}" || { echo "::error::$name is not set."; exit 1; }
+            SUPABASE_URL_BETA SUPABASE_SERVICE_ROLE_KEY_BETA APP_ORIGIN_PROD APP_ORIGIN_BETA; do
+            test -n "${!name}" || { echo "::error::$name is not set: add it to the production environment (APP_ORIGIN_* as variables, the rest as secrets)."; exit 1; }
           done
           secrets="$RUNNER_TEMP/worker-secrets.json"
           trap 'rm -f "$secrets"' EXIT

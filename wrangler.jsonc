@@ -25,6 +25,10 @@
   },
   // SQLite-backed classes, the only kind the free plan allows.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] }],
-  "observability": { "enabled": true },
+  // Console logs only (security audit L-4). An invocation log records the full
+  // request URL, and the staff list's ?search= can carry an e-mail; the pinned
+  // wrangler has no option to redact a query string, so invocation logs are off.
+  // The app's own request logs hold the path alone (src/app.ts, `loggable`).
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "upload_source_maps": true
 }

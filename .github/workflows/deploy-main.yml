@@ -37,16 +37,22 @@ jobs:
           ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }}
           persist-credentials: true
 
+      # Only check runs of the GitHub Actions app (id 15368) count, and every
+      # one of them must have finished green: a check run of the same name from
+      # another app, or an older run listed first, can never open the gate.
       - name: Check that dev's last commit passed CI
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           sha=$(git rev-parse HEAD)
-          result=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=CI%20passed&per_page=1" \
-            --jq '.check_runs[0] | "\(.status) \(.conclusion)"')
-          if [ "$result" != 'completed success' ]; then
-            echo "::error::«CI passed» on dev ($sha) is '$result', not a success: wait for it, or fix dev first."
+          results=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=CI%20passed&app_id=15368&per_page=100" \
+            --jq '[.check_runs[] | "\(.status) \(.conclusion)"]')
+          total=$(jq 'length' <<< "$results")
+          green=$(jq '[.[] | select(. == "completed success")] | length' <<< "$results")
+          echo "«CI passed» on dev ($sha): $results"
+          if [ "$total" -eq 0 ] || [ "$green" -ne "$total" ]; then
+            echo "::error::«CI passed» on dev ($sha) is not a finished success in every run: wait for it, or fix dev first."
             exit 1
           fi
 
