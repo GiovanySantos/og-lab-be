@@ -124,6 +124,44 @@ describe('createApp', () => {
     });
   });
 
+  it('keeps every e-mail, address, token, cookie and query string out of the request record', async () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const router = Router();
+    router.post('/session/:id', (request: Request, response: Response) => {
+      response.status(401).json({ seen: request.params.id });
+    });
+    router.get('/admin/accounts', () => {
+      throw new Error('ana@example.com 203.0.113.7 secret-token');
+    });
+    const app = createApp({ routers: [router], trustProxy: 1 });
+    const secrets = ['ana@example.com', 'ana%40example.com', '203.0.113.7', 'secret-token', 'refresh-cookie', 'search=', 'page='];
+
+    for (const call of [
+      request(app).post('/session/ana%40example.com?search=ana%40example.com&page=2'),
+      request(app).get('/admin/accounts?search=ana%40example.com&page=2'),
+      request(app).get('/admin/ana%40example.com?search=ana%40example.com'),
+    ]) {
+      await call
+        .set('Authorization', 'Bearer secret-token')
+        .set('Cookie', 'oglab-rt=refresh-cookie')
+        .set('X-Forwarded-For', '203.0.113.7')
+        .set('User-Agent', 'ana@example.com');
+    }
+
+    const output = JSON.stringify(log.mock.calls);
+
+    expect(log.mock.calls).toHaveLength(3);
+    for (const secret of secrets) {
+      expect(output).not.toContain(secret);
+    }
+    expect(log.mock.calls.map(([line]) => String(line).replace(/"duration_ms":\d+/, '"duration_ms":0'))).toEqual([
+      '{"type":"request","env":"-","method":"POST","route":"/session/:id","status":401,"duration_ms":0,"error":null}',
+      '{"type":"request","env":"-","method":"GET","route":"/admin/accounts","status":503,"duration_ms":0,"error":"Error"}',
+      '{"type":"request","env":"-","method":"GET","route":"/admin/*","status":404,"duration_ms":0,"error":null}',
+    ]);
+  });
+
   it('never sends x-powered-by', async () => {
     const response = await request(createApp()).get('/health');
 
