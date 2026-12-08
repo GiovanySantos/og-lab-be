@@ -3,6 +3,7 @@ import type {
   ObjectNamespace,
   RateLimiterRpc,
 } from './clients/durable-object-limiters.js';
+import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
 import { ENVIRONMENT_IDS, LIVE_CLASS_VARIABLES, PER_ENVIRONMENT_VARIABLES } from './config.js';
 
 /** An opaque Durable Object id: only the namespace that made it reads it. */
@@ -20,7 +21,13 @@ export const WORKER_VARIABLES: readonly string[] = [
 export type WorkerBindings = {
   readonly RATE_LIMITER: ObjectNamespace<DurableObjectId, RateLimiterRpc>;
   readonly JOIN_LIMITER: ObjectNamespace<DurableObjectId, JoinLimiterRpc>;
-  readonly [variable: string]: string | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc> | undefined;
+  /** The request metrics dataset, `oglab_requests`; absent, nothing is written. */
+  readonly METRICS?: AnalyticsEngineDataset;
+  readonly [variable: string]:
+    | string
+    | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc>
+    | AnalyticsEngineDataset
+    | undefined;
 };
 
 /**
