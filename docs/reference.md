@@ -52,7 +52,7 @@ So:
 Production runs on Cloudflare: the Worker `oglab-api` (`src/worker.ts`,
 `wrangler.jsonc`) serves both environments, `prod` and `beta`, picked by the
 `x-env-id` header the frontend Workers set, and «Deploy Cloudflare» deploys it
-when `main` moves. The Node entry and the `Dockerfile` stay supported for a
+when `main` moves, followed by the availability monitor `oglab-monitor` ([monitoring.md](monitoring.md)). The Node entry and the `Dockerfile` stay supported for a
 VPS. The architecture, every variable and secret per environment and the
 one-time steps are in [infra.md](infra.md).
 

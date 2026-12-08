@@ -1,0 +1,22 @@
+// The availability monitor (decided 2026-12-08; see docs/monitoring.md). A
+// second, small Worker deployed by «Deploy Cloudflare» right after oglab-api.
+// It has no public address at all: no route, no workers.dev subdomain, no
+// preview URLs, and no fetch handler. A Cron Trigger (free; the free plan
+// allows five per account) runs it every five minutes.
+{
+  "$schema": "../deploy/node_modules/wrangler/config-schema.json",
+  "name": "oglab-monitor",
+  "main": "../src/monitor/worker.ts",
+  "compatibility_date": "2026-11-25",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // oglab-api has no public address: its /health is reached through this binding.
+  "services": [{ "binding": "API", "service": "oglab-api" }],
+  // One data point per probe; the dataset is created on the first write.
+  "analytics_engine_datasets": [{ "binding": "PROBES", "dataset": "oglab_probes" }],
+  // SITE_PROD_URL and SITE_BETA_URL come from the production environment's
+  // APP_ORIGIN_PROD and APP_ORIGIN_BETA variables, passed with --var at deploy.
+  // Console logs only, as oglab-api (security audit L-4).
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}
