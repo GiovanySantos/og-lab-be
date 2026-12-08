@@ -80,7 +80,8 @@ export function createApp(options: AppOptions = {}): Express {
  * are dropped, so no value can forge or split a log entry.
  */
 export function loggable(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+  // CR and LF first and by name, which CodeQL's log injection model recognises.
+  return value.replace(/\r|\n/g, '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
 }
 
 /**
