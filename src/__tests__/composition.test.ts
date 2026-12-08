@@ -1005,6 +1005,19 @@ describe('composeApplication without configuration', () => {
     await request(composed).get('/health').expect(200, { status: 'ok' });
     expect((await request(composed).get('/academy/live-classes')).status).toBe(404);
   });
+  it('hands every request record to the recorder it is given', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const recordRequest = jest.fn();
+    const composed = composeApplication({}, { fetch, clock: new ManualClock(NOW), recordRequest });
+
+    await request(composed).get('/health').expect(200);
+    await request(composed).get('/academy/live-classes').set('x-env-id', 'beta').expect(503);
+
+    expect(recordRequest.mock.calls).toEqual([
+      [expect.objectContaining({ env: '-', method: 'GET', route: '/health', status: 200, error: null })],
+      [expect.objectContaining({ env: 'beta', method: 'GET', route: '/academy/live-classes', status: 503 })],
+    ]);
+  });
 });
 
 describe('composeLiveClassServices', () => {

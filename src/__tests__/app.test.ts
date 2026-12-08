@@ -1,6 +1,6 @@
 import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
-import { createApp, loggable } from '../app.js';
+import { createApp } from '../app.js';
 import { fixtures } from './support/contracts.js';
 import { settle } from './support/manual-clock.js';
 
@@ -15,19 +15,51 @@ describe('createApp', () => {
       .expect(200, { status: 'ok' });
   });
 
-  it('logs the method, path, status, and duration of completed requests', async () => {
+  it('logs one JSON line per request: env, method, route template, status, duration and error', async () => {
     const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
 
     await request(createApp())
       .get('/health')
       .expect(200, { status: 'ok' });
 
-    expect(log).toHaveBeenCalledWith(
-      expect.stringMatching(/^\[HTTP\] - GET \/health 200 \d+ms$/),
-    );
+    expect(log.mock.calls).toEqual([
+      [expect.stringMatching(/^\{"type":"request","env":"-","method":"GET","route":"\/health","status":200,"duration_ms":\d+,"error":null\}$/)],
+    ]);
   });
 
-  it('logs the path without its query string, also inside a mounted router (M7)', async () => {
+  it('logs the folder group, never the raw path, when no route matched', async () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    await request(createApp()).get('/admin/accounts/ana%40example.com').expect(404);
+    await request(createApp()).get('/wp-login.php').expect(404);
+
+    expect(log.mock.calls).toEqual([
+      [expect.stringContaining('"route":"/admin/*"')],
+      [expect.stringContaining('"route":"unmatched"')],
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/ana|example|wp-login/);
+  });
+
+  it('logs the class of the failure that answered the request', async () => {
+    class UnexpectedFailure extends Error {}
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const router = Router();
+    router.get('/fails/:id', () => {
+      throw new UnexpectedFailure('secret detail');
+    });
+
+    await request(createApp({ routers: [router] })).get('/fails/42').expect(503);
+
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
+      route: '/fails/:id',
+      status: 503,
+      error: 'UnexpectedFailure',
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret|42/);
+  });
+
+  it('logs the route template without the query string, also inside a mounted router (M7)', async () => {
     const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
     const inner = Router();
     inner.get('/accounts', (_request: Request, response: Response) => {
@@ -40,7 +72,8 @@ describe('createApp', () => {
       .get('/admin/accounts?search=ana%40example.com&page=2')
       .expect(204);
 
-    expect(log.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] - GET \/admin\/accounts 204 \d+ms$/)]]);
+    expect(log.mock.calls).toHaveLength(1);
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ method: 'GET', route: '/admin/accounts', status: 204 });
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/ana|example|search|page/);
   });
 
@@ -191,17 +224,5 @@ describe('createApp', () => {
         ['[HTTP] request failed after the headers were sent: LateFailure'],
       ]);
     });
-  });
-});
-
-describe('loggable', () => {
-  it('drops CR, LF and every other control character, so a value cannot split a log entry', () => {
-    expect(loggable('/session\r\n[HTTP] prod GET /forged 200 1ms')).toBe('/session[HTTP] prod GET /forged 200 1ms');
-    expect(loggable('GET\u0000\t\u001b[31m\u007f\u0085\u009f')).toBe('GET[31m');
-  });
-
-  it('keeps an ordinary method and path', () => {
-    expect(loggable('POST')).toBe('POST');
-    expect(loggable('/admin/accounts/%0A%0D')).toBe('/admin/accounts/%0A%0D');
   });
 });

@@ -26,6 +26,10 @@ composeApplication(processEnvironmentOf(env), {
   clock: systemClock,
   blocklistText,
   limiters: (environment) => durableObjectLimiters(environment, env.RATE_LIMITER, env.JOIN_LIMITER),
+  // An object, not a string: Workers Logs indexes its fields (docs/monitoring.md).
+  recordRequest: (record) => {
+    console.info({ type: 'request', ...record });
+  },
 }).listen(WORKER_PORT);
 
 export default httpServerHandler({ port: WORKER_PORT });

@@ -80,4 +80,15 @@ describe('the Worker entry', () => {
     expect(names).toEqual([expect.stringMatching(/^prod:signInPerAddress:[0-7]$/)]);
     expect(rateStub.take).toHaveBeenCalledWith(expect.objectContaining({ limit: 20 }), expect.stringMatching(/^[0-9a-f]{64}$/));
   });
+
+  it('logs each request record as an object, which Workers Logs indexes field by field', () => {
+    loadWorker();
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const record = { env: 'prod', method: 'GET', route: '/admin/accounts', status: 200, duration_ms: 4, error: null };
+
+    composeApplication.mock.calls[0]?.[1].recordRequest?.(record);
+
+    expect(log.mock.calls).toEqual([[{ type: 'request', ...record }]]);
+    log.mockRestore();
+  });
 });

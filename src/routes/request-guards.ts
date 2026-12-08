@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import type { ErrorBody } from './contract-bodies.js';
+import { recordFailure } from './request-telemetry.js';
 
 const WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -80,7 +81,10 @@ export function apiErrorHandler(
       return;
     }
 
-    console.error(`${tag} request failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`);
+    const name: string = error instanceof Error ? error.constructor.name : 'NonError';
+
+    recordFailure(response, name);
+    console.error(`${tag} request failed: ${name}`);
     response.status(503).json(bodies.unavailable);
   };
 }
