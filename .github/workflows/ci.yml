@@ -122,6 +122,12 @@ jobs:
       - run: npx --prefix deploy --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
       - name: Bundle size (the free plan takes 3 MB compressed)
         run: gzip -c "$RUNNER_TEMP/worker/worker.js" | wc -c
+      # The availability monitor (monitor/wrangler.jsonc), with placeholder
+      # site URLs: the deploy passes the production environment's variables.
+      - run: >-
+          npx --prefix deploy --no-install wrangler deploy --dry-run --config monitor/wrangler.jsonc
+          --var SITE_PROD_URL:https://oglab.app.br --var SITE_BETA_URL:https://beta.oglab.app.br
+          --outdir "$RUNNER_TEMP/monitor"
 
   supabase-cli:
     name: Supabase CLI config

@@ -35,11 +35,13 @@ git switch -c feature/<topic> origin/dev
 npm run pipeline
 ```
 
-- It runs a clean `npm ci`, lint, strict type-check, Jest with 100% coverage, the production build and `npm audit --audit-level=moderate` of the app's and of `deploy/`'s lockfiles (see [ci-cd.md](ci-cd.md)). CI also bundles the Worker and builds the Docker image; when you change `src/worker.ts`, `wrangler.jsonc`, `deploy/` or the `Dockerfile`, run those too:
+- It runs a clean `npm ci`, lint, strict type-check, Jest with 100% coverage, the production build and `npm audit --audit-level=moderate` of the app's and of `deploy/`'s lockfiles (see [ci-cd.md](ci-cd.md)). CI also bundles the Worker and builds the Docker image; when you change `src/worker.ts`, `wrangler.jsonc`, `src/monitor/`, `monitor/`, `deploy/` or the `Dockerfile`, run those too:
 
   ```sh
   npm ci --prefix deploy --ignore-scripts
   npx --prefix deploy --no-install wrangler deploy --dry-run --outdir /tmp/worker
+  npx --prefix deploy --no-install wrangler deploy --dry-run --config monitor/wrangler.jsonc \
+    --var SITE_PROD_URL:https://oglab.app.br --var SITE_BETA_URL:https://beta.oglab.app.br --outdir /tmp/monitor
   docker build -t og-lab-be .
   ```
 - When the change touches `supabase/`, also run the database tests against the local stack, which CI does not run:
@@ -89,7 +91,7 @@ npm run pipeline
 - A person with write access runs **Actions › Deploy main › Run workflow** with the branch `dev` selected.
 - The job checks that `dev`'s last commit passed «CI passed» and that `main` is its ancestor, then fast-forwards `main` to it with the deploy key, the only actor `main`'s ruleset lets through.
 - An AI agent runs it only when explicitly asked to.
-- Moving `main` deploys: «Deploy Cloudflare» waits for «CI passed» on the commit, applies the migrations to the beta database, then to the prod database, and deploys the Worker `oglab-api` (see [infra.md](infra.md)). Running «Deploy main» is therefore a production release.
+- Moving `main` deploys: «Deploy Cloudflare» waits for «CI passed» on the commit, applies the migrations to the beta database, then to the prod database, and deploys the Worker `oglab-api`, then the monitor `oglab-monitor` (see [infra.md](infra.md)). Running «Deploy main» is therefore a production release.
 
 ## 8. Dependabot
 

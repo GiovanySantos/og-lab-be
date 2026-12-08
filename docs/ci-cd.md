@@ -34,14 +34,14 @@ they need the local Supabase stack running and are run with
 |---|---|---|
 | `ci.yml` | Lint, Typecheck, Tests and coverage, Build | The pipeline's `npm run lint`, `npm run typecheck`, `npm test -- --ci` (100% coverage) and `npm run build`, one job each |
 | `ci.yml` | Dependency audit | `npm audit --audit-level=moderate` of both lockfiles, as in the pipeline |
-| `ci.yml` | Worker bundle | `npm ci --prefix deploy`, then `wrangler deploy --dry-run`: bundles `src/worker.ts` with `wrangler.jsonc`, without credentials, and prints the compressed size |
+| `ci.yml` | Worker bundle | `npm ci --prefix deploy`, then `wrangler deploy --dry-run`: bundles `src/worker.ts` with `wrangler.jsonc`, without credentials, and prints the compressed size; then bundles `oglab-monitor` (`monitor/wrangler.jsonc`) the same way |
 | `ci.yml` | Supabase CLI config | Runs the deploy's `supabase db push` (with `--dry-run`) against an address where nothing listens and requires it to fail only at the connection («failed to connect to postgres»), so a `supabase/config.toml` the CLI cannot load fails in CI rather than on `main` |
 | `ci.yml` | Docker image | Builds the `Dockerfile`, starts it with no variable and checks that `/health` answers, the container turns healthy and runs as `node` |
 | `ci.yml` | Dependency review | Pull requests only: refuses a new dependency with a moderate or worse advisory |
 | `ci.yml` | CI passed | Passes only when every other job passed or was skipped: the check the `dev` ruleset requires |
 | `codeql.yml` | CodeQL | Static security analysis of the TypeScript and of the workflows, also weekly |
 | `deploy-main.yml` | Deploy main | Run by hand from `dev`: fast-forwards `main` to `dev`'s last commit once it passed CI (every «CI passed» check run of the GitHub Actions app, `app_id=15368`, finished green) |
-| `deploy-cloudflare.yml` | Deploy Cloudflare | On every push to `main`: waits for every «CI passed» check run of the GitHub Actions app on the commit, bundles the Worker with no secret, then, in the `production` environment, applies the migrations to beta and prod and deploys the Worker `oglab-api` with its secrets |
+| `deploy-cloudflare.yml` | Deploy Cloudflare | On every push to `main`: waits for every «CI passed» check run of the GitHub Actions app on the commit, bundles the Worker with no secret, then, in the `production` environment, applies the migrations to beta and prod, deploys the Worker `oglab-api` with its secrets, then deploys `oglab-monitor` |
 
 `ci.yml` and `codeql.yml` run on every pull request, forks included, and on
 pushes to `dev` and `main`, with the Node version of `.nvmrc`, a read-only
@@ -90,6 +90,8 @@ every secret and the one-time steps are in [infra.md](infra.md)):
         supabase db push --db-url <prod session pooler>
         wrangler deploy --secrets-file <JSON, deleted after>
         wrangler deployments status: the new version takes 100% of the traffic
+        wrangler deploy --config monitor/wrangler.jsonc (oglab-monitor, no secret)
+        wrangler deployments status: the same check for oglab-monitor
 ```
 
 - The trigger is `push` to `main`, never `workflow_run` or

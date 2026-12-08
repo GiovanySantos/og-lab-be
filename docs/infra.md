@@ -14,6 +14,7 @@ below were taken by the repository owner on 2026-12-07 and 2026-12-08.
 | 2026-12-07 | The backend deploys only through «Deploy main» (a push to `main` after CI): the migrations go to the beta database, then to the prod database, then the Worker is deployed. Migrations stay additive (expand/contract), since one backend version serves both databases. |
 | 2026-12-07 | The Node entry (`src/index.ts`) and a Docker image stay supported, so moving to a VPS later is only a deploy change. |
 | 2026-12-08 | The session and staff rate limiters and the live class account limiter run in **Durable Objects** on Workers (SQLite-backed, the only kind the free plan allows): each rate limiter of an environment over 8 shards picked by the SHA-256 of the key, the join limiter one per environment; Node keeps them in process memory. The live class join queue and the Zoom circuit breaker stay in each isolate's memory for now: the live class is disabled in the product (see «Live class»). |
+| 2026-12-08 | Monitoring uses Cloudflare alone: no third-party or unverified service receives OG Lab data. A second Worker, **`oglab-monitor`**, with no public address, probes both sites and `oglab-api`'s `/health` every 5 minutes and writes the results to Workers Analytics Engine; see [monitoring.md](monitoring.md). |
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
 
 ## Architecture
@@ -30,6 +31,11 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            └─ Durable Objects RateLimiterObject, JoinLimiterObject
                                               (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+
+Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
+  ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)
+  ├─ GET /health ─service binding─▶ oglab-api
+  └─ one data point per probe ─▶ Analytics Engine dataset oglab_probes
 ```
 
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
@@ -211,6 +217,8 @@ main moves («Deploy main»)
             supabase db push --db-url $SUPABASE_DB_URL_PROD
             wrangler deploy --secrets-file <JSON, deleted after>
             wrangler deployments status: the new version takes 100% of the traffic
+            wrangler deploy --config monitor/wrangler.jsonc --var SITE_*_URL:<APP_ORIGIN_*>
+            wrangler deployments status (oglab-monitor): 100% of the traffic
 ```
 
 - **The signing key file.** `supabase db push` loads `supabase/config.toml`
@@ -246,7 +254,9 @@ main moves («Deploy main»)
 | 128 MB memory per isolate | The bundle is about 1.4 MB (357 KB compressed, of the 3 MB the free plan allows); the limiters' state lives in Durable Objects, not in the isolate. |
 | 50 subrequests per request | A request makes at most a handful: GoTrue, a few PostgREST calls, the JWKS fetch when the key set is cold, and one Durable Object call per limiter step (a sign-in: up to five, three checks and, on a wrong password, two records). The live class join, disabled, would add the Zoom calls. Well under the limit. |
 | Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh with a cookie, «Sair» with a cookie or Bearer, forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A refresh with no cookie and a «Sair» with neither cookie nor Bearer answer before any limiter, so anonymous noise costs nothing there. A small community stays far below; a busy staff panel or a flood of sign-ins counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. The WAF rule and the alerts below keep an eye on it. |
-| Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. |
+| Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. `oglab-monitor` adds 288 cron invocations and 288 `/health` requests a day; its probes of the sites hit static assets, which are free. |
+| Cron Triggers on the free plan: 5 per account | `oglab-monitor` uses 1. |
+| Workers Analytics Engine on the free plan: 100,000 data points written and 10,000 SQL queries a day, kept 3 months | `oglab-monitor` writes 864 a day. |
 
 ### Edge rate limit and usage alerts
 
