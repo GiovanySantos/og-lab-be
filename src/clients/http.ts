@@ -18,10 +18,10 @@ export type HttpRequest = {
   readonly body?: string;
 };
 
-/** The subset of `fetch` the clients use; the global `fetch` satisfies it. */
+/** The subset of `fetch` the clients use; the global `fetch` of Node and of Workers satisfies it. */
 export type HttpFetch = (
   url: string,
-  init: HttpRequest & { readonly redirect: 'error'; readonly signal: AbortSignal },
+  init: HttpRequest & { readonly redirect: 'manual'; readonly signal: AbortSignal },
 ) => Promise<HttpResponse>;
 
 export type HttpResult = {
@@ -47,8 +47,9 @@ export class NetworkError extends Error {
  * Sends one request and reads its JSON body within both the call's own
  * timeout and the request's deadline. Failures carry fixed text only, so no
  * URL, header or body reaches an error message. A redirect is never
- * followed: `fetch` rejects it, so it fails as a `NetworkError` and the
- * request's keys and tokens never reach the redirect's target.
+ * followed: the call asks for `redirect: 'manual'` (Workers refuse
+ * `'error'`) and a 3xx answer fails as a `NetworkError`, so the request's
+ * keys and tokens never reach the redirect's target.
  */
 export async function timedCall(
   fetcher: HttpFetch,
@@ -70,7 +71,12 @@ export async function timedCall(
   let result: HttpResult;
 
   try {
-    const response: HttpResponse = await fetcher(url, { ...request, redirect: 'error', signal });
+    const response: HttpResponse = await fetcher(url, { ...request, redirect: 'manual', signal });
+
+    if (response.status >= 300 && response.status < 400) {
+      throw new NetworkError();
+    }
+
     const body: JsonValue | null = await readJson(response, signal);
 
     result = { status: response.status, headers: response.headers, body };

@@ -1,20 +1,21 @@
 import { randomInt } from 'node:crypto';
-import type { Express } from 'express';
+import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import { CircuitBreaker } from './clients/circuit-breaker.js';
 import type { HttpFetch } from './clients/http.js';
-import {
-  DEFAULT_ACCOUNT_LIMITER_OPTIONS,
-  InMemoryAccountJoinLimiter,
-} from './clients/in-memory-account-limiter.js';
+import { DEFAULT_ACCOUNT_LIMITER_OPTIONS } from './clients/in-memory-account-limiter.js';
 import { InMemoryJoinQueue } from './clients/in-memory-join-queue.js';
-import { InMemoryRateLimiter, MAX_LIMITER_KEYS } from './clients/in-memory-rate-limiter.js';
+import { MAX_LIMITER_KEYS } from './clients/in-memory-rate-limiter.js';
+import { inProcessLimiters, type LimiterFactory } from './clients/in-process-limiters.js';
 import { SupabaseAuthClient } from './clients/supabase-auth-client.js';
 import { SupabaseRestClient } from './clients/supabase-rest-client.js';
 import { ZoomApiClient } from './clients/zoom-api-client.js';
 import {
-  readLiveConfiguration,
-  readSessionConfiguration,
+  ENVIRONMENT_IDS,
+  LOCAL_ENVIRONMENT,
+  readApplicationConfiguration,
+  type ApplicationConfiguration,
+  type EnvironmentConfiguration,
   type LiveConfiguration,
   type SessionConfiguration,
   type SupabaseSettings,
@@ -25,9 +26,10 @@ import { listLiveClasses } from './domain/live-classes.js';
 import { SessionService, type SessionLimiters } from './domain/sessions.js';
 import type { AuthenticationDependencies } from './domain/students.js';
 import type { Clock } from './domain/time.js';
+import type { AttemptLimiter } from './domain/limits.js';
 import {
   FilePasswordBlocklist,
-  PASSWORD_BLOCKLIST_PATH,
+  passwordBlocklistPath,
 } from './repositories/file-password-blocklist.js';
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
@@ -45,6 +47,7 @@ import {
   type RequestJoin,
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
+import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
 
@@ -55,6 +58,16 @@ export type Infrastructure = {
   readonly zoomUrls?: { readonly apiBaseUrl: string; readonly oauthTokenUrl: string };
   /** The password blocklist file; the versioned one when absent. */
   readonly blocklistPath?: string;
+  /**
+   * The password blocklist's contents, as the Worker bundles them; when
+   * present, no file is read.
+   */
+  readonly blocklistText?: string;
+  /**
+   * Each environment's limiters; in this process's memory when absent (Node).
+   * The Worker passes Durable Object limiters, shared by every isolate.
+   */
+  readonly limiters?: (environment: string) => LimiterFactory;
   /** The CSPRNG of temporary passwords; `crypto.randomInt` when absent. */
   readonly randomInt?: (max: number) => number;
 };
@@ -72,7 +85,26 @@ export type SupabaseServices = {
   readonly gateway: SupabaseAuthGateway;
 };
 
+/** What one environment's composition shares: its id, its limiters and its log. */
+export type EnvironmentScope = {
+  readonly id: string;
+  readonly limiters: LimiterFactory;
+  /** Writes one line prefixed with the environment, never a secret or personal data. */
+  readonly log: (line: string) => void;
+};
+
 const MINUTE = 60_000;
+
+/** An environment's scope from the infrastructure: in-process limiters unless it gives others. */
+export function scopeFor(id: string, infrastructure: Infrastructure): EnvironmentScope {
+  return {
+    id,
+    limiters: infrastructure.limiters?.(id) ?? inProcessLimiters(infrastructure.clock),
+    log: (line) => {
+      console.warn(`[${id}] ${line}`);
+    },
+  };
+}
 
 export function composeSupabase(
   supabase: SupabaseSettings,
@@ -115,6 +147,7 @@ export function composeLiveClassServices(
   configuration: LiveConfiguration,
   infrastructure: Infrastructure,
   shared?: SupabaseServices,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
 ): LiveClassServices {
   const { supabase, zoom } = configuration;
 
@@ -149,7 +182,7 @@ export function composeLiveClassServices(
     authentication,
     catalog,
     clock,
-    limiter: new InMemoryAccountJoinLimiter(clock, {
+    limiter: scope.limiters.joins({
       ...DEFAULT_ACCOUNT_LIMITER_OPTIONS,
       joinDeadlineMs: REQUEST_DEADLINE_MS,
     }),
@@ -176,17 +209,17 @@ export function composeLiveClassServices(
   };
 }
 
-/** E3's limits, one set per process (in memory, T17). */
-function sessionLimiters(clock: Clock): SessionLimiters {
-  const limiter = (limit: number, windowMs: number): InMemoryRateLimiter =>
-    new InMemoryRateLimiter(clock, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS });
+/** E3's limits, one set per environment (in memory on Node, T17; Durable Objects on Workers). */
+function sessionLimiters(limiters: LimiterFactory): SessionLimiters {
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS });
 
   return {
-    signInPerAddress: limiter(20, 5 * MINUTE),
-    signInFailures: limiter(5, 15 * MINUTE),
-    refreshPerAddress: limiter(120, 5 * MINUTE),
-    logoutPerAddress: limiter(30, 5 * MINUTE),
-    passwordPerAccount: limiter(5, 15 * MINUTE),
+    signInPerAddress: limiter('signInPerAddress', 20, 5 * MINUTE),
+    signInFailures: limiter('signInFailures', 5, 15 * MINUTE),
+    refreshPerAddress: limiter('refreshPerAddress', 120, 5 * MINUTE),
+    logoutPerAddress: limiter('logoutPerAddress', 30, 5 * MINUTE),
+    passwordPerAccount: limiter('passwordPerAccount', 5, 15 * MINUTE),
   };
 }
 
@@ -198,12 +231,16 @@ export function composeSessionServices(
   configuration: SessionConfiguration,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
 ): SessionRouteDependencies['service'] {
   if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
     return null;
   }
 
-  const blocklist = FilePasswordBlocklist.load(infrastructure.blocklistPath ?? PASSWORD_BLOCKLIST_PATH);
+  const blocklist =
+    infrastructure.blocklistText === undefined
+      ? FilePasswordBlocklist.load(infrastructure.blocklistPath ?? passwordBlocklistPath())
+      : FilePasswordBlocklist.fromText(infrastructure.blocklistText);
 
   if (blocklist === null) {
     console.warn('[config] the password blocklist is missing or unreadable; POST /session/password answers 503.');
@@ -217,11 +254,9 @@ export function composeSessionServices(
       reader: shared.store,
       registry: shared.store,
       clock: infrastructure.clock,
-      limiters: sessionLimiters(infrastructure.clock),
+      limiters: sessionLimiters(scope.limiters),
       blocklist,
-      log: (line) => {
-        console.warn(line);
-      },
+      log: scope.log,
     }),
   };
 }
@@ -231,14 +266,15 @@ export function composeAdminServices(
   configuration: SessionConfiguration,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
 ): AdminRouteDependencies['service'] {
   if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
     return null;
   }
 
   const { clock } = infrastructure;
-  const limiter = (limit: number): InMemoryRateLimiter =>
-    new InMemoryRateLimiter(clock, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS });
+  const limiter = (name: string, limit: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS });
 
   return {
     appOrigin: configuration.appOrigin,
@@ -246,49 +282,86 @@ export function composeAdminServices(
       authentication: shared.authentication,
       store: shared.store,
       directory: shared.gateway,
-      limiters: { reads: limiter(120), writes: limiter(60) },
+      limiters: { reads: limiter('staffReads', 120), writes: limiter('staffWrites', 60) },
       randomInt: infrastructure.randomInt ?? randomInt,
       clock,
-      log: (line) => {
-        console.warn(line);
-      },
+      log: scope.log,
     }),
   };
 }
 
-/** Reads the configuration, logs the names of missing variables and builds the app. */
+/** One environment's routers, built from its own configuration and Supabase project. */
+export function composeEnvironment(
+  configuration: EnvironmentConfiguration,
+  infrastructure: Infrastructure,
+): Router {
+  const { live, session } = configuration;
+  const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);
+  const shared: SupabaseServices | null =
+    live.supabase === null ? null : composeSupabase(live.supabase, infrastructure);
+  const router = Router();
+
+  router.use(
+    createAcademyRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      ...composeLiveClassServices(live, infrastructure, shared ?? undefined, scope),
+    }),
+    createSessionRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      cookie: sessionCookieFor(session.development),
+      service: composeSessionServices(session, infrastructure, shared, scope),
+    }),
+    createAdminRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeAdminServices(session, infrastructure, shared, scope),
+    }),
+  );
+
+  return router;
+}
+
+/**
+ * Reads the configuration, logs the names of missing variables and builds
+ * the app: each environment's routers once, from its own Supabase project,
+ * JWKS, `APP_ORIGIN` and limiters, behind the `x-env-id` selection. In
+ * development the one `local` environment also answers a request without
+ * the header, or with `prod` or `beta`.
+ */
 export function composeApplication(
   environment: NodeJS.ProcessEnv,
   infrastructure: Infrastructure,
 ): Express {
-  const live: LiveConfiguration = readLiveConfiguration(environment);
-  const session: SessionConfiguration = readSessionConfiguration(environment);
+  const configuration: ApplicationConfiguration = readApplicationConfiguration(environment);
 
-  for (const name of [...live.invalid, ...session.invalid]) {
+  for (const name of configuration.invalid) {
     console.warn(`[config] ${name} is missing or invalid; the routes that need it answer 503.`);
   }
 
-  const shared: SupabaseServices | null =
-    live.supabase === null ? null : composeSupabase(live.supabase, infrastructure);
+  const environments = new Map<string, Router>();
+
+  for (const entry of configuration.environments) {
+    environments.set(entry.id, composeEnvironment(entry, infrastructure));
+  }
+
+  const local: Router | undefined = environments.get(LOCAL_ENVIRONMENT);
+
+  if (local !== undefined) {
+    for (const id of ENVIRONMENT_IDS) {
+      environments.set(id, local);
+    }
+  }
+
+  const [first] = configuration.environments;
 
   return createApp({
-    trustProxy: session.trustProxy ?? false,
+    trustProxy: first?.session.trustProxy ?? false,
     routers: [
-      createAcademyRouter({
-        clock: infrastructure.clock,
-        deadlineMs: REQUEST_DEADLINE_MS,
-        ...composeLiveClassServices(live, infrastructure, shared ?? undefined),
-      }),
-      createSessionRouter({
-        clock: infrastructure.clock,
-        deadlineMs: REQUEST_DEADLINE_MS,
-        cookie: sessionCookieFor(session.development),
-        service: composeSessionServices(session, infrastructure, shared),
-      }),
-      createAdminRouter({
-        clock: infrastructure.clock,
-        deadlineMs: REQUEST_DEADLINE_MS,
-        service: composeAdminServices(session, infrastructure, shared),
+      createEnvironmentRouter({
+        environments,
+        fallback: configuration.development ? LOCAL_ENVIRONMENT : null,
       }),
     ],
   });

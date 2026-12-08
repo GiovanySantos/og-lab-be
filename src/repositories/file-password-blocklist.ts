@@ -6,8 +6,12 @@ import type { PasswordBlocklist } from '../domain/passwords.js';
  * The versioned blocklist (DD-004): one entry per line, in NFKC and lower
  * case, kept to the entries the length rule would otherwise accept. Both
  * `src/repositories/` and `dist/repositories/` sit two levels below the root.
+ * A function, not a constant: a Worker has no `__dirname`, and it never
+ * calls this, since it bundles the file as text.
  */
-export const PASSWORD_BLOCKLIST_PATH: string = join(__dirname, '..', '..', 'data', 'password-blocklist.txt');
+export function passwordBlocklistPath(): string {
+  return join(__dirname, '..', '..', 'data', 'password-blocklist.txt');
+}
 
 /** The blocklist, loaded once at start into a `Set`. */
 export class FilePasswordBlocklist implements PasswordBlocklist {
@@ -26,6 +30,14 @@ export class FilePasswordBlocklist implements PasswordBlocklist {
       return null;
     }
 
+    return FilePasswordBlocklist.fromText(text);
+  }
+
+  /**
+   * Reads the file's contents, as the Worker bundles them (Workers read no
+   * file at runtime); `null` when empty.
+   */
+  public static fromText(text: string): FilePasswordBlocklist | null {
     const entries: string[] = text.split('\n').filter((entry) => entry !== '');
 
     return entries.length === 0 ? null : new FilePasswordBlocklist(new Set(entries));

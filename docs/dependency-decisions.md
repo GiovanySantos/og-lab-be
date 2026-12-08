@@ -181,6 +181,10 @@ for the recording requirements.
 - **Scope:** The data file `data/password-blocklist.txt`, loaded once at start
   by `FilePasswordBlocklist` (`src/repositories/file-password-blocklist.ts`)
   for the password rule of the forced change (auth layer spec, «Blocklist»).
+  The Node entry reads the file; the Cloudflare Worker entry (2026-12-08)
+  imports it as a Text module, which wrangler bundles, and parses the same
+  contents with `FilePasswordBlocklist.fromText`, since a Worker reads no file
+  at runtime.
   It is not an npm package: `package.json` and the lockfile do not change.
   A missing, unreadable or empty file makes `POST /session/password` answer
   503 (fail closed).
@@ -274,6 +278,19 @@ for the recording requirements.
   needs a shared store (a later decision under A3 and E3); a limit rule
   changes so that a library covers it without extra code; or a reviewed
   library is needed for another reason.
+- **Update 2026-12-08 (Cloudflare Workers):** the first trigger above fired:
+  on Workers, isolates share no memory. The classes stay hand-written and keep
+  their rules; only where they run changed. On Workers,
+  `InMemoryRateLimiter` runs inside the `RateLimiterObject` Durable Object
+  (one per environment and limiter), which journals each stored attempt to
+  its SQLite storage (`src/clients/sql-rate-limiter.ts`), and
+  `InMemoryAccountJoinLimiter` runs inside the `JoinLimiterObject` Durable
+  Object, in its memory only. The ports `AttemptLimiter` and
+  `AccountJoinLimiter` became asynchronous for that; on Node the classes
+  serve them through `inProcessLimiters`. `InMemoryJoinQueue` and
+  `CircuitBreaker` stay per isolate on Workers (the live class is disabled in
+  the product). No package was added: the Durable Objects are part of the
+  Workers runtime, and the SQL tests use Node's built-in `node:sqlite`.
 
 ### DD-006: Override `glob` in the Jest toolchain
 
@@ -337,3 +354,90 @@ for the recording requirements.
   later fixed version itself (with DD-006 gone, only `test-exclude` remains to
   move). Remove the override then, and confirm with a clean install, `npm audit
   --audit-level=moderate` and `npm run pipeline`.
+
+### DD-008: Pin wrangler exactly in `deploy/`, apart from the app's dependencies
+
+- **Status:** Active
+- **Recorded:** 2026-12-08
+- **Scope:** `deploy/package.json` and `deploy/package-lock.json`, installed
+  with `npm ci --prefix deploy --ignore-scripts` by CI's «Worker bundle» job
+  and by «Deploy Cloudflare». Nothing in `src/` imports it, and the root
+  `package.json` does not change. `types/cloudflare.d.ts` declares by hand the
+  few Workers modules the Worker entry imports.
+- **Selected dependency:** `wrangler@4.169.1`, pinned exactly with no caret,
+  published 2026-11-29 (nine days before this change; 4.171.0 and 4.171.1, of
+  2026-12-03 and 2026-12-07, were younger than the seven days the project's
+  Dependabot cooldown asks).
+- **Dependency path:** `wrangler` → `miniflare`, `workerd` (platform binaries
+  as optional dependencies), `esbuild` (likewise), `unenv` and their own
+  dependencies. With `--ignore-scripts` the binaries still install, as
+  platform packages; `wrangler deploy --dry-run` bundles the Worker that way.
+- **Reason:** The Worker is bundled, configured and uploaded only by
+  wrangler, and only in CI and in the deploy job. Keeping it in `deploy/`
+  keeps its ~70 transitive packages out of the app's lockfile, out of
+  `npm ci` for the pipeline's other checks and out of the Docker image, and
+  lets the deploy job install exactly one reviewed tool, as og-lab-fe's
+  `deploy/` does. An exact pin keeps the bundler, the runtime emulator and
+  the upload API the change was reviewed with.
+- **Alternatives and compatibility:** A root devDependency was rejected for
+  the reason above. `npx wrangler@<version>` without a lockfile was rejected:
+  it resolves the transitive tree at run time, unreviewed. The
+  `@cloudflare/workers-types` package was rejected for the types: its global
+  `Request`, `Response` and `fetch` clash with `@types/node`, which the rest
+  of the code relies on; the hand-written declarations cover only
+  `httpServerHandler`, `env`, `DurableObject` and `*.txt` imports.
+- **Validation:** `npm ci --prefix deploy --ignore-scripts`, then
+  `npm audit --prefix deploy` with zero vulnerabilities (with DD-009);
+  `wrangler deploy --dry-run` bundled the Worker (1,363 KiB, 357 KiB
+  gzipped) and listed both Durable Object bindings; `wrangler dev` (workerd
+  locally) served `/health`, refused a request without `x-env-id` with 404,
+  answered 503 for an unconfigured environment and 429 after 20 sign-ins from
+  one `X-Forwarded-For` address, through the Durable Object.
+- **Revisit/remove when:** Dependabot proposes a release (weekly, seven days
+  old at least) or a wrangler advisory appears. Re-run the dry run and the
+  pipeline on each update.
+
+### DD-009: Override `ws` in wrangler's `miniflare`
+
+- **Status:** Active
+- **Recorded:** 2026-12-08
+- **Scope:** The npm override `"ws": "8.23.1"` in `deploy/package.json`,
+  deploy tooling only. The app and the Worker bundle do not contain `ws`.
+- **Selected dependency:** `ws@8.23.1` (published 2026-11-27), replacing
+  `ws@8.21.0`, which `miniflare@5.20261127.1-beta` pins exactly.
+- **Dependency path:** `wrangler@4.169.1` → `miniflare` → `ws`.
+- **Reason:** `npm audit` reported the high-severity
+  [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+  (memory exhaustion through unbounded automatic pong responses), affecting
+  `ws` 8.0.0 to 8.22.2.
+- **Alternatives and compatibility:** `npm audit fix --force` proposed
+  wrangler 4.171.1, younger than seven days (DD-008). `ws` 8.23 is a minor
+  release on the same major as the pinned 8.21.0; miniflare uses it only for
+  `wrangler dev`'s local WebSocket proxying, which the deploy never runs.
+- **Validation:** `npm audit --prefix deploy` reported zero vulnerabilities;
+  `npm ls ws` showed `ws@8.23.1 overridden`; `wrangler dev` started and
+  served requests with it.
+- **Revisit/remove when:** The pinned wrangler's `miniflare` declares `ws`
+  8.23.0 or later itself. Remove the override then and confirm with `npm ci
+  --prefix deploy --ignore-scripts` and `npm audit --prefix deploy`.
+
+### DD-010: Pin the Docker base image by digest
+
+- **Status:** Active
+- **Recorded:** 2026-12-08
+- **Scope:** Both stages of the `Dockerfile`: `node:24-alpine`, the Node
+  runtime kept beside the Worker so moving to a VPS is only a deploy change.
+- **Selected dependency:** `node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54`
+  (Node 24.23.0 when pinned, 2026-12-08), the Node major of `.nvmrc`.
+- **Reason:** A tag moves; a digest is the exact image that was built and
+  checked. Dependabot's `docker` entry proposes new digests weekly, seven
+  days old at least, and ignores Node majors.
+- **Alternatives and compatibility:** A distroless or Debian slim image was
+  rejected for now: Alpine is the smallest official Node image and the app
+  has no native module. The image runs as the image's `node` user.
+- **Validation:** `docker build`, then a container with no variable at all:
+  `/health` answered 200, the `HEALTHCHECK` turned it healthy, the process
+  ran as `node`, and no `.env`, `supabase/`, `__tests__` or `coverage`
+  existed in it. CI's «Docker image» job repeats this.
+- **Revisit/remove when:** The project moves to another Node major or
+  another base image.

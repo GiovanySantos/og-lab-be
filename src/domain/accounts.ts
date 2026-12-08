@@ -248,7 +248,7 @@ export class AccountAdministration {
 
     const limiter: AttemptLimiter =
       access === 'read' ? this.dependencies.limiters.reads : this.dependencies.limiters.writes;
-    const admission: Admission = limiter.take(actor.id);
+    const admission: Admission = await limiter.take(actor.id);
 
     return admission.admitted
       ? { kind: 'admitted', actor }

@@ -952,7 +952,9 @@ describe('composeApplication without configuration', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const composed = composeApplication(
       {
-        SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_present-service-role-key',
+        SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_present-service-role-key',
+        // Ignored outside development: each environment reads its suffixed set.
+        SUPABASE_URL: 'https://present-unsuffixed.supabase.example.com',
         ZOOM_SDK_CLIENT_SECRET: 'present-sdk-secret',
       },
       { fetch, clock: new ManualClock(NOW) },
@@ -960,37 +962,48 @@ describe('composeApplication without configuration', () => {
 
     expect(warn.mock.calls).toEqual(
       [
-        'SUPABASE_URL',
+        'SUPABASE_URL_PROD',
         'ZOOM_SDK_CLIENT_ID',
         'ZOOM_S2S_ACCOUNT_ID',
         'ZOOM_S2S_CLIENT_ID',
         'ZOOM_S2S_CLIENT_SECRET',
         'ZOOM_REGISTRANT_ID_KEY',
         'ZOOM_REGISTRANT_EMAIL_DOMAIN',
-        'APP_ORIGIN',
+        'APP_ORIGIN_PROD',
         'TRUST_PROXY',
+        'SUPABASE_URL_BETA',
+        'SUPABASE_SERVICE_ROLE_KEY_BETA',
+        'APP_ORIGIN_BETA',
       ].map((name) => [
         `[config] ${name} is missing or invalid; the routes that need it answer 503.`,
       ]),
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain('present-');
 
-    expectErrorFixture(
-      await request(composed)
-        .post('/academy/live-classes/lvc_4h7q1r/join')
-        .set('Authorization', 'Bearer x'),
-      fixtures.joinUnavailable,
-    );
+    for (const environment of ['prod', 'beta']) {
+      expectErrorFixture(
+        await request(composed)
+          .post('/academy/live-classes/lvc_4h7q1r/join')
+          .set('x-env-id', environment)
+          .set('Authorization', 'Bearer x'),
+        fixtures.joinUnavailable,
+      );
 
-    const list = await request(composed).get('/academy/live-classes');
+      const list = await request(composed).get('/academy/live-classes').set('x-env-id', environment);
 
-    expect(list.status).toBe(503);
-    expect(list.body).toEqual(fixtures.liveClassesError.body);
-    await request(composed).get('/health').expect(200, { status: 'ok' });
+      expect(list.status).toBe(503);
+      expect(list.body).toEqual(fixtures.liveClassesError.body);
 
-    for (const path of ['/session', '/session/refresh', '/session/logout', '/session/password']) {
-      expectErrorFixture(await request(composed).post(path).send({}), fixtures.sessionUnavailable);
+      for (const path of ['/session', '/session/refresh', '/session/logout', '/session/password']) {
+        expectErrorFixture(
+          await request(composed).post(path).set('x-env-id', environment).send({}),
+          fixtures.sessionUnavailable,
+        );
+      }
     }
+
+    await request(composed).get('/health').expect(200, { status: 'ok' });
+    expect((await request(composed).get('/academy/live-classes')).status).toBe(404);
   });
 });
 

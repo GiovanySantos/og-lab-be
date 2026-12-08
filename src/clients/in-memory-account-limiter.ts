@@ -1,4 +1,4 @@
-import type { AccountAdmission, AccountJoinLimiter } from '../domain/join-request.js';
+import type { AccountAdmission } from '../domain/join-request.js';
 import { retryAfterSeconds } from '../domain/limits.js';
 import type { Clock } from '../domain/time.js';
 
@@ -31,8 +31,11 @@ type AccountState = {
  * accounts to forget are found from the oldest one, stopping at the first
  * that is in flight or still within its window: no admission sweeps the
  * whole map (auth layer spec, M6).
+ *
+ * Synchronous: on Node it serves the `AccountJoinLimiter` port through
+ * `inProcessLimiters`; on Workers it runs inside a Durable Object.
  */
-export class InMemoryAccountJoinLimiter implements AccountJoinLimiter {
+export class InMemoryAccountJoinLimiter {
   public constructor(
     private readonly clock: Clock,
     private readonly options: AccountLimiterOptions = DEFAULT_ACCOUNT_LIMITER_OPTIONS,

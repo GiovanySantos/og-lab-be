@@ -1,0 +1,31 @@
+import { httpServerHandler } from 'cloudflare:node';
+import { env } from 'cloudflare:workers';
+import blocklistText from '../data/password-blocklist.txt';
+import { durableObjectLimiters } from './clients/durable-object-limiters.js';
+import { systemClock } from './clients/system-clock.js';
+import { composeApplication } from './composition.js';
+import { processEnvironmentOf } from './worker-environment.js';
+
+export { JoinLimiterObject, RateLimiterObject } from './clients/limiter-objects.js';
+
+/**
+ * The port the Express app listens on inside the isolate; nothing outside
+ * reaches it. Not exported: a Worker module exports only handlers and classes.
+ */
+const WORKER_PORT = 8080;
+
+/**
+ * The Cloudflare Worker entry (`oglab-api`): the same Express app as the Node
+ * entry, built once per isolate from the Worker's bindings and served by
+ * `httpServerHandler` (`nodejs_compat`). The password blocklist is bundled
+ * as text, and the rate limiters are Durable Objects, shared by every
+ * isolate of an environment.
+ */
+composeApplication(processEnvironmentOf(env), {
+  fetch,
+  clock: systemClock,
+  blocklistText,
+  limiters: (environment) => durableObjectLimiters(environment, env.RATE_LIMITER, env.JOIN_LIMITER),
+}).listen(WORKER_PORT);
+
+export default httpServerHandler({ port: WORKER_PORT });

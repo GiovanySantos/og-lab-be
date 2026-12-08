@@ -1,0 +1,30 @@
+// The backend's Cloudflare Worker (decisions of 2026-12-07; see docs/infra.md).
+// One Worker serves both environments: the frontend Workers oglab-app-prod and
+// oglab-app-beta reach it through a service binding and set x-env-id. It has no
+// public address at all: no route, no workers.dev subdomain, no preview URLs.
+// The variables are Worker secrets, uploaded by «Deploy Cloudflare»; none is
+// written here.
+{
+  "$schema": "./deploy/node_modules/wrangler/config-schema.json",
+  "name": "oglab-api",
+  "main": "src/worker.ts",
+  // Express on Workers needs nodejs_compat and a date from 2025-09-01 on
+  // (node:http servers through httpServerHandler).
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // The password blocklist is imported as text and bundled: a Worker reads no
+  // file at runtime.
+  "rules": [{ "type": "Text", "globs": ["**/*.txt"], "fallthrough": false }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RATE_LIMITER", "class_name": "RateLimiterObject" },
+      { "name": "JOIN_LIMITER", "class_name": "JoinLimiterObject" }
+    ]
+  },
+  // SQLite-backed classes, the only kind the free plan allows.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] }],
+  "observability": { "enabled": true },
+  "upload_source_maps": true
+}

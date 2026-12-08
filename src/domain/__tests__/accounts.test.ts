@@ -53,17 +53,17 @@ class FixedLimiter implements AttemptLimiter {
 
   public constructor(private readonly admission: Admission = ADMITTED) {}
 
-  public take(key: string): Admission {
+  public take(key: string): Promise<Admission> {
     this.taken.push(key);
-    return this.admission;
+    return Promise.resolve(this.admission);
   }
 
-  public check(): Admission {
-    return this.admission;
+  public check(): Promise<Admission> {
+    return Promise.resolve(this.admission);
   }
 
-  public record(): void {
-    return;
+  public record(): Promise<void> {
+    return Promise.resolve();
   }
 }
 

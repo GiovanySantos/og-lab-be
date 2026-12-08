@@ -1,0 +1,172 @@
+name: Deploy Cloudflare
+
+# Deploys the backend when main moves, which only «Deploy main» does (a
+# fast-forward to a dev commit that passed CI). Decisions of 2026-12-07; see
+# docs/infra.md.
+#
+# 1. Waits for «CI passed» on the pushed commit.
+# 2. Bundles the Worker with no secret at all.
+# 3. In the «production» environment (restricted to main): applies the
+#    migrations to the beta database, then to the prod database, then uploads
+#    the Worker oglab-api with its secrets, then checks the new version took
+#    all the traffic.
+#
+# Security model, as in og-lab-fe: a `push` trigger only, never `workflow_run`
+# or `pull_request_target`; a read-only token; actions pinned by commit SHA; no
+# install scripts; and the only code the deploy job runs besides the
+# repository's own is the pinned wrangler (deploy/) and the pinned Supabase CLI
+# (a devDependency, DD-002). The app's dependencies are installed for bundling
+# but never executed.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+env:
+  npm_config_ignore_scripts: 'true'
+
+jobs:
+  ci:
+    name: Wait for CI passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Every «CI passed» of this commit finished green
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          for attempt in $(seq 1 80); do
+            results=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=CI%20passed&per_page=100" \
+              --jq '[.check_runs[] | "\(.status) \(.conclusion)"]')
+            total=$(jq 'length' <<< "$results")
+            pending=$(jq '[.[] | select(startswith("completed ") | not)] | length' <<< "$results")
+            failed=$(jq '[.[] | select(startswith("completed ") and . != "completed success")] | length' <<< "$results")
+            echo "«CI passed» on $SHA: $results"
+            if [ "$failed" -gt 0 ]; then
+              echo "::error::«CI passed» failed on $SHA: nothing is deployed."
+              exit 1
+            fi
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::«CI passed» did not finish on $SHA in time: nothing is deployed."
+          exit 1
+
+  build:
+    name: Bundle the Worker
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm ci --prefix deploy
+      - run: npx --prefix deploy --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+
+  deploy:
+    name: Migrate and deploy oglab-api
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Installed, never executed: the Supabase CLI (DD-002) and the sources
+      # wrangler bundles. The CLI ships its binary as a platform package, so no
+      # install script is needed.
+      - run: npm ci
+      - run: npm ci --prefix deploy
+
+      # The session pooler connection strings (IPv4: GitHub's runners have no
+      # IPv6). Migrations stay additive (expand/contract), since one Worker
+      # version serves both databases. Never --include-seed: the seed plants an
+      # account with a public password.
+      - name: Apply the migrations to the beta database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_BETA }}
+        run: |
+          test -n "$SUPABASE_DB_URL" || { echo "::error::SUPABASE_DB_URL_BETA is not set."; exit 1; }
+          npx --no-install supabase db push --db-url "$SUPABASE_DB_URL" --yes
+
+      - name: Apply the migrations to the prod database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
+        run: |
+          test -n "$SUPABASE_DB_URL" || { echo "::error::SUPABASE_DB_URL_PROD is not set."; exit 1; }
+          npx --no-install supabase db push --db-url "$SUPABASE_DB_URL" --yes
+
+      # The secrets go up with the new version itself (--secrets-file), so the
+      # version never runs without them. The file is JSON (no dotenv
+      # expansion), readable by this user alone, and deleted right after.
+      - name: Deploy the Worker with its secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_URL_PROD: ${{ secrets.SUPABASE_URL_PROD }}
+          SUPABASE_SERVICE_ROLE_KEY_PROD: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_PROD }}
+          SUPABASE_URL_BETA: ${{ secrets.SUPABASE_URL_BETA }}
+          SUPABASE_SERVICE_ROLE_KEY_BETA: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_BETA }}
+          APP_ORIGIN_PROD: https://oglab.app.br
+          APP_ORIGIN_BETA: https://beta.oglab.app.br
+          SHA: ${{ github.sha }}
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SUPABASE_URL_PROD SUPABASE_SERVICE_ROLE_KEY_PROD \
+            SUPABASE_URL_BETA SUPABASE_SERVICE_ROLE_KEY_BETA; do
+            test -n "${!name}" || { echo "::error::$name is not set."; exit 1; }
+          done
+          secrets="$RUNNER_TEMP/worker-secrets.json"
+          trap 'rm -f "$secrets"' EXIT
+          (umask 077 && jq -n '{
+            SUPABASE_URL_PROD: env.SUPABASE_URL_PROD,
+            SUPABASE_SERVICE_ROLE_KEY_PROD: env.SUPABASE_SERVICE_ROLE_KEY_PROD,
+            APP_ORIGIN_PROD: env.APP_ORIGIN_PROD,
+            SUPABASE_URL_BETA: env.SUPABASE_URL_BETA,
+            SUPABASE_SERVICE_ROLE_KEY_BETA: env.SUPABASE_SERVICE_ROLE_KEY_BETA,
+            APP_ORIGIN_BETA: env.APP_ORIGIN_BETA
+          }' > "$secrets")
+          npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
+            | tee "$RUNNER_TEMP/deploy.log"
+          grep -oE 'Current Version ID: [0-9a-f-]+' "$RUNNER_TEMP/deploy.log" | awk '{ print $4 }' \
+            > "$RUNNER_TEMP/version-id"
+          test -s "$RUNNER_TEMP/version-id"
+
+      # The Worker has no public address, so nothing here can call /health.
+      # The upload itself fails when the Worker throws at startup; this checks
+      # that the version just uploaded now takes all of the traffic. The first
+      # real request is the frontend's, through the service binding.
+      - name: The new version serves all of the traffic
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          version=$(cat "$RUNNER_TEMP/version-id")
+          npx --prefix deploy --no-install wrangler deployments status --json > "$RUNNER_TEMP/status.json"
+          jq -e --arg version "$version" \
+            '.versions | length == 1 and .[0].version_id == $version and .[0].percentage == 100' \
+            "$RUNNER_TEMP/status.json"

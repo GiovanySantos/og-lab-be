@@ -1,0 +1,46 @@
+import type {
+  JoinLimiterRpc,
+  ObjectNamespace,
+  RateLimiterRpc,
+} from './clients/durable-object-limiters.js';
+import { ENVIRONMENT_IDS, LIVE_CLASS_VARIABLES, PER_ENVIRONMENT_VARIABLES } from './config.js';
+
+/** An opaque Durable Object id: only the namespace that made it reads it. */
+export type DurableObjectId = object;
+
+/** The variables the Worker reads: each environment's own set and the shared Zoom set. */
+export const WORKER_VARIABLES: readonly string[] = [
+  ...ENVIRONMENT_IDS.flatMap((id) =>
+    PER_ENVIRONMENT_VARIABLES.map((name) => `${name}_${id.toUpperCase()}`),
+  ),
+  ...LIVE_CLASS_VARIABLES.filter((name) => name.startsWith('ZOOM_')),
+];
+
+/** The bindings `wrangler.jsonc` declares; the variables are Worker secrets. */
+export type WorkerBindings = {
+  readonly RATE_LIMITER: ObjectNamespace<DurableObjectId, RateLimiterRpc>;
+  readonly JOIN_LIMITER: ObjectNamespace<DurableObjectId, JoinLimiterRpc>;
+  readonly [variable: string]: string | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc> | undefined;
+};
+
+/**
+ * The process environment the composition reads on Workers: the Worker's
+ * string variables from `WORKER_VARIABLES` and nothing else, always in
+ * production, and one trusted proxy hop. The backend has no public route
+ * and no workers.dev address: only the frontend Worker reaches it, through
+ * a service binding, and it sets `X-Forwarded-For` to the client's
+ * `CF-Connecting-IP`, so the last address of that header is the client's.
+ */
+export function processEnvironmentOf(bindings: WorkerBindings): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = {};
+
+  for (const name of WORKER_VARIABLES) {
+    const value = bindings[name];
+
+    if (typeof value === 'string') {
+      environment[name] = value;
+    }
+  }
+
+  return { ...environment, NODE_ENV: 'production', TRUST_PROXY: '1' };
+}

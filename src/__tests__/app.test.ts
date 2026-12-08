@@ -23,7 +23,7 @@ describe('createApp', () => {
       .expect(200, { status: 'ok' });
 
     expect(log).toHaveBeenCalledWith(
-      expect.stringMatching(/^\[HTTP\] GET \/health 200 \d+ms$/),
+      expect.stringMatching(/^\[HTTP\] - GET \/health 200 \d+ms$/),
     );
   });
 
@@ -40,7 +40,7 @@ describe('createApp', () => {
       .get('/admin/accounts?search=ana%40example.com&page=2')
       .expect(204);
 
-    expect(log.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] GET \/admin\/accounts 204 \d+ms$/)]]);
+    expect(log.mock.calls).toEqual([[expect.stringMatching(/^\[HTTP\] - GET \/admin\/accounts 204 \d+ms$/)]]);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/ana|example|search|page/);
   });
 

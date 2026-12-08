@@ -6,12 +6,14 @@ export type Admission =
 /**
  * A count of attempts per key within a sliding window (E3 of the auth layer
  * spec). `take` counts the attempt it admits; `check` and `record` let a
- * caller count only the attempts that fail, such as wrong passwords.
+ * caller count only the attempts that fail, such as wrong passwords. It is
+ * asynchronous because the count may live outside the process (a Durable
+ * Object on Cloudflare Workers).
  */
 export interface AttemptLimiter {
-  take(key: string): Admission;
-  check(key: string): Admission;
-  record(key: string): void;
+  take(key: string): Promise<Admission>;
+  check(key: string): Promise<Admission>;
+  record(key: string): Promise<void>;
 }
 
 export const ADMITTED: Admission = { admitted: true };

@@ -1,0 +1,11 @@
+# Only what the image needs reaches the build context: no .env, no supabase/,
+# no tests, no coverage, no deploy tooling, no Git history.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!types/
+!src/
+!data/password-blocklist.txt
+src/**/__tests__/

@@ -8,6 +8,7 @@ import express, {
 } from 'express';
 import type { TrustProxy } from './config.js';
 import { JOIN_UNAVAILABLE_BODY } from './routes/contract-bodies.js';
+import { environmentOf } from './routes/environment-selection.js';
 import { securityHeaders } from './routes/security-headers.js';
 
 type HealthResponse = {
@@ -45,7 +46,7 @@ export function createApp(options: AppOptions = {}): Express {
 
       response.on('finish', () => {
         console.info(
-          `[HTTP] ${request.method} ${path} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
+          `[HTTP] ${environmentOf(response)} ${request.method} ${path} ${String(response.statusCode)} ${String(Date.now() - startedAt)}ms`,
         );
       });
 

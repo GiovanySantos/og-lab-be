@@ -1,0 +1,81 @@
+import type { Express } from 'express';
+import type { Infrastructure } from '../composition.js';
+import type { Admission } from '../domain/limits.js';
+import type { WorkerBindings } from '../worker-environment.js';
+
+const handler = { fetch: jest.fn() };
+const httpServerHandler = jest.fn(() => handler);
+const rateStub = {
+  take: jest.fn<Promise<Admission>, []>(() => Promise.resolve({ admitted: true })),
+  check: jest.fn(),
+  record: jest.fn(),
+};
+const joinStub = { admit: jest.fn(), release: jest.fn() };
+const names: string[] = [];
+const bindings: WorkerBindings = {
+  RATE_LIMITER: {
+    idFromName: (name: string) => {
+      names.push(name);
+      return {};
+    },
+    get: () => rateStub,
+  },
+  JOIN_LIMITER: { idFromName: () => ({}), get: () => joinStub },
+  SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+};
+const listen = jest.fn();
+const composeApplication = jest.fn<Pick<Express, 'listen'>, [NodeJS.ProcessEnv, Infrastructure]>(() => ({
+  listen,
+}));
+
+/** Loads the entry with the Workers modules, the bundled text and the composition stubbed. */
+function loadWorker(): typeof import('../worker.js') {
+  const loaded: { worker?: typeof import('../worker.js') } = {};
+
+  jest.isolateModules(() => {
+    jest.doMock('cloudflare:node', () => ({ httpServerHandler }), { virtual: true });
+    jest.doMock('cloudflare:workers', () => ({ env: bindings, DurableObject: Object }), { virtual: true });
+    jest.doMock('../../data/password-blocklist.txt', () => ({ __esModule: true, default: 'senha12345\n' }));
+    jest.doMock('../composition.js', () => ({ composeApplication }));
+    loaded.worker = jest.requireActual<typeof import('../worker.js')>('../worker.js');
+  });
+
+  if (loaded.worker === undefined) {
+    throw new Error('The Worker entry should load.');
+  }
+
+  return loaded.worker;
+}
+
+describe('the Worker entry', () => {
+  it('composes the app once from the bindings and serves it through httpServerHandler', async () => {
+    const worker = loadWorker();
+
+    expect(composeApplication).toHaveBeenCalledTimes(1);
+
+    const [environment, infrastructure] = composeApplication.mock.calls[0] ?? [];
+
+    expect(environment).toEqual({
+      SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+      NODE_ENV: 'production',
+      TRUST_PROXY: '1',
+    });
+    expect(infrastructure?.fetch).toBe(fetch);
+    expect(infrastructure?.blocklistText).toBe('senha12345\n');
+    expect(Math.abs((infrastructure?.clock.now() ?? 0) - Date.now())).toBeLessThan(1_000);
+    expect(listen).toHaveBeenCalledWith(8080);
+    expect(httpServerHandler).toHaveBeenCalledWith({ port: 8080 });
+    expect(worker.default).toBe(handler);
+    expect(typeof worker.RateLimiterObject).toBe('function');
+    expect(typeof worker.JoinLimiterObject).toBe('function');
+
+    const limiter = infrastructure?.limiters?.('prod').attempts('signInPerAddress', {
+      limit: 20,
+      windowMs: 300_000,
+      maxKeys: 10_000,
+    });
+
+    await expect(limiter?.take('203.0.113.7')).resolves.toEqual({ admitted: true });
+    expect(names).toEqual(['prod:signInPerAddress']);
+  });
+});
