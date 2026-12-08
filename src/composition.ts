@@ -51,6 +51,7 @@ import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-r
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
+import type { RequestRecord } from './routes/request-telemetry.js';
 
 export type Infrastructure = {
   readonly fetch: HttpFetch;
@@ -69,6 +70,11 @@ export type Infrastructure = {
    * The Worker passes Durable Object limiters, shared by every isolate.
    */
   readonly limiters?: (environment: string) => LimiterFactory;
+  /**
+   * Receives the record of every finished request; one JSON line on the
+   * console when absent (Node). The Worker logs it as an object.
+   */
+  readonly recordRequest?: (record: RequestRecord) => void;
   /** The CSPRNG of temporary passwords; `crypto.randomInt` when absent. */
   readonly randomInt?: (max: number) => number;
 };
@@ -365,6 +371,7 @@ export function composeApplication(
 
   return createApp({
     trustProxy: first?.session.trustProxy ?? false,
+    ...(infrastructure.recordRequest === undefined ? {} : { recordRequest: infrastructure.recordRequest }),
     routers: [
       createEnvironmentRouter({
         environments,

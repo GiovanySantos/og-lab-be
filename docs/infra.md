@@ -60,11 +60,13 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   (DD-008) has no option to redact a query string, so turning the logs off is
   the only way to keep it out. The app's own request lines, below, already
   hold the path alone.
-- Every request log line names the environment (`[HTTP] prod POST /session
-  200 12ms`, `-` when none was selected, so an unknown header value is never
-  logged), and the session and staff use cases prefix their lines with it
-  (`[beta] [session] …`). No log holds a secret, a token, a password or an
-  e-mail.
+- Every request yields one structured record (environment, method, route
+  template, status, `duration_ms`, error class; `-` when no environment was
+  selected, so an unknown header value is never logged), which the Worker logs
+  as an object for Workers Logs to index; see [monitoring.md](monitoring.md).
+  The session and staff use cases prefix their own lines with the environment
+  (`[beta] [session] …`). No log holds a secret, a token, a password, an
+  e-mail, an address or a query string.
 
 ### Client address and `TRUST_PROXY`
 

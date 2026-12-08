@@ -12,6 +12,7 @@ import {
   PASSWORD_CHANGE_REQUIRED_BODY,
   UNAUTHORIZED_BODY,
 } from './contract-bodies.js';
+import { recordFailure } from './request-telemetry.js';
 import { formatInTimeZone } from './zoned-time.js';
 
 /** One deadline covers the JWKS, Supabase and Zoom calls of a request. */
@@ -87,9 +88,10 @@ export function createAcademyRouter(dependencies: AcademyRouteDependencies): Rou
         })),
       });
     } catch (error) {
-      console.error(
-        `[live] list failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
-      );
+      const name: string = error instanceof Error ? error.constructor.name : 'NonError';
+
+      recordFailure(response, name);
+      console.error(`[live] list failed: ${name}`);
       response.status(503).json(LIVE_CLASSES_UNAVAILABLE_BODY);
     } finally {
       deadline.stop();

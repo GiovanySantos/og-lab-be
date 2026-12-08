@@ -5,6 +5,7 @@ import { ADMIN_ROLE, FakeSupabase } from './support/fake-supabase.js';
 import { ManualClock } from './support/manual-clock.js';
 import { StandInServer } from './support/stand-in-server.js';
 import { createSigningKeys, type SigningKeys } from './support/supabase-tokens.js';
+import { requestLines } from './support/request-lines.js';
 
 const NOW = Date.parse('2026-11-12T22:30:00Z');
 const APP_ORIGIN = 'http://127.0.0.1:5173';
@@ -487,10 +488,10 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
 
     expect(output).not.toMatch(/@example\.com/);
     expect(output).not.toContain('Elisa');
-    expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
-      '[HTTP] local POST /session 200',
-      '[HTTP] local GET /admin/accounts 200',
-      '[HTTP] local POST /admin/accounts 201',
+    expect(requestLines(logged)).toEqual([
+      'local POST /session 200',
+      'local GET /admin/accounts 200',
+      'local POST /admin/accounts 201',
     ]);
   });
 });

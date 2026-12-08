@@ -6,6 +6,7 @@ import { ADMIN_ROLE, FakeSupabase } from './support/fake-supabase.js';
 import { ManualClock } from './support/manual-clock.js';
 import { sendJson, StandInServer } from './support/stand-in-server.js';
 import { createSigningKeys, type SigningKeys } from './support/supabase-tokens.js';
+import { requestLines } from './support/request-lines.js';
 
 const NOW = Date.parse('2026-11-30T15:00:00Z');
 const DAY = 86_400_000;
@@ -919,10 +920,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       await request(composed).get('/health').expect(200, { status: 'ok' });
       await request(composed).get('/health').set('x-env-id', 'staging').expect(200);
       expect(fake.journal).toEqual([]);
-      expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
-        ...new Array<string>(5).fill('[HTTP] - POST /session/refresh 404'),
-        '[HTTP] - GET /health 200',
-        '[HTTP] - GET /health 200',
+      expect(requestLines(logged)).toEqual([
+        ...new Array<string>(5).fill('- POST /session/* 404'),
+        '- GET /health 200',
+        '- GET /health 200',
       ]);
       expect(logged.join('\n')).not.toContain('staging');
     });
@@ -1031,10 +1032,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       .set('Authorization', `Bearer ${accessTokenOf(created)}`);
     await write(composed, '/session/refresh').set('Cookie', `oglab-rt-dev=${cookieValue(created)}`).send({});
 
-    expect(logged.filter((line) => line.startsWith('[HTTP]')).map((line) => line.replace(/ \d+ms$/, ''))).toEqual([
-      '[HTTP] local POST /session 200',
-      '[HTTP] local GET /academy/live-classes 200',
-      '[HTTP] local POST /session/refresh 200',
+    expect(requestLines(logged)).toEqual([
+      'local POST /session 200',
+      'local GET /academy/live-classes 200',
+      'local POST /session/refresh 200',
     ]);
     expectNothingSecretLogged([accessTokenOf(created), cookieValue(created)]);
   });
