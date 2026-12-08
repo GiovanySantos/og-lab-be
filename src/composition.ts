@@ -5,7 +5,7 @@ import { CircuitBreaker } from './clients/circuit-breaker.js';
 import type { HttpFetch } from './clients/http.js';
 import { DEFAULT_ACCOUNT_LIMITER_OPTIONS } from './clients/in-memory-account-limiter.js';
 import { InMemoryJoinQueue } from './clients/in-memory-join-queue.js';
-import { MAX_LIMITER_KEYS } from './clients/in-memory-rate-limiter.js';
+import { MAX_LIMITER_KEYS, type RateLimit } from './clients/in-memory-rate-limiter.js';
 import { inProcessLimiters, type LimiterFactory } from './clients/in-process-limiters.js';
 import { SupabaseAuthClient } from './clients/supabase-auth-client.js';
 import { SupabaseRestClient } from './clients/supabase-rest-client.js';
@@ -210,17 +210,23 @@ export function composeLiveClassServices(
   };
 }
 
-/** E3's limits, one set per environment (in memory on Node, T17; Durable Objects on Workers). */
+/**
+ * E3's limits, one set per environment (in memory on Node, T17; Durable
+ * Objects on Workers). A limiter whose keys an anonymous caller chooses (an
+ * address, an e-mail) evicts its oldest key at the cap; one keyed by an
+ * authenticated account refuses (M-1).
+ */
 function sessionLimiters(limiters: LimiterFactory): SessionLimiters {
-  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
-    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS });
+  const limiter = (name: string, limit: number, windowMs: number, atCap: RateLimit['atCap']): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap });
 
   return {
-    signInPerAddress: limiter('signInPerAddress', 20, 5 * MINUTE),
-    signInFailures: limiter('signInFailures', 5, 15 * MINUTE),
-    refreshPerAddress: limiter('refreshPerAddress', 120, 5 * MINUTE),
-    logoutPerAddress: limiter('logoutPerAddress', 30, 5 * MINUTE),
-    passwordPerAccount: limiter('passwordPerAccount', 5, 15 * MINUTE),
+    signInPerAddress: limiter('signInPerAddress', 20, 5 * MINUTE, 'evict'),
+    signInFailures: limiter('signInFailures', 5, 15 * MINUTE, 'evict'),
+    signInFailuresPerEmail: limiter('signInFailuresPerEmail', 50, 60 * MINUTE, 'evict'),
+    refreshPerAddress: limiter('refreshPerAddress', 120, 5 * MINUTE, 'evict'),
+    logoutPerAddress: limiter('logoutPerAddress', 30, 5 * MINUTE, 'evict'),
+    passwordPerAccount: limiter('passwordPerAccount', 5, 15 * MINUTE, 'refuse'),
   };
 }
 
@@ -275,7 +281,7 @@ export function composeAdminServices(
 
   const { clock } = infrastructure;
   const limiter = (name: string, limit: number): AttemptLimiter =>
-    scope.limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS });
+    scope.limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
 
   return {
     appOrigin: configuration.appOrigin,

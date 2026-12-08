@@ -806,18 +806,34 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
     it('answers 429 on the 121st refresh and the 31st «Sair» from one address in 5 min', async () => {
       const composed = app();
+      const cookie = 'oglab-rt-dev=rt-unknown-0001';
 
       for (let attempt = 0; attempt < 120; attempt += 1) {
-        await write(composed, '/session/refresh').send({}).expect(401);
+        await write(composed, '/session/refresh').set('Cookie', cookie).send({}).expect(401);
       }
 
-      expectErrorFixture(await write(composed, '/session/refresh').send({}), fixtures.sessionRateLimited);
+      expectErrorFixture(
+        await write(composed, '/session/refresh').set('Cookie', cookie).send({}),
+        fixtures.sessionRateLimited,
+      );
 
       for (let attempt = 0; attempt < 30; attempt += 1) {
-        await write(composed, '/session/logout').send({}).expect(204);
+        await write(composed, '/session/logout').set('Cookie', cookie).send({}).expect(204);
       }
 
-      expectErrorFixture(await write(composed, '/session/logout').send({}), fixtures.sessionRateLimited);
+      expectErrorFixture(
+        await write(composed, '/session/logout').set('Cookie', cookie).send({}),
+        fixtures.sessionRateLimited,
+      );
+    });
+
+    it('never limits a refresh or a «Sair» that carries no cookie and no Bearer (M-1, L-1)', async () => {
+      const composed = app();
+
+      for (let attempt = 0; attempt < 150; attempt += 1) {
+        await write(composed, '/session/refresh').send({}).expect(401);
+        await write(composed, '/session/logout').send({}).expect(204);
+      }
     });
 
     it('answers 429 on the 6th forced change of one account in 15 min', async () => {
@@ -962,7 +978,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
           return {
             attempts: (name, rate) => {
-              built.push(`${environment}:${name}:${String(rate.limit)}/${String(rate.windowMs)}`);
+              built.push(`${environment}:${name}:${String(rate.limit)}/${String(rate.windowMs)}:${rate.atCap}`);
               return local.attempts(name, rate);
             },
             joins: (options) => {
@@ -976,13 +992,14 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
     expect((await signIn(composed)).status).toBe(200);
     expect(built).toEqual([
-      'local:signInPerAddress:20/300000',
-      'local:signInFailures:5/900000',
-      'local:refreshPerAddress:120/300000',
-      'local:logoutPerAddress:30/300000',
-      'local:passwordPerAccount:5/900000',
-      'local:staffReads:120/60000',
-      'local:staffWrites:60/60000',
+      'local:signInPerAddress:20/300000:evict',
+      'local:signInFailures:5/900000:evict',
+      'local:signInFailuresPerEmail:50/3600000:evict',
+      'local:refreshPerAddress:120/300000:evict',
+      'local:logoutPerAddress:30/300000:evict',
+      'local:passwordPerAccount:5/900000:refuse',
+      'local:staffReads:120/60000:refuse',
+      'local:staffWrites:60/60000:refuse',
     ]);
   });
 
