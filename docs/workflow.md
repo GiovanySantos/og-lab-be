@@ -71,7 +71,7 @@ npm run pipeline
 
   | Check | Required to merge | Notes |
   |---|---|---|
-  | «CI passed» | Yes | Passes only when every `ci.yml` job passed: lint, typecheck, tests and coverage, build, dependency audit, Worker bundle, Docker image and dependency review |
+  | «CI passed» | Yes | Passes only when every `ci.yml` job passed: lint, typecheck, tests and coverage, build, dependency audit, Worker bundle, Supabase CLI config, Docker image and dependency review |
   | CodeQL | No, but never ignore it | Static security analysis of the TypeScript and of the workflows |
 
 - If a check fails, push a new commit that fixes the cause. Never re-run blindly hoping for green, never push an empty commit and never close and reopen the pull request to restart CI.

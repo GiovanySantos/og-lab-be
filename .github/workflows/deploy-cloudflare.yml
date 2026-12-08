@@ -103,6 +103,16 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix deploy
 
+      # `supabase db push` loads supabase/config.toml even with --db-url, and
+      # its [auth] signing_keys_path names the git-ignored local signing key
+      # file. An empty JWK set lets the config load; db push never reads a key,
+      # so no key material exists on the runner.
+      - name: Let the Supabase CLI load supabase/config.toml
+        run: |
+          if [ ! -e supabase/signing_keys.json ]; then
+            printf '[]\n' > supabase/signing_keys.json
+          fi
+
       # The session pooler connection strings (IPv4: GitHub's runners have no
       # IPv6). Migrations stay additive (expand/contract), since one Worker
       # version serves both databases. Never --include-seed: the seed plants an
@@ -120,6 +130,10 @@ jobs:
         run: |
           test -n "$SUPABASE_DB_URL" || { echo "::error::SUPABASE_DB_URL_PROD is not set."; exit 1; }
           npx --no-install supabase db push --db-url "$SUPABASE_DB_URL" --yes
+
+      - name: Remove the empty signing key set
+        if: always()
+        run: rm -f supabase/signing_keys.json
 
       # The secrets go up with the new version itself (--secrets-file), so the
       # version never runs without them. The file is JSON (no dotenv
