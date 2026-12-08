@@ -250,10 +250,31 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# OG Lab's Auth e-mails, in pt-BR (docs/email.md). Invite and recovery link to
+# the app's own set-password page with {{ .TokenHash }}; magic link, e-mail
+# change and reauthentication are unused, so they carry no link and no code.
+# The hosted projects take the same subject and body by hand, in the
+# dashboard; signups are off, so there is no `confirmation` template.
+[auth.email.template.invite]
+subject = "OG Lab: defina sua senha para entrar"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "OG Lab: redefinição de senha"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.magic_link]
+subject = "OG Lab: pedido de acesso por link"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "OG Lab: pedido de troca de e-mail"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.reauthentication]
+subject = "OG Lab: pedido de confirmação de identidade"
+content_path = "./supabase/templates/reauthentication.html"
+
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]

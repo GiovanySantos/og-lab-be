@@ -30,6 +30,8 @@ Em produção, tudo roda na Cloudflare (plano gratuito):
 
 A arquitetura, as variáveis e os segredos de cada ambiente e os passos únicos
 antes do primeiro deploy estão em [docs/infra.md](docs/infra.md) (em inglês).
+Os e-mails do Supabase Auth (modelos em português, SMTP da Resend e o passo a
+passo no painel) estão em [docs/email.md](docs/email.md) (em inglês).
 
 ## 1. Pré-requisitos
 
