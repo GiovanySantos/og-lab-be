@@ -68,7 +68,16 @@ insert into write_calls values
   ('admin_set_live_class_roles', $$ select public.admin_set_live_class_roles('a3000000-0000-4000-8000-000000000001', 'lvc_pgtap_lock', '{b3000000-0000-4000-8000-000000000001}', '{}') $$),
   ('admin_create_role', $$ select public.admin_create_role('a3000000-0000-4000-8000-000000000001', 'Trava nova') $$),
   ('admin_rename_role', $$ select public.admin_rename_role('a3000000-0000-4000-8000-000000000001', 'b3000000-0000-4000-8000-000000000001', 'Trava renomeada') $$),
-  ('admin_delete_role', $$ select public.admin_delete_role('a3000000-0000-4000-8000-000000000001', 'b3000000-0000-4000-8000-000000000001') $$);
+  ('admin_delete_role', $$ select public.admin_delete_role('a3000000-0000-4000-8000-000000000001', 'b3000000-0000-4000-8000-000000000001') $$),
+  ('admin_set_access_rule', $$ select public.admin_set_access_rule('a3000000-0000-4000-8000-000000000001', 'diarios', 'view', null, null) $$),
+  ('admin_set_level_thresholds', $$ select public.admin_set_level_thresholds('a3000000-0000-4000-8000-000000000001', '{0,100,300,700,1500,3000}', '{0,100,300,700,1500,3000}') $$),
+  ('admin_set_account_level', $$ select public.admin_set_account_level('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'aluno', 'novato') $$),
+  ('admin_set_account_plan', $$ select public.admin_set_account_plan('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'advanced', 'basic') $$),
+  ('admin_set_account_standing', $$ select public.admin_set_account_standing('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'banned', null, 'Teste.', 'ok') $$),
+  ('admin_set_account_progression', $$ select public.admin_set_account_progression('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', true, false) $$),
+  ('admin_adjust_account_xp', $$ select public.admin_adjust_account_xp('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 10, 'Teste.') $$),
+  ('admin_add_account_override', $$ select public.admin_add_account_override('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'diarios', 'view', 'allow', 'Teste.', null) $$),
+  ('admin_remove_account_override', $$ select public.admin_remove_account_override('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', gen_random_uuid()) $$);
 
 select set_eq(
   $$

@@ -60,6 +60,46 @@ const OWNER_ONLY_FUNCTIONS = [
   'access_end_account_sessions(uuid, text, uuid)',
 ];
 
+/** The access helpers of 20261208140300: nobody but their owner runs them. */
+const ACCESS_HELPERS = [
+  'access_instant(timestamptz)',
+  'access_require_account(uuid)',
+  'access_holds_admin(uuid)',
+  'access_require_other_member(uuid, uuid)',
+  'access_check_reason(text)',
+  'access_check_future(timestamptz)',
+  'access_is_rule_target(text, text)',
+  'access_require_rule_target(text, text)',
+  'access_account_row(uuid)',
+  'access_lock_account_row(uuid)',
+  'access_promote(uuid)',
+  'access_rule_json(text, text)',
+  'access_rule_allows(text, text, public.account_access)',
+  'access_account_access_json(uuid)',
+  'access_levels_json()',
+];
+
+/** The functions of 20261208140300 the backend calls, the two replaced session functions last. */
+const ACCESS_BACKEND_FUNCTIONS = [
+  'access_decide(uuid, text, text)',
+  'access_my_access(uuid)',
+  'admin_access_catalog(uuid)',
+  'admin_access_rules(uuid)',
+  'admin_access_check(uuid, uuid, text, text)',
+  'admin_get_account_access(uuid, uuid)',
+  'admin_set_access_rule(uuid, text, text, jsonb, jsonb)',
+  'admin_set_level_thresholds(uuid, integer[], integer[])',
+  'admin_set_account_level(uuid, uuid, text, text)',
+  'admin_set_account_plan(uuid, uuid, text, text)',
+  'admin_set_account_standing(uuid, uuid, text, timestamptz, text, text)',
+  'admin_set_account_progression(uuid, uuid, boolean, boolean)',
+  'admin_adjust_account_xp(uuid, uuid, integer, text)',
+  'admin_add_account_override(uuid, uuid, text, text, text, text, timestamptz)',
+  'admin_remove_account_override(uuid, uuid, uuid)',
+  'access_context(uuid, uuid)',
+  'session_open(uuid, uuid, boolean)',
+];
+
 /**
  * Invisible characters: format (Cf), line and paragraph separators, and
  * every space separator but the plain space.
@@ -82,6 +122,10 @@ describe('migration privileges', () => {
       '20261208120000_count_only_usable_admins.sql',
       '20261208120100_refuse_actions_on_other_admins.sql',
       '20261208130000_revoke_default_privileges.sql',
+      '20261208140000_create_access_catalog.sql',
+      '20261208140100_create_account_access.sql',
+      '20261208140200_extend_access_audit_and_session_reasons.sql',
+      '20261208140300_create_access_rule_functions.sql',
     ]);
   });
 
@@ -179,6 +223,39 @@ describe('migration privileges', () => {
     ]);
   });
 
+  it('pins the access catalogue: the trigger function for its owner, the tables for select', () => {
+    const tables = ['access_levels', 'access_plans', 'access_areas', 'access_pages', 'access_rules', 'access_rule_roles'];
+
+    expect(privilegeLines('20261208140000_create_access_catalog.sql')).toEqual([
+      `revoke all on function public.access_rules_drop_empty() from ${EVERYONE};`,
+      ...tables.map(revokeTable),
+      ...tables.map(grantSelect),
+    ]);
+  });
+
+  it('pins the account access tables: select alone, and the XP sequence for nobody', () => {
+    const tables = ['account_access', 'account_overrides', 'xp_events'];
+
+    expect(privilegeLines('20261208140100_create_account_access.sql')).toEqual([
+      `revoke all on function public.xp_events_refuse_change() from ${EVERYONE};`,
+      ...tables.map(revokeTable),
+      `revoke all on sequence public.xp_events_id_seq from ${EVERYONE};`,
+      ...tables.map(grantSelect),
+    ]);
+    expect(privilegeLines('20261208140200_extend_access_audit_and_session_reasons.sql')).toEqual([]);
+  });
+
+  it('pins the access functions: every one revoked, then execute on the backend ones alone', () => {
+    expect(privilegeLines('20261208140300_create_access_rule_functions.sql')).toEqual([
+      ...[...ACCESS_HELPERS, ...ACCESS_BACKEND_FUNCTIONS].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...ACCESS_BACKEND_FUNCTIONS.map(
+        (signature) => `grant execute on function public.${signature} to service_role;`,
+      ),
+    ]);
+  });
+
   it('refuses another admin as the target with OGA10 in each replaced function (L-3)', () => {
     const bodies: string[] = migration('20261208120100_refuse_actions_on_other_admins.sql')
       .split('create or replace function ')
@@ -197,6 +274,17 @@ describe('migration privileges', () => {
     }
   });
 
+  it('refuses a suspended or banned account in both replaced session functions', () => {
+    const bodies: string[] = migration('20261208140300_create_access_rule_functions.sql')
+      .split('create or replace function ')
+      .slice(1);
+
+    expect(bodies.map((body) => body.slice(0, body.indexOf('(')))).toEqual(['public.access_context', 'public.session_open']);
+    for (const body of bodies) {
+      expect(body).toContain("(public.access_account_row(p_user)).standing <> 'ok'");
+    }
+  });
+
   it('counts only admins who can still sign in as another admin (L-7)', () => {
     const body: string = migration('20261208120000_count_only_usable_admins.sql');
 
@@ -211,6 +299,7 @@ describe('migration privileges', () => {
     '20261130130100_refuse_inactive_first_admin.sql',
     '20261208120000_count_only_usable_admins.sql',
     '20261208120100_refuse_actions_on_other_admins.sql',
+    '20261208140300_create_access_rule_functions.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
