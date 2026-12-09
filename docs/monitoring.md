@@ -51,44 +51,20 @@ Invocation logs stay off (security audit L-4, see [infra.md](infra.md)): an
 invocation log records the full URL, query string included. The request
 record replaces it.
 
-**Limits (Workers Free, Cloudflare Observability pricing since 2026-12-01).**
-The free plan ingests 0.5 GB of logs a day and keeps them for 7 days. Past the
-daily allowance, Cloudflare stops ingesting until 00:00 UTC; nothing is billed.
-One record is about 150 bytes, so even 100,000 requests a day (the whole Workers
-request quota) write about 15 MB.
+The free plan keeps logs for a limited time and caps the daily ingestion;
+past it, Cloudflare stops ingesting until the next day and bills nothing. One
+record is about 150 bytes.
 
-### Saved queries
-
-Open **Workers & Pages › Observability › Investigate** (the Query Builder).
-Build each query below once and save it under the name given. Each one starts
-with the filters `$workers.scriptName = oglab-api` and `type = request`.
-
-| Saved query | Visualization | Filter (besides the two above) | Group by |
-|---|---|---|---|
-| `oglab-api · requests by status` | Count | — | `status` |
-| `oglab-api · 5xx by route` | Count | `status >= 500` | `route`, `env` |
-| `oglab-api · 4xx by route` | Count | `status >= 400`, `status < 500` | `status`, `route` |
-| `oglab-api · latency by route` | P50 and P95 of `duration_ms` (add both visualizations) | — | `route` |
-| `oglab-api · slowest routes` | P95 of `duration_ms`, ordered descending, limit 10 | — | `route`, `env` |
-| `oglab-api · failures by class` | Count | `error` exists | `error`, `route` |
-| `oglab-api · rate limited` | Count | `status = 429` | `route`, `env` |
-| `oglab-api · auth refusals` | Count | `status = 401` or `status = 403` | `status`, `route` |
-
-Set the time range to *Last 24 hours* to review a day, or *Last 1 hour* during
-an incident. Add `env = prod` (or `beta`) to read one environment. Workers Logs
-keeps 7 days, so for anything older use the metrics store below.
-
-In the search bar the same filters read, for example, `type = request AND
-status >= 500`.
+The fields can be filtered, grouped and turned into percentiles in Workers
+Logs' Query Builder, for example `type = request AND status >= 500`; for
+anything older than the logs keep, use the metrics store below.
 
 ## Metrics store: Workers Analytics Engine
 
-Workers Analytics Engine is included on the Workers Free plan: 100,000 data
-points written and 10,000 SQL read queries a day, with data kept for 3 months.
-Cloudflare does not bill it yet. Each `oglab-api` request writes one data point
-(`src/clients/analytics-engine.ts`) to the dataset **`oglab_requests`**
-through the `METRICS` binding in `wrangler.jsonc`. The Node entry writes
-nothing.
+Workers Analytics Engine is included on the Workers Free plan. Each
+`oglab-api` request writes one data point (`src/clients/analytics-engine.ts`)
+to the dataset **`oglab_requests`** through the `METRICS` binding in
+`wrangler.jsonc`. The Node entry writes nothing.
 
 | Column | Holds |
 |---|---|
@@ -100,16 +76,15 @@ nothing.
 | `double1` | `status` |
 | `double2` | `duration_ms` |
 
-Requests to `oglab-api` are capped by the account's 100,000 Workers requests a
-day, so its data points stay within the 100,000 writes. Past the daily
-allowance a write is dropped, and the request itself is not affected.
+Past the plan's daily allowance a write is dropped, and the request itself is
+not affected.
 
 ### Queries
 
 Send them to the SQL API (`POST https://api.cloudflare.com/client/v4/accounts/<account id>/analytics_engine/sql`,
-`Authorization: Bearer <token>` with *Account › Account Analytics › Read*, the
-query as the body). Analytics Engine samples at high volume, so every count
-multiplies by `_sample_interval`.
+`Authorization: Bearer <token>` with a read-only analytics token, the query as
+the body). Analytics Engine samples at high volume, so every count multiplies
+by `_sample_interval`.
 
 5xx rate per environment, last 24 hours:
 
@@ -146,31 +121,14 @@ GROUP BY route
 ORDER BY p95_ms DESC
 ```
 
-The error rate over the last 5 minutes, the alert window: the first query with
-`INTERVAL '5' MINUTE`.
-
 ## Saturation: quotas and CPU
 
-On the free plan the limits that bite first are daily and per request (see
-[infra.md](infra.md), «Workers free plan limits»):
-
-| Limit | Where to read it in the Cloudflare dashboard |
-|---|---|
-| **100,000 Workers requests a day**, shared by `oglab-app-prod`, `oglab-app-beta`, `oglab-api` and `oglab-monitor` (static assets are free) | **Workers & Pages › Overview**: the account's requests today, against the plan's daily limit. Per Worker, **Workers & Pages › *worker* › Metrics › Requests**. The day resets at 00:00 UTC. |
-| **100,000 Durable Object requests and 100,000 SQLite rows written a day** (the rate limiters) | **Workers & Pages › Durable Objects › *namespace* (`RateLimiterObject`) › Metrics**. |
-| **10 ms CPU per request** | **Workers & Pages › oglab-api › Metrics**: *CPU time* (median and p99) and the *Errors* chart, whose breakdown names invocations stopped for exceeding their resources (the CPU limit among them). A request over the limit fails before the app answers, so it never reaches the request record or `oglab_requests`. |
-| **100,000 Analytics Engine data points written and 10,000 SQL queries a day** | No dashboard counter: count the day's rows with `SELECT sum(_sample_interval) FROM oglab_requests WHERE timestamp >= toStartOfInterval(NOW(), INTERVAL '1' DAY)`. Each request writes one data point. |
-| **0.5 GB of logs a day, kept 7 days** | **Workers & Pages › Observability**. Past the allowance, ingestion stops until 00:00 UTC. |
-
-The usage notifications in [infra.md](infra.md) («Edge rate limit and usage
-alerts») e-mail the owner when Workers or Durable Object requests pass 70,000
-in a day. That is Cloudflare's own e-mail to the account owner, not a third
-party.
-
-The «Saúde» page (planned below) will show today's Workers and Durable Object
-requests and the CPU-limit errors, read server-side from Cloudflare's GraphQL
-Analytics API (`workersInvocationsAdaptive`, `durableObjectsInvocationsAdaptiveGroups`)
-with the same read-only analytics token.
+On the free plan the limits that bite first are the daily quotas (Workers
+requests, Durable Object requests and rows written, Analytics Engine writes,
+log ingestion) and the CPU time per request. They are read in the Cloudflare
+dashboard; the owner keeps the details outside the repository. A request
+over the CPU limit fails before the app answers, so it never reaches the
+request record or `oglab_requests`.
 
 ## Availability: `oglab-monitor`
 
@@ -182,7 +140,7 @@ is `oglab-api` itself.
 
 | | |
 |---|---|
-| Trigger | A Cron Trigger, `*/5 * * * *` (every 5 minutes). Cron Triggers are free; the free plan allows 5 per account and this uses 1. |
+| Trigger | A Cron Trigger, `*/5 * * * *` (every 5 minutes). |
 | Address | None: no route, `workers_dev: false`, `preview_urls: false`, and no `fetch` handler, so nothing can call it. |
 | Targets | `site-prod` (`GET https://oglab.app.br`), `site-beta` (`GET https://beta.oglab.app.br`), and `api-health` (`GET /health` on `oglab-api`, through the `API` service binding). |
 | Up | A 2xx answer within 10 seconds. Redirects are not followed (`redirect: 'manual'`), so a 3xx counts as down. |
@@ -190,12 +148,10 @@ is `oglab-api` itself.
 | Configuration | `SITE_PROD_URL` and `SITE_BETA_URL` come from the production environment's `APP_ORIGIN_PROD` and `APP_ORIGIN_BETA` variables, passed with `--var` at deploy. No secret, and the probes send no credential or custom header. A target whose URL or binding is missing is skipped and named in a `{ type: 'probe-config', skipped }` warning on every run. |
 | Deploy | «Deploy Cloudflare», right after `oglab-api` (its service binding names it), so only «Deploy main» deploys it. |
 
-**Cost on the free plan.** The sites' `/` is served as static assets, and
-requests to static assets are free and unlimited: they invoke no Worker. Each
-run costs 1 cron invocation and 1 `oglab-api` request (`/health`), so 288 of
-each a day, about 0.6% of the 100,000 daily Workers requests. It also writes 3
-data points per run, 864 a day of Analytics Engine's 100,000. Each run's CPU
-time is a few promises and three `writeDataPoint` calls, far under 10 ms.
+**Cost on the free plan.** The sites' `/` is served as static assets, which
+invoke no Worker. Each run costs one cron invocation, one `oglab-api` request
+(`/health`) and three data points, a small fraction of the free plan, and its
+CPU time is a few promises.
 
 ### The `oglab_probes` dataset
 
@@ -210,7 +166,7 @@ time is a few promises and three `writeDataPoint` calls, far under 10 ms.
 
 Availability per target over the last 24 hours, with the Analytics Engine SQL
 API (`POST https://api.cloudflare.com/client/v4/accounts/<account id>/analytics_engine/sql`,
-with a token that has *Account › Account Analytics › Read*):
+with a read-only analytics token):
 
 ```sql
 SELECT blob1 AS target,
@@ -221,65 +177,20 @@ WHERE timestamp > NOW() - INTERVAL '1' DAY
 GROUP BY target
 ```
 
-Analytics Engine keeps data for 3 months. The free plan includes 100,000 data
-points written and 10,000 SQL read queries a day; Cloudflare does not bill
-Analytics Engine yet.
+Analytics Engine keeps data for a limited time on the free plan.
 
 The probe lines can also be read in **Workers & Pages › oglab-monitor ›
 Observability**, filtered on `type = probe` and `up = false`.
 
-## Alerts (design only)
+## Alerts
 
-Alerts will go out by e-mail through Resend once the owner sets it up, and
-maybe by WhatsApp later. No sender exists yet. What exists is the evaluation
-in `src/monitor/alerts.ts`, so a notifier can plug in without changing it.
-
-### Thresholds
-
-| Alert | Fires when | Default |
-|---|---|---|
-| `probe-down` | A target's newest probes failed this many times in a row | 2 (10 minutes) |
-| `server-errors` | The share of `oglab-api` 5xx answers in the last 5 minutes is above this, with at least `minimumRequestsForRate` requests | 1%, at least 20 requests |
-| `slow` | `oglab-api`'s p95 latency over the last 5 minutes is above this | 1,000 ms |
-| `quota` | Today's use (UTC) of a daily free-plan quota (Workers requests, Durable Object requests, Analytics Engine writes) is above this share | 70% |
-
-The 20-request minimum is a design choice: at night one 503 in a handful of
-requests would otherwise page the owner for noise.
-
-### Pieces
-
-- `evaluateAlerts(snapshot, thresholds)` turns a `HealthSnapshot` (the newest
-  probe results per target, the last 5 minutes of requests, today's quota use)
-  into the alerts it crosses. It is pure and tested.
-- `alertKey` and `alertTransitions(previousKeys, current)` reduce consecutive
-  evaluations to what opened and what resolved. A lasting incident therefore
-  sends one message when it opens and one when it resolves, not one every 5
-  minutes.
-- `Notifier` is the port a sender implements: `notify({ opened, resolved })`.
-
-### Wiring, when a sender exists
-
-1. The monitor's cron, after its probes, reads a `HealthSnapshot`:
-   - the last two probe results per target from `oglab_probes`;
-   - the last 5 minutes from the request metrics dataset, `oglab_requests`;
-   - today's quota use from the GraphQL Analytics API.
-   That needs an *Account Analytics Read* token as a monitor secret: one SQL
-   query and one GraphQL query per run, 576 of the 10,000 daily read queries.
-2. It evaluates the snapshot and computes the transitions against the keys it
-   stored last time. A Durable Object or a single KV key fits on the free plan:
-   one write per transition, not per run.
-3. A `ResendNotifier` (and maybe a WhatsApp one) implements `Notifier`. The
-   message names only the alert kind, the target or quota and the value, which
-   is no personal data. Resend is a third party, so the owner decides before
-   any message is sent through it.
-
-Until then, the probe lines in Workers Logs and the Cloudflare usage
-notifications in [infra.md](infra.md) («Edge rate limit and usage alerts»)
-are the only alerts.
-
-## Planned
-
-The part below is designed but paused (2026-12-08): the owner works on
-sign-in, e-mail and courses first.
-
-- **The «Saúde» page** in «Gestão», served by an admin route.
+`src/monitor/alerts.ts` holds the alert evaluation, kept apart from any
+sender: a pure function turns a health snapshot (the newest probe results,
+recent request metrics and the day's usage) into the conditions it crosses,
+and consecutive evaluations reduce to what opened and what resolved, so a
+lasting incident sends one message when it opens and one when it resolves.
+A `Notifier` port is where a sender plugs in without changing the evaluation.
+A message names only the condition, the target and the value, never personal
+data, and no third-party sender receives anything until the owner decides
+it. Which alerts are active, their thresholds and their channels are
+operational settings kept outside the repository.

@@ -3,6 +3,13 @@
 Esse é um projeto de backend monolítico em Node.js para a comunidade OG Lab,
 com Express e TypeScript.
 
+O og-lab-be funciona junto com o frontend,
+[og-lab-fe](https://github.com/GiovanySantos/og-lab-fe): o frontend serve as
+páginas e repassa ao backend as rotas `/session`, `/admin` e `/academy`. Os dois
+repositórios são públicos. Para contribuir, veja o
+[CONTRIBUTING.md](CONTRIBUTING.md); para reportar uma vulnerabilidade, o
+[SECURITY.md](SECURITY.md).
+
 Este guia mostra como rodar o backend do zero numa máquina nova: Linux, macOS
 ou Windows com WSL 2. A referência técnica, em inglês (rotas, contratos,
 sessões, a Gestão e cada variável em detalhe), está em

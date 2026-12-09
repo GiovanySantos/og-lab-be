@@ -77,8 +77,8 @@ feature/*  --pull request-->  dev  --«Deploy main» job-->  main
 
 ## Deployment
 
-Moving `main` deploys to Cloudflare (decisions of 2026-12-07; the full picture,
-every secret and the one-time steps are in [infra.md](infra.md)):
+Moving `main` deploys to Cloudflare (decisions of 2026-12-07; the full picture
+and every secret and variable by name are in [infra.md](infra.md)):
 
 ```
 «Deploy main» moves main ─▶ push to main ─▶ Deploy Cloudflare

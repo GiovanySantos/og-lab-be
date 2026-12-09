@@ -1,11 +1,10 @@
 # Auth e-mails
 
 What Supabase Auth e-mails an OG Lab account, the pt-BR templates in
-`supabase/templates/`, and the steps the owner takes by hand in both hosted
-projects: prod `zxfqqhgdqdilhyworlsn` (`oglab-prod`) and beta
-`egmcxeciliqszvyzuzud` (`oglab-beta`). Product text is Brazilian Portuguese;
-this document is English. The decision is recorded in
-[infra.md](infra.md#decisions) (2026-12-08).
+`supabase/templates/`, and the settings the hosted projects take by hand (the
+prod and beta projects). Product text is Brazilian Portuguese; this document
+is English. The decision is recorded in [infra.md](infra.md#decisions)
+(2026-12-08).
 
 `supabase/config.toml` wires the templates for the local stack only. The
 hosted projects take them by hand in the dashboard: never run `supabase
@@ -102,107 +101,33 @@ The test `src/__tests__/email-templates.test.ts` checks them:
   showing it as plain text reads the same words in the same order.
 - Every template says «O OG Lab nunca pede sua senha por e-mail.» and an
   «ignore este e-mail» line. Invite and recovery say «O link vale por 1 hora
-  e só pode ser usado uma vez.», matching the *Email OTP Expiration* below.
+  e só pode ser usado uma vez.», matching the link lifetime below.
 - `config.toml` wires exactly the five files, and CI's «Supabase CLI config»
   job fails if a `content_path` points at a missing file.
 - Checked locally on 2026-12-08: with the local mail catcher on, GoTrue sent
   a template under its pt-BR subject.
 
-## Steps for the owner, in each project
+## Hosted project settings
 
-Do every step in **both** projects, `oglab-prod` and `oglab-beta`. Never
-paste the Resend key in a chat, an issue or a pull request. The e-mails start
-being sent once the backend's invite and recovery routes reach `main`; the
-settings can be made before that.
+Each hosted project (`oglab-prod`, `oglab-beta`) takes the same settings by
+hand; the step-by-step is kept outside the repository. Never paste a Resend
+key in a chat, an issue or a pull request.
 
-### 1. Site URL and redirect allowlist
-
-Authentication › URL Configuration:
-
-| Project | *Site URL* | *Redirect URLs* |
-|---|---|---|
-| `oglab-prod` | `https://oglab.app.br` | `https://oglab.app.br` only |
-| `oglab-beta` | `https://beta.oglab.app.br` | `https://beta.oglab.app.br` only |
-
-The templates build every link from the Site URL, so each project's e-mails
-land on its own app. Remove any other entry (`localhost`, a preview address,
-the other environment's origin); no wildcard.
-
-### 2. E-mail templates
-
-Authentication › Emails › Templates (older dashboards: Authentication ›
-Email Templates). For each row, open the tab, replace the subject, replace
-the whole body (the *Source* view) with the file's full content from the
-`dev` branch, and press *Save*:
-
-| Tab | Subject (paste exactly) | Body (paste the whole file) |
-|---|---|---|
-| Invite user | `OG Lab: defina sua senha para entrar` | `supabase/templates/invite.html` |
-| Reset Password | `OG Lab: redefinição de senha` | `supabase/templates/recovery.html` |
-| Magic Link | `OG Lab: pedido de acesso por link` | `supabase/templates/magic_link.html` |
-| Change Email Address | `OG Lab: pedido de troca de e-mail` | `supabase/templates/email_change.html` |
-| Reauthentication | `OG Lab: pedido de confirmação de identidade` | `supabase/templates/reauthentication.html` |
-
-Leave *Confirm signup* as it is. If the dashboard warns that an unused
-template has no link or code, save anyway: that is intended. If it refuses to
-save, stop and report it; do not add a token variable.
-
-If the dashboard lists security notifications (for example *Password
-changed*), leave them off for now; turning one on is a separate decision.
-
-### 3. SMTP settings to double-check
-
-Authentication › Emails › SMTP Settings, *Enable custom SMTP* on:
-
-| Field | Value |
-|---|---|
-| Sender email | `nao-responda@oglab.app.br` |
-| Sender name | `OG Lab` |
-| Host | `smtp.resend.com` |
-| Port | `465` (implicit TLS) |
-| Username | `resend` |
-| Password | The project's own Resend API key with *Sending access* only, restricted to the `oglab.app.br` domain; one key per project, so one can be revoked alone |
-| Minimum interval per user | `60` seconds (the default) |
-
-### 4. Link lifetime and e-mail rate limit
-
-- Authentication › Sign In / Providers › Email › *Email OTP Expiration*:
-  **3600** seconds (1 hour), and *Email OTP Length* **6**. This one setting
-  sets how long both the invite and the recovery link last; the templates
-  say «1 hora», and `otp_expiry` in `supabase/config.toml` matches. It is
-  Supabase's recommended value. A longer invite (up to GoTrue's maximum of
-  86400 s) would also lengthen every recovery link, so changing it is an
-  owner decision, and the templates' wording changes with it. An invite
-  that expires is sent again by the admin.
-- Authentication › Rate Limits › *Rate limit for sending emails*: **30** per
-  hour, per project. Invites and recoveries are the only e-mails, and
-  `POST /session/password-recovery` keeps its own limits per address and per
-  e-mail, and the Turnstile check, before GoTrue is called. Raise it only if a batch of invites needs
-  more. (Locally, `[auth.rate_limit] email_sent = 2`.)
-
-### 5. Resend tracking: done
-
-Open tracking and click tracking for `oglab.app.br` are **off**, checked
-through the Resend API on 2026-12-08. Keep them off: click tracking rewrites
-every link through Resend's own domain, which breaks the token links and
-sends people to a third-party origin, and open tracking adds a remote pixel.
-The domain is verified, with DKIM at `resend._domainkey`, the return path on
-the `send` subdomain and DMARC `p=reject` at the root.
-
-### 6. Check, once the flow ships
-
-In each project, send an invite to an address you own from the staff panel.
-The e-mail must arrive from «OG Lab» `<nao-responda@oglab.app.br>` with the
-pt-BR subject, no image, a link starting with that project's Site URL, and
-it must pass DKIM and DMARC (the client's *Show original* view). Opening the
-link must show the app page, not spend the token.
-
-## Follow-up
-
-- **Public Auth endpoints.** `/recover`, `/otp`, `/user` and
-  `/reauthenticate` answer any caller with a valid API key. The app never
-  uses a publishable key (the browser holds no Supabase value), and the
-  legacy keys are disabled. Check in Settings › API Keys whether each
-  project still holds a publishable key, and decide whether to delete it so
-  only the backend's secret key reaches Auth. Recovery then goes only
-  through the backend's rate-limited route.
+- **Site URL and redirect allowlist**: each project's own app origin
+  (`https://oglab.app.br`, `https://beta.oglab.app.br`) and nothing else, so
+  each project's e-mails land on its own app.
+- **Templates**: the subjects in the table above and the files of
+  `supabase/templates/`, pasted whole. *Confirm signup* is left unused.
+- **SMTP**: custom SMTP through Resend (`smtp.resend.com:465`, implicit TLS),
+  sender «OG Lab» `<nao-responda@oglab.app.br>`, with one sending-only Resend
+  key per project, so one can be revoked alone.
+- **Link lifetime**: *Email OTP Expiration* of 1 hour, which sets how long both
+  the invite and the recovery link last, matching the templates' «1 hora» and
+  `otp_expiry` in `supabase/config.toml`. Changing it is an owner decision,
+  and the templates' wording changes with it.
+- **E-mail rate limit**: a per-project cap on sent e-mails, on top of the
+  backend's own limits and the Turnstile check on «Esqueci minha senha».
+- **Resend tracking off**: click tracking would rewrite every link through
+  Resend's own domain, breaking the token links and sending people to a
+  third-party origin, and open tracking adds a remote pixel. The sending
+  domain has DKIM and DMARC `p=reject`.

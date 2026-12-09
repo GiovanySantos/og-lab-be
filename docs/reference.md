@@ -53,8 +53,8 @@ Production runs on Cloudflare: the Worker `oglab-api` (`src/worker.ts`,
 `wrangler.jsonc`) serves both environments, `prod` and `beta`, picked by the
 `x-env-id` header the frontend Workers set, and «Deploy Cloudflare» deploys it
 when `main` moves, followed by the availability monitor `oglab-monitor` ([monitoring.md](monitoring.md)). The Node entry and the `Dockerfile` stay supported for a
-VPS. The architecture, every variable and secret per environment and the
-one-time steps are in [infra.md](infra.md).
+VPS. The architecture and every variable and secret per environment, by
+name, are in [infra.md](infra.md).
 
 ## Live classes
 
@@ -113,7 +113,7 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   only that session may complete (`session_open_from_link`, migration
   `20261209120000`); a recovery link ends the account's other sessions.
   Every bad link gets one 401 (`email-link.invalid.json`). The e-mails and
-  the dashboard steps are in [email.md](email.md), Turnstile in
+  the hosted project settings are in [email.md](email.md), Turnstile in
   [infra.md](infra.md#turnstile-security-review-l-2-2026-12-09).
 - Every failed `POST /session` (a wrong password, an unknown e-mail, a
   refused account, a limit, a failure) answers no sooner than 400 ms after
