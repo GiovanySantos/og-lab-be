@@ -67,13 +67,24 @@ routes; see [reference.md](reference.md#sessions-and-the-staff-panel)):
    `POST /admin/accounts/{id}/password-reset` and `POST
    /session/password-recovery` send the recovery e-mail, or a new invite to
    an account that never set a password (its e-mail is still unconfirmed at
-   GoTrue; readings chosen 12).
+   GoTrue; readings chosen 12). «Esqueci minha senha» first needs a passed
+   Cloudflare Turnstile token (security review L-2, 2026-12-09; see
+   [infra.md](infra.md#turnstile-security-review-l-2-2026-12-09)), so
+   knowing an e-mail is not enough to spend its recovery limit or the
+   project's e-mail budget below.
 2. og-lab-fe's page reads `token_hash` and `type` from the query and spends
    them only on the person's action, never on load.
-3. `POST /session/email-link` calls GoTrue's `/verify` with them and opens a
-   browser session with a pending change that does not expire; a recovery
-   link also ends the account's other sessions. `POST /session/password`
-   then sets the password and ends every other session.
+3. `POST /session/email-link` calls GoTrue's `/verify` with them. For a
+   recovery link it then puts a random password nobody sees in place of the
+   old one, as the link's own session (GoTrue's `PUT /user`, which keeps that
+   session and ends the others), so whoever knew the old password can no
+   longer sign in and set a password of their own (security review M-1,
+   2026-12-09). It opens a browser session with a pending change that
+   expires **1 hour** after the link was opened, the link's own lifetime, and
+   that only this session may complete (migration `20261209120000`); a
+   recovery link also ends the account's other sessions. `POST
+   /session/password` then sets the password and ends every other session.
+   A person who lets the hour pass asks for a new link.
 
 ## Template rules
 
@@ -166,7 +177,7 @@ Authentication › Emails › SMTP Settings, *Enable custom SMTP* on:
 - Authentication › Rate Limits › *Rate limit for sending emails*: **30** per
   hour, per project. Invites and recoveries are the only e-mails, and
   `POST /session/password-recovery` keeps its own limits per address and per
-  e-mail before GoTrue is called. Raise it only if a batch of invites needs
+  e-mail, and the Turnstile check, before GoTrue is called. Raise it only if a batch of invites needs
   more. (Locally, `[auth.rate_limit] email_sent = 2`.)
 
 ### 5. Resend tracking: done

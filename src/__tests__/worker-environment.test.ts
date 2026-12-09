@@ -3,7 +3,7 @@ import { processEnvironmentOf, WORKER_VARIABLES, type WorkerBindings } from '../
 const namespace = { idFromName: () => ({}), get: jest.fn() };
 
 describe('processEnvironmentOf', () => {
-  it('names each environment set and the shared Zoom set', () => {
+  it('names each environment set, the shared Zoom set and the Turnstile secret', () => {
     expect(WORKER_VARIABLES).toEqual([
       'SUPABASE_URL_PROD',
       'SUPABASE_SERVICE_ROLE_KEY_PROD',
@@ -18,6 +18,7 @@ describe('processEnvironmentOf', () => {
       'ZOOM_S2S_CLIENT_SECRET',
       'ZOOM_REGISTRANT_ID_KEY',
       'ZOOM_REGISTRANT_EMAIL_DOMAIN',
+      'TURNSTILE_SECRET_KEY',
     ]);
   });
 
@@ -28,6 +29,7 @@ describe('processEnvironmentOf', () => {
       SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
       APP_ORIGIN_BETA: 'https://beta.oglab.app.br',
       ZOOM_SDK_CLIENT_ID: 'sdk-client-id',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
       // Never read from the bindings: the Worker always runs as production with one hop.
       NODE_ENV: 'development',
       TRUST_PROXY: '5',
@@ -38,6 +40,7 @@ describe('processEnvironmentOf', () => {
       SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
       APP_ORIGIN_BETA: 'https://beta.oglab.app.br',
       ZOOM_SDK_CLIENT_ID: 'sdk-client-id',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
       NODE_ENV: 'production',
       TRUST_PROXY: '1',
     });

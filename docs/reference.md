@@ -98,16 +98,29 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   `POST /session/password` makes the forced change of a pending password
   (a temporary one, or the one an e-mailed link opens), ending every other
   session of the account.
-- `POST /session/password-recovery` («Esqueci minha senha», `{ email }`)
-  always answers the same 202: it looks the account up
-  (`session_recovery_target`) and, only for an active account, sends the
-  recovery e-mail, or a new invite to one that never set a password, after
-  the answer (`waitUntil` on Workers). `POST /session/email-link` (`{
-  tokenHash, type }`) verifies an e-mailed invite or recovery link with
-  GoTrue, on POST only, and opens a browser session whose pending change does
-  not expire (`session_open_from_link`); a recovery link ends the account's
-  other sessions. Every bad link gets one 401 (`email-link.invalid.json`).
-  The e-mails and the dashboard steps are in [email.md](email.md).
+- `POST /session/password-recovery` («Esqueci minha senha», `{ email,
+  captchaToken }`) checks the address limit, then the Cloudflare Turnstile
+  token with siteverify (`TURNSTILE_SECRET_KEY`; a refused token answers
+  `password-recovery.captcha-failed.json`, siteverify down answers 503), then
+  the e-mail's limit, and then always answers the same 202: it looks the
+  account up (`session_recovery_target`) and, only for an active account,
+  sends the recovery e-mail, or a new invite to one that never set a
+  password, after the answer (`waitUntil` on Workers). `POST
+  /session/email-link` (`{ tokenHash, type }`) verifies an e-mailed invite or
+  recovery link with GoTrue, on POST only; for a recovery link it replaces
+  the password with a random one nobody sees, as the link's session (M-1);
+  then it opens a browser session whose pending change expires in 1 hour and
+  only that session may complete (`session_open_from_link`, migration
+  `20261209120000`); a recovery link ends the account's other sessions.
+  Every bad link gets one 401 (`email-link.invalid.json`). The e-mails and
+  the dashboard steps are in [email.md](email.md), Turnstile in
+  [infra.md](infra.md#turnstile-security-review-l-2-2026-12-09).
+- Every failed `POST /session` (a wrong password, an unknown e-mail, a
+  refused account, a limit, a failure) answers no sooner than 400 ms after
+  it started (`FAILED_SIGN_IN_FLOOR_MS`, security review L-4): GoTrue skips
+  bcrypt for an unknown e-mail, so the floor keeps the timing from telling
+  which e-mails have accounts. The wait is a timer, never a busy loop; a
+  sign-in that succeeds does not wait.
 - The refresh token travels only in the cookie `__Secure-oglab-rt`
   (`HttpOnly; Secure; SameSite=Strict; Path=/session`), or `oglab-rt-dev`
   without `Secure` only when `NODE_ENV` is exactly `development`. «Manter
@@ -142,10 +155,15 @@ password, and answers 202; an inactive account is refused
 (`inactive.json`). No answer carries a password. Every change writes one row
 to `access_audit_log`.
 
-No admin acts on another admin: deactivating, resetting the password of, or
-removing `admin` from an account that holds `admin` answers 409
-`target-is-admin.json` (SQLSTATE `OGA10`, checked in the domain and again in the
-database). Only the operator, with direct SQL, may do those to an admin. An
+No admin acts on another admin: deactivating, reactivating, renaming,
+resetting the password of, or removing `admin` from an account that holds
+`admin` answers 409 `target-is-admin.json` (SQLSTATE `OGA10`, checked in the
+domain before any GoTrue call and again in the database; reactivation and
+rename since the security review of 2026-12-09, migration `20261209120000`).
+A reactivation reads the account from the database before the GoTrue unban,
+so an unknown id answers `not-found.json` without reaching GoTrue. An admin
+may still rename themself. Only the operator, with direct SQL, may do those
+to an admin. An
 admin may drop their own `admin` role only while another admin who can sign
 in remains: active, with no pending change or an unexpired one, and neither
 banned nor deleted at GoTrue (`last-admin.json` otherwise).
@@ -179,8 +197,9 @@ Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
 `_BETA`; the unsuffixed three below are read only when `NODE_ENV=development`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
-`TRUST_PROXY` and the Zoom variables are shared. See [infra.md](infra.md) for
-the Worker, where `NODE_ENV` and `TRUST_PROXY` are fixed.
+`TRUST_PROXY`, `TURNSTILE_SECRET_KEY` and the Zoom variables are shared. See
+[infra.md](infra.md) for the Worker, where `NODE_ENV` and `TRUST_PROXY` are
+fixed.
 
 Every variable is server-only: none of them belongs in the frontend or the
 live class room. `.env.example` lists them with empty values; copy it to `.env`
@@ -205,6 +224,11 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   production set it to the proxies' CIDRs. Use a hop count only when the
   server is reachable through the proxy alone: a client that reaches it
   directly could otherwise forge `X-Forwarded-For` and pick its own limit key.
+- `TURNSTILE_SECRET_KEY`: the Cloudflare Turnstile widget's secret key, which
+  «Esqueci minha senha» verifies its captcha with; printable, with no
+  whitespace. Without it that route answers 503 and every other route works.
+  Locally, Cloudflare's test secret `1x0000000000000000000000000000000AA`
+  always passes (development compares only siteverify's `success`).
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.
@@ -220,7 +244,8 @@ A missing or invalid variable is logged by name, never by value. The server
 still starts, `/health` stays 200, and the routes that need the variable
 answer 503: the list needs only the two Supabase variables, the join needs the
 nine live class variables, and the session and staff routes need the two
-Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`.
+Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`;
+«Esqueci minha senha» also needs `TURNSTILE_SECRET_KEY`.
 
 Access tokens are verified against `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`
 with ES256 only, so the local stack signs them with an ES256 key (see

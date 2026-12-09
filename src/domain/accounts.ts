@@ -331,7 +331,11 @@ export class AccountAdministration {
     });
   }
 
-  /** Reads the current name, then renames at GoTrue, then records it; the same name changes nothing. */
+  /**
+   * Reads the current name and refuses another admin (OGA10, security review
+   * 2026-12-09) before any GoTrue call, then renames at GoTrue, then records
+   * it, which re-checks the admin rule; the same name changes nothing.
+   */
   public renameAccount(
     actor: AccessContext,
     userId: string,
@@ -342,6 +346,10 @@ export class AccountAdministration {
 
     return refusable(async () => {
       const current: Account = await store.getAccount(actor.id, userId, deadline);
+
+      if (!isSelfAction(actor.id, userId) && current.roleIds.includes(ADMIN_ROLE_ID)) {
+        throw new AccessRefusedError('target-is-admin');
+      }
 
       if (current.displayName === displayName) {
         return current;
@@ -376,11 +384,17 @@ export class AccountAdministration {
     });
   }
 
-  /** The unban first, every time, then the database (L10, N8). */
+  /**
+   * The database check first (the account exists, OGA02, and is not another
+   * admin, OGA10: security review L-1), so an unknown id or an admin the
+   * operator deactivated never reaches GoTrue; then the unban, every time,
+   * then the database, which re-checks both under its lock (L10, N8).
+   */
   public reactivate(actor: AccessContext, userId: string, deadline: Deadline): Promise<AdminResult<Account>> {
     const { store, directory } = this.dependencies;
 
     return refusable(async () => {
+      await this.refuseAnotherAdmin(actor, userId, deadline);
       found(await directory.unban(userId, deadline));
 
       return this.afterGoTrue('reactivate', userId, () => store.setActive(actor.id, userId, true, deadline));
@@ -522,9 +536,10 @@ export class AccountAdministration {
   }
 
   /**
-   * Only the operator, with direct SQL, deactivates, resets or demotes an
-   * admin (L-3): the panel refuses another account that holds admin, read
-   * from the database, before any GoTrue call. The signed-in account is the
+   * Only the operator, with direct SQL, deactivates, reactivates, resets,
+   * renames or demotes an admin (L-3, L-1): the panel refuses another account
+   * that holds admin, read from the database, before any GoTrue call; the
+   * read also refuses an unknown id (not-found). The signed-in account is the
    * self rule's (or, for its own roles, the last-admin rule's).
    */
   private async refuseAnotherAdmin(actor: AccessContext, userId: string, deadline: Deadline): Promise<void> {

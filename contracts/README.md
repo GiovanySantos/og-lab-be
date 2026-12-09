@@ -25,6 +25,15 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
 - The `README.md` of `live/v1/`, `session/v1/` and `admin/v1/` again from
   `c1e19fa`, their current wording in og-lab-fe: they point at the auth layer
   spec in og-lab-fe's history and say both copies stay byte-identical.
+- The new `session/v1/password-recovery.captcha-failed.json` from og-lab-fe
+  `7f977eb` ("Require a Turnstile token on password recovery in the session
+  contract"), and `session/v1/README.md` again from `cbc28ea` ("Align the
+  session contract with og-lab-be on link expiry and the site key"), both on
+  og-lab-fe's branch `fix/security-review-2026-12-09` (security review L-2
+  and M-1): the recovery body becomes `{ email, captchaToken }`, a refused
+  token answers that 400, and a link's pending change lasts 1 hour, bound to
+  the link's session. Every copied file here (all but this README) matches `cbc28ea` byte
+  for byte (`cmp`).
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.

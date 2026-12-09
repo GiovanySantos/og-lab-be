@@ -6,15 +6,19 @@ import type {
 import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
 import { ENVIRONMENT_IDS, LIVE_CLASS_VARIABLES, PER_ENVIRONMENT_VARIABLES } from './config.js';
 
+/** The Turnstile secret of «Esqueci minha senha», one for both environments (security review L-2). */
+export const TURNSTILE_SECRET_VARIABLE = 'TURNSTILE_SECRET_KEY';
+
 /** An opaque Durable Object id: only the namespace that made it reads it. */
 export type DurableObjectId = object;
 
-/** The variables the Worker reads: each environment's own set and the shared Zoom set. */
+/** The variables the Worker reads: each environment's own set, the shared Zoom set and the Turnstile secret. */
 export const WORKER_VARIABLES: readonly string[] = [
   ...ENVIRONMENT_IDS.flatMap((id) =>
     PER_ENVIRONMENT_VARIABLES.map((name) => `${name}_${id.toUpperCase()}`),
   ),
   ...LIVE_CLASS_VARIABLES.filter((name) => name.startsWith('ZOOM_')),
+  TURNSTILE_SECRET_VARIABLE,
 ];
 
 /** The bindings `wrangler.jsonc` declares; the variables are Worker secrets. */

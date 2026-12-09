@@ -4,7 +4,7 @@
 
 begin;
 
-select plan(20);
+select plan(21);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_confirmed boolean)
 returns void
@@ -111,7 +111,8 @@ select is(
   'a refusal opens no session'
 );
 
--- An invite link opens a browser session with a pending change that does not expire.
+-- An invite link opens a browser session with a pending change that lasts 1
+-- hour, bound to its session (20261209120000, security review M-1).
 
 select pg_temp.make_session('e1000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000002');
 
@@ -122,8 +123,13 @@ select is(
 );
 select is(
   (select temporary_password_expires_at from public.account_status where user_id = 'e1000000-0000-4000-8000-000000000002'),
-  'infinity'::timestamptz,
-  'the pending change a link opens does not expire'
+  now() + interval '1 hour',
+  'the pending change a link opens expires in 1 hour, the link''s lifetime'
+);
+select is(
+  (select link_session_id from public.account_status where user_id = 'e1000000-0000-4000-8000-000000000002'),
+  'f1000000-0000-4000-8000-000000000002'::uuid,
+  'and only the link''s session may complete it'
 );
 select is(
   (select remember from public.app_sessions where session_id = 'f1000000-0000-4000-8000-000000000002'),

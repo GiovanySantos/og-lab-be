@@ -9,6 +9,44 @@ import { TEST_KID, type SigningKeys } from './supabase-tokens.js';
 
 export const ADMIN_ROLE = '00000000-0000-4000-8000-000000000001';
 const SEVEN_DAYS = 7 * 86_400_000;
+const ONE_HOUR = 3_600_000;
+
+/** Where the stand-in answers as Turnstile's siteverify (`Infrastructure.turnstileUrl`). */
+export const TURNSTILE_PATH = '/turnstile/v0/siteverify';
+
+/**
+ * Cloudflare's documented Turnstile test secrets: always passes, always
+ * fails, and reports the token already spent. Any other secret is refused
+ * as invalid, as siteverify does.
+ */
+export const TURNSTILE_TEST_SECRETS = {
+  passes: '1x0000000000000000000000000000000AA',
+  fails: '2x0000000000000000000000000000000AA',
+  spent: '3x0000000000000000000000000000000AA',
+} as const;
+
+/** siteverify, as it answers the test secrets (with the test keys' own hostname). */
+function siteverify(body: JsonObject): { status: number; body: JsonValue } {
+  const secret: string = text(body, 'secret');
+
+  if (secret === TURNSTILE_TEST_SECRETS.passes && text(body, 'response') !== '') {
+    return {
+      status: 200,
+      body: { success: true, 'error-codes': [], hostname: 'example.com', action: '', cdata: '' },
+    };
+  }
+
+  const code: string =
+    secret === TURNSTILE_TEST_SECRETS.fails
+      ? 'invalid-input-response'
+      : secret === TURNSTILE_TEST_SECRETS.spent
+        ? 'timeout-or-duplicate'
+        : secret === TURNSTILE_TEST_SECRETS.passes
+          ? 'missing-input-response'
+          : 'invalid-input-secret';
+
+  return { status: 200, body: { success: false, 'error-codes': [code] } };
+}
 
 export type FakeUser = {
   id: string;
@@ -26,7 +64,13 @@ export type FakeMail = { readonly type: 'invite' | 'recovery'; readonly email: s
 
 type FakeLink = { readonly userId: string; readonly type: 'invite' | 'recovery'; used: boolean };
 
-export type FakeStatus = { active: boolean; mustChange: boolean; expiresAt: number | null };
+export type FakeStatus = {
+  active: boolean;
+  mustChange: boolean;
+  expiresAt: number | null;
+  /** The session an e-mailed link opened, the only one that may complete its change (20261209120000, M-1). */
+  linkSession?: string | null;
+};
 
 export type FakeRow = {
   sessionId: string;
@@ -180,9 +224,12 @@ export class FakeSupabase {
     }
 
     const body: JsonObject = recorded.body === '' ? {} : (asObject(await parseJson(recorded.body)) ?? {});
-    const answer: { status: number; body: JsonValue } = path.startsWith('/auth/v1/')
-      ? await this.goTrue(recorded, url, body)
-      : this.postgrest(url, body);
+    const answer: { status: number; body: JsonValue } =
+      path === TURNSTILE_PATH
+        ? siteverify(body)
+        : path.startsWith('/auth/v1/')
+          ? await this.goTrue(recorded, url, body)
+          : this.postgrest(url, body);
 
     response
       .writeHead(answer.status, { 'Content-Type': 'application/json' })
@@ -543,8 +590,10 @@ export class FakeSupabase {
           return { status: 200, body: { open: false, reason: 'deactivated' } };
         }
 
+        // 20261209120000 (M-1): 1 hour, bound to this session.
         status.mustChange = true;
-        status.expiresAt = Number.POSITIVE_INFINITY;
+        status.expiresAt = now + ONE_HOUR;
+        status.linkSession = session;
 
         if (kind === 'recovery') {
           for (const row of this.rowsOf(user)) {
@@ -576,6 +625,7 @@ export class FakeSupabase {
           !status.active ||
           !status.mustChange ||
           (status.expiresAt ?? 0) <= now ||
+          (status.linkSession != null && status.linkSession !== session) ||
           row?.userId !== user ||
           row.endedAt !== null ||
           row.endsAt <= now
@@ -585,6 +635,7 @@ export class FakeSupabase {
 
         status.mustChange = false;
         status.expiresAt = null;
+        status.linkSession = null;
 
         for (const row of this.rowsOf(user)) {
           if (row.sessionId !== session) {
@@ -688,6 +739,10 @@ export class FakeSupabase {
           return refusal('OGA02');
         }
 
+        if (user !== actor && this.holdsAdmin(user)) {
+          return refusal('OGA10');
+        }
+
         if (args['p_previous_name'] !== args['p_display_name']) {
           audit('account_renamed', { target: user });
         }
@@ -700,15 +755,16 @@ export class FakeSupabase {
           return refusal('OGA02');
         }
 
+        if (args['p_active'] === false && user === actor) {
+          return refusal('OGA03');
+        }
+
+        // 20261209120000 (L-1): in both directions.
+        if (user !== actor && this.holdsAdmin(user)) {
+          return refusal('OGA10');
+        }
+
         if (args['p_active'] === false) {
-          if (user === actor) {
-            return refusal('OGA03');
-          }
-
-          if (this.holdsAdmin(user)) {
-            return refusal('OGA10');
-          }
-
           if (status?.active === true) {
             status.active = false;
             audit('account_deactivated', { target: user });
@@ -720,10 +776,10 @@ export class FakeSupabase {
           this.endSessions(user, null);
         } else if (status === undefined) {
           this.status.set(user, { active: true, mustChange: true, expiresAt: this.clock.now() });
-          audit('account_reactivated', { target: user });
+          audit('account_reactivated', { target: user, registered: false });
         } else if (!status.active) {
           status.active = true;
-          audit('account_reactivated', { target: user });
+          audit('account_reactivated', { target: user, registered: true });
         }
 
         return { status: 200, body: this.accountJson(user) };

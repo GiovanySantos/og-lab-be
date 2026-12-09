@@ -2,7 +2,8 @@
 
 Where the backend runs, how a request reaches it, every variable and secret it
 needs, and the one-time steps before the first «Deploy main». The decisions
-below were taken by the repository owner on 2026-12-07 and 2026-12-08.
+below were taken by the repository owner on 2026-12-07, 2026-12-08 and
+2026-12-09.
 
 ## Decisions
 
@@ -17,6 +18,7 @@ below were taken by the repository owner on 2026-12-07 and 2026-12-08.
 | 2026-12-08 | Monitoring uses Cloudflare alone: no third-party or unverified service receives OG Lab data. A second Worker, **`oglab-monitor`**, with no public address, probes both sites and `oglab-api`'s `/health` every 5 minutes and writes the results to Workers Analytics Engine; see [monitoring.md](monitoring.md). |
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
 | 2026-12-08 | Supabase Auth sends through **Resend** (`smtp.resend.com:465`, sender `nao-responda@oglab.app.br`, «OG Lab») in both projects, with Resend's open and click tracking off. Accounts are created by an admin **invite by e-mail**, and passwords are recovered by e-mail («Esqueci minha senha» and the admin's reset). The invite and recovery templates in `supabase/templates/` (pt-BR, pasted by hand in each project) link to the app's own page with `{{ .TokenHash }}`, **never `{{ .ConfirmationURL }}`**, valid 1 hour. Magic link, e-mail change and reauthentication stay unused and carry no link and no code; confirm signup is unused, sign-ups being off. See [email.md](email.md). On 2026-12-09 the backend sends them: `POST /admin/accounts` invites, the reset and `POST /session/password-recovery` send the recovery e-mail or, to an account that never set a password, a new invite, and `POST /session/email-link` turns a link into a session (migration `20261208150000`). |
+| 2026-12-09 | «Esqueci minha senha» carries a **Cloudflare Turnstile** token (security review L-2), so knowing a member's e-mail is not enough to spend that e-mail's recovery limit or the project's e-mail budget. One Turnstile widget, in managed mode, lists both hostnames (`oglab.app.br`, `beta.oglab.app.br`); its secret is the one Worker secret **`TURNSTILE_SECRET_KEY`**, shared by both environments, and its public site key goes to the frontend. `oglab-api` verifies each token with siteverify (3 s), checking `success`, the environment's own app host and the action `password-recovery`, and fails closed (503) when siteverify cannot answer. See «Turnstile» below and [decisions.md](decisions.md). |
 
 ## Architecture
 
@@ -30,6 +32,8 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                          Worker oglab-api (this repository, no public address)
                                            ├─ x-env-id: prod ─▶ Supabase oglab-prod (sa-east-1)
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
+                                           ├─ POST /session/password-recovery ─▶ Turnstile siteverify
+                                           │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
                                            └─ Durable Objects RateLimiterObject, JoinLimiterObject
                                               (named prod:<limiter>:<shard 0-7>, beta:joins, …)
 
@@ -105,6 +109,7 @@ the other environment keeps working.
 | `TRUST_PROXY` | Always `1` (see above). | Required outside development. |
 | `PORT` | Not used. | `3000` when absent. |
 | `ZOOM_*` (7 variables) | Not uploaded while the live class is disabled: the join answers 503. | Optional; only the join needs them. |
+| `TURNSTILE_SECRET_KEY` | A Worker secret, uploaded by «Deploy Cloudflare» from the GitHub `production` environment; one value for both environments (see «Turnstile»). Missing or invalid, it is logged by name and `POST /session/password-recovery` answers 503 while every other route works. | The same; locally, Cloudflare's test secret `1x0000000000000000000000000000000AA` (always passes) with the frontend's test site key. In development only siteverify's `success` is compared, since the test keys answer a hostname and an action of their own. |
 
 ### Development
 
@@ -130,10 +135,12 @@ only in its deploy job, which runs in the `production` environment.
 | `SUPABASE_SERVICE_ROLE_KEY_BETA` | The oglab-beta secret key (`sb_secret_…`). |
 | `SUPABASE_DB_URL_PROD` | The oglab-prod **session pooler** connection string, with the database password: Supabase › **Connect** › Connection string › *Session pooler* (port 5432), for example `postgresql://postgres.<ref>:<password>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`. The direct connection is IPv6-only and GitHub's runners have no IPv6. |
 | `SUPABASE_DB_URL_BETA` | The same for oglab-beta. |
+| `TURNSTILE_SECRET_KEY` | The Turnstile widget's **secret key** (see «Turnstile»). One value: the one widget serves both hostnames. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
---secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*` and
-`APP_ORIGIN_*`. Secrets left out are not deleted from the Worker.
+--secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
+`APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`. Secrets left out are not deleted
+from the Worker.
 
 ### Variables of the GitHub `production` environment
 
@@ -170,7 +177,7 @@ deploys anything.
 
 2. **GitHub environment `production`.** Settings › Environments › New
    environment `production`; under *Deployment branches and tags*, choose
-   *Selected branches and tags* and add `main` alone. Add the eight secrets
+   *Selected branches and tags* and add `main` alone. Add the nine secrets
    above as environment secrets (not repository secrets), and the two
    `APP_ORIGIN_*` variables as environment variables. Required reviewers
    are optional.
@@ -209,6 +216,54 @@ deploys anything.
 6. **Frontend binding (og-lab-fe).** Add to `oglab-app-prod` and
    `oglab-app-beta` a service binding to `oglab-api` and the forwarding script
    described in «Architecture», with `x-env-id: prod` and `x-env-id: beta`.
+
+## Turnstile (security review L-2, 2026-12-09)
+
+`POST /session/password-recovery` («Esqueci minha senha») takes
+`{ "email", "captchaToken" }` (contracts/session/v1, «The recovery captcha»).
+The backend checks, in this order: the origin checks (E2), the body, the
+limit per address, the captcha, the limit per e-mail, then the account
+lookup. A token Turnstile refuses (invalid, expired, already used, issued for
+another hostname or action) answers `password-recovery.captcha-failed.json`
+(400) whatever the e-mail, and never counts toward the e-mail's limit.
+siteverify unreachable, past its 3 s or answering anything else answers
+`unavailable.json` (503): the route fails closed. Neither the token nor the
+e-mail is ever logged.
+
+The check (`src/repositories/turnstile-captcha-verifier.ts`,
+`src/clients/turnstile-client.ts`) posts the secret, the token and the
+client's address (`remoteip`, the same address the limiters key on) to
+`https://challenges.cloudflare.com/turnstile/v0/siteverify`, and passes only
+when `success` is true, `hostname` is the environment's own app host (the
+host of `APP_ORIGIN_PROD` or `APP_ORIGIN_BETA`, so a beta token does not pass
+in prod) and `action` is `password-recovery`.
+
+### Steps for the owner, before the FE and BE pull requests merge
+
+1. **Create the widget.** Cloudflare dashboard (the OG Lab account) ›
+   **Turnstile** › *Add widget*: name `oglab-password-recovery`, hostnames
+   `oglab.app.br` and `beta.oglab.app.br`, widget mode **Managed**, no
+   pre-clearance. Copy its **site key** (public) and **secret key**.
+2. **Store the secret for the backend.** GitHub › og-lab-be › Settings ›
+   Environments › `production` › *Environment secrets* › *Add secret*: name
+   `TURNSTILE_SECRET_KEY`, value the widget's secret key. Nothing else: the
+   next «Deploy Cloudflare» uploads it to `oglab-api` with the new version
+   (`--secrets-file`), as it does every Worker secret, and serves it to both
+   `prod` and `beta`. The deploy job stops with an error naming
+   `TURNSTILE_SECRET_KEY` while it is missing, so add it **before** merging.
+   Never put the secret in code, `wrangler.jsonc`, a workflow file or the
+   frontend. To rotate it, roll the secret in the widget, update the GitHub
+   secret and run «Deploy main» (or, between deploys,
+   `npx --prefix deploy wrangler secret put TURNSTILE_SECRET_KEY` with an
+   account token, which creates a new version with it).
+3. **Give the frontend the site key.** The site key is public; og-lab-fe
+   serves it to `/esqueci-senha` at runtime (its own pull request says
+   where). The same key works on both hostnames.
+4. **Ship both pull requests together.** The request body of
+   `POST /session/password-recovery` changes in both repositories (workflow
+   §9): merge the og-lab-fe and og-lab-be pull requests close together and
+   before the next «Deploy main» of either, so a frontend never meets a
+   backend that answers another contract.
 
 ## The deploy
 
