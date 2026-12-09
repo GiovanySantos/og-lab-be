@@ -142,25 +142,13 @@ describe('SupabaseAuthGateway.refresh', () => {
 describe('SupabaseAuthGateway as the account directory', () => {
   const USER = '7a1b3c5d-9e2f-4a6b-8c0d-e1f2a3b4c5d6';
 
-  it('creates a confirmed account with its name in app_metadata (P1)', async () => {
+  it('invites the account, which GoTrue creates with no password and e-mails (P1)', async () => {
     const { gateway, send } = gatewayAnswering(200, { id: USER, email: 'elisa.prado@example.com' });
     const deadline = fixedDeadline();
 
-    await expect(gateway.create('elisa.prado@example.com', 'Hq7tWk3mZp9xRd4N', 'Elisa Prado', deadline)).resolves.toEqual({
-      kind: 'created',
-      userId: USER,
-    });
+    await expect(gateway.invite('elisa.prado@example.com', deadline)).resolves.toEqual({ kind: 'invited', userId: USER });
     expect(send).toHaveBeenCalledWith(
-      {
-        method: 'POST',
-        path: '/admin/users',
-        body: {
-          email: 'elisa.prado@example.com',
-          password: 'Hq7tWk3mZp9xRd4N',
-          email_confirm: true,
-          app_metadata: { display_name: 'Elisa Prado' },
-        },
-      },
+      { method: 'POST', path: '/invite', body: { email: 'elisa.prado@example.com' } },
       deadline,
     );
   });
@@ -170,20 +158,38 @@ describe('SupabaseAuthGateway as the account directory', () => {
     { status: 422, code: 'user_already_exists', kind: 'email-taken' },
     { status: 400, code: 'validation_failed', kind: 'invalid-email' },
     { status: 422, code: 'email_address_invalid', kind: 'invalid-email' },
+    { status: 429, code: 'over_email_send_rate_limit', kind: 'rate-limited' },
   ])('maps $code to $kind', async ({ status, code, kind }) => {
-    await expect(
-      gatewayAnswering(status, goTrueError(code)).gateway.create('e', 'p', 'n', fixedDeadline()),
-    ).resolves.toEqual({ kind });
+    await expect(gatewayAnswering(status, goTrueError(code)).gateway.invite('e', fixedDeadline())).resolves.toEqual({
+      kind,
+    });
   });
 
   it.each<{ label: string; status: number; body: JsonValue | null }>([
     { label: 'a 200 with no id', status: 200, body: {} },
     { label: 'a 200 whose id is not a UUID', status: 200, body: { id: 'u-1' } },
     { label: 'a 200 with no body', status: 200, body: null },
-    { label: 'a 403', status: 403, body: goTrueError('not_admin') },
+    { label: 'a 500 when the e-mail cannot be sent', status: 500, body: goTrueError('unexpected_failure') },
   ])('throws on $label', async ({ status, body }) => {
+    await expect(gatewayAnswering(status, body).gateway.invite('e', fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseAuthError,
+    );
+  });
+
+  it('sends the recovery e-mail, maps 429, and throws on anything else', async () => {
+    const { gateway, send } = gatewayAnswering(200, {});
+    const deadline = fixedDeadline();
+
+    await expect(gateway.sendRecovery('ana.souza@example.com', deadline)).resolves.toBe('sent');
+    expect(send).toHaveBeenCalledWith(
+      { method: 'POST', path: '/recover', body: { email: 'ana.souza@example.com' } },
+      deadline,
+    );
     await expect(
-      gatewayAnswering(status, body).gateway.create('e', 'p', 'n', fixedDeadline()),
+      gatewayAnswering(429, goTrueError('over_email_send_rate_limit')).gateway.sendRecovery('e', fixedDeadline()),
+    ).resolves.toBe('rate-limited');
+    await expect(
+      gatewayAnswering(500, goTrueError('unexpected_failure')).gateway.sendRecovery('e', fixedDeadline()),
     ).rejects.toBeInstanceOf(SupabaseAuthError);
   });
 
@@ -215,6 +221,42 @@ describe('SupabaseAuthGateway as the account directory', () => {
     await expect(gatewayAnswering(500, null).gateway.unban(USER, fixedDeadline())).rejects.toBeInstanceOf(
       SupabaseAuthError,
     );
+  });
+});
+
+describe('SupabaseAuthGateway.verifyEmailLink', () => {
+  it('posts the token hash and type with the client address and maps the tokens', async () => {
+    const { gateway, send } = gatewayAnswering(200, TOKENS);
+    const deadline = fixedDeadline();
+
+    await expect(gateway.verifyEmailLink('pkce_abc-123', 'invite', CLIENT, deadline)).resolves.toEqual({
+      kind: 'granted',
+      grant: { accessToken: 'access.token.value', refreshToken: 'rt0000000001', expiresIn: 3_600 },
+    });
+    expect(send).toHaveBeenCalledWith(
+      {
+        method: 'POST',
+        path: '/verify',
+        forwardedFor: '2001:db8:1:2::7',
+        body: { type: 'invite', token_hash: 'pkce_abc-123' },
+      },
+      deadline,
+    );
+  });
+
+  it.each([400, 401, 403, 404, 422])('refuses a link GoTrue answers %i to, with one answer', async (status) => {
+    await expect(
+      gatewayAnswering(status, goTrueError('otp_expired')).gateway.verifyEmailLink('h', 'recovery', CLIENT, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'refused' });
+  });
+
+  it('maps 429 to rate-limited and throws on anything else', async () => {
+    await expect(
+      gatewayAnswering(429, goTrueError('over_request_rate_limit')).gateway.verifyEmailLink('h', 'invite', CLIENT, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'rate-limited' });
+    await expect(
+      gatewayAnswering(500, null).gateway.verifyEmailLink('h', 'invite', CLIENT, fixedDeadline()),
+    ).rejects.toBeInstanceOf(SupabaseAuthError);
   });
 });
 

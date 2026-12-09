@@ -5,11 +5,13 @@ import {
   type Account,
   type AccountPage,
   type AdminRefusal,
+  type RecoveryTarget,
+  type RecoveryTargets,
   type Role,
   type StoredLiveClass,
 } from '../domain/accounts.js';
 import { LIVE_CLASS_ID } from '../domain/live-classes.js';
-import type { SessionEndReason, SessionRegistry, TokenEndReason } from '../domain/sessions.js';
+import type { EmailLinkType, SessionEndReason, SessionRegistry, TokenEndReason } from '../domain/sessions.js';
 import {
   ADMIN_ROLE_ID,
   type AccessContextReader,
@@ -43,7 +45,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * The access functions of the auth layer's migrations, called under the
  * service role. Every write to the access tables happens inside them.
  */
-export class SupabaseAccessStore implements AccessContextReader, SessionRegistry, AccessAdministration {
+export class SupabaseAccessStore
+  implements AccessContextReader, SessionRegistry, AccessAdministration, RecoveryTargets
+{
   public constructor(private readonly functions: AccessFunctions) {}
 
   public async listAccounts(
@@ -210,6 +214,42 @@ export class SupabaseAccessStore implements AccessContextReader, SessionRegistry
       userId,
       sessionId,
     );
+  }
+
+  public async openFromLink(
+    userId: string,
+    sessionId: string,
+    type: EmailLinkType,
+    deadline: Deadline,
+  ): Promise<AccessRead> {
+    return toAccessRead(
+      await this.functions.rpc(
+        'session_open_from_link',
+        { p_user: userId, p_session: sessionId, p_kind: type },
+        deadline,
+      ),
+      userId,
+      sessionId,
+    );
+  }
+
+  /** The e-mail travels only in this call's body, which no log or error repeats. */
+  public async recoveryTarget(email: string, deadline: Deadline): Promise<RecoveryTarget | null> {
+    const value: JsonValue | null = await this.functions.rpc('session_recovery_target', { p_email: email }, deadline);
+
+    if (value === null) {
+      return null;
+    }
+
+    const object: JsonObject = objectOf(value);
+    const eligible: JsonValue | undefined = object['eligible'];
+    const invitePending: JsonValue | undefined = object['invitePending'];
+
+    if (typeof eligible !== 'boolean' || typeof invitePending !== 'boolean') {
+      throw new SupabaseResponseError();
+    }
+
+    return { eligible, invitePending };
   }
 
   public async end(

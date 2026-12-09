@@ -3,7 +3,7 @@ import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject } from '../clients/json.js';
-import { composeApplication, composeLiveClassServices } from '../composition.js';
+import { composeApplication, composeLiveClassServices, detached } from '../composition.js';
 import { readLiveConfiguration } from '../config.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
@@ -325,6 +325,21 @@ async function until(ready: () => boolean): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
+
+describe('detached', () => {
+  it('starts the work at once and returns before it settles (Node)', async () => {
+    let settle: () => void = () => undefined;
+    const done = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const work = jest.fn(() => done);
+
+    detached(work);
+    expect(work).toHaveBeenCalledTimes(1);
+    settle();
+    await done;
+  });
+});
 
 describe('composeApplication with Supabase and Zoom stand-ins', () => {
   let supabase: StandInServer;

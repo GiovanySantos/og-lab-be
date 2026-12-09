@@ -72,10 +72,7 @@ function doubles() {
       done({ accounts: fixtures.adminAccountsDefault.body.accounts.map(accountOf), total: 4 }),
     ),
     createAccount: jest.fn<ReturnType<AdminUseCases['createAccount']>, Parameters<AdminUseCases['createAccount']>>(() =>
-      done({
-        account: accountOf(fixtures.adminAccountCreate.body.account),
-        temporaryPassword: fixtures.adminAccountCreate.body.temporaryPassword,
-      }),
+      done(accountOf(fixtures.adminAccountCreate.body.account)),
     ),
     renameAccount: jest.fn<ReturnType<AdminUseCases['renameAccount']>, Parameters<AdminUseCases['renameAccount']>>(() =>
       done(ACCOUNT),
@@ -87,7 +84,7 @@ function doubles() {
       done(ACCOUNT),
     ),
     resetPassword: jest.fn<ReturnType<AdminUseCases['resetPassword']>, Parameters<AdminUseCases['resetPassword']>>(() =>
-      done({ temporaryPassword: fixtures.adminPasswordReset.body.temporaryPassword }),
+      done(null),
     ),
     setAccountRoles: jest.fn<ReturnType<AdminUseCases['setAccountRoles']>, Parameters<AdminUseCases['setAccountRoles']>>(
       () => done(ACCOUNT),
@@ -178,6 +175,7 @@ describe('contract bodies (admin v1)', () => {
     expect(ADMIN_BODIES).toEqual({
       emailTaken: fixtures.adminEmailTaken.body,
       forbidden: fixtures.adminForbidden.body,
+      inactive: fixtures.adminInactive.body,
       invalidInput: fixtures.adminInvalidInput.body,
       lastAdmin: fixtures.adminLastAdmin.body,
       nameTaken: fixtures.adminNameTaken.body,
@@ -280,6 +278,8 @@ describe('refusals', () => {
     { refusal: 'role-guards-live', fixture: fixtures.adminRoleGuardsLive },
     { refusal: 'target-is-admin', fixture: fixtures.adminTargetIsAdmin },
     { refusal: 'email-taken', fixture: fixtures.adminEmailTaken },
+    { refusal: 'inactive', fixture: fixtures.adminInactive },
+    { refusal: 'rate-limited', fixture: fixtures.adminRateLimited },
   ])('answers $refusal with its fixture on every route', async ({ refusal, fixture }) => {
     const admin = doubles();
     const refused: { readonly kind: 'refused'; readonly refusal: AdminRefusal } = { kind: 'refused', refusal };

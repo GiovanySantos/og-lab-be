@@ -33,6 +33,9 @@ export const SESSION_UNAVAILABLE_BODY: ErrorBody = {
   error: 'Session service is temporarily unavailable.',
 };
 
+/** contracts/session/v1/email-link.invalid.json */
+export const SESSION_EMAIL_LINK_INVALID_BODY: ErrorBody = { error: 'This link is invalid or has expired.' };
+
 /** contracts/session/v1/password.weak.json */
 export const PASSWORD_WEAK_BODY: ErrorBody = { error: 'This password cannot be used.' };
 
@@ -42,6 +45,7 @@ export const PASSWORD_NOT_REQUIRED_BODY: ErrorBody = { error: 'No password chang
 export type AdminBodyName =
   | 'emailTaken'
   | 'forbidden'
+  | 'inactive'
   | 'invalidInput'
   | 'lastAdmin'
   | 'nameTaken'
@@ -60,6 +64,8 @@ export const ADMIN_BODIES: Readonly<Record<AdminBodyName, ErrorBody>> = {
   emailTaken: { error: 'An account with this e-mail already exists.' },
   /** forbidden.json */
   forbidden: { error: 'This request cannot use the staff area.' },
+  /** inactive.json */
+  inactive: { error: 'This action cannot target an inactive account.' },
   /** invalid-input.json */
   invalidInput: { error: 'Invalid staff request.' },
   /** last-admin.json */

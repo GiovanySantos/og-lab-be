@@ -17,6 +17,7 @@ import {
   type Role,
 } from '../domain/accounts.js';
 import { LIVE_CLASS_ID } from '../domain/live-classes.js';
+import { GOTRUE_RETRY_AFTER_SECONDS } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
@@ -71,6 +72,8 @@ const REFUSED: Readonly<Record<AdminRefusal, { readonly status: number; readonly
   'system-role': { status: 409, body: 'systemRole' },
   'role-guards-live': { status: 409, body: 'roleGuardsLive' },
   'email-taken': { status: 409, body: 'emailTaken' },
+  inactive: { status: 409, body: 'inactive' },
+  'rate-limited': { status: 429, body: 'rateLimited' },
 };
 
 /** A staff route's work once the account is admitted; `null` means the input was refused (400). */
@@ -166,10 +169,7 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
       const result = await admin.createAccount(actor, { email, displayName, roleIds }, deadline);
 
       return () => {
-        answer(response, result, 201, (created) => ({
-          account: accountBody(created.account),
-          temporaryPassword: created.temporaryPassword,
-        }));
+        answer(response, result, 201, (account) => ({ account: accountBody(account) }));
       };
     }),
   );
@@ -229,7 +229,11 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
       const result = await admin.resetPassword(actor, request.params.id, deadline);
 
       return () => {
-        answer(response, result, 200, (reset) => ({ temporaryPassword: reset.temporaryPassword }));
+        if (result.kind === 'refused') {
+          refuse(response, result.refusal);
+        } else {
+          response.status(202).end();
+        }
       };
     }),
   );
@@ -425,6 +429,11 @@ function refuseGate(response: Response, gate: Exclude<AdminGate, { kind: 'admitt
 
 function refuse(response: Response, refusal: AdminRefusal): void {
   const { status, body } = REFUSED[refusal];
+
+  // GoTrue's 429 on sending carries no wait the backend relies on.
+  if (status === 429) {
+    response.set('Retry-After', String(GOTRUE_RETRY_AFTER_SECONDS));
+  }
 
   response.status(status).json(ADMIN_BODIES[body]);
 }

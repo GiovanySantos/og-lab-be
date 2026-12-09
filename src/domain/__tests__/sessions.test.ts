@@ -1,16 +1,20 @@
 import { openRead } from '../../__tests__/support/authentication.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
+import type { InviteAnswer, MailAnswer, RecoveryTarget } from '../accounts.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
 import type { PasswordBlocklist } from '../passwords.js';
 import {
   GOTRUE_RETRY_AFTER_SECONDS,
   isRefreshTokenShape,
+  RECOVERY_MAIL_DEADLINE_MS,
   RefreshTokenShapeError,
   SESSION_LIFETIME_MS,
   SessionService,
   type AuthGateway,
   type ClientAddress,
+  type EmailLinkAnswer,
+  type EmailLinkType,
   type Grant,
   type PasswordUpdateAnswer,
   type RefreshAnswer,
@@ -68,6 +72,23 @@ function subject(context: AccessContext = STUDENT) {
   const end = jest.fn<Promise<void>, [string, string, string, Deadline]>(() => Promise.resolve());
   const endByRefreshToken = jest.fn<Promise<boolean>, [string, string, Deadline]>(() => Promise.resolve(true));
   const passwordChanged = jest.fn<Promise<boolean>, [string, string, Deadline]>(() => Promise.resolve(true));
+  const verifyEmailLink = jest.fn<Promise<EmailLinkAnswer>, [string, EmailLinkType, ClientAddress, Deadline]>(() =>
+    Promise.resolve({ kind: 'granted', grant: GRANT }),
+  );
+  const openFromLink = jest.fn<Promise<AccessRead>, [string, string, EmailLinkType, Deadline]>(() =>
+    Promise.resolve(openRead(PENDING, clock)),
+  );
+  const invite = jest.fn<Promise<InviteAnswer>, [string, Deadline]>(() =>
+    Promise.resolve({ kind: 'invited', userId: context.id }),
+  );
+  const sendRecovery = jest.fn<Promise<MailAnswer>, [string, Deadline]>(() => Promise.resolve('sent'));
+  const recoveryTarget = jest.fn<Promise<RecoveryTarget | null>, [string, Deadline]>(() =>
+    Promise.resolve({ eligible: true, invitePending: false }),
+  );
+  const deferred: Array<() => Promise<void>> = [];
+  const defer = jest.fn<undefined, [() => Promise<void>]>((work) => {
+    deferred.push(work);
+  });
   const log = jest.fn<undefined, [string]>();
   const limiters = {
     signInPerAddress: new CountingLimiter(),
@@ -76,9 +97,11 @@ function subject(context: AccessContext = STUDENT) {
     refreshPerAddress: new CountingLimiter(),
     logoutPerAddress: new CountingLimiter(),
     passwordPerAccount: new CountingLimiter(),
+    recoveryPerAddress: new CountingLimiter(),
+    recoveryPerEmail: new CountingLimiter(),
   };
-  const gateway: AuthGateway = { signIn, refresh, updatePassword };
-  const registry: SessionRegistry = { open, end, endByRefreshToken, passwordChanged };
+  const gateway: AuthGateway = { signIn, refresh, updatePassword, verifyEmailLink };
+  const registry: SessionRegistry = { open, openFromLink, end, endByRefreshToken, passwordChanged };
   let blocklist: PasswordBlocklist | null = { has: (password) => password === 'qazwsxedcrfvtgbyhn' };
   const service = (): SessionService =>
     new SessionService({
@@ -86,6 +109,9 @@ function subject(context: AccessContext = STUDENT) {
       verifier: { verify },
       reader: { read: readContext },
       registry,
+      mailer: { invite, sendRecovery },
+      targets: { recoveryTarget },
+      defer,
       clock,
       limiters,
       blocklist,
@@ -104,6 +130,13 @@ function subject(context: AccessContext = STUDENT) {
     end,
     endByRefreshToken,
     passwordChanged,
+    verifyEmailLink,
+    openFromLink,
+    invite,
+    sendRecovery,
+    recoveryTarget,
+    defer,
+    deferred,
     log,
     limiters,
     service,
@@ -737,5 +770,210 @@ describe('SessionService.changePassword', () => {
       kind: 'rate-limited',
       retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS,
     });
+  });
+});
+
+describe('SessionService.requestRecovery (readings chosen 9 and 12)', () => {
+  const REQUEST = { email: '  Ana@Example.COM ', client: CLIENT };
+
+  it('counts the address and the trimmed, lower-cased e-mail, looks the account up, and sends after the answer', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(s.service().requestRecovery(REQUEST, deadline)).resolves.toEqual({ kind: 'accepted' });
+    expect(s.limiters.recoveryPerAddress.taken).toEqual(['203.0.113.7']);
+    expect(s.limiters.recoveryPerEmail.taken).toEqual(['ana@example.com']);
+    expect(s.recoveryTarget).toHaveBeenCalledWith('ana@example.com', deadline);
+    expect(s.sendRecovery).not.toHaveBeenCalled();
+
+    await s.deferred[0]?.();
+
+    expect(s.sendRecovery).toHaveBeenCalledTimes(1);
+    expect(s.sendRecovery.mock.calls[0]?.[0]).toBe('ana@example.com');
+    expect(s.invite).not.toHaveBeenCalled();
+    expect(s.log).not.toHaveBeenCalled();
+  });
+
+  it('sends a new invite to an account that never set a password', async () => {
+    const s = subject();
+    s.recoveryTarget.mockResolvedValue({ eligible: true, invitePending: true });
+
+    await s.service().requestRecovery(REQUEST, fixedDeadline());
+    await s.deferred[0]?.();
+
+    expect(s.invite.mock.calls[0]?.[0]).toBe('ana@example.com');
+    expect(s.sendRecovery).not.toHaveBeenCalled();
+  });
+
+  it.each<RecoveryTarget | null>([null, { eligible: false, invitePending: false }, { eligible: false, invitePending: true }])(
+    'answers the same and sends nothing for %p',
+    async (target) => {
+      const s = subject();
+      s.recoveryTarget.mockResolvedValue(target);
+
+      await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).resolves.toEqual({ kind: 'accepted' });
+      expect(s.defer).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses past the address limit before counting the e-mail, and past the e-mail limit before the lookup', async () => {
+    const s = subject();
+    s.limiters.recoveryPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 42 };
+
+    await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 42,
+    });
+    expect(s.limiters.recoveryPerEmail.taken).toEqual([]);
+
+    s.limiters.recoveryPerAddress.refuseWith = null;
+    s.limiters.recoveryPerEmail.refuseWith = { admitted: false, retryAfterSeconds: 7 };
+
+    await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 7,
+    });
+    expect(s.recoveryTarget).not.toHaveBeenCalled();
+  });
+
+  it('passes a failed lookup on, so the route answers 503', async () => {
+    const s = subject();
+    s.recoveryTarget.mockRejectedValue(NOT_AN_ERROR);
+
+    await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).rejects.toBe(NOT_AN_ERROR);
+  });
+
+  it('logs a 429 or a failure after the answer without the e-mail, and never throws', async () => {
+    const s = subject();
+    s.sendRecovery.mockResolvedValueOnce('rate-limited').mockRejectedValueOnce(new TypeError('down')).mockRejectedValueOnce(NOT_AN_ERROR);
+
+    for (let i = 0; i < 3; i += 1) {
+      await s.service().requestRecovery(REQUEST, fixedDeadline());
+    }
+
+    s.recoveryTarget.mockResolvedValue({ eligible: true, invitePending: true });
+    s.invite.mockResolvedValueOnce({ kind: 'rate-limited' }).mockResolvedValueOnce({ kind: 'email-taken' });
+
+    for (let i = 0; i < 2; i += 1) {
+      await s.service().requestRecovery(REQUEST, fixedDeadline());
+    }
+
+    for (const work of s.deferred) {
+      await expect(work()).resolves.toBeUndefined();
+    }
+
+    expect(s.log.mock.calls).toEqual([
+      ['[session] the recovery e-mail of a password recovery was rate-limited by GoTrue'],
+      ['[session] sending the recovery e-mail of a password recovery failed: TypeError'],
+      ['[session] sending the recovery e-mail of a password recovery failed: NonError'],
+      ['[session] the invite e-mail of a password recovery was rate-limited by GoTrue'],
+      ['[session] sending the invite e-mail of a password recovery failed: Error'],
+    ]);
+    expect(s.log.mock.calls.flat().join('\n')).not.toContain('example.com');
+  });
+
+  it('sends under its own deadline, which a slow GoTrue call cannot outlive', async () => {
+    const s = subject();
+    let seen: Deadline | null = null;
+    s.sendRecovery.mockImplementation((_email, deadline) => {
+      seen = deadline;
+      return Promise.resolve('sent');
+    });
+
+    await s.service().requestRecovery(REQUEST, fixedDeadline());
+    await s.deferred[0]?.();
+
+    expect(seen).not.toBeNull();
+    expect(RECOVERY_MAIL_DEADLINE_MS).toBe(10_000);
+  });
+});
+
+describe('SessionService.openEmailLink', () => {
+  const LINK = { tokenHash: 'pkce_abc-123', type: 'invite' as const, client: CLIENT, existingToken: null };
+
+  it('verifies the link with the address, opens a browser session with a pending change, and issues it', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    const outcome = await s.service().openEmailLink(LINK, deadline);
+
+    expect(outcome).toEqual({
+      kind: 'signed-in',
+      session: {
+        view: {
+          accessToken: 'access-1',
+          expiresIn: 3_600,
+          user: {
+            id: STUDENT.id,
+            email: STUDENT.email,
+            displayName: STUDENT.displayName,
+            isAdmin: false,
+            mustChangePassword: true,
+          },
+        },
+        refreshToken: 'rt0000000002',
+        maxAgeSeconds: null,
+      },
+    });
+    expect(s.limiters.signInPerAddress.taken).toEqual(['203.0.113.7']);
+    expect(s.verifyEmailLink).toHaveBeenCalledWith('pkce_abc-123', 'invite', CLIENT, deadline);
+    expect(s.openFromLink).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, 'invite', deadline);
+    expect(s.endByRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('replaces a cookie the browser already had', async () => {
+    const s = subject();
+
+    await s.service().openEmailLink({ ...LINK, type: 'recovery', existingToken: 'rtOld000001' }, fixedDeadline());
+
+    expect(s.endByRefreshToken.mock.calls[0]?.slice(0, 2)).toEqual(['rtOld000001', 'replaced']);
+  });
+
+  it('answers one invalid link for a GoTrue refusal and for an account that cannot sign in', async () => {
+    const s = subject();
+    s.verifyEmailLink.mockResolvedValueOnce({ kind: 'refused' });
+
+    await expect(s.service().openEmailLink(LINK, fixedDeadline())).resolves.toEqual({ kind: 'invalid-link' });
+    expect(s.openFromLink).not.toHaveBeenCalled();
+
+    s.openFromLink.mockResolvedValueOnce({ open: false, reason: 'deactivated' });
+
+    await expect(s.service().openEmailLink(LINK, fixedDeadline())).resolves.toEqual({ kind: 'invalid-link' });
+  });
+
+  it('answers rate-limited past the sign-in limit, before GoTrue, and on GoTrue\'s 429', async () => {
+    const s = subject();
+    s.limiters.signInPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 30 };
+
+    await expect(s.service().openEmailLink(LINK, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 30,
+    });
+    expect(s.verifyEmailLink).not.toHaveBeenCalled();
+
+    s.limiters.signInPerAddress.refuseWith = null;
+    s.verifyEmailLink.mockResolvedValueOnce({ kind: 'rate-limited' });
+
+    await expect(s.service().openEmailLink(LINK, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS,
+    });
+  });
+
+  it('throws on a refresh token of an unexpected form, before any registry call', async () => {
+    const s = subject();
+    s.verifyEmailLink.mockResolvedValueOnce({ kind: 'granted', grant: { ...GRANT, refreshToken: 'bad token' } });
+
+    await expect(s.service().openEmailLink(LINK, fixedDeadline())).rejects.toBeInstanceOf(RefreshTokenShapeError);
+    expect(s.openFromLink).not.toHaveBeenCalled();
+  });
+
+  it('ends the GoTrue session a failed registry call left, and passes the failure on', async () => {
+    const s = subject();
+    const failure = new Error('database down');
+    s.openFromLink.mockRejectedValueOnce(failure);
+
+    await expect(s.service().openEmailLink(LINK, fixedDeadline())).rejects.toBe(failure);
+    expect(s.end.mock.calls[0]?.slice(0, 3)).toEqual([STUDENT.id, STUDENT.sessionId, 'expired']);
   });
 });

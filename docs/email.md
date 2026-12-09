@@ -11,14 +11,6 @@ this document is English. The decision is recorded in
 hosted projects take them by hand in the dashboard: never run `supabase
 config push` (see [reference.md](reference.md)).
 
-> [!IMPORTANT]
-> **Do not paste the templates yet.** The invite and recovery links point to
-> an app page whose path og-lab-fe's contract has not fixed yet, and the
-> backend routes behind it are not built. The path below,
-> **`/definir-senha`, is a placeholder** until that contract lands; this
-> document and both templates change with it, and this note goes away when
-> the backend flow ships.
-
 ## Which e-mails are sent
 
 The owner decided on 2026-12-08 that:
@@ -30,8 +22,8 @@ The owner decided on 2026-12-08 that:
 
 | Supabase template | File | Subject | Status |
 |---|---|---|---|
-| Invite user | `invite.html` | `OG Lab: defina sua senha para entrar` | **In use**: the admin's invite |
-| Reset Password | `recovery.html` | `OG Lab: redefinição de senha` | **In use**: «Esqueci minha senha» and the admin's reset |
+| Invite user | `invite.html` | `OG Lab: defina sua senha para entrar` | **In use**: the admin's invite, and the reset or «Esqueci minha senha» of an account that never set a password |
+| Reset Password | `recovery.html` | `OG Lab: redefinição de senha` | **In use**: «Esqueci minha senha» and the admin's reset, for an account that has set a password |
 | Magic Link | `magic_link.html` | `OG Lab: pedido de acesso por link` | Unused; carries no link and no code |
 | Change Email Address | `email_change.html` | `OG Lab: pedido de troca de e-mail` | Unused; carries no link and no code |
 | Reauthentication | `reauthentication.html` | `OG Lab: pedido de confirmação de identidade` | Unused; carries no link and no code |
@@ -63,22 +55,25 @@ and recovery templates link to
 ```
 
 (`&amp;` is the HTML spelling of `&` inside the template.) The path
-`/definir-senha` is the **placeholder** named above. Each template shows the
+`/definir-senha` and its two `type` values are fixed by og-lab-fe's contract
+(og-lab-fe #26, merged into `dev` on 2026-12-08). Each template shows the
 link once as a button and once as text to copy, for clients that show
 plain text.
 
-The work behind the link, in the order the coordinating plan fixes:
+The flow behind the link (og-lab-fe's page and contract, this backend's
+routes; see [reference.md](reference.md#sessions-and-the-staff-panel)):
 
-1. og-lab-fe writes the contract: the page, `POST /session/password-recovery`
-   (always the same 202, rate-limited per address and per e-mail), and the
-   POST that turns `token_hash` and `type` into a session that may only set a
-   password.
-2. og-lab-fe builds the page: it reads `token_hash` and `type` from the query
-   and spends them only on the person's action, never on load.
-3. og-lab-be, in separate pull requests and byte for byte with the contract:
-   the invite through GoTrue's admin API, the recovery call, the token
-   exchange through GoTrue's `/verify`, all through `timedCall`, and the
-   revocation of the account's other sessions after a recovery.
+1. `POST /admin/accounts` calls GoTrue's `/invite`, which sends the invite.
+   `POST /admin/accounts/{id}/password-reset` and `POST
+   /session/password-recovery` send the recovery e-mail, or a new invite to
+   an account that never set a password (its e-mail is still unconfirmed at
+   GoTrue; readings chosen 12).
+2. og-lab-fe's page reads `token_hash` and `type` from the query and spends
+   them only on the person's action, never on load.
+3. `POST /session/email-link` calls GoTrue's `/verify` with them and opens a
+   browser session with a pending change that does not expire; a recovery
+   link also ends the account's other sessions. `POST /session/password`
+   then sets the password and ends every other session.
 
 ## Template rules
 
@@ -105,8 +100,9 @@ The test `src/__tests__/email-templates.test.ts` checks them:
 ## Steps for the owner, in each project
 
 Do every step in **both** projects, `oglab-prod` and `oglab-beta`. Never
-paste the Resend key in a chat, an issue or a pull request. Steps 1, 3 and 4
-can be done now; step 2 waits for the note at the top.
+paste the Resend key in a chat, an issue or a pull request. The e-mails start
+being sent once the backend's invite and recovery routes reach `main`; the
+settings can be made before that.
 
 ### 1. Site URL and redirect allowlist
 
@@ -121,7 +117,7 @@ The templates build every link from the Site URL, so each project's e-mails
 land on its own app. Remove any other entry (`localhost`, a preview address,
 the other environment's origin); no wildcard.
 
-### 2. E-mail templates (wait: see the note at the top)
+### 2. E-mail templates
 
 Authentication › Emails › Templates (older dashboards: Authentication ›
 Email Templates). For each row, open the tab, replace the subject, replace

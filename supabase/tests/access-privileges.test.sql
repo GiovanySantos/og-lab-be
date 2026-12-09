@@ -35,6 +35,8 @@ create temporary table expected_functions (
 insert into expected_functions values
   ('public.access_context(uuid,uuid)', true, 's'),
   ('public.session_open(uuid,uuid,boolean)', true, 'v'),
+  ('public.session_open_from_link(uuid,uuid,text)', true, 'v'),
+  ('public.session_recovery_target(text)', true, 's'),
   ('public.session_end(uuid,uuid,text)', true, 'v'),
   ('public.session_end_by_refresh_token(text,text)', true, 'v'),
   ('public.account_password_changed(uuid,uuid)', true, 'v'),

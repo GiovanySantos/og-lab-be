@@ -7,9 +7,9 @@ import type { Clock, Deadline } from './time.js';
 /** Accounts per page of the staff list. */
 export const ACCOUNTS_PAGE_SIZE = 25;
 /** The 57 letters and digits left after removing the look-alikes `0 O 1 l I`. */
-export const TEMPORARY_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-/** 16 characters of 57: about 93 bits. */
-export const TEMPORARY_PASSWORD_LENGTH = 16;
+export const UNSEEN_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+/** 32 characters of 57: about 186 bits, within GoTrue's 72-byte limit. */
+export const UNSEEN_PASSWORD_LENGTH = 32;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
@@ -66,7 +66,10 @@ export type AdminRefusal =
   | 'name-taken'
   | 'system-role'
   | 'role-guards-live'
-  | 'email-taken';
+  | 'email-taken'
+  | 'inactive'
+  /** GoTrue's 429 on sending the reset's e-mail. */
+  | 'rate-limited';
 
 /** A refusal the database's access functions raised under their lock. */
 export class AccessRefusedError extends Error {
@@ -116,14 +119,29 @@ export interface AccessAdministration {
 
 export type DirectoryAnswer = 'done' | 'not-found';
 
+export type InviteAnswer =
+  | { readonly kind: 'invited'; readonly userId: string }
+  | { readonly kind: 'email-taken' | 'invalid-email' | 'rate-limited' };
+
+export type MailAnswer = 'sent' | 'rate-limited';
+
+/** GoTrue's e-mails, whose templates link to the app (contracts/session/v1, «E-mail links»). */
+export interface AuthMailer {
+  /** Creates the account with no password, or invites again one whose invite was never used. */
+  invite(email: string, deadline: Deadline): Promise<InviteAnswer>;
+  sendRecovery(email: string, deadline: Deadline): Promise<MailAnswer>;
+}
+
+/** Whether an account may get an e-mail, and whether its invite was never used (readings chosen 12). */
+export type RecoveryTarget = { readonly eligible: boolean; readonly invitePending: boolean };
+
+export interface RecoveryTargets {
+  /** `null` when no account has the e-mail (`session_recovery_target`). */
+  recoveryTarget(email: string, deadline: Deadline): Promise<RecoveryTarget | null>;
+}
+
 /** GoTrue's admin API, under the secret key. Any answer it does not name is thrown. */
-export interface AccountDirectory {
-  create(
-    email: string,
-    password: string,
-    displayName: string,
-    deadline: Deadline,
-  ): Promise<{ readonly kind: 'created'; readonly userId: string } | { readonly kind: 'email-taken' | 'invalid-email' }>;
+export interface AccountDirectory extends AuthMailer {
   rename(userId: string, displayName: string, deadline: Deadline): Promise<DirectoryAnswer>;
   ban(userId: string, deadline: Deadline): Promise<DirectoryAnswer>;
   unban(userId: string, deadline: Deadline): Promise<DirectoryAnswer>;
@@ -145,6 +163,7 @@ export type AdminDependencies = {
   readonly authentication: AuthenticationDependencies;
   readonly store: AccessAdministration;
   readonly directory: AccountDirectory;
+  readonly targets: RecoveryTargets;
   /** Reads: 120 per minute per account; writes: 60 (E3). */
   readonly limiters: { readonly reads: AttemptLimiter; readonly writes: AttemptLimiter };
   /** A uniform random whole number below `max`, from a CSPRNG (`crypto.randomInt`). */
@@ -154,12 +173,19 @@ export type AdminDependencies = {
   readonly log: (line: string) => void;
 };
 
-/** A temporary password: 16 characters drawn from the 57-character alphabet. */
-export function generateTemporaryPassword(randomInt: (max: number) => number): string {
+/** The password a reset puts in place, which nobody sees: 32 characters of the 57-character alphabet. */
+export function generateUnseenPassword(randomInt: (max: number) => number): string {
   return Array.from(
-    { length: TEMPORARY_PASSWORD_LENGTH },
-    () => TEMPORARY_PASSWORD_ALPHABET.charAt(randomInt(TEMPORARY_PASSWORD_ALPHABET.length)),
+    { length: UNSEEN_PASSWORD_LENGTH },
+    () => UNSEEN_PASSWORD_ALPHABET.charAt(randomInt(UNSEEN_PASSWORD_ALPHABET.length)),
   ).join('');
+}
+
+/** GoTrue would not send an e-mail now (its 429); the create answers 503. */
+export class MailRateLimitedError extends Error {
+  public constructor() {
+    super('GoTrue refused to send the e-mail now.');
+  }
 }
 
 export function isUuid(value: string): boolean {
@@ -266,16 +292,17 @@ export class AccountAdministration {
   }
 
   /**
-   * Checks the role ids, then creates the account at GoTrue, confirmed, with
-   * its name in `app_metadata` and a temporary password, then registers it
-   * (Create: GoTrue first). The password appears only in this answer.
+   * Checks the role ids, then invites the account at GoTrue, which creates it
+   * with no password and sends the invite e-mail, then sets its name in
+   * `app_metadata`, then registers it with a pending change (staff contract
+   * v1, «Invites and resets by e-mail»). No answer carries a password.
    */
   public createAccount(
     actor: AccessContext,
     input: { readonly email: string; readonly displayName: string; readonly roleIds: readonly string[] },
     deadline: Deadline,
-  ): Promise<AdminResult<{ readonly account: Account; readonly temporaryPassword: string }>> {
-    const { store, directory, randomInt } = this.dependencies;
+  ): Promise<AdminResult<Account>> {
+    const { store, directory } = this.dependencies;
 
     return refusable(async () => {
       const roles: readonly Role[] = await store.listRoles(actor.id, deadline);
@@ -284,18 +311,23 @@ export class AccountAdministration {
         throw new AccessRefusedError('invalid-input');
       }
 
-      const temporaryPassword: string = generateTemporaryPassword(randomInt);
-      const created = await directory.create(input.email, temporaryPassword, input.displayName, deadline);
+      const invited: InviteAnswer = await directory.invite(input.email, deadline);
 
-      if (created.kind !== 'created') {
-        throw new AccessRefusedError(created.kind === 'email-taken' ? 'email-taken' : 'invalid-input');
+      if (invited.kind === 'rate-limited') {
+        throw new MailRateLimitedError();
       }
 
-      const account: Account = await this.afterGoTrue('register', created.userId, () =>
-        store.registerAccount(actor.id, created.userId, input.roleIds, deadline),
-      );
+      if (invited.kind !== 'invited') {
+        throw new AccessRefusedError(invited.kind === 'email-taken' ? 'email-taken' : 'invalid-input');
+      }
 
-      return { account, temporaryPassword };
+      await this.afterGoTrue('name', invited.userId, async () => {
+        found(await directory.rename(invited.userId, input.displayName, deadline));
+      });
+
+      return this.afterGoTrue('register', invited.userId, () =>
+        store.registerAccount(actor.id, invited.userId, input.roleIds, deadline),
+      );
     });
   }
 
@@ -356,34 +388,53 @@ export class AccountAdministration {
   }
 
   /**
-   * Refuses self, then another admin, whose temporary password would reach
-   * this admin (L-3); then prepare (the account cannot sign in with either
-   * password), GoTrue's password update, and confirm (M5). An inactive
-   * account stays inactive.
+   * Refuses self, another admin (L-3) and an inactive account, whose link
+   * would not work; then prepare (every session ends, and the account cannot
+   * sign in), and the e-mail: a new invite to an account that never set a
+   * password (readings chosen 12), or a random password nobody sees and the
+   * recovery e-mail. A 429 on sending answers `rate-limited.json`.
    */
-  public resetPassword(
-    actor: AccessContext,
-    userId: string,
-    deadline: Deadline,
-  ): Promise<AdminResult<{ readonly temporaryPassword: string }>> {
-    const { store, directory, randomInt } = this.dependencies;
+  public resetPassword(actor: AccessContext, userId: string, deadline: Deadline): Promise<AdminResult<null>> {
+    const { store, directory, targets, randomInt } = this.dependencies;
 
     return refusable(async () => {
       if (isSelfAction(actor.id, userId)) {
         throw new AccessRefusedError('self');
       }
 
-      await this.refuseAnotherAdmin(actor, userId, deadline);
+      const target: Account = await store.getAccount(actor.id, userId, deadline);
+
+      if (target.roleIds.includes(ADMIN_ROLE_ID)) {
+        throw new AccessRefusedError('target-is-admin');
+      }
+
+      if (target.status === 'inactive') {
+        throw new AccessRefusedError('inactive');
+      }
+
       await store.preparePasswordReset(actor.id, userId, deadline);
 
-      const temporaryPassword: string = generateTemporaryPassword(randomInt);
+      const recovery: RecoveryTarget | null = await targets.recoveryTarget(target.email, deadline);
+      let sent: MailAnswer;
 
-      found(await directory.setPassword(userId, temporaryPassword, deadline));
-      await this.afterGoTrue('confirm the reset', userId, () =>
-        store.confirmPasswordReset(actor.id, userId, deadline),
-      );
+      if (recovery?.invitePending === true) {
+        const invited: InviteAnswer = await directory.invite(target.email, deadline);
 
-      return { temporaryPassword };
+        if (invited.kind !== 'invited' && invited.kind !== 'rate-limited') {
+          throw new Error('GoTrue refused to invite an account whose invite was never used.');
+        }
+
+        sent = invited.kind === 'invited' ? 'sent' : 'rate-limited';
+      } else {
+        found(await directory.setPassword(userId, generateUnseenPassword(randomInt), deadline));
+        sent = await directory.sendRecovery(target.email, deadline);
+      }
+
+      if (sent === 'rate-limited') {
+        throw new AccessRefusedError('rate-limited');
+      }
+
+      return null;
     });
   }
 

@@ -17,7 +17,14 @@ export type FakeUser = {
   displayName: string | null;
   createdAt: number;
   banned: boolean;
+  /** GoTrue confirms the e-mail when an invite link is verified; until then the invite was never used. */
+  confirmed: boolean;
 };
+
+/** An e-mail GoTrue sent, with the token hash its template puts in the link. */
+export type FakeMail = { readonly type: 'invite' | 'recovery'; readonly email: string; readonly tokenHash: string };
+
+type FakeLink = { readonly userId: string; readonly type: 'invite' | 'recovery'; used: boolean };
 
 export type FakeStatus = { active: boolean; mustChange: boolean; expiresAt: number | null };
 
@@ -65,6 +72,9 @@ export class FakeSupabase {
   public readonly audit: JsonObject[] = [];
   /** `METHOD path` of every call but the JWKS's, in order. */
   public readonly journal: string[] = [];
+  /** Every e-mail GoTrue sent, in order. */
+  public readonly mailbox: FakeMail[] = [];
+  private readonly links = new Map<string, FakeLink>();
   public override: FakeOverride | null = null;
   private tokenCount = 0;
 
@@ -96,6 +106,7 @@ export class FakeSupabase {
       displayName: user.displayName === undefined ? 'Ana Souza' : user.displayName,
       createdAt: this.clock.now() - 86_400_000,
       banned: false,
+      confirmed: true,
     });
 
     if (user.status !== null) {
@@ -244,6 +255,24 @@ export class FakeSupabase {
       return { status: 200, body: { id, email: text(body, 'email') } };
     }
 
+    if (path === '/invite' && recorded.method === 'POST') {
+      return this.invite(text(body, 'email'));
+    }
+
+    if (path === '/recover' && recorded.method === 'POST') {
+      const user: FakeUser | undefined = this.userByEmail(text(body, 'email'));
+
+      if (user !== undefined) {
+        this.mail('recovery', user);
+      }
+
+      return { status: 200, body: {} };
+    }
+
+    if (path === '/verify' && recorded.method === 'POST') {
+      return this.verifyLink(text(body, 'token_hash'), text(body, 'type'));
+    }
+
     const adminUser = /^\/admin\/users\/([0-9a-f-]+)$/.exec(path);
 
     if (adminUser !== null && recorded.method === 'PUT') {
@@ -251,6 +280,57 @@ export class FakeSupabase {
     }
 
     return failure(404, 'not_found');
+  }
+
+  /** GoTrue's invite: a new account with no password, or the same unconfirmed one again. */
+  private invite(email: string): { status: number; body: JsonValue } {
+    const existing: FakeUser | undefined = this.userByEmail(email);
+
+    if (existing?.confirmed === true) {
+      return failure(422, 'email_exists');
+    }
+
+    const id: string =
+      existing?.id ?? this.addUser({ email, password: '', displayName: null, status: null });
+    const user: FakeUser | undefined = this.users.get(id);
+
+    if (user !== undefined) {
+      user.confirmed = false;
+      this.mail('invite', user);
+    }
+
+    return { status: 200, body: { id, email } };
+  }
+
+  private mail(type: 'invite' | 'recovery', user: FakeUser): void {
+    const tokenHash = `hash_${randomUUID()}`;
+
+    this.links.set(tokenHash, { userId: user.id, type, used: false });
+    this.mailbox.push({ type, email: user.email, tokenHash });
+  }
+
+  /** GoTrue's verify: once, for the type it was sent as; it confirms the e-mail and opens a session. */
+  private async verifyLink(tokenHash: string, type: string): Promise<{ status: number; body: JsonValue }> {
+    const link: FakeLink | undefined = this.links.get(tokenHash);
+    const user: FakeUser | undefined = link === undefined ? undefined : this.users.get(link.userId);
+
+    if (link === undefined || link.used || link.type !== type || user === undefined) {
+      return failure(403, 'otp_expired');
+    }
+
+    link.used = true;
+
+    if (user.banned) {
+      return failure(403, 'user_banned');
+    }
+
+    user.confirmed = true;
+
+    const sessionId: string = randomUUID();
+
+    this.sessions.set(sessionId, user.id);
+
+    return this.granted(user.id, sessionId);
   }
 
   private async changeOwnPassword(
@@ -433,6 +513,58 @@ export class FakeSupabase {
         this.deleteSession(token.sessionId);
 
         return { status: 200, body: 1 };
+      }
+      case 'session_recovery_target': {
+        const found: FakeUser | undefined = this.userByEmail(text(args, 'p_email').trim().toLowerCase());
+
+        if (found === undefined) {
+          return { status: 200, body: null };
+        }
+
+        return {
+          status: 200,
+          body: {
+            eligible: this.status.get(found.id)?.active === true && !found.banned,
+            invitePending: !found.confirmed,
+          },
+        };
+      }
+      case 'session_open_from_link': {
+        const status: FakeStatus | undefined = this.status.get(user);
+        const kind: string = text(args, 'p_kind');
+
+        if (
+          status === undefined ||
+          !status.active ||
+          (kind !== 'invite' && kind !== 'recovery') ||
+          this.sessions.get(session) !== user
+        ) {
+          this.deleteSession(session);
+          return { status: 200, body: { open: false, reason: 'deactivated' } };
+        }
+
+        status.mustChange = true;
+        status.expiresAt = Number.POSITIVE_INFINITY;
+
+        if (kind === 'recovery') {
+          for (const row of this.rowsOf(user)) {
+            this.endRow(row, 'password_reset');
+          }
+
+          this.endSessions(user, session);
+        }
+
+        this.registry.set(session, {
+          sessionId: session,
+          userId: user,
+          remember: false,
+          startedAt: now,
+          endsAt: now + SEVEN_DAYS,
+          endedAt: null,
+          endReason: null,
+        });
+
+        return { status: 200, body: this.accessContext(user, session) };
       }
       case 'account_password_changed': {
         const status: FakeStatus | undefined = this.status.get(user);

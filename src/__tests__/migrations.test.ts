@@ -126,6 +126,7 @@ describe('migration privileges', () => {
       '20261208140100_create_account_access.sql',
       '20261208140200_extend_access_audit_and_session_reasons.sql',
       '20261208140300_create_access_rule_functions.sql',
+      '20261208150000_create_email_link_functions.sql',
     ]);
   });
 
@@ -253,6 +254,15 @@ describe('migration privileges', () => {
       ...ACCESS_BACKEND_FUNCTIONS.map(
         (signature) => `grant execute on function public.${signature} to service_role;`,
       ),
+    ]);
+  });
+
+  it('pins the e-mail link functions: revoked from everyone, then execute for the service role alone', () => {
+    const functions = ['session_recovery_target(text)', 'session_open_from_link(uuid, uuid, text)'];
+
+    expect(privilegeLines('20261208150000_create_email_link_functions.sql')).toEqual([
+      ...functions.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...functions.map((signature) => `grant execute on function public.${signature} to service_role;`),
     ]);
   });
 

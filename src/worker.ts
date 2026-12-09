@@ -1,5 +1,5 @@
 import { httpServerHandler } from 'cloudflare:node';
-import { env } from 'cloudflare:workers';
+import { env, waitUntil } from 'cloudflare:workers';
 import blocklistText from '../data/password-blocklist.txt';
 import { writeRequestMetric } from './clients/analytics-engine.js';
 import { durableObjectLimiters } from './clients/durable-object-limiters.js';
@@ -27,6 +27,11 @@ composeApplication(processEnvironmentOf(env), {
   clock: systemClock,
   blocklistText,
   limiters: (environment) => durableObjectLimiters(environment, env.RATE_LIMITER, env.JOIN_LIMITER),
+  // The recovery e-mail goes out after the answer (session v1, readings
+  // chosen 9); waitUntil keeps the isolate alive until it is sent.
+  defer: (work) => {
+    waitUntil(work());
+  },
   // An object, not a string: Workers Logs indexes its fields; and one
   // Analytics Engine data point (docs/monitoring.md).
   recordRequest: (record) => {

@@ -5,7 +5,7 @@ import {
   AccessRefusedError,
   AccountAdministration,
   ACCOUNTS_PAGE_SIZE,
-  generateTemporaryPassword,
+  generateUnseenPassword,
   isUuid,
   parseDisplayName,
   parseEmail,
@@ -13,11 +13,13 @@ import {
   parseRoleIds,
   parseRoleName,
   parseSearch,
-  TEMPORARY_PASSWORD_ALPHABET,
-  TEMPORARY_PASSWORD_LENGTH,
+  MailRateLimitedError,
+  UNSEEN_PASSWORD_ALPHABET,
+  UNSEEN_PASSWORD_LENGTH,
   type AccessAdministration,
   type Account,
   type AccountDirectory,
+  type RecoveryTargets,
   type Role,
   type StoredLiveClass,
 } from '../accounts.js';
@@ -45,8 +47,6 @@ const CLASS: StoredLiveClass = {
   timeZone: 'America/Sao_Paulo',
   roleIds: [COHORT_ROLE_ID],
 };
-/** Shaped like an Error, but not one. */
-const NOT_AN_ERROR: Error = { name: 'Down', message: 'down' };
 
 class FixedLimiter implements AttemptLimiter {
   public taken: string[] = [];
@@ -119,8 +119,11 @@ function subject(actor: AccessContext = ADMIN) {
     ),
   };
   const directory = {
-    create: jest.fn<ReturnType<AccountDirectory['create']>, Parameters<AccountDirectory['create']>>(() =>
-      Promise.resolve({ kind: 'created', userId: TARGET }),
+    invite: jest.fn<ReturnType<AccountDirectory['invite']>, Parameters<AccountDirectory['invite']>>(() =>
+      Promise.resolve({ kind: 'invited', userId: TARGET }),
+    ),
+    sendRecovery: jest.fn<ReturnType<AccountDirectory['sendRecovery']>, Parameters<AccountDirectory['sendRecovery']>>(
+      () => Promise.resolve('sent'),
     ),
     rename: jest.fn<ReturnType<AccountDirectory['rename']>, Parameters<AccountDirectory['rename']>>(() =>
       Promise.resolve('done'),
@@ -132,6 +135,12 @@ function subject(actor: AccessContext = ADMIN) {
     setPassword: jest.fn<ReturnType<AccountDirectory['setPassword']>, Parameters<AccountDirectory['setPassword']>>(() =>
       Promise.resolve('done'),
     ),
+  };
+  const targets = {
+    recoveryTarget: jest.fn<
+      ReturnType<RecoveryTargets['recoveryTarget']>,
+      Parameters<RecoveryTargets['recoveryTarget']>
+    >(() => Promise.resolve({ eligible: true, invitePending: false })),
   };
   const clock = new ManualClock(NOW);
   const authentication = acceptingAuthentication(actor, clock);
@@ -146,13 +155,14 @@ function subject(actor: AccessContext = ADMIN) {
     authentication,
     store,
     directory,
+    targets,
     limiters,
     randomInt,
     clock,
     log,
   });
 
-  return { store, directory, authentication, limiters, log, clock, randomInt, administration };
+  return { store, directory, targets, authentication, limiters, log, clock, randomInt, administration };
 }
 
 describe('the staff inputs (L5, L7, N10, N11, criterion 22)', () => {
@@ -240,16 +250,16 @@ describe('the staff inputs (L5, L7, N10, N11, criterion 22)', () => {
   });
 });
 
-describe('generateTemporaryPassword (criterion 21)', () => {
-  it('draws 16 characters from the 57 letters and digits with no look-alike', () => {
+describe('generateUnseenPassword', () => {
+  it('draws 32 characters from the 57 letters and digits with no look-alike', () => {
     const randomInt = jest.fn<number, [number]>((max) => max - 1);
 
-    expect(TEMPORARY_PASSWORD_ALPHABET).toHaveLength(57);
-    expect(TEMPORARY_PASSWORD_ALPHABET).not.toMatch(/[0O1lI]/);
-    expect(new Set(TEMPORARY_PASSWORD_ALPHABET).size).toBe(57);
-    expect(TEMPORARY_PASSWORD_LENGTH).toBe(16);
-    expect(generateTemporaryPassword(randomInt)).toBe('9'.repeat(16));
-    expect(randomInt.mock.calls).toEqual(Array.from({ length: 16 }, () => [57]));
+    expect(UNSEEN_PASSWORD_ALPHABET).toHaveLength(57);
+    expect(UNSEEN_PASSWORD_ALPHABET).not.toMatch(/[0O1lI]/);
+    expect(new Set(UNSEEN_PASSWORD_ALPHABET).size).toBe(57);
+    expect(UNSEEN_PASSWORD_LENGTH).toBe(32);
+    expect(generateUnseenPassword(randomInt)).toBe('9'.repeat(32));
+    expect(randomInt.mock.calls).toEqual(Array.from({ length: 32 }, () => [57]));
   });
 });
 
@@ -289,6 +299,7 @@ describe('AccountAdministration.admit (criterion 19)', () => {
       authentication: s.authentication,
       store: s.store,
       directory: s.directory,
+      targets: s.targets,
       limiters: { reads: new FixedLimiter({ admitted: false, retryAfterSeconds: 12 }), writes: new FixedLimiter() },
       randomInt: s.randomInt,
       clock: s.clock,
@@ -314,24 +325,47 @@ describe('AccountAdministration accounts', () => {
     expect(s.store.listAccounts).toHaveBeenCalledWith(ADMIN.id, 'ana', 2, deadline);
   });
 
-  it('creates: checks the role ids, then GoTrue with a temporary password, then registers (criterion 21)', async () => {
+  it('creates: checks the role ids, then GoTrue\'s invite, then the name, then registers, with no password', async () => {
     const s = subject();
     const deadline = fixedDeadline();
 
-    const result = await s.administration.createAccount(
-      ADMIN,
-      { email: 'elisa.prado@example.com', displayName: 'Elisa Prado', roleIds: [COHORT_ROLE_ID] },
-      deadline,
-    );
-
-    expect(result.kind).toBe('done');
-
-    const temporaryPassword = result.kind === 'done' ? result.value.temporaryPassword : '';
-
-    expect(temporaryPassword).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{16}$/);
-    expect(s.directory.create).toHaveBeenCalledWith('elisa.prado@example.com', temporaryPassword, 'Elisa Prado', deadline);
+    await expect(
+      s.administration.createAccount(
+        ADMIN,
+        { email: 'elisa.prado@example.com', displayName: 'Elisa Prado', roleIds: [COHORT_ROLE_ID] },
+        deadline,
+      ),
+    ).resolves.toEqual({ kind: 'done', value: { ...ACCOUNT, mustChangePassword: true } });
+    expect(s.directory.invite).toHaveBeenCalledWith('elisa.prado@example.com', deadline);
+    expect(s.directory.rename).toHaveBeenCalledWith(TARGET, 'Elisa Prado', deadline);
     expect(s.store.registerAccount).toHaveBeenCalledWith(ADMIN.id, TARGET, [COHORT_ROLE_ID], deadline);
-    expect(s.store.listRoles.mock.invocationCallOrder[0]).toBeLessThan(s.directory.create.mock.invocationCallOrder[0] ?? 0);
+    expect(s.store.listRoles.mock.invocationCallOrder[0]).toBeLessThan(s.directory.invite.mock.invocationCallOrder[0] ?? 0);
+    expect(s.directory.invite.mock.invocationCallOrder[0]).toBeLessThan(s.directory.rename.mock.invocationCallOrder[0] ?? 0);
+    expect(s.directory.rename.mock.invocationCallOrder[0]).toBeLessThan(
+      s.store.registerAccount.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(s.directory.setPassword).not.toHaveBeenCalled();
+  });
+
+  it('fails the create when GoTrue will not send the invite now, registering nothing', async () => {
+    const s = subject();
+    s.directory.invite.mockResolvedValue({ kind: 'rate-limited' });
+
+    await expect(
+      s.administration.createAccount(ADMIN, { email: 'e@example.com', displayName: 'E', roleIds: [] }, fixedDeadline()),
+    ).rejects.toBeInstanceOf(MailRateLimitedError);
+    expect(s.directory.rename).not.toHaveBeenCalled();
+    expect(s.store.registerAccount).not.toHaveBeenCalled();
+  });
+
+  it('answers not-found when GoTrue lost the invited account before its name was set', async () => {
+    const s = subject();
+    s.directory.rename.mockResolvedValue('not-found');
+
+    await expect(
+      s.administration.createAccount(ADMIN, { email: 'e@example.com', displayName: 'E', roleIds: [] }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'refused', refusal: 'not-found' });
+    expect(s.store.registerAccount).not.toHaveBeenCalled();
   });
 
   it('refuses an unknown role id with invalid input and no GoTrue call', async () => {
@@ -344,7 +378,7 @@ describe('AccountAdministration accounts', () => {
         fixedDeadline(),
       ),
     ).resolves.toEqual({ kind: 'refused', refusal: 'invalid-input' });
-    expect(s.directory.create).not.toHaveBeenCalled();
+    expect(s.directory.invite).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -352,7 +386,7 @@ describe('AccountAdministration accounts', () => {
     { answer: 'invalid-email', refusal: 'invalid-input' },
   ] as const)('maps GoTrue\'s $answer to $refusal, registering nothing', async ({ answer, refusal }) => {
     const s = subject();
-    s.directory.create.mockResolvedValue({ kind: answer });
+    s.directory.invite.mockResolvedValue({ kind: answer });
 
     await expect(
       s.administration.createAccount(ADMIN, { email: 'e@example.com', displayName: 'E', roleIds: [] }, fixedDeadline()),
@@ -498,47 +532,105 @@ describe('AccountAdministration accounts', () => {
     expect(s.store.setActive).not.toHaveBeenCalled();
   });
 
-  it('resets: prepare, then GoTrue\'s password update, then confirm (criterion 24)', async () => {
+  it('resets: prepare, then a random password nobody sees, then the recovery e-mail, and answers no body', async () => {
     const s = subject();
     const deadline = fixedDeadline();
 
-    const result = await s.administration.resetPassword(ADMIN, TARGET, deadline);
-    const temporaryPassword = result.kind === 'done' ? result.value.temporaryPassword : '';
+    await expect(s.administration.resetPassword(ADMIN, TARGET, deadline)).resolves.toEqual({ kind: 'done', value: null });
 
-    expect(temporaryPassword).toHaveLength(16);
+    const password: string = s.directory.setPassword.mock.calls[0]?.[1] ?? '';
+
+    expect(password).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{32}$/);
+    expect(s.store.getAccount).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
     expect(s.store.preparePasswordReset).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
-    expect(s.directory.setPassword).toHaveBeenCalledWith(TARGET, temporaryPassword, deadline);
-    expect(s.store.confirmPasswordReset).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+    expect(s.targets.recoveryTarget).toHaveBeenCalledWith('ana.souza@example.com', deadline);
+    expect(s.directory.setPassword).toHaveBeenCalledWith(TARGET, password, deadline);
+    expect(s.directory.sendRecovery).toHaveBeenCalledWith('ana.souza@example.com', deadline);
+    expect(s.directory.invite).not.toHaveBeenCalled();
+    expect(s.store.confirmPasswordReset).not.toHaveBeenCalled();
     expect(s.store.preparePasswordReset.mock.invocationCallOrder[0]).toBeLessThan(
       s.directory.setPassword.mock.invocationCallOrder[0] ?? 0,
     );
     expect(s.directory.setPassword.mock.invocationCallOrder[0]).toBeLessThan(
-      s.store.confirmPasswordReset.mock.invocationCallOrder[0] ?? 0,
+      s.directory.sendRecovery.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(s.log).not.toHaveBeenCalled();
+  });
+
+  it('resets an account that never set a password with a new invite, leaving its password alone (readings chosen 12)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.targets.recoveryTarget.mockResolvedValue({ eligible: true, invitePending: true });
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, deadline)).resolves.toEqual({ kind: 'done', value: null });
+    expect(s.store.preparePasswordReset).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+    expect(s.directory.invite).toHaveBeenCalledWith('ana.souza@example.com', deadline);
+    expect(s.directory.setPassword).not.toHaveBeenCalled();
+    expect(s.directory.sendRecovery).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: 'the recovery e-mail', invitePending: false },
+    { label: 'the new invite', invitePending: true },
+  ])('answers rate-limited when GoTrue will not send $label now', async ({ invitePending }) => {
+    const s = subject();
+    s.targets.recoveryTarget.mockResolvedValue({ eligible: true, invitePending });
+    s.directory.sendRecovery.mockResolvedValue('rate-limited');
+    s.directory.invite.mockResolvedValue({ kind: 'rate-limited' });
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'rate-limited',
+    });
+  });
+
+  it('sends the recovery e-mail when the account vanished from the lookup, and fails on a refused new invite', async () => {
+    const s = subject();
+    s.targets.recoveryTarget.mockResolvedValue(null);
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({ kind: 'done', value: null });
+    expect(s.directory.sendRecovery).toHaveBeenCalledTimes(1);
+
+    s.targets.recoveryTarget.mockResolvedValue({ eligible: true, invitePending: true });
+    s.directory.invite.mockResolvedValue({ kind: 'email-taken' });
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).rejects.toThrow(
+      'GoTrue refused to invite an account whose invite was never used.',
     );
   });
 
-  it('refuses a reset of the actor itself, and fails with no confirm when GoTrue fails after prepare', async () => {
+  it('refuses a reset of the actor itself, and of an inactive account, before any write', async () => {
     const s = subject();
-    const failure = new Error('GoTrue down');
 
     await expect(s.administration.resetPassword(ADMIN, ADMIN.id, fixedDeadline())).resolves.toEqual({
       kind: 'refused',
       refusal: 'self',
     });
 
-    s.directory.setPassword.mockRejectedValue(failure);
+    s.store.getAccount.mockResolvedValue({ ...ACCOUNT, status: 'inactive' });
 
-    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).rejects.toBe(failure);
-    expect(s.store.confirmPasswordReset).not.toHaveBeenCalled();
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'inactive',
+    });
+    expect(s.store.preparePasswordReset).not.toHaveBeenCalled();
+    expect(s.directory.setPassword).not.toHaveBeenCalled();
   });
 
-  it('logs a failed confirm by action and target after its retry', async () => {
+  it('fails with no e-mail when GoTrue fails after prepare, and answers not-found for an account GoTrue lost', async () => {
     const s = subject();
-    s.store.confirmPasswordReset.mockRejectedValue(NOT_AN_ERROR);
+    const failure = new Error('GoTrue down');
+    s.directory.setPassword.mockRejectedValueOnce(failure);
 
-    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).rejects.toBe(NOT_AN_ERROR);
-    expect(s.store.confirmPasswordReset).toHaveBeenCalledTimes(2);
-    expect(s.log.mock.calls).toEqual([[`[admin] confirm the reset failed after GoTrue changed the account: ${TARGET}`]]);
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).rejects.toBe(failure);
+    expect(s.directory.sendRecovery).not.toHaveBeenCalled();
+
+    s.directory.setPassword.mockResolvedValue('not-found');
+
+    await expect(s.administration.resetPassword(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
   });
 
   it('sets an account\'s roles with the expected set, and passes a stale refusal on (criterion 28)', async () => {
@@ -573,7 +665,7 @@ describe('AccountAdministration accounts', () => {
       expect(s.directory.ban).not.toHaveBeenCalled();
     });
 
-    it('refuses to reset another admin\'s password, so no temporary password reaches this admin', async () => {
+    it('refuses to reset another admin\'s password, before any write or e-mail', async () => {
       const s = subject();
       s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
 

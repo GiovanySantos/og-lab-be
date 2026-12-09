@@ -15,7 +15,7 @@ const ANA = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
 const COHORT = '5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50';
 const ADMIN_PASSWORD = 'a frase longa do admin de teste';
 const ANA_PASSWORD = 'a senha da ana para os testes';
-const TEMPORARY = /^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{16}$/;
+const NEW_PASSWORD = 'uma frase nova e bem longa da pessoa';
 
 type App = ReturnType<typeof composeApplication>;
 
@@ -26,6 +26,7 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
   let fake: FakeSupabase;
   let logged: string[];
   let composed: App;
+  let deferred: Array<Promise<void>>;
 
   beforeAll(async () => {
     keys = await createSigningKeys();
@@ -58,6 +59,7 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     );
     fake.classRoles.set('lvc_8n2w5t', [COHORT]);
     logged = [];
+    deferred = [];
 
     for (const level of ['info', 'warn', 'error', 'log', 'debug'] as const) {
       jest.spyOn(console, level).mockImplementation((...values: string[]) => {
@@ -80,7 +82,14 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
         ZOOM_REGISTRANT_ID_KEY: '0f1e2d3c4b5a6978'.repeat(4),
         ZOOM_REGISTRANT_EMAIL_DOMAIN: 'registrants.example.com',
       },
-      { fetch, clock, zoomUrls: { apiBaseUrl: 'http://127.0.0.1:9/v2', oauthTokenUrl: 'http://127.0.0.1:9/oauth/token' } },
+      {
+        fetch,
+        clock,
+        zoomUrls: { apiBaseUrl: 'http://127.0.0.1:9/v2', oauthTokenUrl: 'http://127.0.0.1:9/oauth/token' },
+        defer: (work) => {
+          deferred.push(work());
+        },
+      },
     );
   });
 
@@ -108,8 +117,42 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     return method === 'get' ? pending : pending.set('Origin', APP_ORIGIN).set('Content-Type', 'application/json');
   }
 
+  function session(path: string): request.Test {
+    return request(composed).post(path).set('Origin', APP_ORIGIN).set('Content-Type', 'application/json');
+  }
+
+  /** The last e-mail GoTrue sent to this address, as the app page would read its link. */
+  function lastMail(email: string): { type: string; tokenHash: string } {
+    const mail = fake.mailbox.filter((sent) => sent.email === email).at(-1);
+
+    if (mail === undefined) {
+      throw new Error(`no e-mail to ${email}`);
+    }
+
+    return mail;
+  }
+
+  /** «Definir senha»: the link's POST, then the password, then a sign-in with it. */
+  async function setPasswordFromLink(email: string): Promise<{ link: request.Response; signedIn: request.Response }> {
+    const { type, tokenHash } = lastMail(email);
+    const link = await session('/session/email-link').send({ tokenHash, type });
+    const accessToken: string = /"accessToken":"([^"]+)"/.exec(link.text)?.[1] ?? '';
+
+    await session('/session/password').set('Authorization', `Bearer ${accessToken}`).send({ newPassword: NEW_PASSWORD }).expect(204);
+
+    const signedIn = await session('/session').send({ email, password: NEW_PASSWORD, remember: false });
+
+    return { link, signedIn };
+  }
+
   function adminCalls(): string[] {
-    return fake.journal.filter((call) => call.includes('/rpc/admin_') || call.includes('/auth/v1/admin/'));
+    return fake.journal.filter(
+      (call) =>
+        call.includes('/rpc/admin_') ||
+        call.includes('/auth/v1/admin/') ||
+        call.endsWith('/auth/v1/invite') ||
+        call.endsWith('/auth/v1/recover'),
+    );
   }
 
   it('answers 403 forbidden.json to an active non-admin on every route, with no store or GoTrue call (criterion 19)', async () => {
@@ -148,15 +191,17 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     expectErrorFixture(await staff('get', '/admin/roles', token), fixtures.passwordChangeRequired);
   });
 
-  it('creates an account confirmed with its name, registers it, and shows the temporary password once (criterion 21)', async () => {
+  it('creates an account by invite, with its name and no password, and the invite link sets the first password', async () => {
     const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
     const created = await staff('post', '/admin/accounts', token).send({
       email: ' Elisa.Prado@Example.com ',
       displayName: 'Elisa Prado',
       roleIds: [COHORT],
     });
+    const id: string = String(fake.userByEmail('elisa.prado@example.com')?.id);
 
     expect(created.status).toBe(201);
+    expect(created.text).toMatch(/^\{"account":\{[^{}]*\}\}$/);
     expect(created.body).toMatchObject({
       account: {
         email: 'elisa.prado@example.com',
@@ -166,35 +211,30 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
         roleIds: [COHORT],
       },
     });
-
-    const temporaryPassword = /"temporaryPassword":"([^"]+)"/.exec(created.text)?.[1] ?? '';
-    const grant = standIn.requests.find(({ url }) => url === '/auth/v1/admin/users');
-
-    expect(temporaryPassword).toMatch(TEMPORARY);
-    expect(JSON.parse(grant?.body ?? '{}')).toEqual({
+    expect(JSON.parse(standIn.requests.find(({ url }) => url === '/auth/v1/invite')?.body ?? '{}')).toEqual({
       email: 'elisa.prado@example.com',
-      password: temporaryPassword,
-      email_confirm: true,
-      app_metadata: { display_name: 'Elisa Prado' },
     });
     expect(adminCalls()).toEqual([
       'POST /rest/v1/rpc/admin_list_roles',
-      'POST /auth/v1/admin/users',
+      'POST /auth/v1/invite',
+      `PUT /auth/v1/admin/users/${id}`,
       'POST /rest/v1/rpc/admin_register_account',
     ]);
+    expect(fake.mailbox.map(({ type, email }) => [type, email])).toEqual([['invite', 'elisa.prado@example.com']]);
 
-    const list = await staff('get', '/admin/accounts?search=elisa', token);
-    const firstSignIn = await request(composed)
-      .post('/session')
-      .set('Origin', APP_ORIGIN)
-      .set('Content-Type', 'application/json')
-      .send({ email: 'elisa.prado@example.com', password: temporaryPassword, remember: false });
+    const { link, signedIn } = await setPasswordFromLink('elisa.prado@example.com');
 
-    expect(list.body).toMatchObject({ total: 1, page: 1, pageSize: 25 });
-    expect(list.text).not.toContain(temporaryPassword);
-    expect(firstSignIn.body).toMatchObject({ session: { user: { mustChangePassword: true } } });
-    expect(JSON.stringify(fake.audit)).not.toContain(temporaryPassword);
-    expect(logged.join('\n')).not.toContain(temporaryPassword);
+    expect(link.status).toBe(200);
+    expect(link.body).toMatchObject({
+      session: { user: { email: 'elisa.prado@example.com', displayName: 'Elisa Prado', mustChangePassword: true } },
+    });
+    expect(link.get('Set-Cookie')?.[0]).not.toMatch(/Max-Age/i);
+    expect(signedIn.body).toMatchObject({ session: { user: { mustChangePassword: false } } });
+
+    const { type, tokenHash } = lastMail('elisa.prado@example.com');
+    const again = await session('/session/email-link').send({ tokenHash, type });
+
+    expectErrorFixture(again, fixtures.sessionEmailLinkInvalid);
   });
 
   it('refuses an unknown role id with 400 and a taken e-mail with 409, creating nothing (criterion 21)', async () => {
@@ -350,29 +390,48 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     expect((await signIn('ana.souza@example.com', ANA_PASSWORD)).token).toBe('');
   });
 
-  it('resets: prepare, GoTrue, confirm; the new temporary password signs in with the change pending (criterion 24)', async () => {
+  it('resets: every session ends, a password nobody sees, then the recovery e-mail, whose link sets a new password', async () => {
     const admin = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+    const ana = await signIn('ana.souza@example.com', ANA_PASSWORD);
     const reset = await staff('post', `/admin/accounts/${ANA}/password-reset`, admin.token).send({});
-    const temporaryPassword = /"temporaryPassword":"([^"]+)"/.exec(reset.text)?.[1] ?? '';
 
-    expect(reset.status).toBe(200);
-    expect(reset.text).toBe(JSON.stringify({ temporaryPassword }));
-    expect(temporaryPassword).toMatch(TEMPORARY);
+    expect(reset.status).toBe(202);
+    expect(reset.text).toBe('');
     expect(adminCalls()).toEqual([
       'POST /rest/v1/rpc/admin_get_account',
       'POST /rest/v1/rpc/admin_prepare_password_reset',
       `PUT /auth/v1/admin/users/${ANA}`,
-      'POST /rest/v1/rpc/admin_confirm_password_reset',
+      'POST /auth/v1/recover',
     ]);
+    expect(fake.sessionsOf(ANA)).toEqual([]);
+    expect(fake.users.get(ANA)?.password).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{32}$/);
     expect((await signIn('ana.souza@example.com', ANA_PASSWORD)).token).toBe('');
+    expect(lastMail('ana.souza@example.com').type).toBe('recovery');
+    expect(JSON.stringify(fake.audit)).not.toContain(String(fake.users.get(ANA)?.password));
+    expectErrorFixture(
+      await session('/session/refresh').set('Cookie', `oglab-rt-dev=${ana.cookie}`).send({}),
+      fixtures.sessionRefreshNoSession,
+    );
 
-    const signedIn = await request(composed)
-      .post('/session')
-      .set('Origin', APP_ORIGIN)
-      .set('Content-Type', 'application/json')
-      .send({ email: 'ana.souza@example.com', password: temporaryPassword, remember: false });
+    const { link, signedIn } = await setPasswordFromLink('ana.souza@example.com');
 
-    expect(signedIn.body).toMatchObject({ session: { user: { mustChangePassword: true } } });
+    expect(link.body).toMatchObject({ session: { user: { id: ANA, mustChangePassword: true } } });
+    expect(signedIn.body).toMatchObject({ session: { user: { mustChangePassword: false } } });
+  });
+
+  it('resets an account whose invite was never used with a new invite, leaving its password alone (readings chosen 12)', async () => {
+    const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+
+    await staff('post', '/admin/accounts', token).send({ email: 'elisa.prado@example.com', displayName: 'Elisa', roleIds: [] });
+
+    const id: string = String(fake.userByEmail('elisa.prado@example.com')?.id);
+    const before: number = fake.journal.length;
+    const reset = await staff('post', `/admin/accounts/${id}/password-reset`, token).send({});
+
+    expect(reset.status).toBe(202);
+    expect(fake.journal.slice(before).filter((call) => call.includes('/auth/v1/'))).toEqual(['POST /auth/v1/invite']);
+    expect(fake.mailbox.map(({ type }) => type)).toEqual(['invite', 'invite']);
+    expect((await setPasswordFromLink('elisa.prado@example.com')).signedIn.status).toBe(200);
   });
 
   it('leaves the account unable to sign in with either password when GoTrue fails after prepare, until a repeat (criterion 24)', async () => {
@@ -392,31 +451,71 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
       fixtures.adminUnavailable,
     );
     expect((await signIn('ana.souza@example.com', ANA_PASSWORD)).token).toBe('');
+    expect(fake.mailbox).toEqual([]);
 
     fake.override = null;
 
     const repeat = await staff('post', `/admin/accounts/${ANA}/password-reset`, admin.token).send({});
 
-    expect(repeat.status).toBe(200);
+    expect(repeat.status).toBe(202);
     expect(fake.audit.filter(({ action }) => action === 'password_reset')).toHaveLength(1);
   });
 
-  it('resets an inactive account, which stays inactive and cannot sign in until «Reativar» (Tech Lead, 2026-11-30)', async () => {
+  it('answers rate-limited.json when GoTrue will not send the recovery e-mail now', async () => {
+    const admin = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+
+    fake.override = (recorded, response) => {
+      if (recorded.url !== '/auth/v1/recover') {
+        return false;
+      }
+
+      response.writeHead(429, { 'Content-Type': 'application/json' }).end('{"error_code":"over_email_send_rate_limit"}');
+      return true;
+    };
+
+    expectErrorFixture(
+      await staff('post', `/admin/accounts/${ANA}/password-reset`, admin.token).send({}),
+      fixtures.adminRateLimited,
+    );
+  });
+
+  it('refuses to reset an inactive account with inactive.json, before any change (contract 2026-12-08)', async () => {
     const admin = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
 
     await staff('post', `/admin/accounts/${ANA}/deactivate`, admin.token).send({}).expect(200);
 
-    const reset = await staff('post', `/admin/accounts/${ANA}/password-reset`, admin.token).send({});
-    const temporaryPassword = /"temporaryPassword":"([^"]+)"/.exec(reset.text)?.[1] ?? '';
+    const before: number = fake.journal.length;
 
-    expect(reset.status).toBe(200);
-    expect(fake.status.get(ANA)?.active).toBe(false);
-    expect(fake.users.get(ANA)?.banned).toBe(true);
-    expect((await signIn('ana.souza@example.com', temporaryPassword)).token).toBe('');
+    expectErrorFixture(
+      await staff('post', `/admin/accounts/${ANA}/password-reset`, admin.token).send({}),
+      fixtures.adminInactive,
+    );
+    expect(fake.journal.slice(before)).toEqual(['POST /rest/v1/rpc/access_context', 'POST /rest/v1/rpc/admin_get_account']);
+    expect(fake.mailbox).toEqual([]);
+  });
 
-    await staff('post', `/admin/accounts/${ANA}/reactivate`, admin.token).send({}).expect(200);
+  it('«Esqueci minha senha» answers the same 202 for every e-mail, and writes only to an active account', async () => {
+    fake.addUser({ email: 'carla.mendes@example.com', password: 'x', status: { active: false } });
 
-    expect((await signIn('ana.souza@example.com', temporaryPassword)).token).not.toBe('');
+    for (const email of ['ana.souza@example.com', 'ninguem@example.com', 'carla.mendes@example.com']) {
+      const response = await session('/session/password-recovery').send({ email: ` ${email.toUpperCase()} ` });
+
+      expect(response.status).toBe(202);
+      expect(response.text).toBe('');
+    }
+
+    await Promise.all(deferred);
+
+    expect(fake.mailbox.map(({ type, email }) => [type, email])).toEqual([['recovery', 'ana.souza@example.com']]);
+
+    const other = await signIn('ana.souza@example.com', ANA_PASSWORD);
+    const otherSession: string = String(fake.rowsOf(ANA)[0]?.sessionId);
+    const { link } = await setPasswordFromLink('ana.souza@example.com');
+
+    expect(other.token).not.toBe('');
+    expect(link.status).toBe(200);
+    expect(fake.registry.get(otherSession)?.endReason).toBe('password_reset');
+    expect(fake.sessionsOf(ANA)).not.toContain(otherSession);
   });
 
   it('applies a role change to the very next list, with no new token, and hides restricted classes (criteria 31 and 33)', async () => {
