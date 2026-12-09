@@ -7,6 +7,21 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-09: Public docs keep architecture and principles
+
+Decided by: owner. og-lab-be and og-lab-fe are public open-source
+repositories, so their documentation keeps the architecture, the principles
+and what a contributor needs to run the project locally, including every
+secret and variable by name, never by value. The operational numbers (the
+edge rate-limit thresholds, the quota figures and how a flood would exhaust
+them, the alert thresholds and which alerts exist), the hosted Supabase
+project refs and the owner's runbooks (dashboard steps, API token
+permissions, the one-time setup) live outside the repository, with the owner.
+`docs/infra.md`, `docs/monitoring.md`, `docs/email.md` lose those parts;
+`CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, official
+pt-BR translation, enforcement through the maintainer's GitHub account) are
+added. Earlier entries that point at a removed section keep their text.
+
 ## 2026-12-09: The fixes of the security review of `main`
 
 Decided by: owner, who accepted every suggestion of the read-only security

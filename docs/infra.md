@@ -1,9 +1,9 @@
 # Infrastructure
 
-Where the backend runs, how a request reaches it, every variable and secret it
-needs, and the one-time steps before the first «Deploy main». The decisions
-below were taken by the repository owner on 2026-12-07, 2026-12-08 and
-2026-12-09.
+Where the backend runs, how a request reaches it and every variable and secret
+it needs, by name. The decisions below were taken by the repository owner on
+2026-12-07, 2026-12-08 and 2026-12-09. The values, the dashboard steps and the
+operational settings stay outside the repository.
 
 ## Decisions
 
@@ -95,10 +95,10 @@ ignored. Both sets are validated at start like before: a missing or invalid
 one is logged by name alone and that environment's routes answer 503, while
 the other environment keeps working.
 
-| Variable | prod | beta | Where it comes from |
+| Variable | prod | beta | What it holds |
 |---|---|---|---|
-| `SUPABASE_URL_PROD` / `SUPABASE_URL_BETA` | `https://<oglab-prod ref>.supabase.co` | `https://<oglab-beta ref>.supabase.co` | Supabase › project › **Connect** (or Settings › API): the project URL, with no trailing slash. |
-| `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | Supabase › Settings › **API Keys** › Secret keys. A legacy `service_role` JWT is refused. |
+| `SUPABASE_URL_PROD` / `SUPABASE_URL_BETA` | `https://<oglab-prod ref>.supabase.co` | `https://<oglab-beta ref>.supabase.co` | The project URL, with no trailing slash. |
+| `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | The project's secret API key. A legacy `service_role` JWT is refused. |
 | `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
 
 ### Shared
@@ -125,15 +125,15 @@ answers 404.
 «Deploy Cloudflare» (`.github/workflows/deploy-cloudflare.yml`) reads them
 only in its deploy job, which runs in the `production` environment.
 
-| Secret | Value |
+| Secret | Holds |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **only** the permission *Account › Workers Scripts › Edit*, on the OG Lab account alone. It uploads the Worker, its secrets and its Durable Object migration, and reads its deployments. |
-| `CLOUDFLARE_ACCOUNT_ID` | The account id (Cloudflare dashboard › Workers & Pages › Account details). |
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token scoped to deploying this account's Workers, nothing more. |
+| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id. |
 | `SUPABASE_URL_PROD` | The oglab-prod project URL. |
 | `SUPABASE_SERVICE_ROLE_KEY_PROD` | The oglab-prod secret key (`sb_secret_…`). |
 | `SUPABASE_URL_BETA` | The oglab-beta project URL. |
 | `SUPABASE_SERVICE_ROLE_KEY_BETA` | The oglab-beta secret key (`sb_secret_…`). |
-| `SUPABASE_DB_URL_PROD` | The oglab-prod **session pooler** connection string, with the database password: Supabase › **Connect** › Connection string › *Session pooler* (port 5432), for example `postgresql://postgres.<ref>:<password>@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`. The direct connection is IPv6-only and GitHub's runners have no IPv6. |
+| `SUPABASE_DB_URL_PROD` | The oglab-prod **session pooler** connection string, with the database password. The direct connection is IPv6-only and GitHub's runners have no IPv6. |
 | `SUPABASE_DB_URL_BETA` | The same for oglab-beta. |
 | `TURNSTILE_SECRET_KEY` | The Turnstile widget's **secret key** (see «Turnstile»). One value: the one widget serves both hostnames. |
 
@@ -149,73 +149,25 @@ from the Worker.
 | `APP_ORIGIN_PROD` | `https://oglab.app.br` |
 | `APP_ORIGIN_BETA` | `https://beta.oglab.app.br` |
 
-Settings › Environments › `production` › Environment variables › Add
-variable. **Create both before merging the change that reads them
-(2026-12-08)**; until then the next «Deploy Cloudflare» stops before it
-deploys anything.
+## Hosted projects
 
-## One-time steps before the first «Deploy main»
-
-1. **Supabase projects.** Create `oglab-prod` and `oglab-beta` in São Paulo
-   (`sa-east-1`) on the free plan. Do not enable Branching or the GitHub
-   integration, and never run `supabase config push` (see the architecture
-   instructions). Note each project's URL, secret key and session pooler
-   connection string. Then set Auth in **each** project by hand, in the
-   dashboard (`supabase/config.toml` configures only the local stack):
-
-   | Setting | Where | Value |
-   |---|---|---|
-   | Sign-ups | Authentication › Sign In / Providers › *Allow new users to sign up* | Off: only the staff panel creates accounts |
-   | Anonymous sign-ins | Authentication › Sign In / Providers › *Allow anonymous sign-ins* | Off |
-   | Minimum password length | Authentication › Sign In / Providers › Email › *Minimum password length* | 15 |
-   | Secure email change | Authentication › Sign In / Providers › Email › *Secure email change* | On |
-   | Legacy API keys | Settings › API Keys › *Legacy API keys* | Disabled: the backend uses `sb_secret_…` alone and refuses a `service_role` JWT |
-   | JWT signing key | Settings › JWT Keys | An ECC (P-256) key as the current key, so tokens are ES256 and verified against the JWKS; the legacy HS256 secret revoked once no token signed with it is live |
-
-   Then set the Auth e-mails (Site URL, templates, SMTP, the e-mail rate
-   limit and Resend's tracking) as [email.md](email.md) describes.
-
-2. **GitHub environment `production`.** Settings › Environments › New
-   environment `production`; under *Deployment branches and tags*, choose
-   *Selected branches and tags* and add `main` alone. Add the nine secrets
-   above as environment secrets (not repository secrets), and the two
-   `APP_ORIGIN_*` variables as environment variables. Required reviewers
-   are optional.
-3. **Cloudflare API token.** My Profile › API Tokens › Create token › Custom:
-   *Account › Workers Scripts › Edit*, account resources: the OG Lab account
-   only; no zone permission. Store it as `CLOUDFLARE_API_TOKEN`.
-4. **First «Deploy main».** It applies every migration to beta and prod and
-   creates the Worker `oglab-api` with its Durable Objects. Nothing reaches it
-   until the frontend binds it.
-5. **First admin, in each project.** After the migrations, create the user
-   in Supabase › Authentication › Users › *Add user* (sign-ups are off), then run
-   `supabase/scripts/grant-first-admin.sql` once per project: in the project's
-   SQL editor, replacing `:'email'` with the quoted address, or with `psql`
-   over the session pooler connection string:
-
-   ```sh
-   psql "$SUPABASE_DB_URL_BETA" -v ON_ERROR_STOP=1 -v email=person@example.com \
-     -f supabase/scripts/grant-first-admin.sql
-   psql "$SUPABASE_DB_URL_PROD" -v ON_ERROR_STOP=1 -v email=person@example.com \
-     -f supabase/scripts/grant-first-admin.sql
-   ```
-
-   Never run `supabase/seed.sql` against a hosted project: it plants an
-   account with a public password.
-
-   **Default privileges.** The migration `20261208130000` revokes postgres's
-   default privileges in `public` from `anon`, `authenticated` and (for
-   functions) `PUBLIC`, in both projects. `supabase_admin`'s defaults in
-   `public` still grant them everything, because the migration role is not a
-   member of `supabase_admin` and may not change them. Only Supabase's own
-   tooling creates objects as `supabase_admin`, and each migration here still
-   revokes explicitly. To check a project, run this in its SQL editor:
-   `select pg_get_userbyid(defaclrole), defaclobjtype, defaclacl from
-   pg_default_acl where defaclnamespace = 'public'::regnamespace;`. The
-   `postgres` rows should list only `postgres` and `service_role`.
-6. **Frontend binding (og-lab-fe).** Add to `oglab-app-prod` and
-   `oglab-app-beta` a service binding to `oglab-api` and the forwarding script
-   described in «Architecture», with `x-env-id: prod` and `x-env-id: beta`.
+- Each environment has its own Supabase project (`oglab-prod`, `oglab-beta`),
+  in São Paulo on the free plan, with no Branching and no GitHub integration.
+- `supabase/config.toml` configures only the local stack. The hosted
+  projects' Auth settings (sign-ups and anonymous sign-ins off, a 15-character
+  minimum password, secure e-mail change, legacy API keys disabled, an ES256
+  signing key) and their e-mail settings ([email.md](email.md)) are set by hand
+  in each project. Never run `supabase config push`.
+- The first «Deploy main» applies every migration to both projects and creates
+  the Worker with its Durable Objects; nothing reaches it until the frontend
+  Workers bind it.
+- The first admin of each project is granted with
+  `supabase/scripts/grant-first-admin.sql` (its header shows how), after the
+  migrations. Never run `supabase/seed.sql` against a hosted project: it plants
+  an account with a public password.
+- The migration `20261208130000` revokes postgres's default privileges in
+  `public` from `anon`, `authenticated` and (for functions) `PUBLIC`, and each
+  migration still revokes explicitly.
 
 ## Turnstile (security review L-2, 2026-12-09)
 
@@ -238,32 +190,16 @@ when `success` is true, `hostname` is the environment's own app host (the
 host of `APP_ORIGIN_PROD` or `APP_ORIGIN_BETA`, so a beta token does not pass
 in prod) and `action` is `password-recovery`.
 
-### Steps for the owner, before the FE and BE pull requests merge
+### Configuration
 
-1. **Create the widget.** Cloudflare dashboard (the OG Lab account) ›
-   **Turnstile** › *Add widget*: name `oglab-password-recovery`, hostnames
-   `oglab.app.br` and `beta.oglab.app.br`, widget mode **Managed**, no
-   pre-clearance. Copy its **site key** (public) and **secret key**.
-2. **Store the secret for the backend.** GitHub › og-lab-be › Settings ›
-   Environments › `production` › *Environment secrets* › *Add secret*: name
-   `TURNSTILE_SECRET_KEY`, value the widget's secret key. Nothing else: the
-   next «Deploy Cloudflare» uploads it to `oglab-api` with the new version
-   (`--secrets-file`), as it does every Worker secret, and serves it to both
-   `prod` and `beta`. The deploy job stops with an error naming
-   `TURNSTILE_SECRET_KEY` while it is missing, so add it **before** merging.
-   Never put the secret in code, `wrangler.jsonc`, a workflow file or the
-   frontend. To rotate it, roll the secret in the widget, update the GitHub
-   secret and run «Deploy main» (or, between deploys,
-   `npx --prefix deploy wrangler secret put TURNSTILE_SECRET_KEY` with an
-   account token, which creates a new version with it).
-3. **Give the frontend the site key.** The site key is public; og-lab-fe
-   serves it to `/esqueci-senha` at runtime (its own pull request says
-   where). The same key works on both hostnames.
-4. **Ship both pull requests together.** The request body of
-   `POST /session/password-recovery` changes in both repositories (workflow
-   §9): merge the og-lab-fe and og-lab-be pull requests close together and
-   before the next «Deploy main» of either, so a frontend never meets a
-   backend that answers another contract.
+One Turnstile widget, in managed mode, lists both hostnames. Its secret key is
+the GitHub `production` environment secret `TURNSTILE_SECRET_KEY`, which
+«Deploy Cloudflare» uploads to `oglab-api` with each version; the deploy job
+stops with an error naming it while it is missing. Never put the secret in
+code, `wrangler.jsonc`, a workflow file or the frontend. Its public site key
+goes to og-lab-fe, which serves it to `/esqueci-senha`. A change to the request
+body of `POST /session/password-recovery` spans both repositories (workflow
+§9).
 
 ## The deploy
 
@@ -307,44 +243,28 @@ main moves («Deploy main»)
   `deploy/` (DD-008), and the Supabase CLI devDependency (DD-002). The app's
   dependencies are installed so wrangler can bundle them, never executed.
 
-## Workers free plan limits
+## Free plan limits
 
-| Limit | Where this backend stands |
-|---|---|
-| 10 ms CPU per request (I/O wait does not count) | Most requests spend well under it: JSON, one ES256 verification, a few `fetch` calls. **Risk:** the first request of each isolate also builds the app (Express, both environments' compositions, parsing the 1,951-entry blocklist into a `Set`), which runs at module load and may exceed it on a cold start; Cloudflare allows startup work its own budget, but watch the Worker's CPU metrics after the first deploy. |
-| 128 MB memory per isolate | The bundle is about 1.4 MB (357 KB compressed, of the 3 MB the free plan allows); the limiters' state lives in Durable Objects, not in the isolate. |
-| 50 subrequests per request | A request makes at most a handful: GoTrue, a few PostgREST calls, the JWKS fetch when the key set is cold, and one Durable Object call per limiter step (a sign-in: up to five, three checks and, on a wrong password, two records). The live class join, disabled, would add the Zoom calls. Well under the limit. |
-| Durable Objects on the free plan: 100,000 requests a day, 100,000 SQLite rows written a day | **Risk to watch:** every sign-in, refresh with a cookie, «Sair» with a cookie or Bearer, forced change and staff read or write is one or more Durable Object requests, and each stored attempt writes one row and later deletes it. A refresh with no cookie and a «Sair» with neither cookie nor Bearer answer before any limiter, so anonymous noise costs nothing there. A small community stays far below; a busy staff panel or a flood of sign-ins counts against the daily quota, and over quota the limiter calls fail and those routes answer 503 (fail closed) until the next day. The WAF rule and the alerts below keep an eye on it. |
-| Workers on the free plan: 100,000 requests a day | Shared with the frontend Workers, which call this one through the binding. `oglab-monitor` adds 288 cron invocations and 288 `/health` requests a day; its probes of the sites hit static assets, which are free. |
-| Cron Triggers on the free plan: 5 per account | `oglab-monitor` uses 1. |
-| Workers Analytics Engine on the free plan: 100,000 data points written and 10,000 SQL queries a day, kept 3 months | One data point per `oglab-api` request (`METRICS`, dataset `oglab_requests`), so bounded by the requests above, plus the 864 a day `oglab-monitor` writes; see [monitoring.md](monitoring.md). |
+The backend runs on the Workers free plan. Per request it stays well inside
+the plan's CPU, memory and subrequest limits: JSON, one ES256 verification and
+a handful of `fetch` and Durable Object calls. The first request of each
+isolate also builds the app (Express, both environments' compositions and the
+password blocklist), so cold starts are the part to watch in the Worker's CPU
+metrics. The plan's daily quotas are shared with the frontend Workers and the
+monitor; when the rate limiters' Durable Objects cannot answer, the routes
+that use them answer 503 (fail closed).
 
-### Edge rate limit and usage alerts
+### Defense in depth against floods
 
-The backend's own limits stop abuse per address, but each request they see
-still costs a Worker request and a Durable Object call. Two dashboard settings,
-both on the free plan, keep a flood away from those quotas. They are
-configured by hand, once, by the owner; nothing in this repository deploys
-them.
+- The backend's own limiters cap requests per address and per account (see
+  [reference.md](reference.md)).
+- An edge rate-limit rule on the zone cuts off a script on `/session` before
+  it reaches the frontend Worker, the binding and the limiters.
+- Cloudflare usage alerts tell the owner when the daily usage climbs, before
+  a quota is reached.
 
-1. **WAF rate limiting rule** on the `oglab.app.br` zone (Security › WAF ›
-   Rate limiting rules › Create rule; the free plan allows one rule):
-   - *If incoming requests match*: `starts_with(http.request.uri.path, "/session")`,
-     which covers `oglab.app.br` and `beta.oglab.app.br`;
-   - *With the same characteristics*: IP;
-   - *When rate exceeds*: 30 requests per 10 seconds (the free plan's only
-     period);
-   - *Then take action*: Block, for 10 seconds.
-
-   A person never comes near it (a sign-in, a refresh every few minutes, a
-   «Sair»); it only cuts off a script before it reaches the frontend Worker,
-   the binding and the limiters. Raise it if a shared address (a school
-   network behind one NAT) ever trips it.
-2. **Usage notifications** (Notifications › Add › *Usage Based Billing* or
-   the Workers and Durable Objects usage alerts the account offers): alert the
-   owner's e-mail when Workers requests pass 70,000 a day and when Durable
-   Objects requests or SQLite rows written pass 70,000 a day, so a flood is
-   seen before the 100,000 quota turns the session routes into 503s.
+The edge rule and the alerts are configured by hand in the Cloudflare
+dashboard; their exact settings are kept outside the repository.
 
 ## Live class
 
