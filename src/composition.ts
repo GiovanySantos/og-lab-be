@@ -75,9 +75,19 @@ export type Infrastructure = {
    * console when absent (Node). The Worker logs it as an object.
    */
   readonly recordRequest?: (record: RequestRecord) => void;
-  /** The CSPRNG of temporary passwords; `crypto.randomInt` when absent. */
+  /** The CSPRNG of the reset's unseen passwords; `crypto.randomInt` when absent. */
   readonly randomInt?: (max: number) => number;
+  /**
+   * Runs work after the answer; a detached promise when absent (Node). The
+   * Worker passes `waitUntil`, so the isolate stays alive for it.
+   */
+  readonly defer?: (work: () => Promise<void>) => void;
 };
+
+/** Node keeps running a detached promise after the answer; the work handles its own failures. */
+export function detached(work: () => Promise<void>): void {
+  void work();
+}
 
 export type LiveClassServices = {
   readonly listLiveClasses: ListLiveClasses | null;
@@ -233,6 +243,8 @@ function sessionLimiters(limiters: LimiterFactory): SessionLimiters {
     refreshPerAddress: limiter('refreshPerAddress', 120, 5 * MINUTE, 'evict'),
     logoutPerAddress: limiter('logoutPerAddress', 30, 5 * MINUTE, 'evict'),
     passwordPerAccount: limiter('passwordPerAccount', 5, 15 * MINUTE, 'refuse'),
+    recoveryPerAddress: limiter('recoveryPerAddress', 10, 15 * MINUTE, 'evict'),
+    recoveryPerEmail: limiter('recoveryPerEmail', 5, 60 * MINUTE, 'evict'),
   };
 }
 
@@ -266,6 +278,9 @@ export function composeSessionServices(
       verifier: shared.authentication.verifier,
       reader: shared.store,
       registry: shared.store,
+      mailer: shared.gateway,
+      targets: shared.store,
+      defer: infrastructure.defer ?? detached,
       clock: infrastructure.clock,
       limiters: sessionLimiters(scope.limiters),
       blocklist,
@@ -295,6 +310,7 @@ export function composeAdminServices(
       authentication: shared.authentication,
       store: shared.store,
       directory: shared.gateway,
+      targets: shared.store,
       limiters: { reads: limiter('staffReads', 120), writes: limiter('staffWrites', 60) },
       randomInt: infrastructure.randomInt ?? randomInt,
       clock,

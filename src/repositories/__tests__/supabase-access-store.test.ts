@@ -130,6 +130,39 @@ describe('SupabaseAccessStore as the session registry', () => {
     );
   });
 
+  it('opens a link\'s session through session_open_from_link with its kind', async () => {
+    const { store, rpc } = storeAnswering({ ...OPEN, mustChangePassword: true, remember: false });
+    const deadline = fixedDeadline();
+
+    await expect(store.openFromLink(USER, SESSION, 'recovery', deadline)).resolves.toMatchObject({ open: true });
+    expect(rpc).toHaveBeenCalledWith(
+      'session_open_from_link',
+      { p_user: USER, p_session: SESSION, p_kind: 'recovery' },
+      deadline,
+    );
+  });
+
+  it('reads the recovery target of an e-mail, or none', async () => {
+    const { store, rpc } = storeAnswering({ eligible: true, invitePending: false });
+    const deadline = fixedDeadline();
+
+    await expect(store.recoveryTarget('ana.souza@example.com', deadline)).resolves.toEqual({
+      eligible: true,
+      invitePending: false,
+    });
+    expect(rpc).toHaveBeenCalledWith('session_recovery_target', { p_email: 'ana.souza@example.com' }, deadline);
+    await expect(storeAnswering(null).store.recoveryTarget('x@example.com', deadline)).resolves.toBeNull();
+  });
+
+  it.each<JsonValue>([{ eligible: true }, { eligible: 'yes', invitePending: false }, [true, false]])(
+    'refuses a recovery target of an unexpected shape: %p',
+    async (value) => {
+      await expect(storeAnswering(value).store.recoveryTarget('x@example.com', fixedDeadline())).rejects.toBeInstanceOf(
+        SupabaseResponseError,
+      );
+    },
+  );
+
   it('ends one session through session_end with its reason', async () => {
     const { store, rpc } = storeAnswering(1);
     const deadline = fixedDeadline();

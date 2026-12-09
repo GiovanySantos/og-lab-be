@@ -8,6 +8,7 @@ import adminAccountsDefault from '../../../contracts/admin/v1/accounts.default.j
 import adminAccountsEmpty from '../../../contracts/admin/v1/accounts.empty.json';
 import adminEmailTaken from '../../../contracts/admin/v1/email-taken.json';
 import adminForbidden from '../../../contracts/admin/v1/forbidden.json';
+import adminInactive from '../../../contracts/admin/v1/inactive.json';
 import adminInvalidInput from '../../../contracts/admin/v1/invalid-input.json';
 import adminLastAdmin from '../../../contracts/admin/v1/last-admin.json';
 import adminLiveClass from '../../../contracts/admin/v1/live-class.default.json';
@@ -38,11 +39,15 @@ import sessionCreateDefault from '../../../contracts/session/v1/create.default.j
 import sessionCreateInvalidCredentials from '../../../contracts/session/v1/create.invalid-credentials.json';
 import sessionCreateMustChangePassword from '../../../contracts/session/v1/create.must-change-password.json';
 import sessionCreateRemember from '../../../contracts/session/v1/create.remember.json';
+import sessionEmailLinkInvalid from '../../../contracts/session/v1/email-link.invalid.json';
+import sessionEmailLinkInvite from '../../../contracts/session/v1/email-link.invite.json';
+import sessionEmailLinkRecovery from '../../../contracts/session/v1/email-link.recovery.json';
 import sessionForbidden from '../../../contracts/session/v1/forbidden.json';
 import sessionInvalidInput from '../../../contracts/session/v1/invalid-input.json';
 import sessionLogout from '../../../contracts/session/v1/logout.default.json';
 import sessionPasswordDefault from '../../../contracts/session/v1/password.default.json';
 import sessionPasswordNotRequired from '../../../contracts/session/v1/password.not-required.json';
+import sessionPasswordRecovery from '../../../contracts/session/v1/password-recovery.default.json';
 import sessionPasswordWeak from '../../../contracts/session/v1/password.weak.json';
 import sessionRateLimited from '../../../contracts/session/v1/rate-limited.json';
 import sessionRefreshDefault from '../../../contracts/session/v1/refresh.default.json';
@@ -50,7 +55,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe 895efa5's and 3811a9c's fixtures; only tests import them. */
+/** The copies of og-lab-fe's fixtures (session and staff v1 as of 6320de8); only tests import them. */
 export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
@@ -67,11 +72,15 @@ export const fixtures = {
   sessionCreateInvalidCredentials,
   sessionCreateMustChangePassword,
   sessionCreateRemember,
+  sessionEmailLinkInvalid,
+  sessionEmailLinkInvite,
+  sessionEmailLinkRecovery,
   sessionForbidden,
   sessionInvalidInput,
   sessionLogout,
   sessionPasswordDefault,
   sessionPasswordNotRequired,
+  sessionPasswordRecovery,
   sessionPasswordWeak,
   sessionRateLimited,
   sessionRefreshDefault,
@@ -84,6 +93,7 @@ export const fixtures = {
   adminAccountsEmpty,
   adminEmailTaken,
   adminForbidden,
+  adminInactive,
   adminInvalidInput,
   adminLastAdmin,
   adminLiveClass,

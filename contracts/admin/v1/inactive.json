@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/accounts/{id}/password-reset",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This action cannot target an inactive account."
+  }
+}

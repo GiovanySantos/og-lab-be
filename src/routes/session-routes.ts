@@ -2,8 +2,11 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type {
   ClientAddress,
   CreateOutcome,
+  EmailLinkOutcome,
+  EmailLinkType,
   LogoutOutcome,
   PasswordOutcome,
+  RecoveryOutcome,
   RefreshOutcome,
   SessionService,
 } from '../domain/sessions.js';
@@ -13,6 +16,7 @@ import { clientAddressOf } from './client-address.js';
 import {
   PASSWORD_NOT_REQUIRED_BODY,
   PASSWORD_WEAK_BODY,
+  SESSION_EMAIL_LINK_INVALID_BODY,
   SESSION_FORBIDDEN_BODY,
   SESSION_INVALID_CREDENTIALS_BODY,
   SESSION_INVALID_INPUT_BODY,
@@ -33,11 +37,17 @@ import {
 
 /** An e-mail longer than this after trimming is refused before GoTrue (session v1). */
 const MAX_EMAIL_LENGTH = 254;
+/** An e-mailed token hash: 1 to 256 characters from `A-Z`, `a-z`, `0-9`, `_` and `-` (session v1). */
+const TOKEN_HASH = /^[A-Za-z0-9_-]{1,256}$/;
+const EMAIL_LINK_TYPES: ReadonlySet<string> = new Set<EmailLinkType>(['invite', 'recovery']);
 
 type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 
 /** The session use cases the routes call. */
-export type SessionUseCases = Pick<SessionService, 'create' | 'refresh' | 'logout' | 'changePassword'>;
+export type SessionUseCases = Pick<
+  SessionService,
+  'create' | 'refresh' | 'logout' | 'changePassword' | 'requestRecovery' | 'openEmailLink'
+>;
 
 export type SessionRouteDependencies = {
   readonly clock: Clock;
@@ -226,6 +236,60 @@ export function createSessionRouter(dependencies: SessionRouteDependencies): Rou
     });
   });
 
+  router.post('/session/password-recovery', async (request: BodyRequest, response: Response, next: NextFunction) => {
+    const email: string | null = wellFormedString(exactObject(request.body, ['email'])?.['email']);
+
+    if (email === null || email.trim() === '' || email.trim().length > MAX_EMAIL_LENGTH) {
+      response.status(400).json(SESSION_INVALID_INPUT_BODY);
+      return;
+    }
+
+    await withClient(request, response, next, dependencies, async (client, deadline) => {
+      const outcome: RecoveryOutcome = await sessions.requestRecovery({ email, client }, deadline);
+
+      if (outcome.kind === 'rate-limited') {
+        rateLimited(response, outcome.retryAfterSeconds);
+        return;
+      }
+
+      response.status(202).end();
+    });
+  });
+
+  router.post('/session/email-link', async (request: BodyRequest, response: Response, next: NextFunction) => {
+    const body = exactObject(request.body, ['tokenHash', 'type']);
+    const tokenHash: string | null = wellFormedString(body?.['tokenHash']);
+    const type: string | null = wellFormedString(body?.['type']);
+
+    if (tokenHash === null || !TOKEN_HASH.test(tokenHash) || type === null || !isEmailLinkType(type)) {
+      response.status(400).json(SESSION_INVALID_INPUT_BODY);
+      return;
+    }
+
+    await withClient(request, response, next, dependencies, async (client, deadline) => {
+      const existing: CookieRead = readSessionCookie(request.get('cookie'), cookie.name);
+      const outcome: EmailLinkOutcome = await sessions.openEmailLink(
+        { tokenHash, type, client, existingToken: existing.kind === 'one' ? existing.value : null },
+        deadline,
+      );
+
+      switch (outcome.kind) {
+        case 'signed-in':
+          response
+            .setHeader('Set-Cookie', setCookieHeader(cookie, outcome.session.refreshToken, outcome.session.maxAgeSeconds))
+            .status(200)
+            .json({ session: outcome.session.view });
+          return;
+        case 'invalid-link':
+          response.status(401).json(SESSION_EMAIL_LINK_INVALID_BODY);
+          return;
+        case 'rate-limited':
+          rateLimited(response, outcome.retryAfterSeconds);
+          return;
+      }
+    });
+  });
+
   router.use(
     '/session',
     apiErrorHandler('[session]', {
@@ -265,6 +329,10 @@ async function withClient(
   } finally {
     deadline.stop();
   }
+}
+
+function isEmailLinkType(value: string): value is EmailLinkType {
+  return EMAIL_LINK_TYPES.has(value);
 }
 
 function rateLimited(response: Response, retryAfterSeconds: number): void {

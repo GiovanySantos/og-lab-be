@@ -14,7 +14,7 @@ const LINKED: Readonly<Record<string, string>> = { invite: 'invite', recovery: '
 /** Unused: no link and no code, so a request outside the app delivers nothing usable. */
 const LINKLESS = ['magic_link', 'email_change', 'reauthentication'];
 
-/** Provisional until og-lab-fe's contract names the page (docs/email.md). */
+/** The page og-lab-fe's contract names (og-lab-fe #26, docs/email.md). */
 const SET_PASSWORD_PATH = '/definir-senha';
 
 interface Wiring {

@@ -1,8 +1,10 @@
 import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
-import type { AccountDirectory, DirectoryAnswer } from '../domain/accounts.js';
+import type { AccountDirectory, DirectoryAnswer, InviteAnswer, MailAnswer } from '../domain/accounts.js';
 import type {
   AuthGateway,
   ClientAddress,
+  EmailLinkAnswer,
+  EmailLinkType,
   Grant,
   PasswordUpdateAnswer,
   RefreshAnswer,
@@ -57,6 +59,8 @@ export function goTrueErrorCode(body: JsonValue | null): string | null {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** GoTrue's refusals of an e-mailed link: bad input, expired or used, banned, unknown. */
+const LINK_REFUSALS: ReadonlySet<number> = new Set([400, 401, 403, 404, 422]);
 /** A ban that outlives any account: GoTrue's longest duration in hours (P2). */
 const BANNED_FOR = '876000h';
 
@@ -68,26 +72,22 @@ const BANNED_FOR = '876000h';
 export class SupabaseAuthGateway implements AuthGateway, AccountDirectory {
   public constructor(private readonly api: AuthApi) {}
 
-  /** A confirmed account with its name in `app_metadata`, signup closed (P1). */
-  public async create(
-    email: string,
-    password: string,
-    displayName: string,
-    deadline: Deadline,
-  ): Promise<{ readonly kind: 'created'; readonly userId: string } | { readonly kind: 'email-taken' | 'invalid-email' }> {
-    const reply: AuthReply = await this.api.send(
-      {
-        method: 'POST',
-        path: '/admin/users',
-        body: { email, password, email_confirm: true, app_metadata: { display_name: displayName } },
-      },
-      deadline,
-    );
+  /**
+   * GoTrue's invite (P1): it creates the account with no password and sends
+   * the invite e-mail. An account whose invite was never used is invited
+   * again under the same id; a confirmed one answers `email_exists`.
+   */
+  public async invite(email: string, deadline: Deadline): Promise<InviteAnswer> {
+    const reply: AuthReply = await this.api.send({ method: 'POST', path: '/invite', body: { email } }, deadline);
     const code: string | null = goTrueErrorCode(reply.body);
     const userId: string | null = readString(asObject(reply.body) ?? {}, 'id');
 
     if (reply.status === 200 && userId !== null && UUID.test(userId)) {
-      return { kind: 'created', userId };
+      return { kind: 'invited', userId };
+    }
+
+    if (reply.status === 429) {
+      return { kind: 'rate-limited' };
     }
 
     if (code === 'email_exists' || code === 'user_already_exists') {
@@ -96,6 +96,21 @@ export class SupabaseAuthGateway implements AuthGateway, AccountDirectory {
 
     if (code === 'validation_failed' || code === 'email_address_invalid') {
       return { kind: 'invalid-email' };
+    }
+
+    throw new SupabaseAuthError(reply.status);
+  }
+
+  /** GoTrue's recover: the recovery e-mail, whose template links to the app. */
+  public async sendRecovery(email: string, deadline: Deadline): Promise<MailAnswer> {
+    const reply: AuthReply = await this.api.send({ method: 'POST', path: '/recover', body: { email } }, deadline);
+
+    if (reply.status === 200) {
+      return 'sent';
+    }
+
+    if (reply.status === 429) {
+      return 'rate-limited';
     }
 
     throw new SupabaseAuthError(reply.status);
@@ -208,6 +223,37 @@ export class SupabaseAuthGateway implements AuthGateway, AccountDirectory {
       reply.status === 400 &&
       (code === 'refresh_token_not_found' || code === 'user_banned' || code === 'validation_failed')
     ) {
+      return { kind: 'refused' };
+    }
+
+    throw new SupabaseAuthError(reply.status);
+  }
+
+  /**
+   * GoTrue's verify with an e-mailed token hash, on POST only. Any refusal of
+   * the link (expired, used, unknown, the other type, a banned or deleted
+   * account) is one answer (readings chosen 10).
+   */
+  public async verifyEmailLink(
+    tokenHash: string,
+    type: EmailLinkType,
+    client: ClientAddress,
+    deadline: Deadline,
+  ): Promise<EmailLinkAnswer> {
+    const reply: AuthReply = await this.api.send(
+      { method: 'POST', path: '/verify', forwardedFor: client.forwarded, body: { type, token_hash: tokenHash } },
+      deadline,
+    );
+
+    if (reply.status === 200) {
+      return { kind: 'granted', grant: grantOf(reply) };
+    }
+
+    if (reply.status === 429) {
+      return { kind: 'rate-limited' };
+    }
+
+    if (LINK_REFUSALS.has(reply.status)) {
       return { kind: 'refused' };
     }
 

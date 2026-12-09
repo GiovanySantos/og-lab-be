@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /session/email-link",
+  "status": 401,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This link is invalid or has expired."
+  }
+}

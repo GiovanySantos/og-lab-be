@@ -25,6 +25,7 @@ const baseBindings: WorkerBindings = {
 };
 let bindings: WorkerBindings = baseBindings;
 const listen = jest.fn();
+const waitUntil = jest.fn<undefined, [Promise<void>]>();
 const composeApplication = jest.fn<Pick<Express, 'listen'>, [NodeJS.ProcessEnv, Infrastructure]>(() => ({
   listen,
 }));
@@ -35,7 +36,7 @@ function loadWorker(): typeof import('../worker.js') {
 
   jest.isolateModules(() => {
     jest.doMock('cloudflare:node', () => ({ httpServerHandler }), { virtual: true });
-    jest.doMock('cloudflare:workers', () => ({ env: bindings, DurableObject: Object }), { virtual: true });
+    jest.doMock('cloudflare:workers', () => ({ env: bindings, waitUntil, DurableObject: Object }), { virtual: true });
     jest.doMock('../../data/password-blocklist.txt', () => ({ __esModule: true, default: 'senha12345\n' }));
     jest.doMock('../composition.js', () => ({ composeApplication }));
     loaded.worker = jest.requireActual<typeof import('../worker.js')>('../worker.js');
@@ -80,6 +81,17 @@ describe('the Worker entry', () => {
     await expect(limiter?.take('203.0.113.7')).resolves.toEqual({ admitted: true });
     expect(names).toEqual([expect.stringMatching(/^prod:signInPerAddress:[0-7]$/)]);
     expect(rateStub.take).toHaveBeenCalledWith(expect.objectContaining({ limit: 20 }), expect.stringMatching(/^[0-9a-f]{64}$/));
+  });
+
+  it('runs deferred work under waitUntil, so the isolate outlives the answer', async () => {
+    loadWorker();
+    const work = jest.fn(() => Promise.resolve());
+
+    composeApplication.mock.calls[0]?.[1].defer?.(work);
+
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined();
   });
 
   it('logs each request record as an object, which Workers Logs indexes field by field', () => {

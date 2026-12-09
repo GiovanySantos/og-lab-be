@@ -340,9 +340,13 @@ Depois:
    15 caracteres e no máximo 72 bytes, não pode estar na lista de senhas
    comuns (`data/password-blocklist.txt`) e não pode ser o e-mail, a parte dele
    antes do `@` nem o nome da conta.
-4. Depois da troca, a Gestão abre. Ali você cria contas e cargos; cada conta
-   nova recebe uma senha temporária de 16 caracteres, mostrada uma vez, com
-   troca obrigatória no primeiro acesso.
+4. Depois da troca, a Gestão abre. Ali você cria contas e cargos. Cada conta
+   nova recebe um convite por e-mail e define a própria senha pelo link; o
+   «Redefinir senha» da Gestão e o «Esqueci minha senha» mandam o e-mail de
+   recuperação (ou um novo convite, se a pessoa nunca definiu senha). No stack
+   local o SMTP vem desligado e esses e-mails se perdem; para vê-los, ligue
+   `[local_smtp] enabled = true` em `supabase/config.toml` (sem commitar) e
+   abra `http://127.0.0.1:54324`.
 
 Se a troca vencer, a conta recebe 401 até você rodar o roteiro de novo. Depois
 da troca, `123@Mudar` não vale mais para essa conta; só um `db:reset:local`

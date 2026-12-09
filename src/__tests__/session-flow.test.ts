@@ -999,6 +999,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:refreshPerAddress:120/300000:evict',
       'local:logoutPerAddress:30/300000:evict',
       'local:passwordPerAccount:5/900000:refuse',
+      'local:recoveryPerAddress:10/900000:evict',
+      'local:recoveryPerEmail:5/3600000:evict',
       'local:staffReads:120/60000:refuse',
       'local:staffWrites:60/60000:refuse',
     ]);

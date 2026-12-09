@@ -1,10 +1,10 @@
 # Staff contract v1
 
-The contract between the app's «Gestão» area and og-lab-be's `/admin` routes, from the «Contracts» section of `docs/specs/auth-layer.md` in og-lab-fe (removed once the work was done; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
+The contract between the app's «Gestão» area and og-lab-be's `/admin` routes, from the «Contracts» section of `docs/specs/auth-layer.md` in og-lab-fe (removed once the work was done; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. Accounts are created by an e-mailed invite and passwords reset by an e-mailed recovery link since docs/decisions.md, 2026-12-08, «Invites and password recovery by e-mail»; no temporary password passes through the panel any more. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 
-The session v1 conventions apply: one fixture per response and scenario, camelCase fields, fictitious data, and `endpoint`, `status`, `headers` and `body` in each fixture. Every fixture pins `Cache-Control: no-store`, compared by value, and `Retry-After` is compared by form. A 204 has `"body": null`. Error bodies are `{ "error": string }` and are never shown; the screens' pt-BR texts are in the spec («Frontend»). No `/admin` route sets a cookie.
+The session v1 conventions apply: one fixture per response and scenario, camelCase fields, fictitious data, and `endpoint`, `status`, `headers` and `body` in each fixture. Every fixture pins `Cache-Control: no-store`, compared by value, and `Retry-After` is compared by form. A 202 or a 204 has `"body": null` and sends no content. Error bodies are `{ "error": string }` and are never shown; the screens' pt-BR texts are in the spec («Frontend»). No `/admin` route sets a cookie.
 
 ## Requests
 
@@ -42,7 +42,7 @@ Inputs (L5, L7, N11), checked before any store or GoTrue call; anything else get
 | `PATCH /admin/accounts/{id}` | `account.default.json` (200) | |
 | `POST /admin/accounts/{id}/deactivate` | `account.default.json` | `self.json`, `target-is-admin.json`, `last-admin.json` (409) |
 | `POST /admin/accounts/{id}/reactivate` | `account.default.json` | |
-| `POST /admin/accounts/{id}/password-reset` | `password-reset.default.json` (200) | `self.json`, `target-is-admin.json` |
+| `POST /admin/accounts/{id}/password-reset` | `password-reset.default.json` (202) | `self.json`, `target-is-admin.json`, `inactive.json` (409) |
 | `PUT /admin/accounts/{id}/roles` | `account.default.json` | `target-is-admin.json`, `last-admin.json`, `stale.json` (409) |
 | `GET /admin/roles` | `roles.default.json` (200) | |
 | `POST /admin/roles` | `role-create.default.json` (201) | `name-taken.json` (409) |
@@ -67,9 +67,17 @@ Shared by every route:
 
 - **Account**: `{ "id", "email", "displayName", "status", "mustChangePassword", "roleIds", "createdAt" }`. `displayName` is a string or `null`; `status` is `"active"` or `"inactive"`, and `"inactive"` also covers an account with no `account_status` row; `mustChangePassword` is a boolean; `createdAt` is GoTrue's creation instant in UTC as `toISOString()` writes it.
 - **List**: `{ "accounts": [account], "page", "pageSize": 25, "total" }`, `total` counting every match.
-- **Create**: `{ "account", "temporaryPassword" }`. **Reset**: `{ "temporaryPassword" }`. A temporary password is 16 characters from the 57 letters and digits left after removing `0 O 1 l I`; it appears in these two answers only, never in a later response, a log or an audit row.
+- **Create**: `{ "account" }`, the new account with `mustChangePassword: true`: it has no password until the person sets one from the invite. **Reset**: no body. Neither answer carries a password, and no response of this contract ever does.
 - **Role**: `{ "id", "name", "isSystem", "accountCount", "liveClassCount" }`, inside `{ "roles": [role] }` for the list and `{ "role": role }` for one. The `admin` role has the fixed id `00000000-0000-4000-8000-000000000001` and `isSystem: true`.
 - **Live class**: `{ "id", "title", "startsAt", "status", "roleIds" }`, inside `{ "liveClasses": [class] }` for the list and `{ "liveClass": class }` for one. `status` is `"scheduled"` or `"live"`; `startsAt` carries the class's offset, as in academy v1.
+
+## Invites and resets by e-mail
+
+The e-mails, the link they carry (`/definir-senha?token_hash=…&type=invite|recovery`) and how the app turns it into a password are in `contracts/session/v1/README.md`, «E-mail links».
+
+- **Create.** `POST /admin/accounts` creates the account through GoTrue's invite, which sends the invite e-mail, with no password and `mustChangePassword: true`, then registers it in `account_status` as active and gives it its roles. If GoTrue cannot send the e-mail, or a step after GoTrue created the account fails, the answer is `unavailable.json`, as before. The account counts as created only with a 201.
+- **Reset.** `POST /admin/accounts/{id}/password-reset` replaces the password with a random one that nobody sees, ends every session of the account, sets `mustChangePassword: true`, and sends the recovery e-mail; then it answers 202. For an account that has never set a password, it sends a new invite instead (GoTrue's invite again, `type=invite`): this is how «Gestão» resends an invite whose 1-hour link expired, with the same 202, E2 checks, admin limits and refusals (session v1, readings chosen 12). The account stays locked out until the person sets a password from the e-mail, or asks for another one through «Esqueci minha senha». A GoTrue 429 on sending answers `rate-limited.json`; a failure to send answers `unavailable.json`, after the password was already replaced and the sessions ended.
+- **An inactive account** cannot be reset: `inactive.json`, since the link of the e-mail would not work for it (session v1, `email-link.invalid.json`). «Reativar» first. It comes after `not-found.json`, `self.json` and `target-is-admin.json`.
 
 ## Readings chosen
 
@@ -82,7 +90,7 @@ Where the spec leaves a choice, the contract takes the reading that fails closed
 5. **`role-guards-live` counts only not-ended classes**, and a deletion removes the role from ended classes with it, so an ended class never blocks a deletion no screen could fix. The body never names the classes: the app names them from `GET /admin/live-classes`.
 6. **A page past the last** answers 200 with an empty `accounts` and the real `total`. `accounts.empty.json` is a search with no match.
 7. **Repeats that change nothing succeed.** Deactivating an inactive account, reactivating an active one, or saving the same role set answers 200 with the current state and writes no audit row.
-8. **Unregistered accounts.** «Reativar» on an account with no `account_status` row registers it with `mustChangePassword: true` and an already expired temporary password, so it cannot sign in until «Redefinir senha» (N8).
+8. **Unregistered accounts.** «Reativar» on an account with no `account_status` row registers it with `mustChangePassword: true` and a password nobody knows, so it cannot sign in until it sets a password from the e-mail of «Redefinir senha» or «Esqueci minha senha» (N8).
 9. **`Retry-After`** is a positive whole number of seconds written in digits, never `0` and never an HTTP date; the fixture's `60` is an example.
 10. **Exact keys.** Each body has exactly the keys above; a missing or extra key or a wrong type makes it off-contract in the app's validator.
 11. **The same people as the session contract.** Ana Souza is a student holding «Turma 2026»; Bruno Lima holds `admin`; Carla Mendes is inactive; the account of `daniel.rocha@example.com` was created outside the panel, has no name and no `account_status` row.

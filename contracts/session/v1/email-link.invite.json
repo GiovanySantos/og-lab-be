@@ -1,0 +1,21 @@
+{
+  "endpoint": "POST /session/email-link",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Set-Cookie": "__Secure-oglab-rt=Ve3nR8tYb5Lc; Path=/session; HttpOnly; Secure; SameSite=Strict"
+  },
+  "body": {
+    "session": {
+      "accessToken": "fictitious-access-token-elisa-1",
+      "expiresIn": 3600,
+      "user": {
+        "id": "7a1b3c5d-9e2f-4a6b-8c0d-e1f2a3b4c5d6",
+        "email": "elisa.prado@example.com",
+        "displayName": "Elisa Prado",
+        "isAdmin": false,
+        "mustChangePassword": true
+      }
+    }
+  }
+}

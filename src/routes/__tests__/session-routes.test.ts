@@ -5,8 +5,10 @@ import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type {
   ClientAddress,
   CreateOutcome,
+  EmailLinkOutcome,
   LogoutOutcome,
   PasswordOutcome,
+  RecoveryOutcome,
   RefreshOutcome,
   SessionView,
 } from '../../domain/sessions.js';
@@ -14,6 +16,7 @@ import type { Deadline } from '../../domain/time.js';
 import {
   PASSWORD_NOT_REQUIRED_BODY,
   PASSWORD_WEAK_BODY,
+  SESSION_EMAIL_LINK_INVALID_BODY,
   SESSION_FORBIDDEN_BODY,
   SESSION_INVALID_CREDENTIALS_BODY,
   SESSION_INVALID_INPUT_BODY,
@@ -32,6 +35,8 @@ type CreateInput = Parameters<SessionUseCases['create']>[0];
 type RefreshInput = Parameters<SessionUseCases['refresh']>[0];
 type LogoutInput = Parameters<SessionUseCases['logout']>[0];
 type PasswordInput = Parameters<SessionUseCases['changePassword']>[0];
+type RecoveryInput = Parameters<SessionUseCases['requestRecovery']>[0];
+type EmailLinkInput = Parameters<SessionUseCases['openEmailLink']>[0];
 
 function doubles() {
   const create = jest.fn<Promise<CreateOutcome>, [CreateInput, Deadline]>(() =>
@@ -51,7 +56,17 @@ function doubles() {
     Promise.resolve({ kind: 'changed' }),
   );
 
-  return { create, refresh, logout, changePassword };
+  const requestRecovery = jest.fn<Promise<RecoveryOutcome>, [RecoveryInput, Deadline]>(() =>
+    Promise.resolve({ kind: 'accepted' }),
+  );
+  const openEmailLink = jest.fn<Promise<EmailLinkOutcome>, [EmailLinkInput, Deadline]>(() =>
+    Promise.resolve({
+      kind: 'signed-in',
+      session: { view: fixtures.sessionEmailLinkInvite.body.session, refreshToken: 'Ve3nR8tYb5Lc', maxAgeSeconds: null },
+    }),
+  );
+
+  return { create, refresh, logout, changePassword, requestRecovery, openEmailLink };
 }
 
 function appWith(
@@ -87,6 +102,7 @@ describe('contract bodies (session v1)', () => {
     expect(SESSION_UNAVAILABLE_BODY).toEqual(fixtures.sessionUnavailable.body);
     expect(PASSWORD_WEAK_BODY).toEqual(fixtures.sessionPasswordWeak.body);
     expect(PASSWORD_NOT_REQUIRED_BODY).toEqual(fixtures.sessionPasswordNotRequired.body);
+    expect(SESSION_EMAIL_LINK_INVALID_BODY).toEqual(fixtures.sessionEmailLinkInvalid.body);
   });
 });
 
@@ -387,8 +403,120 @@ describe('POST /session/password (criteria 1 and 8)', () => {
   );
 });
 
+describe('POST /session/password-recovery (readings chosen 9 and 12)', () => {
+  it('answers password-recovery.default.json: 202 with no body and no cookie, passing the e-mail and the address', async () => {
+    const sessions = doubles();
+    const response = await post(appWith(sessions), '/session/password-recovery').send({ email: ' Ana.Souza@Example.com ' });
+
+    expect(response.status).toBe(fixtures.sessionPasswordRecovery.status);
+    expect(response.get('Cache-Control')).toBe(fixtures.sessionPasswordRecovery.headers['Cache-Control']);
+    expect(response.text).toBe('');
+    expect(response.get('Set-Cookie')).toBeUndefined();
+    expect(sessions.requestRecovery.mock.calls[0]?.[0]).toEqual({
+      email: ' Ana.Souza@Example.com ',
+      client: { key: '127.0.0.1', forwarded: '127.0.0.1' },
+    });
+  });
+
+  it('answers rate-limited.json with its Retry-After', async () => {
+    const sessions = doubles();
+    sessions.requestRecovery.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 900 });
+
+    const response = await post(appWith(sessions), '/session/password-recovery').send({ email: 'a@example.com' });
+
+    expectErrorFixture(response, fixtures.sessionRateLimited);
+    expect(response.get('Retry-After')).toBe('900');
+  });
+
+  it('answers unavailable.json when the lookup fails', async () => {
+    const sessions = doubles();
+    sessions.requestRecovery.mockRejectedValue(new Error('database down'));
+
+    expectErrorFixture(
+      await post(appWith(sessions), '/session/password-recovery').send({ email: 'a@example.com' }),
+      fixtures.sessionUnavailable,
+    );
+  });
+
+  it.each([{}, { email: '' }, { email: '   ' }, { email: 7 }, { email: `${'a'.repeat(250)}@x.co` }, { email: 'a@b.c', extra: 1 }])(
+    'answers invalid-input.json for %j',
+    async (body) => {
+      const sessions = doubles();
+
+      expectErrorFixture(await post(appWith(sessions), '/session/password-recovery').send(body), fixtures.sessionInvalidInput);
+      expect(sessions.requestRecovery).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('POST /session/email-link', () => {
+  it.each([
+    { type: 'invite', fixture: fixtures.sessionEmailLinkInvite },
+    { type: 'recovery', fixture: fixtures.sessionEmailLinkRecovery },
+  ] as const)('answers email-link.$type.json with a browser-session cookie', async ({ type, fixture }) => {
+    const sessions = doubles();
+    sessions.openEmailLink.mockResolvedValue({
+      kind: 'signed-in',
+      session: { view: fixture.body.session, refreshToken: 'Ve3nR8tYb5Lc', maxAgeSeconds: null },
+    });
+
+    const response = await post(appWith(sessions), '/session/email-link')
+      .set('Cookie', '__Secure-oglab-rt=OldCookie123')
+      .send({ tokenHash: 'pkce_abc-123', type });
+
+    expect(response.status).toBe(fixture.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixture.body);
+    expectCookieForm(response.get('Set-Cookie')?.[0], fixture.headers['Set-Cookie']);
+    expect(sessions.openEmailLink.mock.calls[0]?.[0]).toEqual({
+      tokenHash: 'pkce_abc-123',
+      type,
+      client: { key: '127.0.0.1', forwarded: '127.0.0.1' },
+      existingToken: 'OldCookie123',
+    });
+  });
+
+  it('passes no existing token without a cookie', async () => {
+    const sessions = doubles();
+
+    await post(appWith(sessions), '/session/email-link').send({ tokenHash: 'h', type: 'invite' });
+
+    expect(sessions.openEmailLink.mock.calls[0]?.[0].existingToken).toBeNull();
+  });
+
+  it.each<{ outcome: EmailLinkOutcome; fixture: Parameters<typeof expectErrorFixture>[1] }>([
+    { outcome: { kind: 'invalid-link' }, fixture: fixtures.sessionEmailLinkInvalid },
+    { outcome: { kind: 'rate-limited', retryAfterSeconds: 60 }, fixture: fixtures.sessionRateLimited },
+  ])('answers $outcome.kind with its fixture, leaving the cookie as it was', async ({ outcome, fixture }) => {
+    const sessions = doubles();
+    sessions.openEmailLink.mockResolvedValue(outcome);
+
+    const response = await post(appWith(sessions), '/session/email-link').send({ tokenHash: 'h', type: 'recovery' });
+
+    expectErrorFixture(response, fixture);
+    expect(response.get('Set-Cookie')).toBeUndefined();
+  });
+
+  it.each([
+    {},
+    { tokenHash: 'h' },
+    { tokenHash: '', type: 'invite' },
+    { tokenHash: 'h.h', type: 'invite' },
+    { tokenHash: 'x'.repeat(257), type: 'invite' },
+    { tokenHash: 'h', type: 'magiclink' },
+    { tokenHash: 'h', type: 7 },
+    { tokenHash: 7, type: 'invite' },
+    { tokenHash: 'h', type: 'invite', extra: 1 },
+  ])('answers invalid-input.json for %j', async (body) => {
+    const sessions = doubles();
+
+    expectErrorFixture(await post(appWith(sessions), '/session/email-link').send(body), fixtures.sessionInvalidInput);
+    expect(sessions.openEmailLink).not.toHaveBeenCalled();
+  });
+});
+
 describe('every session route', () => {
-  it.each(['/session', '/session/refresh', '/session/logout', '/session/password'])(
+  it.each(['/session', '/session/refresh', '/session/logout', '/session/password', '/session/password-recovery', '/session/email-link'])(
     'answers forbidden.json to a cross-origin write of %s before the parser (E2)',
     async (path) => {
       const sessions = doubles();
@@ -402,7 +530,7 @@ describe('every session route', () => {
     },
   );
 
-  it.each(['/session', '/session/refresh', '/session/logout', '/session/password'])(
+  it.each(['/session', '/session/refresh', '/session/logout', '/session/password', '/session/password-recovery', '/session/email-link'])(
     'answers unavailable.json on %s when its configuration is missing',
     async (path) => {
       const app = createApp({

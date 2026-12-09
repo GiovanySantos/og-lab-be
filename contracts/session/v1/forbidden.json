@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /session, POST /session/refresh, POST /session/logout, POST /session/password",
+  "endpoint": "POST /session, POST /session/refresh, POST /session/logout, POST /session/password, POST /session/password-recovery, POST /session/email-link",
   "status": 403,
   "headers": {
     "Cache-Control": "no-store"

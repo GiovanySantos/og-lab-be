@@ -95,7 +95,19 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   /session/refresh` rotates the session, `POST /session/logout` ends it (with
   the Bearer when the app has one, then through the cookie in case it names
   another session, or through the cookie alone, with no GoTrue call), and
-  `POST /session/password` makes the forced change of a temporary password.
+  `POST /session/password` makes the forced change of a pending password
+  (a temporary one, or the one an e-mailed link opens), ending every other
+  session of the account.
+- `POST /session/password-recovery` («Esqueci minha senha», `{ email }`)
+  always answers the same 202: it looks the account up
+  (`session_recovery_target`) and, only for an active account, sends the
+  recovery e-mail, or a new invite to one that never set a password, after
+  the answer (`waitUntil` on Workers). `POST /session/email-link` (`{
+  tokenHash, type }`) verifies an e-mailed invite or recovery link with
+  GoTrue, on POST only, and opens a browser session whose pending change does
+  not expire (`session_open_from_link`); a recovery link ends the account's
+  other sessions. Every bad link gets one 401 (`email-link.invalid.json`).
+  The e-mails and the dashboard steps are in [email.md](email.md).
 - The refresh token travels only in the cookie `__Secure-oglab-rt`
   (`HttpOnly; Secure; SameSite=Strict; Path=/session`), or `oglab-rt-dev`
   without `Secure` only when `NODE_ENV` is exactly `development`. «Manter
@@ -106,7 +118,9 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   sign-in 20 per 5 min per address, 5 failures per 15 min per address and
   e-mail and 50 failures per hour per e-mail, refresh 120 and logout 30 per
   5 min per address (a refresh with no cookie, or a logout with neither cookie
-  nor Bearer, takes no slot), the forced change 5 per 15 min per account. An
+  nor Bearer, takes no slot), the forced change 5 per 15 min per account,
+  «Esqueci minha senha» 10 per 15 min per address and 5 per hour per
+  e-mail, and an e-mailed link the sign-in's limit per address. An
   IPv6 client counts by its /56.
 - A chosen password has at least 15 Unicode code points and at most 72 UTF-8
   bytes after NFKC, is not on the bundled blocklist (`data/password-blocklist.txt`,
@@ -120,9 +134,13 @@ database on each request: accounts (`GET`, `POST /admin/accounts`, `PATCH
 `…/password-reset`, `PUT …/roles`), roles (`GET`, `POST /admin/roles`,
 `PATCH`, `DELETE /admin/roles/{id}`) and live-class access (`GET
 /admin/live-classes`, `PUT /admin/live-classes/{id}/roles`), with 120 reads
-and 60 writes per minute per account. New accounts and resets get a 16-character
-temporary password shown once, valid 7 days, with a forced change at the next
-sign-in. Every change writes one row to `access_audit_log`.
+and 60 writes per minute per account. A new account is created by GoTrue's
+invite, with no password: the person sets one from the e-mail. A reset ends
+every session, then sends the recovery e-mail after replacing the password
+with a random one nobody sees, or a new invite to an account that never set a
+password, and answers 202; an inactive account is refused
+(`inactive.json`). No answer carries a password. Every change writes one row
+to `access_audit_log`.
 
 No admin acts on another admin: deactivating, resetting the password of, or
 removing `admin` from an account that holds `admin` answers 409

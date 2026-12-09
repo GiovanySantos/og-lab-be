@@ -1,3 +1,4 @@
+import type { AuthMailer, MailAnswer, InviteAnswer, RecoveryTarget, RecoveryTargets } from './accounts.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { checkNewPassword, normalizePassword, type PasswordBlocklist } from './passwords.js';
 import {
@@ -8,12 +9,14 @@ import {
   type AccessTokenVerifier,
   type VerifiedToken,
 } from './students.js';
-import type { Clock, Deadline } from './time.js';
+import { startDeadline, type Clock, type Deadline, type RunningDeadline } from './time.js';
 
 /** Both kinds of session end 7 days after the sign-in, on the server. */
 export const SESSION_LIFETIME_MS = 7 * 86_400_000;
 /** GoTrue's own 429 carries no wait the backend relies on. */
 export const GOTRUE_RETRY_AFTER_SECONDS = 60;
+/** The recovery e-mail is sent after the answer, under its own deadline. */
+export const RECOVERY_MAIL_DEADLINE_MS = 10_000;
 
 /**
  * The refresh token's form (N14): 8 to 256 characters from `A-Z`, `a-z`,
@@ -56,6 +59,15 @@ export type RefreshAnswer =
   | { readonly kind: 'reused' }
   | { readonly kind: 'rate-limited' };
 
+/** The two kinds of e-mailed link (contracts/session/v1, «E-mail links»). */
+export type EmailLinkType = 'invite' | 'recovery';
+
+export type EmailLinkAnswer =
+  | { readonly kind: 'granted'; readonly grant: Grant }
+  /** Expired, used, unknown, the other type, or an account GoTrue refuses. */
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'rate-limited' };
+
 export type PasswordUpdateAnswer =
   | { readonly kind: 'changed' }
   /** `same_password` or `weak_password` (P7). */
@@ -75,6 +87,13 @@ export interface AuthGateway {
   signIn(email: string, password: string, client: ClientAddress, deadline: Deadline): Promise<SignInAnswer>;
   refresh(refreshToken: string, client: ClientAddress, deadline: Deadline): Promise<RefreshAnswer>;
   updatePassword(accessToken: string, password: string, deadline: Deadline): Promise<PasswordUpdateAnswer>;
+  /** GoTrue's verify of an e-mailed token hash, on POST only (readings chosen 8). */
+  verifyEmailLink(
+    tokenHash: string,
+    type: EmailLinkType,
+    client: ClientAddress,
+    deadline: Deadline,
+  ): Promise<EmailLinkAnswer>;
 }
 
 /** The reasons `session_end` accepts. */
@@ -86,6 +105,13 @@ export type TokenEndReason = 'logout' | 'replaced' | 'reuse_detected';
 export interface SessionRegistry {
   /** Registers the session, or deletes its GoTrue session and refuses (`session_open`). */
   open(userId: string, sessionId: string, remember: boolean, deadline: Deadline): Promise<AccessRead>;
+  /**
+   * Registers the session of a verified link as a browser session with a
+   * pending change that does not expire, ending the account's other
+   * sessions for a recovery; or deletes its GoTrue session and refuses
+   * (`session_open_from_link`).
+   */
+  openFromLink(userId: string, sessionId: string, type: EmailLinkType, deadline: Deadline): Promise<AccessRead>;
   /** Ends the registry row, if open, and deletes the GoTrue session (`session_end`). */
   end(userId: string, sessionId: string, reason: SessionEndReason, deadline: Deadline): Promise<void>;
   /** Ends the session a refresh token names; false when it names none. */
@@ -132,6 +158,10 @@ export type SessionLimiters = {
   readonly logoutPerAddress: AttemptLimiter;
   /** Forced changes: 5 per 15 min per account. */
   readonly passwordPerAccount: AttemptLimiter;
+  /** «Esqueci minha senha»: 10 per 15 min per address. */
+  readonly recoveryPerAddress: AttemptLimiter;
+  /** «Esqueci minha senha»: 5 per hour per e-mail, counted whether or not an account has it. */
+  readonly recoveryPerEmail: AttemptLimiter;
 };
 
 export type SessionDependencies = {
@@ -139,6 +169,13 @@ export type SessionDependencies = {
   readonly verifier: AccessTokenVerifier;
   readonly reader: AccessContextReader;
   readonly registry: SessionRegistry;
+  readonly mailer: AuthMailer;
+  readonly targets: RecoveryTargets;
+  /**
+   * Runs work after the answer (readings chosen 9): `waitUntil` on Workers,
+   * a detached promise on Node. The work handles its own failures.
+   */
+  readonly defer: (work: () => Promise<void>) => void;
   readonly clock: Clock;
   readonly limiters: SessionLimiters;
   /** `null` when the blocklist file is missing or unreadable: the forced change answers 503. */
@@ -170,6 +207,13 @@ export type PasswordOutcome =
   | { readonly kind: 'not-required' }
   | { readonly kind: 'weak' }
   | { readonly kind: 'unavailable' }
+  | RateLimited;
+
+export type RecoveryOutcome = { readonly kind: 'accepted' } | RateLimited;
+
+export type EmailLinkOutcome =
+  | { readonly kind: 'signed-in'; readonly session: IssuedSession }
+  | { readonly kind: 'invalid-link' }
   | RateLimited;
 
 /** GoTrue returned a refresh token outside the cookie's form (N14). */
@@ -450,6 +494,125 @@ export class SessionService {
     }
   }
 
+  /**
+   * «Esqueci minha senha» (readings chosen 9 and 12): the limits, counted
+   * whether or not an account has the e-mail, then the lookup, then the same
+   * answer for every account. The e-mail, a new invite to an account that
+   * never set a password or the recovery e-mail, is sent after the answer;
+   * a 429 or a failure there is only logged. An inactive, banned or unknown
+   * account gets nothing.
+   */
+  public async requestRecovery(
+    input: { readonly email: string; readonly client: ClientAddress },
+    deadline: Deadline,
+  ): Promise<RecoveryOutcome> {
+    const { limiters, targets, defer } = this.dependencies;
+    const email: string = input.email.trim().toLowerCase();
+    const perAddress: Admission = await limiters.recoveryPerAddress.take(input.client.key);
+
+    if (!perAddress.admitted) {
+      return limited(perAddress.retryAfterSeconds);
+    }
+
+    const perEmail: Admission = await limiters.recoveryPerEmail.take(email);
+
+    if (!perEmail.admitted) {
+      return limited(perEmail.retryAfterSeconds);
+    }
+
+    const target: RecoveryTarget | null = await targets.recoveryTarget(email, deadline);
+
+    if (target?.eligible === true) {
+      const invitePending: boolean = target.invitePending;
+
+      defer(() => this.sendRecoveryMail(email, invitePending));
+    }
+
+    return { kind: 'accepted' };
+  }
+
+  /**
+   * `POST /session/email-link`: the sign-in's limit per address, GoTrue's
+   * verify, then the registry, which opens a browser session with a pending
+   * change. Every bad link, and an account that cannot sign in, is one answer
+   * (readings chosen 10); a cookie the browser already had is replaced.
+   */
+  public async openEmailLink(
+    input: {
+      readonly tokenHash: string;
+      readonly type: EmailLinkType;
+      readonly client: ClientAddress;
+      readonly existingToken: string | null;
+    },
+    deadline: Deadline,
+  ): Promise<EmailLinkOutcome> {
+    const { gateway, verifier, registry, limiters } = this.dependencies;
+    const admission: Admission = await limiters.signInPerAddress.take(input.client.key);
+
+    if (!admission.admitted) {
+      return limited(admission.retryAfterSeconds);
+    }
+
+    const answer: EmailLinkAnswer = await gateway.verifyEmailLink(input.tokenHash, input.type, input.client, deadline);
+
+    if (answer.kind === 'rate-limited') {
+      return limited(GOTRUE_RETRY_AFTER_SECONDS);
+    }
+
+    if (answer.kind === 'refused') {
+      return { kind: 'invalid-link' };
+    }
+
+    const { grant } = answer;
+
+    if (!isRefreshTokenShape(grant.refreshToken)) {
+      throw new RefreshTokenShapeError();
+    }
+
+    const token: VerifiedToken = await verifier.verify(grant.accessToken);
+    let read: AccessRead;
+
+    try {
+      read = await registry.openFromLink(token.userId, token.sessionId, input.type, deadline);
+    } catch (error) {
+      await this.endOrphanSession(token, deadline);
+      throw error;
+    }
+
+    if (!read.open) {
+      return { kind: 'invalid-link' };
+    }
+
+    if (input.existingToken !== null) {
+      await this.endReplacedSession(input.existingToken, deadline);
+    }
+
+    return { kind: 'signed-in', session: this.issue(read, grant) };
+  }
+
+  /** After the answer: never throws, and logs neither the e-mail nor GoTrue's message. */
+  private async sendRecoveryMail(email: string, invitePending: boolean): Promise<void> {
+    const { mailer, clock, log } = this.dependencies;
+    const deadline: RunningDeadline = startDeadline(clock, RECOVERY_MAIL_DEADLINE_MS);
+    const kind: string = invitePending ? 'invite' : 'recovery';
+
+    try {
+      const sent: MailAnswer = invitePending
+        ? mailAnswerOf(await mailer.invite(email, deadline))
+        : await mailer.sendRecovery(email, deadline);
+
+      if (sent === 'rate-limited') {
+        log(`[session] the ${kind} e-mail of a password recovery was rate-limited by GoTrue`);
+      }
+    } catch (error) {
+      log(
+        `[session] sending the ${kind} e-mail of a password recovery failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
+      );
+    } finally {
+      deadline.stop();
+    }
+  }
+
   /** A wrong password counts against the address and e-mail, and against the e-mail alone (L-6). */
   private async recordFailure(failureKey: string, email: string): Promise<void> {
     const { limiters } = this.dependencies;
@@ -531,6 +694,19 @@ export class SessionService {
         : null,
     };
   }
+}
+
+/** A new invite counts as sent; GoTrue refusing it (the account was confirmed meanwhile) is a failure. */
+function mailAnswerOf(answer: InviteAnswer): MailAnswer {
+  if (answer.kind === 'invited') {
+    return 'sent';
+  }
+
+  if (answer.kind === 'rate-limited') {
+    return 'rate-limited';
+  }
+
+  throw new Error('GoTrue refused to invite again.');
 }
 
 function limited(retryAfterSeconds: number): RateLimited {

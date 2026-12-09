@@ -28,6 +28,9 @@ declare module 'cloudflare:workers' {
     public constructor(ctx: DurableObjectState, env: object);
   }
 
+  /** Keeps the isolate alive until the promise settles, after the response is sent. */
+  export function waitUntil(promise: Promise<void>): void;
+
   /** The Worker's bindings, readable at module scope. */
   export const env: import('../src/worker-environment.js').WorkerBindings;
 }
