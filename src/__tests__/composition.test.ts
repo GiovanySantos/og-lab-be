@@ -985,6 +985,7 @@ describe('composeApplication without configuration', () => {
         'ZOOM_REGISTRANT_ID_KEY',
         'ZOOM_REGISTRANT_EMAIL_DOMAIN',
         'APP_ORIGIN_PROD',
+        'TURNSTILE_SECRET_KEY',
         'TRUST_PROXY',
         'SUPABASE_URL_BETA',
         'SUPABASE_SERVICE_ROLE_KEY_BETA',
@@ -1032,6 +1033,59 @@ describe('composeApplication without configuration', () => {
       [expect.objectContaining({ env: '-', method: 'GET', route: '/health', status: 200, error: null })],
       [expect.objectContaining({ env: 'beta', method: 'GET', route: '/academy/live-classes', status: 503 })],
     ]);
+  });
+});
+
+describe('composeApplication: the recovery captcha per environment (security review L-2)', () => {
+  const PRODUCTION_ENVIRONMENT: NodeJS.ProcessEnv = {
+    NODE_ENV: 'production',
+    TRUST_PROXY: '1',
+    TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+    SUPABASE_URL_PROD: 'https://prod-ref.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-key-0001',
+    APP_ORIGIN_PROD: 'https://oglab.app.br',
+    SUPABASE_URL_BETA: 'https://beta-ref.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY_BETA: 'sb_secret_beta-key-0001',
+    APP_ORIGIN_BETA: 'https://beta.oglab.app.br',
+  };
+
+  it('verifies at Cloudflare\'s siteverify against each environment\'s own app host', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const calls: Array<{ url: string; body: string }> = [];
+    const fetcher: HttpFetch = (url, init) => {
+      calls.push({ url, body: init.body ?? '' });
+
+      if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+        return Promise.resolve(
+          fakeResponse(200, { success: true, 'error-codes': [], hostname: 'oglab.app.br', action: 'password-recovery' }),
+        );
+      }
+
+      // Past the captcha, the lookup: the Supabase stand-in is down.
+      return Promise.reject(new TypeError('fetch failed'));
+    };
+    const composed = composeApplication(PRODUCTION_ENVIRONMENT, { fetch: fetcher, clock: new ManualClock(NOW) });
+    const recover = (environment: string, origin: string): request.Test =>
+      request(composed)
+        .post('/session/password-recovery')
+        .set('x-env-id', environment)
+        .set('Origin', origin)
+        .set('Content-Type', 'application/json')
+        .set('X-Forwarded-For', '203.0.113.9')
+        .send({ email: 'ana.souza@example.com', captchaToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+
+    // A token issued on oglab.app.br passes in prod and reaches the lookup.
+    expectErrorFixture(await recover('prod', 'https://oglab.app.br'), fixtures.sessionUnavailable);
+    expect(JSON.parse(calls[0]?.body ?? '{}')).toEqual({
+      secret: '1x0000000000000000000000000000000AA',
+      response: 'XXXX.DUMMY.TOKEN.XXXX',
+      remoteip: '203.0.113.9',
+    });
+    expect(calls[1]?.url).toBe('https://prod-ref.supabase.co/rest/v1/rpc/session_recovery_target');
+
+    // The same answer does not pass in beta, whose host is beta.oglab.app.br.
+    expectErrorFixture(await recover('beta', 'https://beta.oglab.app.br'), fixtures.sessionPasswordRecoveryCaptchaFailed);
+    expect(calls.map(({ url }) => url).slice(2)).toEqual(['https://challenges.cloudflare.com/turnstile/v0/siteverify']);
   });
 });
 

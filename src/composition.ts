@@ -9,6 +9,7 @@ import { MAX_LIMITER_KEYS, type RateLimit } from './clients/in-memory-rate-limit
 import { inProcessLimiters, type LimiterFactory } from './clients/in-process-limiters.js';
 import { SupabaseAuthClient } from './clients/supabase-auth-client.js';
 import { SupabaseRestClient } from './clients/supabase-rest-client.js';
+import { TurnstileClient } from './clients/turnstile-client.js';
 import { ZoomApiClient } from './clients/zoom-api-client.js';
 import {
   ENVIRONMENT_IDS,
@@ -24,7 +25,12 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
-import { SessionService, type SessionLimiters } from './domain/sessions.js';
+import {
+  FAILED_SIGN_IN_FLOOR_MS,
+  SessionService,
+  type CaptchaVerifier,
+  type SessionLimiters,
+} from './domain/sessions.js';
 import type { AuthenticationDependencies } from './domain/students.js';
 import type { Clock } from './domain/time.js';
 import type { AttemptLimiter } from './domain/limits.js';
@@ -37,6 +43,10 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
+import {
+  PASSWORD_RECOVERY_ACTION,
+  TurnstileCaptchaVerifier,
+} from './repositories/turnstile-captcha-verifier.js';
 import { SupabaseRegistrantStore } from './repositories/supabase-registrant-store.js';
 import { ZoomMeetingGate } from './repositories/zoom-meeting-gate.js';
 import { ZoomRegistrar } from './repositories/zoom-registrar.js';
@@ -82,6 +92,10 @@ export type Infrastructure = {
    * Worker passes `waitUntil`, so the isolate stays alive for it.
    */
   readonly defer?: (work: () => Promise<void>) => void;
+  /** Where Turnstile's siteverify lives; Cloudflare's own when absent. */
+  readonly turnstileUrl?: string;
+  /** The floor of a failed sign-in's answer time; `FAILED_SIGN_IN_FLOOR_MS` when absent (L-4). */
+  readonly failedSignInFloorMs?: number;
 };
 
 /** Node keeps running a detached promise after the answer; the work handles its own failures. */
@@ -280,6 +294,9 @@ export function composeSessionServices(
       registry: shared.store,
       mailer: shared.gateway,
       targets: shared.store,
+      randomInt: infrastructure.randomInt ?? randomInt,
+      captcha: captchaVerifier(configuration, configuration.appOrigin, infrastructure),
+      failedSignInFloorMs: infrastructure.failedSignInFloorMs ?? FAILED_SIGN_IN_FLOOR_MS,
       defer: infrastructure.defer ?? detached,
       clock: infrastructure.clock,
       limiters: sessionLimiters(scope.limiters),
@@ -287,6 +304,32 @@ export function composeSessionServices(
       log: scope.log,
     }),
   };
+}
+
+/**
+ * «Esqueci minha senha»'s Turnstile check (security review L-2), against the
+ * environment's own app host; `null` without `TURNSTILE_SECRET_KEY`, so the
+ * route answers 503. In development only `success` is compared: Cloudflare's
+ * test keys answer a hostname and an action of their own.
+ */
+function captchaVerifier(
+  configuration: SessionConfiguration,
+  appOrigin: string,
+  infrastructure: Infrastructure,
+): CaptchaVerifier | null {
+  if (configuration.turnstileSecretKey === null) {
+    return null;
+  }
+
+  return new TurnstileCaptchaVerifier(
+    new TurnstileClient({
+      fetch: infrastructure.fetch,
+      clock: infrastructure.clock,
+      secretKey: configuration.turnstileSecretKey,
+      ...(infrastructure.turnstileUrl === undefined ? {} : { url: infrastructure.turnstileUrl }),
+    }),
+    configuration.development ? null : { hostname: new URL(appOrigin).hostname, action: PASSWORD_RECOVERY_ACTION },
+  );
 }
 
 /** The staff routes need what the session BFF needs; without it they answer 503. */

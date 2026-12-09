@@ -36,6 +36,9 @@ export const SESSION_UNAVAILABLE_BODY: ErrorBody = {
 /** contracts/session/v1/email-link.invalid.json */
 export const SESSION_EMAIL_LINK_INVALID_BODY: ErrorBody = { error: 'This link is invalid or has expired.' };
 
+/** contracts/session/v1/password-recovery.captcha-failed.json */
+export const SESSION_CAPTCHA_FAILED_BODY: ErrorBody = { error: 'The captcha could not be verified.' };
+
 /** contracts/session/v1/password.weak.json */
 export const PASSWORD_WEAK_BODY: ErrorBody = { error: 'This password cannot be used.' };
 

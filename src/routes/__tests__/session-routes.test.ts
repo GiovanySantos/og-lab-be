@@ -16,6 +16,7 @@ import type { Deadline } from '../../domain/time.js';
 import {
   PASSWORD_NOT_REQUIRED_BODY,
   PASSWORD_WEAK_BODY,
+  SESSION_CAPTCHA_FAILED_BODY,
   SESSION_EMAIL_LINK_INVALID_BODY,
   SESSION_FORBIDDEN_BODY,
   SESSION_INVALID_CREDENTIALS_BODY,
@@ -103,6 +104,7 @@ describe('contract bodies (session v1)', () => {
     expect(PASSWORD_WEAK_BODY).toEqual(fixtures.sessionPasswordWeak.body);
     expect(PASSWORD_NOT_REQUIRED_BODY).toEqual(fixtures.sessionPasswordNotRequired.body);
     expect(SESSION_EMAIL_LINK_INVALID_BODY).toEqual(fixtures.sessionEmailLinkInvalid.body);
+    expect(SESSION_CAPTCHA_FAILED_BODY).toEqual(fixtures.sessionPasswordRecoveryCaptchaFailed.body);
   });
 });
 
@@ -403,10 +405,16 @@ describe('POST /session/password (criteria 1 and 8)', () => {
   );
 });
 
-describe('POST /session/password-recovery (readings chosen 9 and 12)', () => {
-  it('answers password-recovery.default.json: 202 with no body and no cookie, passing the e-mail and the address', async () => {
+describe('POST /session/password-recovery (readings chosen 9, 12 and 13)', () => {
+  const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+  const RECOVERY = { email: 'a@example.com', captchaToken: TOKEN };
+
+  it('answers password-recovery.default.json: 202 with no body and no cookie, passing the e-mail, the token and the address', async () => {
     const sessions = doubles();
-    const response = await post(appWith(sessions), '/session/password-recovery').send({ email: ' Ana.Souza@Example.com ' });
+    const response = await post(appWith(sessions), '/session/password-recovery').send({
+      email: ' Ana.Souza@Example.com ',
+      captchaToken: TOKEN,
+    });
 
     expect(response.status).toBe(fixtures.sessionPasswordRecovery.status);
     expect(response.get('Cache-Control')).toBe(fixtures.sessionPasswordRecovery.headers['Cache-Control']);
@@ -414,39 +422,72 @@ describe('POST /session/password-recovery (readings chosen 9 and 12)', () => {
     expect(response.get('Set-Cookie')).toBeUndefined();
     expect(sessions.requestRecovery.mock.calls[0]?.[0]).toEqual({
       email: ' Ana.Souza@Example.com ',
+      captchaToken: TOKEN,
       client: { key: '127.0.0.1', forwarded: '127.0.0.1' },
     });
+  });
+
+  it('answers password-recovery.captcha-failed.json for a token Turnstile refuses (L-2)', async () => {
+    const sessions = doubles();
+    sessions.requestRecovery.mockResolvedValue({ kind: 'captcha-failed' });
+
+    const response = await post(appWith(sessions), '/session/password-recovery').send(RECOVERY);
+
+    expectErrorFixture(response, fixtures.sessionPasswordRecoveryCaptchaFailed);
+    expect(response.get('Set-Cookie')).toBeUndefined();
+  });
+
+  it('answers unavailable.json without a captcha secret, and when Turnstile or the lookup fails', async () => {
+    const sessions = doubles();
+    sessions.requestRecovery
+      .mockResolvedValueOnce({ kind: 'unavailable' })
+      .mockRejectedValueOnce(new Error('siteverify down'));
+
+    for (let i = 0; i < 2; i += 1) {
+      expectErrorFixture(
+        await post(appWith(sessions), '/session/password-recovery').send(RECOVERY),
+        fixtures.sessionUnavailable,
+      );
+    }
   });
 
   it('answers rate-limited.json with its Retry-After', async () => {
     const sessions = doubles();
     sessions.requestRecovery.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 900 });
 
-    const response = await post(appWith(sessions), '/session/password-recovery').send({ email: 'a@example.com' });
+    const response = await post(appWith(sessions), '/session/password-recovery').send(RECOVERY);
 
     expectErrorFixture(response, fixtures.sessionRateLimited);
     expect(response.get('Retry-After')).toBe('900');
   });
 
-  it('answers unavailable.json when the lookup fails', async () => {
+  it('accepts a token of 2048 characters', async () => {
     const sessions = doubles();
-    sessions.requestRecovery.mockRejectedValue(new Error('database down'));
 
-    expectErrorFixture(
-      await post(appWith(sessions), '/session/password-recovery').send({ email: 'a@example.com' }),
-      fixtures.sessionUnavailable,
-    );
+    await post(appWith(sessions), '/session/password-recovery')
+      .send({ email: 'a@b.c', captchaToken: 'x'.repeat(2_048) })
+      .expect(202);
   });
 
-  it.each([{}, { email: '' }, { email: '   ' }, { email: 7 }, { email: `${'a'.repeat(250)}@x.co` }, { email: 'a@b.c', extra: 1 }])(
-    'answers invalid-input.json for %j',
-    async (body) => {
-      const sessions = doubles();
+  it.each([
+    {},
+    { email: 'a@b.c' },
+    { captchaToken: TOKEN },
+    { email: '', captchaToken: TOKEN },
+    { email: '   ', captchaToken: TOKEN },
+    { email: 7, captchaToken: TOKEN },
+    { email: `${'a'.repeat(250)}@x.co`, captchaToken: TOKEN },
+    { email: 'a@b.c', captchaToken: '' },
+    { email: 'a@b.c', captchaToken: 'x'.repeat(2_049) },
+    { email: 'a@b.c', captchaToken: 7 },
+    { email: 'a@b.c', captchaToken: null },
+    { email: 'a@b.c', captchaToken: TOKEN, extra: 1 },
+  ])('answers invalid-input.json for %j', async (body) => {
+    const sessions = doubles();
 
-      expectErrorFixture(await post(appWith(sessions), '/session/password-recovery').send(body), fixtures.sessionInvalidInput);
-      expect(sessions.requestRecovery).not.toHaveBeenCalled();
-    },
-  );
+    expectErrorFixture(await post(appWith(sessions), '/session/password-recovery').send(body), fixtures.sessionInvalidInput);
+    expect(sessions.requestRecovery).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /session/email-link', () => {

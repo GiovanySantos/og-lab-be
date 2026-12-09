@@ -1,4 +1,11 @@
-import type { AuthMailer, MailAnswer, InviteAnswer, RecoveryTarget, RecoveryTargets } from './accounts.js';
+import {
+  generateUnseenPassword,
+  type AuthMailer,
+  type InviteAnswer,
+  type MailAnswer,
+  type RecoveryTarget,
+  type RecoveryTargets,
+} from './accounts.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { checkNewPassword, normalizePassword, type PasswordBlocklist } from './passwords.js';
 import {
@@ -17,6 +24,15 @@ export const SESSION_LIFETIME_MS = 7 * 86_400_000;
 export const GOTRUE_RETRY_AFTER_SECONDS = 60;
 /** The recovery e-mail is sent after the answer, under its own deadline. */
 export const RECOVERY_MAIL_DEADLINE_MS = 10_000;
+/**
+ * Every failed `POST /session` answers no sooner than this after it started
+ * (security review L-4, 2026-12-09). GoTrue skips bcrypt for an unknown
+ * e-mail, so without a floor a wrong password for an existing account would
+ * answer measurably later than any password for an unknown one. GoTrue's
+ * bcrypt (cost 10) takes well under 100 ms; 400 ms sits above it and above
+ * GoTrue's usual round trip, and the wait is a timer, never a busy loop.
+ */
+export const FAILED_SIGN_IN_FLOOR_MS = 400;
 
 /**
  * The refresh token's form (N14): 8 to 256 characters from `A-Z`, `a-z`,
@@ -58,6 +74,20 @@ export type RefreshAnswer =
   /** `refresh_token_already_used` (P9). */
   | { readonly kind: 'reused' }
   | { readonly kind: 'rate-limited' };
+
+/** Turnstile's answer to a token (security review L-2, 2026-12-09). */
+export type CaptchaAnswer = 'passed' | 'failed';
+
+/**
+ * Checks the captcha token of «Esqueci minha senha» against the provider,
+ * with the client's address. `failed` covers a token the provider rejects,
+ * an expired or reused one, and one issued for another hostname or action;
+ * a provider that cannot answer (down, timed out, anything unexpected) is
+ * thrown, so the route answers 503 (fail closed).
+ */
+export interface CaptchaVerifier {
+  verify(token: string, remoteAddress: string, deadline: Deadline): Promise<CaptchaAnswer>;
+}
 
 /** The two kinds of e-mailed link (contracts/session/v1, «E-mail links»). */
 export type EmailLinkType = 'invite' | 'recovery';
@@ -107,9 +137,10 @@ export interface SessionRegistry {
   open(userId: string, sessionId: string, remember: boolean, deadline: Deadline): Promise<AccessRead>;
   /**
    * Registers the session of a verified link as a browser session with a
-   * pending change that does not expire, ending the account's other
-   * sessions for a recovery; or deletes its GoTrue session and refuses
-   * (`session_open_from_link`).
+   * pending change that expires in 1 hour, the link's own lifetime, and that
+   * only this session may complete, ending the account's other sessions for
+   * a recovery; or deletes its GoTrue session and refuses
+   * (`session_open_from_link`, security review M-1).
    */
   openFromLink(userId: string, sessionId: string, type: EmailLinkType, deadline: Deadline): Promise<AccessRead>;
   /** Ends the registry row, if open, and deletes the GoTrue session (`session_end`). */
@@ -119,7 +150,8 @@ export interface SessionRegistry {
   /**
    * Clears the pending change and ends the account's other sessions (H2);
    * false, changing nothing, unless the account is active, its change is
-   * still pending and unexpired, and this session is open (M1).
+   * still pending and unexpired, this session is open (M1) and, for a change
+   * a link opened, this is the session the link opened (M-1).
    */
   passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<boolean>;
 }
@@ -171,6 +203,12 @@ export type SessionDependencies = {
   readonly registry: SessionRegistry;
   readonly mailer: AuthMailer;
   readonly targets: RecoveryTargets;
+  /** A uniform random whole number below `max`, from a CSPRNG (`crypto.randomInt`): the recovery link's unseen password (M-1). */
+  readonly randomInt: (max: number) => number;
+  /** `null` when `TURNSTILE_SECRET_KEY` is missing: «Esqueci minha senha» answers 503. */
+  readonly captcha: CaptchaVerifier | null;
+  /** The floor of a failed sign-in's answer time, `FAILED_SIGN_IN_FLOOR_MS` in production (L-4). */
+  readonly failedSignInFloorMs: number;
   /**
    * Runs work after the answer (readings chosen 9): `waitUntil` on Workers,
    * a detached promise on Node. The work handles its own failures.
@@ -209,12 +247,34 @@ export type PasswordOutcome =
   | { readonly kind: 'unavailable' }
   | RateLimited;
 
-export type RecoveryOutcome = { readonly kind: 'accepted' } | RateLimited;
+export type RecoveryOutcome =
+  | { readonly kind: 'accepted' }
+  /** Turnstile rejected the token, whatever the e-mail (L-2). */
+  | { readonly kind: 'captcha-failed' }
+  /** No captcha secret is configured (fail closed). */
+  | { readonly kind: 'unavailable' }
+  | RateLimited;
 
 export type EmailLinkOutcome =
   | { readonly kind: 'signed-in'; readonly session: IssuedSession }
   | { readonly kind: 'invalid-link' }
   | RateLimited;
+
+export type SignInInput = {
+  readonly email: string;
+  readonly password: string;
+  readonly remember: boolean;
+  readonly client: ClientAddress;
+  /** The refresh token of a cookie the browser already had, if one was accepted. */
+  readonly existingToken: string | null;
+};
+
+/** GoTrue refused the unseen password a recovery link puts in place: 503, the link's session ended. */
+export class PasswordReplacementError extends Error {
+  public constructor() {
+    super('GoTrue refused to replace the password of a recovery link.');
+  }
+}
 
 /** GoTrue returned a refresh token outside the cookie's form (N14). */
 export class RefreshTokenShapeError extends Error {
@@ -233,17 +293,30 @@ export class SessionService {
 
   public constructor(private readonly dependencies: SessionDependencies) {}
 
-  public async create(
-    input: {
-      readonly email: string;
-      readonly password: string;
-      readonly remember: boolean;
-      readonly client: ClientAddress;
-      /** The refresh token of a cookie the browser already had, if one was accepted. */
-      readonly existingToken: string | null;
-    },
-    deadline: Deadline,
-  ): Promise<CreateOutcome> {
+  /**
+   * Sign-in. Every answer but a session, a thrown failure included, waits
+   * until `failedSignInFloorMs` after the start, so its timing does not tell
+   * an existing account from an unknown e-mail (L-4).
+   */
+  public async create(input: SignInInput, deadline: Deadline): Promise<CreateOutcome> {
+    const startedAt: number = this.dependencies.clock.now();
+    let outcome: CreateOutcome;
+
+    try {
+      outcome = await this.signIn(input, deadline);
+    } catch (error) {
+      await this.padFailedSignIn(startedAt, deadline);
+      throw error;
+    }
+
+    if (outcome.kind !== 'signed-in') {
+      await this.padFailedSignIn(startedAt, deadline);
+    }
+
+    return outcome;
+  }
+
+  private async signIn(input: SignInInput, deadline: Deadline): Promise<CreateOutcome> {
     const { gateway, verifier, registry, limiters } = this.dependencies;
     const email: string = input.email.trim().toLowerCase();
     const failureKey = `${input.client.key}|${email}`;
@@ -495,24 +568,36 @@ export class SessionService {
   }
 
   /**
-   * «Esqueci minha senha» (readings chosen 9 and 12): the limits, counted
-   * whether or not an account has the e-mail, then the lookup, then the same
-   * answer for every account. The e-mail, a new invite to an account that
+   * «Esqueci minha senha» (readings chosen 9, 12 and 13): the limit per
+   * address, which also bounds the calls to Turnstile; then the captcha,
+   * before the e-mail's limit and the lookup, so a request without a fresh
+   * token from a person spends neither that e-mail's limit nor the e-mail
+   * budget (L-2); then the e-mail's limit, counted whether or not an account
+   * has the e-mail, then the lookup, then the same answer for every account. The e-mail, a new invite to an account that
    * never set a password or the recovery e-mail, is sent after the answer;
    * a 429 or a failure there is only logged. An inactive, banned or unknown
    * account gets nothing.
    */
   public async requestRecovery(
-    input: { readonly email: string; readonly client: ClientAddress },
+    input: { readonly email: string; readonly captchaToken: string; readonly client: ClientAddress },
     deadline: Deadline,
   ): Promise<RecoveryOutcome> {
-    const { limiters, targets, defer } = this.dependencies;
-    const email: string = input.email.trim().toLowerCase();
+    const { limiters, targets, defer, captcha } = this.dependencies;
     const perAddress: Admission = await limiters.recoveryPerAddress.take(input.client.key);
 
     if (!perAddress.admitted) {
       return limited(perAddress.retryAfterSeconds);
     }
+
+    if (captcha === null) {
+      return { kind: 'unavailable' };
+    }
+
+    if ((await captcha.verify(input.captchaToken, input.client.forwarded, deadline)) !== 'passed') {
+      return { kind: 'captcha-failed' };
+    }
+
+    const email: string = input.email.trim().toLowerCase();
 
     const perEmail: Admission = await limiters.recoveryPerEmail.take(email);
 
@@ -533,9 +618,12 @@ export class SessionService {
 
   /**
    * `POST /session/email-link`: the sign-in's limit per address, GoTrue's
-   * verify, then the registry, which opens a browser session with a pending
-   * change. Every bad link, and an account that cannot sign in, is one answer
-   * (readings chosen 10); a cookie the browser already had is replaced.
+   * verify, then, for a recovery link, a random password nobody sees in place
+   * of the old one, so whoever knows the old password can no longer sign in
+   * and complete the change (M-1, security review 2026-12-09); then the registry, which opens a browser
+   * session with a pending change. Every bad link, and an account that cannot
+   * sign in, is one answer (readings chosen 10); a cookie the browser already
+   * had is replaced.
    */
   public async openEmailLink(
     input: {
@@ -573,6 +661,17 @@ export class SessionService {
     let read: AccessRead;
 
     try {
+      // Before the registry: its open ends every other session, so one a
+      // sign-in with the old password opened meanwhile ends too.
+      if (input.type === 'recovery') {
+        const refusal: EmailLinkOutcome | null = await this.replaceLinkPassword(grant, deadline);
+
+        if (refusal !== null) {
+          await this.endOrphanSession(token, deadline);
+          return refusal;
+        }
+      }
+
       read = await registry.openFromLink(token.userId, token.sessionId, input.type, deadline);
     } catch (error) {
       await this.endOrphanSession(token, deadline);
@@ -610,6 +709,46 @@ export class SessionService {
       );
     } finally {
       deadline.stop();
+    }
+  }
+
+  /**
+   * Puts a random password nobody sees in place of the old one, as the link's
+   * own session (GoTrue's `PUT /user`), which keeps that session and ends
+   * every other one; the admin API would end the link's session too (P2b).
+   * `null` once it is done; a 429 or a session GoTrue no longer has is an
+   * answer, and any other refusal is thrown (503).
+   */
+  private async replaceLinkPassword(grant: Grant, deadline: Deadline): Promise<EmailLinkOutcome | null> {
+    const { gateway, randomInt } = this.dependencies;
+    const answer: PasswordUpdateAnswer = await gateway.updatePassword(
+      grant.accessToken,
+      generateUnseenPassword(randomInt),
+      deadline,
+    );
+
+    switch (answer.kind) {
+      case 'changed':
+        return null;
+      case 'rate-limited':
+        return limited(GOTRUE_RETRY_AFTER_SECONDS);
+      case 'session-gone':
+        return { kind: 'invalid-link' };
+      case 'refused':
+      case 'reauthentication-needed':
+        throw new PasswordReplacementError();
+    }
+  }
+
+  /** Waits, on the clock's timer, until the floor has passed since `startedAt`, never past the deadline. */
+  private async padFailedSignIn(startedAt: number, deadline: Deadline): Promise<void> {
+    const { clock, failedSignInFloorMs } = this.dependencies;
+    const waitMs: number = Math.min(failedSignInFloorMs - (clock.now() - startedAt), deadline.remainingMs());
+
+    if (waitMs > 0) {
+      await new Promise<void>((resolve) => {
+        clock.setTimer(waitMs, resolve);
+      });
     }
   }
 

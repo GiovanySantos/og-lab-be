@@ -213,6 +213,7 @@ NODE_ENV=development
 SUPABASE_URL=http://127.0.0.1:54321
 SUPABASE_SERVICE_ROLE_KEY=<a Secret key do passo 3.2>
 APP_ORIGIN=http://127.0.0.1:5173
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 ```
 
 | Variável | Valor local | Para que serve |
@@ -223,6 +224,7 @@ APP_ORIGIN=http://127.0.0.1:5173
 | `SUPABASE_SERVICE_ROLE_KEY` | a `Secret key` local (`sb_secret_…`) | A chave secreta do projeto, usada em toda chamada ao Supabase. Ela passa por cima do RLS e alcança a API de admin do GoTrue, por isso fica só no `.env` do backend. A chave `service_role` antiga (um JWT) e a chave publicável são recusadas. |
 | `APP_ORIGIN` | `http://127.0.0.1:5173` | A origem do frontend. Toda escrita de sessão e da Gestão precisa chegar com o `Origin` igual a ela. Em `development` aceita `http://127.0.0.1` com porta; fora dele, só `https`. |
 | `TRUST_PROXY` | vazia | Os proxies na frente do servidor: de 1 a 99 saltos, ou uma lista de CIDRs separados por vírgula. Em `development` fica desligado; fora dele é obrigatório (em produção, use os CIDRs dos proxies). |
+| `TURNSTILE_SECRET_KEY` | `1x0000000000000000000000000000000AA` | A chave secreta do widget do Cloudflare Turnstile, com que o «Esqueci minha senha» confere o captcha. O valor local é a chave de teste da Cloudflare que sempre aprova (em `development` só o `success` é conferido). Sem ela, só essa rota responde 503. Em produção é um secret do Worker; veja `docs/infra.md`, «Turnstile». |
 | `ZOOM_SDK_CLIENT_ID`, `ZOOM_SDK_CLIENT_SECRET` | vazias | O app Meeting SDK do Zoom, que assina a entrada na aula. |
 | `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID`, `ZOOM_S2S_CLIENT_SECRET` | vazias | O app Server-to-Server OAuth do Zoom (reuniões e inscritos). |
 | `ZOOM_REGISTRANT_ID_KEY` | vazia | A chave HMAC que transforma o id do usuário no e-mail pseudônimo do inscrito no Zoom: 64 ou mais caracteres hexadecimais minúsculos, por exemplo de `openssl rand -hex 32`. Trocar a chave deixa órfãos os inscritos já criados no Zoom. |

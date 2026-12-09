@@ -1,6 +1,6 @@
 # Session contract v1
 
-The contract between the app and og-lab-be for signing in, keeping the session, signing out, the forced password change, and the e-mailed invite and recovery links, from the «Session» and «Contracts» sections of `docs/specs/auth-layer.md` in og-lab-fe (removed once the work was done; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. The routes `POST /session/password-recovery` and `POST /session/email-link` came later, with «E-mail links» below (docs/decisions.md, 2026-12-08, «Invites and password recovery by e-mail»). The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
+The contract between the app and og-lab-be for signing in, keeping the session, signing out, the forced password change, and the e-mailed invite and recovery links, from the «Session» and «Contracts» sections of `docs/specs/auth-layer.md` in og-lab-fe (removed once the work was done; `git show 4ecd1a5:docs/specs/auth-layer.md`). It is committed before either side's code. The routes `POST /session/password-recovery` and `POST /session/email-link` came later, with «E-mail links» below (docs/decisions.md, 2026-12-08, «Invites and password recovery by e-mail»), and the recovery's captcha later still, with «The recovery captcha» below (docs/decisions.md, 2026-12-09, «A Turnstile captcha on «Esqueci minha senha»»). The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 
@@ -20,10 +20,10 @@ Every route is a `POST` under `/session`, on the app's own origin (the dev proxy
 | `POST /session/refresh` | `{}` | none |
 | `POST /session/logout` | `{}` | `Bearer <access token>` when the app has one |
 | `POST /session/password` | `{ "newPassword": string }` | `Bearer <access token>`, required |
-| `POST /session/password-recovery` | `{ "email": string }` | none |
+| `POST /session/password-recovery` | `{ "email": string, "captchaToken": string }` | none |
 | `POST /session/email-link` | `{ "tokenHash": string, "type": "invite" \| "recovery" }` | none |
 
-A body with a missing, extra or wrongly typed key, an `email` that is empty or longer than 254 characters after trimming, an empty `password` or `newPassword`, a `tokenHash` that is not 1 to 256 characters from `A-Z`, `a-z`, `0-9`, `_` and `-`, a `type` other than `invite` or `recovery`, malformed JSON, more than 8 kB, an unsupported charset, a `Content-Encoding` or a `Content-Length` the body does not match gets `invalid-input.json`.
+A body with a missing, extra or wrongly typed key, an `email` that is empty or longer than 254 characters after trimming, an empty `password` or `newPassword`, a `captchaToken` that is not 1 to 2048 characters, a `tokenHash` that is not 1 to 256 characters from `A-Z`, `a-z`, `0-9`, `_` and `-`, a `type` other than `invite` or `recovery`, malformed JSON, more than 8 kB, an unsupported charset, a `Content-Encoding` or a `Content-Length` the body does not match gets `invalid-input.json`.
 
 ## Responses
 
@@ -40,7 +40,8 @@ A body with a missing, extra or wrongly typed key, an `email` that is empty or l
 | `password.default.json` | 204 | The forced change succeeded. |
 | `password.weak.json` | 422 | The new password breaks the password rule: too short, too long, on the blocklist, the e-mail, its local part, the display name, «oglab» or «og lab», or refused by GoTrue (`same_password`, `weak_password`). |
 | `password.not-required.json` | 409 | The account has no pending change. |
-| `password-recovery.default.json` | 202 | Any well-formed request that passed the limits, whether or not an account has the e-mail (readings chosen 9). No body. |
+| `password-recovery.default.json` | 202 | Any well-formed request whose captcha passed and that passed the limits, whether or not an account has the e-mail (readings chosen 9). No body. |
+| `password-recovery.captcha-failed.json` | 400 | A well-formed request whose `captchaToken` Turnstile rejects: invalid, expired, already used, for another action or hostname. One body whatever the e-mail (readings chosen 13). |
 | `email-link.invite.json` | 200 | An unused, unexpired invite link: a browser-session cookie and a session whose `mustChangePassword` is true. |
 | `email-link.recovery.json` | 200 | The same for a recovery link. |
 | `email-link.invalid.json` | 401 | An expired, used, unknown or mistyped link, or one whose account is inactive, banned or gone: one body for all (readings chosen 10). The cookie is left as it was. |
@@ -48,7 +49,7 @@ A body with a missing, extra or wrongly typed key, an `email` that is empty or l
 | `invalid-input.json` | 400 | Any route: the request body above is refused. |
 | `forbidden.json` | 403 | Any route: the origin checks (E2) refused the request. |
 | `rate-limited.json` | 429 | Any route: one of E3's limits, or a GoTrue 429. Adds `Retry-After`. |
-| `unavailable.json` | 503 | Any route: GoTrue or the database down, timed out or answering anything unexpected, a missing configuration, a missing blocklist file, or an unexpected error. |
+| `unavailable.json` | 503 | Any route: GoTrue or the database down, timed out or answering anything unexpected, Turnstile's verification unreachable, timed out or answering anything unexpected, a missing configuration, a missing blocklist file, or an unexpected error. |
 
 Only the session routes accept a token whose account must change its password; they never answer `contracts/auth/v1/password-change-required.json`.
 
@@ -78,10 +79,18 @@ Supabase Auth sends the invite and recovery e-mails, through Resend, from `nao-r
 - **Who sends what.** `POST /admin/accounts` sends the invite (staff contract v1). `POST /admin/accounts/{id}/password-reset` and `POST /session/password-recovery` send the recovery e-mail to an account that has set a password, and a new invite (`type=invite`) to an account that never has, whose invite link expired or was lost (readings chosen 12). Either way the route answers exactly as above.
 - **The page never verifies on load.** `/definir-senha` reads `token_hash` and `type` once, removes them from the address bar with `history.replaceState` before anything else, keeps them only in memory, and shows a button. Only a click sends `POST /session/email-link`. A link scanner that fetches or even renders the URL therefore never burns the token. A reload after the address bar was cleaned shows the page's invalid-link state; the e-mail's link still works, since nothing was sent.
 - **The page's headers.** Hosting serves `/definir-senha` with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, like every other page, so the token stays out of caches and out of any `Referer`. The page loads nothing from another origin.
-- **Verification.** `POST /session/email-link` calls GoTrue's `verifyOtp` with the `token_hash` and `type` (`invite` or `recovery`). On success the account gets a pending change, as a temporary password gives, and the answer is a session like a sign-in without «Manter conectado»: a browser-session cookie that replaces any other, and a body whose `user.mustChangePassword` is true. The pending change a link opens does not expire with a temporary password's 7 days; it ends when the password is set. Until then every other route answers `contracts/auth/v1/password-change-required.json` to that account, exactly as for a temporary password.
+- **Verification.** `POST /session/email-link` calls GoTrue's `verifyOtp` with the `token_hash` and `type` (`invite` or `recovery`). On success the account gets a pending change, as a temporary password gives, and the answer is a session like a sign-in without «Manter conectado»: a browser-session cookie that replaces any other, and a body whose `user.mustChangePassword` is true. For a recovery link, og-lab-be replaces the account's password with one nobody sees before it answers, so the old password stops working. The pending change a link opens is bound to the session that link opened and lasts 1 hour from the moment the link was opened, not a temporary password's 7 days; it ends when the password is set. After that hour the refresh answers `refresh.no-session.json` and `POST /session/password` answers `contracts/auth/v1/unauthorized.json`, and the person asks for a new link. Until then every other route answers `contracts/auth/v1/password-change-required.json` to that account, exactly as for a temporary password.
 - **Setting the password.** The app then sends `POST /session/password` with that access token, unchanged: the same password rule (at least 15 code points, the blocklist, the e-mail, the name and «oglab»), the same `password.weak.json`, `password.not-required.json` and `password.default.json`.
 - **Other sessions end.** A verified `recovery` link ends every other session of the account before it answers, and every `password.default.json` ends every session of the account other than the one that set the password, whatever opened the pending change.
 - **Expiry.** A link works once, for 1 hour: Supabase Auth has one e-mail link lifetime for invites and recoveries alike, set to 3600 seconds in each project. A newer e-mail does not need to invalidate an older one, but GoTrue may. An invited person who misses the hour asks for a new link through «Esqueci minha senha», or an admin resends it with «Redefinir senha» (readings chosen 12).
+
+## The recovery captcha
+
+«Esqueci minha senha» carries a Cloudflare Turnstile token, so that knowing a member's e-mail is not enough to spend that e-mail's recovery limit or the e-mail budget (docs/decisions.md, 2026-12-09).
+
+- **The widget.** The app renders Turnstile only on `/esqueci-senha`, explicitly, with the action `password-recovery`, in managed mode. One widget covers both app hosts (`oglab.app.br` and `beta.oglab.app.br`), so both environments serve the same site key, which is public and reaches the page at runtime, never through the code or a `VITE_` variable, and og-lab-be holds the one secret key. The token is single-use: the app resets the widget after every answer and sends each token once.
+- **The check.** og-lab-be verifies `captchaToken` with Turnstile's `siteverify`, with its secret key (a secret of og-lab-be, never of the app) and the client's IP, and accepts it only when `success` is true, `action` is `password-recovery` and `hostname` is the environment's app host. The order is: the origin checks (E2), the request body, the per-IP limit, the captcha, the per-e-mail limit, then the account lookup. A token that fails the check never counts toward the e-mail's limit and sends nothing.
+- **The answers.** A refused token answers `password-recovery.captcha-failed.json`; `siteverify` unreachable, timed out or answering anything other than its documented body answers `unavailable.json`, never a 202, so the route fails closed.
 
 ## The cookie, compared by form
 
@@ -110,3 +119,4 @@ Where the spec leaves a choice, the contract takes the reading that fails closed
 10. **One error for every bad link.** `email-link.invalid.json` never says whether the link expired, was used, was never issued, has the other `type`, or belongs to an account that cannot sign in. The route is limited per IP with the sign-in's limit.
 11. **The e-mail routes keep E2.** Both new routes are writes under `/session` and keep every origin check above; a refused origin gets `forbidden.json` before the body is read.
 12. **Resending an invite is a reset.** An account that has never set a password (its invite was never used) gets a new invite from `POST /admin/accounts/{id}/password-reset` and from `POST /session/password-recovery`, never a recovery e-mail, so the person lands on the invite's words. No new route and no new answer: the same 202, the same E2 checks and the same limits (the admin limits for the reset), and for recovery the same silence about whether the account exists.
+13. **The captcha says nothing about the account.** `password-recovery.captcha-failed.json` is one body for every refused token, checked before the e-mail's limit and the account lookup, so it never depends on the e-mail. Its 400 is told apart from `invalid-input.json` by the body's `error`, which the app compares exactly.

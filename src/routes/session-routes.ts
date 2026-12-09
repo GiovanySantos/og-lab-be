@@ -16,6 +16,7 @@ import { clientAddressOf } from './client-address.js';
 import {
   PASSWORD_NOT_REQUIRED_BODY,
   PASSWORD_WEAK_BODY,
+  SESSION_CAPTCHA_FAILED_BODY,
   SESSION_EMAIL_LINK_INVALID_BODY,
   SESSION_FORBIDDEN_BODY,
   SESSION_INVALID_CREDENTIALS_BODY,
@@ -39,6 +40,8 @@ import {
 const MAX_EMAIL_LENGTH = 254;
 /** An e-mailed token hash: 1 to 256 characters from `A-Z`, `a-z`, `0-9`, `_` and `-` (session v1). */
 const TOKEN_HASH = /^[A-Za-z0-9_-]{1,256}$/;
+/** A Turnstile token: 1 to 2048 characters (session v1); Turnstile's own are at most 2048. */
+const MAX_CAPTCHA_TOKEN_LENGTH = 2_048;
 const EMAIL_LINK_TYPES: ReadonlySet<string> = new Set<EmailLinkType>(['invite', 'recovery']);
 
 type BodyRequest = Request<Record<string, string>, object, BodyValue>;
@@ -237,22 +240,39 @@ export function createSessionRouter(dependencies: SessionRouteDependencies): Rou
   });
 
   router.post('/session/password-recovery', async (request: BodyRequest, response: Response, next: NextFunction) => {
-    const email: string | null = wellFormedString(exactObject(request.body, ['email'])?.['email']);
+    const body = exactObject(request.body, ['email', 'captchaToken']);
+    const email: string | null = wellFormedString(body?.['email']);
+    const captchaToken: string | null = wellFormedString(body?.['captchaToken']);
 
-    if (email === null || email.trim() === '' || email.trim().length > MAX_EMAIL_LENGTH) {
+    if (
+      email === null ||
+      email.trim() === '' ||
+      email.trim().length > MAX_EMAIL_LENGTH ||
+      captchaToken === null ||
+      captchaToken === '' ||
+      captchaToken.length > MAX_CAPTCHA_TOKEN_LENGTH
+    ) {
       response.status(400).json(SESSION_INVALID_INPUT_BODY);
       return;
     }
 
     await withClient(request, response, next, dependencies, async (client, deadline) => {
-      const outcome: RecoveryOutcome = await sessions.requestRecovery({ email, client }, deadline);
+      const outcome: RecoveryOutcome = await sessions.requestRecovery({ email, captchaToken, client }, deadline);
 
-      if (outcome.kind === 'rate-limited') {
-        rateLimited(response, outcome.retryAfterSeconds);
-        return;
+      switch (outcome.kind) {
+        case 'accepted':
+          response.status(202).end();
+          return;
+        case 'captcha-failed':
+          response.status(400).json(SESSION_CAPTCHA_FAILED_BODY);
+          return;
+        case 'unavailable':
+          response.status(503).json(SESSION_UNAVAILABLE_BODY);
+          return;
+        case 'rate-limited':
+          rateLimited(response, outcome.retryAfterSeconds);
+          return;
       }
-
-      response.status(202).end();
     });
   });
 

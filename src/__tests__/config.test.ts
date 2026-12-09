@@ -5,6 +5,8 @@ import {
   SESSION_VARIABLES,
 } from '../config.js';
 
+/** Cloudflare's documented Turnstile test secret that always passes. */
+const TURNSTILE_TEST_SECRET = '1x0000000000000000000000000000000AA';
 /** 32 bytes as 64 lowercase hex characters, the shortest key accepted. */
 const REGISTRANT_ID_KEY = '0123456789abcdef'.repeat(4);
 
@@ -198,19 +200,39 @@ describe('readSessionConfiguration', () => {
     NODE_ENV: 'production',
     APP_ORIGIN: 'https://academia.example.com',
     TRUST_PROXY: '1',
+    TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET,
   };
 
-  it('names its two server-only variables', () => {
-    expect(SESSION_VARIABLES).toEqual(['APP_ORIGIN', 'TRUST_PROXY']);
+  it('names its three server-only variables', () => {
+    expect(SESSION_VARIABLES).toEqual(['APP_ORIGIN', 'TRUST_PROXY', 'TURNSTILE_SECRET_KEY']);
   });
 
-  it('reads an https origin and a hop count outside development', () => {
+  it('reads an https origin, a hop count and the Turnstile secret outside development', () => {
     expect(readSessionConfiguration(PRODUCTION)).toEqual({
       development: false,
       appOrigin: 'https://academia.example.com',
       trustProxy: 1,
+      turnstileSecretKey: TURNSTILE_TEST_SECRET,
       invalid: [],
     });
+  });
+
+  it.each(['', '   ', 'two words', 'x'.repeat(257), 'tab\there'])(
+    'refuses TURNSTILE_SECRET_KEY %j, naming it, while the other variables stand (L-2)',
+    (value) => {
+      const configuration = readSessionConfiguration({ ...PRODUCTION, TURNSTILE_SECRET_KEY: value });
+
+      expect(configuration.turnstileSecretKey).toBeNull();
+      expect(configuration.appOrigin).toBe('https://academia.example.com');
+      expect(configuration.invalid).toEqual(['TURNSTILE_SECRET_KEY']);
+    },
+  );
+
+  it('reads a trimmed Turnstile secret, in development too', () => {
+    expect(
+      readSessionConfiguration({ NODE_ENV: 'development', APP_ORIGIN: 'http://127.0.0.1:5173', TURNSTILE_SECRET_KEY: ' 0x4AAAAAAAfictitious\n' })
+        .turnstileSecretKey,
+    ).toBe('0x4AAAAAAAfictitious');
   });
 
   it.each([
@@ -241,6 +263,7 @@ describe('readSessionConfiguration', () => {
     (nodeEnv) => {
       const configuration = readSessionConfiguration({
         APP_ORIGIN: 'https://academia.example.com',
+        TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET,
         ...(nodeEnv === undefined ? {} : { NODE_ENV: nodeEnv }),
       });
 
@@ -256,11 +279,13 @@ describe('readSessionConfiguration', () => {
         NODE_ENV: 'development',
         APP_ORIGIN: 'http://127.0.0.1:5173',
         TRUST_PROXY: '3',
+        TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET,
       }),
     ).toEqual({
       development: true,
       appOrigin: 'http://127.0.0.1:5173',
       trustProxy: false,
+      turnstileSecretKey: TURNSTILE_TEST_SECRET,
       invalid: [],
     });
   });
@@ -283,19 +308,24 @@ describe('readSessionConfiguration', () => {
   it.each(['http://127.0.0.1', 'http://localhost:5173', 'http://127.0.0.1:5173/'])(
     'refuses APP_ORIGIN %s even in development',
     (value) => {
-      const configuration = readSessionConfiguration({ NODE_ENV: 'development', APP_ORIGIN: value });
+      const configuration = readSessionConfiguration({
+        NODE_ENV: 'development',
+        APP_ORIGIN: value,
+        TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET,
+      });
 
       expect(configuration.appOrigin).toBeNull();
       expect(configuration.invalid).toEqual(['APP_ORIGIN']);
     },
   );
 
-  it('names both variables, never a value, when both are missing', () => {
+  it('names every variable, never a value, when all are missing', () => {
     expect(readSessionConfiguration({})).toEqual({
       development: false,
       appOrigin: null,
       trustProxy: null,
-      invalid: ['APP_ORIGIN', 'TRUST_PROXY'],
+      turnstileSecretKey: null,
+      invalid: ['APP_ORIGIN', 'TURNSTILE_SECRET_KEY', 'TRUST_PROXY'],
     });
   });
 });

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { composeApplication } from '../composition.js';
 import { expectErrorFixture, fixtures } from './support/contracts.js';
-import { ADMIN_ROLE, FakeSupabase } from './support/fake-supabase.js';
+import { ADMIN_ROLE, FakeSupabase, TURNSTILE_PATH, TURNSTILE_TEST_SECRETS } from './support/fake-supabase.js';
 import { ManualClock } from './support/manual-clock.js';
 import { StandInServer } from './support/stand-in-server.js';
 import { createSigningKeys, type SigningKeys } from './support/supabase-tokens.js';
@@ -16,6 +16,8 @@ const COHORT = '5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50';
 const ADMIN_PASSWORD = 'a frase longa do admin de teste';
 const ANA_PASSWORD = 'a senha da ana para os testes';
 const NEW_PASSWORD = 'uma frase nova e bem longa da pessoa';
+/** The dummy token Cloudflare's Turnstile test site keys issue. */
+const CAPTCHA_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
 type App = ReturnType<typeof composeApplication>;
 
@@ -81,10 +83,14 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
         ZOOM_S2S_CLIENT_SECRET: 'test-s2s-client-secret',
         ZOOM_REGISTRANT_ID_KEY: '0f1e2d3c4b5a6978'.repeat(4),
         ZOOM_REGISTRANT_EMAIL_DOMAIN: 'registrants.example.com',
+        TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRETS.passes,
       },
       {
         fetch,
         clock,
+        turnstileUrl: `${standIn.origin}${TURNSTILE_PATH}`,
+        // The floor's own tests run on this clock in the session flow (L-4).
+        failedSignInFloorMs: 0,
         zoomUrls: { apiBaseUrl: 'http://127.0.0.1:9/v2', oauthTokenUrl: 'http://127.0.0.1:9/oauth/token' },
         defer: (work) => {
           deferred.push(work());
@@ -344,7 +350,54 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     await staff('put', `/admin/accounts/${carol}/roles`, token)
       .send({ roleIds: [ADMIN_ROLE, COHORT], expectedRoleIds: [ADMIN_ROLE] })
       .expect(200);
-    await staff('post', `/admin/accounts/${carol}/reactivate`, token).send({}).expect(200);
+  });
+
+  it('refuses to reactivate or rename another admin with 409 target-is-admin.json, before GoTrue (L-1, rename)', async () => {
+    const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+    const carol = '7d2e4b61-3c5a-4f8e-a1b9-0e6f2d4c8a13';
+
+    // As the operator leaves an admin they deactivated by direct SQL.
+    fake.addUser({
+      id: carol,
+      email: 'carol.admin@example.com',
+      password: ADMIN_PASSWORD,
+      displayName: 'Carol Admin',
+      roles: [ADMIN_ROLE],
+      status: { active: false },
+    });
+    const carolUser = fake.users.get(carol);
+
+    if (carolUser !== undefined) {
+      carolUser.banned = true;
+    }
+    fake.journal.length = 0;
+
+    expectErrorFixture(await staff('post', `/admin/accounts/${carol}/reactivate`, token).send({}), fixtures.adminTargetIsAdmin);
+    expectErrorFixture(
+      await staff('patch', `/admin/accounts/${carol}`, token).send({ displayName: 'Outra Pessoa' }),
+      fixtures.adminTargetIsAdmin,
+    );
+    expect(adminCalls()).toEqual(['POST /rest/v1/rpc/admin_get_account', 'POST /rest/v1/rpc/admin_get_account']);
+    expect(fake.users.get(carol)?.banned).toBe(true);
+    expect(fake.users.get(carol)?.displayName).toBe('Carol Admin');
+    expect(fake.status.get(carol)?.active).toBe(false);
+  });
+
+  it('answers not-found to reactivating an unknown id, before the unban (L-1)', async () => {
+    const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+
+    expectErrorFixture(
+      await staff('post', '/admin/accounts/0d9c8b7a-6f5e-4d3c-8b2a-1f0e9d8c7b6a/reactivate', token).send({}),
+      fixtures.adminNotFound,
+    );
+    expect(adminCalls()).toEqual(['POST /rest/v1/rpc/admin_get_account']);
+  });
+
+  it('lets an admin rename themself', async () => {
+    const { token } = await signIn('bruno.lima@example.com', ADMIN_PASSWORD);
+
+    await staff('patch', `/admin/accounts/${ADMIN}`, token).send({ displayName: 'Bruno L.' }).expect(200);
+    expect(fake.users.get(ADMIN)?.displayName).toBe('Bruno L.');
   });
 
   it('reads no target before the admin\'s own role change, which the database\'s last-admin rule keeps', async () => {
@@ -367,8 +420,10 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     await staff('post', `/admin/accounts/${ANA}/reactivate`, admin.token).send({}).expect(200);
 
     expect(adminCalls()).toEqual([
+      'POST /rest/v1/rpc/admin_get_account',
       `PUT /auth/v1/admin/users/${ANA}`,
       'POST /rest/v1/rpc/admin_set_active',
+      'POST /rest/v1/rpc/admin_get_account',
       `PUT /auth/v1/admin/users/${ANA}`,
       'POST /rest/v1/rpc/admin_set_active',
     ]);
@@ -498,7 +553,10 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     fake.addUser({ email: 'carla.mendes@example.com', password: 'x', status: { active: false } });
 
     for (const email of ['ana.souza@example.com', 'ninguem@example.com', 'carla.mendes@example.com']) {
-      const response = await session('/session/password-recovery').send({ email: ` ${email.toUpperCase()} ` });
+      const response = await session('/session/password-recovery').send({
+        email: ` ${email.toUpperCase()} `,
+        captchaToken: CAPTCHA_TOKEN,
+      });
 
       expect(response.status).toBe(202);
       expect(response.text).toBe('');
@@ -516,6 +574,115 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
     expect(link.status).toBe(200);
     expect(fake.registry.get(otherSession)?.endReason).toBe('password_reset');
     expect(fake.sessionsOf(ANA)).not.toContain(otherSession);
+  });
+
+  function recover(email: string, captchaToken: string = CAPTCHA_TOKEN): request.Test {
+    return session('/session/password-recovery').send({ email, captchaToken });
+  }
+
+  it('checks the captcha with siteverify, sending the secret, the token and the client address (L-2)', async () => {
+    await recover('ana.souza@example.com').expect(202);
+
+    const verified = standIn.requests.find(({ url }) => url === TURNSTILE_PATH);
+
+    expect(JSON.parse(verified?.body ?? '{}')).toEqual({
+      secret: TURNSTILE_TEST_SECRETS.passes,
+      response: CAPTCHA_TOKEN,
+      remoteip: '127.0.0.1',
+    });
+    expect(fake.journal.indexOf(`POST ${TURNSTILE_PATH}`)).toBeLessThan(
+      fake.journal.indexOf('POST /rest/v1/rpc/session_recovery_target'),
+    );
+    expect(logged.join('\n')).not.toContain(CAPTCHA_TOKEN);
+  });
+
+  it.each(['invalid-input-response', 'timeout-or-duplicate'])(
+    'answers captcha-failed.json to a token siteverify refuses (%s), with no lookup, no e-mail and no e-mail limit spent (L-2)',
+    async (code) => {
+      fake.override = (recorded, response) => {
+        if (recorded.url !== TURNSTILE_PATH) {
+          return false;
+        }
+
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ success: false, 'error-codes': [code] }));
+        return true;
+      };
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        expectErrorFixture(await recover('ana.souza@example.com'), fixtures.sessionPasswordRecoveryCaptchaFailed);
+      }
+
+      expect(fake.journal).not.toContain('POST /rest/v1/rpc/session_recovery_target');
+      fake.override = null;
+      // Six refused tokens spent nothing of the e-mail's 5 per hour.
+      await recover('ana.souza@example.com').expect(202);
+      await Promise.all(deferred);
+      expect(fake.mailbox.map(({ type }) => type)).toEqual(['recovery']);
+      expect(logged.join('\n')).not.toContain('ana.souza');
+    },
+  );
+
+  it('fails closed with unavailable.json when siteverify is down or answers anything unexpected (L-2)', async () => {
+    let status = 500;
+
+    fake.override = (recorded, response) => {
+      if (recorded.url !== TURNSTILE_PATH) {
+        return false;
+      }
+
+      response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ success: false, 'error-codes': ['internal-error'] }));
+      return true;
+    };
+
+    expectErrorFixture(await recover('ana.souza@example.com'), fixtures.sessionUnavailable);
+    status = 200;
+    expectErrorFixture(await recover('ana.souza@example.com'), fixtures.sessionUnavailable);
+    expect(fake.journal).not.toContain('POST /rest/v1/rpc/session_recovery_target');
+    expect(fake.mailbox).toEqual([]);
+  });
+
+  it('replaces the old password when a recovery link is opened, so it can neither sign in nor set a new one (M-1)', async () => {
+    await recover('ana.souza@example.com').expect(202);
+    await Promise.all(deferred);
+
+    const { type, tokenHash } = lastMail('ana.souza@example.com');
+    const link = await session('/session/email-link').send({ tokenHash, type });
+    const linkToken: string = /"accessToken":"([^"]+)"/.exec(link.text)?.[1] ?? '';
+
+    expect(link.status).toBe(200);
+    expect(fake.users.get(ANA)?.password).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789]{32}$/);
+    // The attacker who knew the old password gets nothing.
+    expect((await signIn('ana.souza@example.com', ANA_PASSWORD)).token).toBe('');
+    expect(fake.status.get(ANA)?.expiresAt).toBe(NOW + 3_600_000);
+    expect(fake.status.get(ANA)?.linkSession).toBe(fake.rowsOf(ANA).at(-1)?.sessionId);
+
+    await session('/session/password').set('Authorization', `Bearer ${linkToken}`).send({ newPassword: NEW_PASSWORD }).expect(204);
+    await session('/session').send({ email: 'ana.souza@example.com', password: NEW_PASSWORD, remember: false }).expect(200);
+    expect(fake.status.get(ANA)?.linkSession).toBeNull();
+  });
+
+  it('lets a link-opened change lapse after 1 hour, the link\'s lifetime (M-1)', async () => {
+    await recover('ana.souza@example.com').expect(202);
+    await Promise.all(deferred);
+
+    const { type, tokenHash } = lastMail('ana.souza@example.com');
+    const link = await session('/session/email-link').send({ tokenHash, type });
+    const cookie: string = /^oglab-rt-dev=([^;]*);/.exec(link.get('Set-Cookie')?.[0] ?? '')?.[1] ?? '';
+
+    clock.skip(3_600_000 - 1_000);
+    const refreshed = await session('/session/refresh').set('Cookie', `oglab-rt-dev=${cookie}`).send({});
+
+    expect(refreshed.status).toBe(200);
+    clock.skip(1_000);
+
+    // GoTrue still rotates the token; the database closes the session (an expired pending change).
+    expectErrorFixture(
+      await session('/session/refresh')
+        .set('Cookie', `oglab-rt-dev=${/^oglab-rt-dev=([^;]*);/.exec(refreshed.get('Set-Cookie')?.[0] ?? '')?.[1] ?? ''}`)
+        .send({}),
+      fixtures.sessionRefreshNoSession,
+    );
+    expect(fake.status.get(ANA)?.mustChange).toBe(true);
   });
 
   it('applies a role change to the very next list, with no new token, and hides restricted classes (criteria 31 and 33)', async () => {

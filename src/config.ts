@@ -16,8 +16,12 @@ export const LIVE_CLASS_VARIABLES = [
   'ZOOM_REGISTRANT_EMAIL_DOMAIN',
 ] as const;
 
-/** The session and staff routes' own variables (auth layer spec, «Config»). */
-export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY'] as const;
+/**
+ * The session and staff routes' own variables (auth layer spec, «Config»),
+ * and the Turnstile secret of «Esqueci minha senha» (security review L-2),
+ * shared by both environments: one widget covers both hostnames.
+ */
+export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY', 'TURNSTILE_SECRET_KEY'] as const;
 
 /**
  * The environments one backend serves (2026-12-07): the frontend Worker of
@@ -79,6 +83,12 @@ export type SessionConfiguration = {
    * invalid anywhere else, so the session and staff routes answer 503.
    */
   readonly trustProxy: TrustProxy | false | null;
+  /**
+   * `TURNSTILE_SECRET_KEY`, the Turnstile widget's secret; `null` when
+   * missing, so «Esqueci minha senha» answers 503 (fail closed) while the
+   * other session routes keep working.
+   */
+  readonly turnstileSecretKey: string | null;
   readonly invalid: readonly SessionVariable[];
 };
 
@@ -98,6 +108,8 @@ const SECRET_KEY = /^sb_secret_\S+$/;
 /** 1 to 99 hops: 0 would trust no proxy and silently key every limit by the proxy's address (L2). */
 const HOP_COUNT = /^[1-9][0-9]?$/;
 const CIDR = /^([0-9A-Fa-f:.]+)\/([0-9]{1,3})$/;
+/** A Turnstile secret: printable, no whitespace (`0x4AAA…`, or a `1x0000…AA` test key). */
+const TURNSTILE_SECRET = /^[\x21-\x7e]{1,256}$/;
 
 function reader<Name extends string>(
   environment: NodeJS.ProcessEnv,
@@ -172,9 +184,10 @@ export function readSessionConfiguration(environment: NodeJS.ProcessEnv): Sessio
   const development: boolean = environment['NODE_ENV'] === 'development';
   const read = reader(environment, invalid);
   const appOrigin = read('APP_ORIGIN', (value) => isAppOrigin(value, development));
+  const turnstileSecretKey = read('TURNSTILE_SECRET_KEY', (value) => TURNSTILE_SECRET.test(value));
 
   if (development) {
-    return { development, appOrigin, trustProxy: false, invalid };
+    return { development, appOrigin, trustProxy: false, turnstileSecretKey, invalid };
   }
 
   const trustProxy = read('TRUST_PROXY', (value) => parseTrustProxy(value) !== null);
@@ -183,6 +196,7 @@ export function readSessionConfiguration(environment: NodeJS.ProcessEnv): Sessio
     development,
     appOrigin,
     trustProxy: trustProxy === null ? null : parseTrustProxy(trustProxy),
+    turnstileSecretKey,
     invalid,
   };
 }

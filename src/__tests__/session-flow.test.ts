@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { inProcessLimiters } from '../clients/in-process-limiters.js';
 import { composeApplication, type Infrastructure } from '../composition.js';
+import { FAILED_SIGN_IN_FLOOR_MS } from '../domain/sessions.js';
 import { expectErrorFixture, fixtures } from './support/contracts.js';
 import { ADMIN_ROLE, FakeSupabase } from './support/fake-supabase.js';
 import { ManualClock } from './support/manual-clock.js';
@@ -67,7 +68,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
         APP_ORIGIN,
         ...environment,
       },
-      { fetch, clock, ...infrastructure },
+      // A failed sign-in waits on this clock (L-4); only the floor's own test keeps it.
+      { fetch, clock, failedSignInFloorMs: 0, ...infrastructure },
     );
   }
 
@@ -269,6 +271,38 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expect(fake.sessionsOf(ANA)).toEqual([]);
       expect(fake.rowsOf(ANA)).toEqual([]);
     });
+  });
+
+  it('answers every failed sign-in no sooner than 400 ms after it started, an unknown e-mail and a wrong password alike (L-4)', async () => {
+    const composed = app({}, { failedSignInFloorMs: FAILED_SIGN_IN_FLOOR_MS });
+
+    for (const body of [{ email: 'ninguem@example.com' }, { password: 'not the password at all' }]) {
+      const pending = signIn(composed, body).then((response) => response);
+      let answered = false;
+
+      void pending.then(() => {
+        answered = true;
+      });
+      // Let the request reach GoTrue and come back; the floor's timer then waits on the clock.
+      for (let round = 0; round < 50 && fake.journal.filter((call) => call === 'POST /auth/v1/token').length === 0; round += 1) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 5);
+        });
+      }
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 50);
+      });
+
+      expect(answered).toBe(false);
+      await clock.advance(399);
+      expect(answered).toBe(false);
+      await clock.advance(1);
+      expectErrorFixture(await pending, fixtures.sessionCreateInvalidCredentials);
+      fake.journal.length = 0;
+    }
+
+    // A sign-in that succeeds waits for nothing.
+    await signIn(composed).expect(200);
   });
 
   it('ends a deactivated account\'s session at its next refresh (criterion 5)', async () => {

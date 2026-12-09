@@ -510,15 +510,29 @@ describe('AccountAdministration accounts', () => {
     expect(s.store.setActive).toHaveBeenCalledTimes(1);
   });
 
-  it('reactivates: the unban first, then the database', async () => {
+  it('reactivates: the database check first, then the unban, then the database (L-1)', async () => {
     const s = subject();
     const deadline = fixedDeadline();
 
     await s.administration.reactivate(ADMIN, TARGET, deadline);
 
+    expect(s.store.getAccount).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+    expect(s.store.getAccount.mock.invocationCallOrder[0]).toBeLessThan(s.directory.unban.mock.invocationCallOrder[0] ?? 0);
     expect(s.directory.unban).toHaveBeenCalledWith(TARGET, deadline);
     expect(s.store.setActive).toHaveBeenCalledWith(ADMIN.id, TARGET, true, deadline);
     expect(s.directory.unban.mock.invocationCallOrder[0]).toBeLessThan(s.store.setActive.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it('answers not-found to an id the database does not know, before GoTrue (L-1)', async () => {
+    const s = subject();
+    s.store.getAccount.mockRejectedValue(new AccessRefusedError('not-found'));
+
+    await expect(s.administration.reactivate(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
+    expect(s.directory.unban).not.toHaveBeenCalled();
+    expect(s.store.setActive).not.toHaveBeenCalled();
   });
 
   it('answers not-found to a reactivation GoTrue does not know, before the database', async () => {
@@ -663,6 +677,57 @@ describe('AccountAdministration accounts', () => {
       expect(s.store.getAccount).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
       expect(s.store.setActive).not.toHaveBeenCalled();
       expect(s.directory.ban).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reactivate another admin, before the unban (L-1)', async () => {
+      const s = subject();
+      s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
+
+      await expect(s.administration.reactivate(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      expect(s.directory.unban).not.toHaveBeenCalled();
+      expect(s.store.setActive).not.toHaveBeenCalled();
+    });
+
+    it('reads no target to reactivate the admin\'s own account', async () => {
+      const s = subject();
+
+      await s.administration.reactivate(ADMIN, ADMIN.id, fixedDeadline());
+
+      expect(s.store.getAccount).not.toHaveBeenCalled();
+      expect(s.directory.unban).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses to rename another admin, before GoTrue, and lets an admin rename themself', async () => {
+      const s = subject();
+      s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
+
+      await expect(s.administration.renameAccount(ADMIN, TARGET, 'Outro Nome', fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      expect(s.directory.rename).not.toHaveBeenCalled();
+      expect(s.store.recordRename).not.toHaveBeenCalled();
+
+      s.store.getAccount.mockResolvedValue({ ...OTHER_ADMIN, id: ADMIN.id });
+
+      await expect(s.administration.renameAccount(ADMIN, ADMIN.id, 'Outro Nome', fixedDeadline())).resolves.toMatchObject({
+        kind: 'done',
+      });
+      expect(s.directory.rename).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes on the database\'s own target-is-admin on a rename', async () => {
+      const s = subject();
+      s.store.recordRename.mockRejectedValue(new AccessRefusedError('target-is-admin'));
+
+      await expect(s.administration.renameAccount(ADMIN, TARGET, 'Ana Lima', fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      expect(s.store.recordRename).toHaveBeenCalledTimes(1);
     });
 
     it('refuses to reset another admin\'s password, before any write or e-mail', async () => {

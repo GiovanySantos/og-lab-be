@@ -127,6 +127,7 @@ describe('migration privileges', () => {
       '20261208140200_extend_access_audit_and_session_reasons.sql',
       '20261208140300_create_access_rule_functions.sql',
       '20261208150000_create_email_link_functions.sql',
+      '20261209120000_harden_recovery_links_and_admin_actions.sql',
     ]);
   });
 
@@ -266,6 +267,85 @@ describe('migration privileges', () => {
     ]);
   });
 
+  describe('20261209120000 (security review 2026-12-09)', () => {
+    const NAME = '20261209120000_harden_recovery_links_and_admin_actions.sql';
+    const bodyOf = (name: string): string =>
+      migration(NAME)
+        .split('create or replace function ')
+        .slice(1)
+        .find((body) => body.startsWith(`public.${name}(`)) ?? '';
+
+    it('replaces four functions with their signatures and pins their privileges', () => {
+      const functions = [
+        'session_open_from_link(uuid, uuid, text)',
+        'account_password_changed(uuid, uuid)',
+        'admin_set_active(uuid, uuid, boolean)',
+        'admin_record_rename(uuid, uuid, text, text)',
+      ];
+
+      expect(
+        migration(NAME)
+          .split('create or replace function ')
+          .slice(1)
+          .map((body) => body.slice(0, body.indexOf('('))),
+      ).toEqual(functions.map((signature) => `public.${signature.slice(0, signature.indexOf('('))}`));
+      expect(privilegeLines(NAME)).toEqual([
+        ...functions.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+        ...functions.map((signature) => `grant execute on function public.${signature} to service_role;`),
+      ]);
+    });
+
+    it('only adds: one nullable column, no drop, rename or type change', () => {
+      const sql = migration(NAME).split('\n').filter((line) => !line.startsWith('--')).join('\n');
+
+      expect(sql).toContain('alter table public.account_status\n  add column link_session_id uuid;');
+      expect(sql).not.toMatch(/\b(drop|rename|alter column)\b/i);
+    });
+
+    it('gives a link-opened change 1 hour, bound to the link\'s session (M-1)', () => {
+      const open = bodyOf('session_open_from_link');
+
+      expect(open).toContain("temporary_password_expires_at = now() + interval '1 hour'");
+      expect(open).toContain('link_session_id = p_session');
+      expect(open).not.toContain("'infinity'");
+      expect(migration(NAME)).toContain(
+        "where must_change_password\n  and temporary_password_expires_at = 'infinity';",
+      );
+    });
+
+    it('completes a link-opened change only from its session, and clears the binding (M-1)', () => {
+      const changed = bodyOf('account_password_changed');
+
+      expect(changed).toContain('or (v_status.link_session_id is not null and v_status.link_session_id <> p_session)');
+      expect(changed).toContain('link_session_id = null');
+    });
+
+    it('refuses another admin in both directions of admin_set_active, before any write (L-1)', () => {
+      const body = bodyOf('admin_set_active');
+      const refusal = body.indexOf("errcode = 'OGA10'");
+
+      expect(refusal).toBeGreaterThan(body.indexOf("errcode = 'OGA03'"));
+      expect(refusal).toBeLessThan(body.indexOf('if not p_active then'));
+      expect(refusal).toBeLessThan(body.indexOf('insert into'));
+    });
+
+    it('writes registered false for an account with no row and true for one with a row', () => {
+      const body = bodyOf('admin_set_active');
+      const unregistered = body.slice(body.indexOf('elsif not v_registered then'), body.indexOf('elsif not v_status.is_active'));
+      const registered = body.slice(body.indexOf('elsif not v_status.is_active'));
+
+      expect(unregistered).toContain("jsonb_build_object('registered', false)");
+      expect(registered).toContain("jsonb_build_object('registered', true)");
+    });
+
+    it('refuses renaming another admin before the audit row (rename)', () => {
+      const body = bodyOf('admin_record_rename');
+
+      expect(body).toContain("using errcode = 'OGA10'");
+      expect(body.indexOf("errcode = 'OGA10'")).toBeLessThan(body.indexOf('insert into'));
+    });
+  });
+
   it('refuses another admin as the target with OGA10 in each replaced function (L-3)', () => {
     const bodies: string[] = migration('20261208120100_refuse_actions_on_other_admins.sql')
       .split('create or replace function ')
@@ -310,6 +390,7 @@ describe('migration privileges', () => {
     '20261208120000_count_only_usable_admins.sql',
     '20261208120100_refuse_actions_on_other_admins.sql',
     '20261208140300_create_access_rule_functions.sql',
+    '20261209120000_harden_recovery_links_and_admin_actions.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -318,7 +399,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }

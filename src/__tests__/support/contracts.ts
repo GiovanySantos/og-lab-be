@@ -47,6 +47,7 @@ import sessionInvalidInput from '../../../contracts/session/v1/invalid-input.jso
 import sessionLogout from '../../../contracts/session/v1/logout.default.json';
 import sessionPasswordDefault from '../../../contracts/session/v1/password.default.json';
 import sessionPasswordNotRequired from '../../../contracts/session/v1/password.not-required.json';
+import sessionPasswordRecoveryCaptchaFailed from '../../../contracts/session/v1/password-recovery.captcha-failed.json';
 import sessionPasswordRecovery from '../../../contracts/session/v1/password-recovery.default.json';
 import sessionPasswordWeak from '../../../contracts/session/v1/password.weak.json';
 import sessionRateLimited from '../../../contracts/session/v1/rate-limited.json';
@@ -55,7 +56,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (session and staff v1 as of 6320de8); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea); only tests import them. */
 export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
@@ -81,6 +82,7 @@ export const fixtures = {
   sessionPasswordDefault,
   sessionPasswordNotRequired,
   sessionPasswordRecovery,
+  sessionPasswordRecoveryCaptchaFailed,
   sessionPasswordWeak,
   sessionRateLimited,
   sessionRefreshDefault,

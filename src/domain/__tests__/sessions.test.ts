@@ -1,18 +1,23 @@
 import { openRead } from '../../__tests__/support/authentication.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
-import type { InviteAnswer, MailAnswer, RecoveryTarget } from '../accounts.js';
+import { UNSEEN_PASSWORD_ALPHABET, type InviteAnswer, type MailAnswer, type RecoveryTarget } from '../accounts.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
 import type { PasswordBlocklist } from '../passwords.js';
 import {
+  FAILED_SIGN_IN_FLOOR_MS,
   GOTRUE_RETRY_AFTER_SECONDS,
   isRefreshTokenShape,
+  PasswordReplacementError,
   RECOVERY_MAIL_DEADLINE_MS,
   RefreshTokenShapeError,
   SESSION_LIFETIME_MS,
   SessionService,
   type AuthGateway,
+  type CaptchaAnswer,
+  type CaptchaVerifier,
   type ClientAddress,
+  type CreateOutcome,
   type EmailLinkAnswer,
   type EmailLinkType,
   type Grant,
@@ -85,6 +90,9 @@ function subject(context: AccessContext = STUDENT) {
   const recoveryTarget = jest.fn<Promise<RecoveryTarget | null>, [string, Deadline]>(() =>
     Promise.resolve({ eligible: true, invitePending: false }),
   );
+  const verifyCaptcha = jest.fn<Promise<CaptchaAnswer>, [string, string, Deadline]>(() => Promise.resolve('passed'));
+  let captcha: CaptchaVerifier | null = { verify: verifyCaptcha };
+  let failedSignInFloorMs = 0;
   const deferred: Array<() => Promise<void>> = [];
   const defer = jest.fn<undefined, [() => Promise<void>]>((work) => {
     deferred.push(work);
@@ -111,6 +119,9 @@ function subject(context: AccessContext = STUDENT) {
       registry,
       mailer: { invite, sendRecovery },
       targets: { recoveryTarget },
+      randomInt: () => 0,
+      captcha,
+      failedSignInFloorMs,
       defer,
       clock,
       limiters,
@@ -135,6 +146,7 @@ function subject(context: AccessContext = STUDENT) {
     invite,
     sendRecovery,
     recoveryTarget,
+    verifyCaptcha,
     defer,
     deferred,
     log,
@@ -142,6 +154,12 @@ function subject(context: AccessContext = STUDENT) {
     service,
     withoutBlocklist: () => {
       blocklist = null;
+    },
+    withoutCaptcha: () => {
+      captcha = null;
+    },
+    withFloor: (floorMs: number) => {
+      failedSignInFloorMs = floorMs;
     },
   };
 }
@@ -390,6 +408,109 @@ describe('SessionService.create', () => {
     await s.service().create({ ...SIGN_IN, existingToken: 'rt0000000001' }, fixedDeadline());
 
     expect(s.log.mock.calls).toEqual([["[session] ending the replaced cookie's session failed: NonError"]]);
+  });
+});
+
+describe('SessionService.create: the failed sign-in floor (L-4)', () => {
+  /** Resolves to whether the promise settled, without waiting for it. */
+  async function settled(promise: Promise<CreateOutcome>): Promise<boolean> {
+    let done = false;
+
+    promise.then(
+      () => {
+        done = true;
+      },
+      () => {
+        done = true;
+      },
+    );
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+
+    return done;
+  }
+
+  it('is 400 ms in production', () => {
+    expect(FAILED_SIGN_IN_FLOOR_MS).toBe(400);
+  });
+
+  it.each<[string, SignInAnswer]>([
+    ['a wrong password', { kind: 'refused' }],
+    ['GoTrue\'s validation_failed', { kind: 'invalid-input' }],
+    ['GoTrue\'s 429', { kind: 'rate-limited' }],
+  ])('answers %s no sooner than the floor after the start', async (_case, answer) => {
+    const s = subject();
+    s.withFloor(FAILED_SIGN_IN_FLOOR_MS);
+    s.signIn.mockResolvedValue(answer);
+
+    const outcome = s.service().create(SIGN_IN, fixedDeadline());
+
+    await s.clock.advance(FAILED_SIGN_IN_FLOOR_MS - 1);
+    expect(await settled(outcome)).toBe(false);
+    await s.clock.advance(1);
+    expect(await settled(outcome)).toBe(true);
+    await expect(outcome).resolves.not.toHaveProperty('kind', 'signed-in');
+  });
+
+  it('pads only what is left: a slow GoTrue answer that already took the floor waits no more', async () => {
+    const s = subject();
+    s.withFloor(FAILED_SIGN_IN_FLOOR_MS);
+    s.signIn.mockImplementation(() => {
+      s.clock.skip(150);
+      return Promise.resolve({ kind: 'refused' });
+    });
+
+    const outcome = s.service().create(SIGN_IN, fixedDeadline());
+
+    // GoTrue's answer took 150 ms of the clock.
+    expect(await settled(outcome)).toBe(false);
+    await s.clock.advance(FAILED_SIGN_IN_FLOOR_MS - 150 - 1);
+    expect(await settled(outcome)).toBe(false);
+    await s.clock.advance(1);
+    await expect(outcome).resolves.toEqual({ kind: 'invalid-credentials' });
+
+    s.signIn.mockImplementation(() => {
+      s.clock.skip(FAILED_SIGN_IN_FLOOR_MS + 50);
+      return Promise.resolve({ kind: 'refused' });
+    });
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toEqual({ kind: 'invalid-credentials' });
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+
+  it('pads a limiter refusal and a thrown failure too, and never a sign-in', async () => {
+    const s = subject();
+    s.withFloor(FAILED_SIGN_IN_FLOOR_MS);
+
+    await expect(s.service().create(SIGN_IN, fixedDeadline())).resolves.toMatchObject({ kind: 'signed-in' });
+    expect(s.clock.pendingTimers()).toBe(0);
+
+    s.limiters.signInPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 9 };
+    const refused = s.service().create(SIGN_IN, fixedDeadline());
+
+    expect(await settled(refused)).toBe(false);
+    await s.clock.advance(FAILED_SIGN_IN_FLOOR_MS);
+    await expect(refused).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 9 });
+
+    s.limiters.signInPerAddress.refuseWith = null;
+    s.signIn.mockRejectedValue(NOT_AN_ERROR);
+    const failed = s.service().create(SIGN_IN, fixedDeadline());
+
+    expect(await settled(failed)).toBe(false);
+    await s.clock.advance(FAILED_SIGN_IN_FLOOR_MS);
+    await expect(failed).rejects.toBe(NOT_AN_ERROR);
+  });
+
+  it('never waits past the request deadline', async () => {
+    const s = subject();
+    s.withFloor(FAILED_SIGN_IN_FLOOR_MS);
+    s.signIn.mockResolvedValue({ kind: 'refused' });
+
+    const outcome = s.service().create(SIGN_IN, fixedDeadline(100));
+
+    await s.clock.advance(100);
+    await expect(outcome).resolves.toEqual({ kind: 'invalid-credentials' });
   });
 });
 
@@ -774,7 +895,56 @@ describe('SessionService.changePassword', () => {
 });
 
 describe('SessionService.requestRecovery (readings chosen 9 and 12)', () => {
-  const REQUEST = { email: '  Ana@Example.COM ', client: CLIENT };
+  const REQUEST = { email: '  Ana@Example.COM ', captchaToken: 'XXXX.DUMMY.TOKEN.XXXX', client: CLIENT };
+
+  it('verifies the captcha with the client address after the address limit, before the e-mail limit and the lookup (L-2)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.verifyCaptcha.mockImplementation(() => {
+      expect(s.limiters.recoveryPerAddress.taken).toEqual(['203.0.113.7']);
+      expect(s.limiters.recoveryPerEmail.taken).toEqual([]);
+      expect(s.recoveryTarget).not.toHaveBeenCalled();
+      return Promise.resolve('passed');
+    });
+
+    await expect(s.service().requestRecovery(REQUEST, deadline)).resolves.toEqual({ kind: 'accepted' });
+    expect(s.verifyCaptcha).toHaveBeenCalledWith('XXXX.DUMMY.TOKEN.XXXX', '203.0.113.7', deadline);
+  });
+
+  it('answers captcha-failed for a rejected token, spending no e-mail limit and looking nothing up', async () => {
+    const s = subject();
+    s.verifyCaptcha.mockResolvedValue('failed');
+
+    await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).resolves.toEqual({ kind: 'captcha-failed' });
+    expect(s.limiters.recoveryPerEmail.taken).toEqual([]);
+    expect(s.recoveryTarget).not.toHaveBeenCalled();
+    expect(s.defer).not.toHaveBeenCalled();
+  });
+
+  it('passes a verifier that cannot answer on, so the route answers 503 (fail closed)', async () => {
+    const s = subject();
+    s.verifyCaptcha.mockRejectedValue(NOT_AN_ERROR);
+
+    await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).rejects.toBe(NOT_AN_ERROR);
+    expect(s.limiters.recoveryPerEmail.taken).toEqual([]);
+  });
+
+  it('answers unavailable without a captcha secret, before the e-mail limit', async () => {
+    const s = subject();
+    s.withoutCaptcha();
+
+    await expect(s.service().requestRecovery(REQUEST, fixedDeadline())).resolves.toEqual({ kind: 'unavailable' });
+    expect(s.limiters.recoveryPerEmail.taken).toEqual([]);
+  });
+
+  it('refuses past the address limit before calling Turnstile', async () => {
+    const s = subject();
+    s.limiters.recoveryPerAddress.refuseWith = { admitted: false, retryAfterSeconds: 42 };
+
+    await s.service().requestRecovery(REQUEST, fixedDeadline());
+
+    expect(s.verifyCaptcha).not.toHaveBeenCalled();
+  });
 
   it('counts the address and the trimmed, lower-cased e-mail, looks the account up, and sends after the answer', async () => {
     const s = subject();
@@ -919,6 +1089,58 @@ describe('SessionService.openEmailLink', () => {
     expect(s.verifyEmailLink).toHaveBeenCalledWith('pkce_abc-123', 'invite', CLIENT, deadline);
     expect(s.openFromLink).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, 'invite', deadline);
     expect(s.endByRefreshToken).not.toHaveBeenCalled();
+    expect(s.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it('replaces the password of a recovery link with an unseen one, as the link\'s session, before the registry opens it (M-1)', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.openFromLink.mockImplementation(() => {
+      expect(s.updatePassword).toHaveBeenCalledTimes(1);
+      return Promise.resolve(openRead(PENDING, s.clock));
+    });
+
+    await expect(s.service().openEmailLink({ ...LINK, type: 'recovery' }, deadline)).resolves.toMatchObject({
+      kind: 'signed-in',
+    });
+    expect(s.updatePassword).toHaveBeenCalledWith('access-1', UNSEEN_PASSWORD_ALPHABET.charAt(0).repeat(32), deadline);
+  });
+
+  it.each<[string, PasswordUpdateAnswer, object]>([
+    ['a 429', { kind: 'rate-limited' }, { kind: 'rate-limited', retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS }],
+    ['a session GoTrue no longer has', { kind: 'session-gone' }, { kind: 'invalid-link' }],
+  ])('answers %s on replacing the password, ending the link\'s session, before the registry (M-1)', async (_case, answer, outcome) => {
+    const s = subject();
+    s.updatePassword.mockResolvedValueOnce(answer);
+
+    await expect(s.service().openEmailLink({ ...LINK, type: 'recovery' }, fixedDeadline())).resolves.toEqual(outcome);
+    expect(s.openFromLink).not.toHaveBeenCalled();
+    expect(s.end).toHaveBeenCalledTimes(1);
+    expect(s.end.mock.calls[0]?.slice(0, 3)).toEqual([STUDENT.id, STUDENT.sessionId, 'expired']);
+  });
+
+  it.each<PasswordUpdateAnswer>([{ kind: 'refused' }, { kind: 'reauthentication-needed' }])(
+    'throws when GoTrue refuses the unseen password (%p), ending the link\'s session once (M-1)',
+    async (answer) => {
+      const s = subject();
+      s.updatePassword.mockResolvedValueOnce(answer);
+
+      await expect(s.service().openEmailLink({ ...LINK, type: 'recovery' }, fixedDeadline())).rejects.toBeInstanceOf(
+        PasswordReplacementError,
+      );
+      expect(s.openFromLink).not.toHaveBeenCalled();
+      expect(s.end).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('ends the link\'s session when replacing the password fails, and passes the failure on (M-1)', async () => {
+    const s = subject();
+    const failure = new Error('GoTrue down');
+    s.updatePassword.mockRejectedValueOnce(failure);
+
+    await expect(s.service().openEmailLink({ ...LINK, type: 'recovery' }, fixedDeadline())).rejects.toBe(failure);
+    expect(s.openFromLink).not.toHaveBeenCalled();
+    expect(s.end.mock.calls[0]?.slice(0, 3)).toEqual([STUDENT.id, STUDENT.sessionId, 'expired']);
   });
 
   it('replaces a cookie the browser already had', async () => {
