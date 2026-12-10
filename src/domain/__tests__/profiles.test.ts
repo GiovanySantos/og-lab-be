@@ -90,13 +90,16 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
 }
 
 describe('the profile inputs (profile v1)', () => {
-  it('takes a name NFC, trimmed, of 1 to 80 code points with no Cc or Cf', () => {
+  it('takes a name as admin v1 does: NFC, trimmed, 1 to 64 UTF-16 code units, no Cc or Cf, never empty', () => {
     expect(parseProfileName('  Ana Souza ')).toBe('Ana Souza');
-    expect(parseProfileName('Ané')).toBe('Ané');
-    expect(parseProfileName(String.fromCodePoint(0x1f331).repeat(80))).toHaveLength(160);
-    expect(parseProfileName('a'.repeat(81))).toBeNull();
+    expect(parseProfileName('Ane\u0301')).toBe('Ané');
+    expect(parseProfileName('a'.repeat(64))).toHaveLength(64);
+    expect(parseProfileName('a'.repeat(65))).toBeNull();
+    expect(parseProfileName(String.fromCodePoint(0x1f331).repeat(32))).toHaveLength(64);
+    expect(parseProfileName(String.fromCodePoint(0x1f331).repeat(33))).toBeNull();
+    expect(parseProfileName('')).toBeNull();
     expect(parseProfileName('   ')).toBeNull();
-    expect(parseProfileName('﻿Ana')).toBeNull();
+    expect(parseProfileName('\ufeffAna')).toBeNull();
     expect(parseProfileName('Ana\nSouza')).toBeNull();
   });
 

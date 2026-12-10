@@ -1,4 +1,4 @@
-import type { AccountDirectory } from './accounts.js';
+import { parseDisplayName, type AccountDirectory } from './accounts.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { admitMember, type MemberGate } from './members.js';
 import { isReservedNickname } from './nicknames.js';
@@ -14,7 +14,6 @@ import {
 import type { AccessContext, AuthenticationDependencies, VerifiedToken } from './students.js';
 import type { Deadline } from './time.js';
 
-const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
 /** The longest password the profile reads, before normalisation (profile v1). */
 export const MAX_PROFILE_PASSWORD_LENGTH = 1_024;
 
@@ -96,13 +95,13 @@ export type ProfilePasswordOutcome =
   | { readonly kind: 'unavailable' }
   | RateLimited;
 
-/** NFC, trimmed, 1 to 80 code points, no Cc or Cf character (profile v1, `displayName`). */
+/**
+ * Admin v1's account name, as profile v1 asks (og-lab-fe #35): NFC, trimmed,
+ * 1 to 64 UTF-16 code units (Zoom's `first_name`), no Cc or Cf character, so
+ * `""` is never accepted. One rule for both, `parseDisplayName`.
+ */
 export function parseProfileName(value: string): string | null {
-  const normalized: string = value.normalize('NFC');
-  const name: string = normalized.trim();
-  const length: number = Array.from(name).length;
-
-  return !CONTROL_OR_FORMAT.test(normalized) && length >= 1 && length <= 80 ? name : null;
+  return parseDisplayName(value);
 }
 
 function isPronoun(value: string): value is Pronoun {

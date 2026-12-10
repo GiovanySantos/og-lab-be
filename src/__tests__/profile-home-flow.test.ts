@@ -171,6 +171,32 @@ describe('the profile and home routes against GoTrue and PostgREST stand-ins', (
       expect(fake.users.get(ANA)?.password).toBe(ANA_PASSWORD);
     });
 
+    it('reads profile.unnamed.json for an account with no name, and refuses an empty name', async () => {
+      fake.addUser({ email: 'daniel.rocha@example.com', password: ANA_PASSWORD, displayName: null });
+      const token = await signIn('daniel.rocha@example.com', ANA_PASSWORD);
+      const response = await call('get', '/profile', token);
+
+      expect(response.status).toBe(fixtures.profileProfileUnnamed.status);
+      expect(response.body).toEqual(fixtures.profileProfileUnnamed.body);
+      expectErrorFixture(
+        await call('put', '/profile/identity', token).send({ displayName: '', nickname: 'daniel' }),
+        fixtures.profileInvalidInput,
+      );
+      expect((await call('put', '/profile/identity', token).send({ displayName: 'Daniel Rocha', nickname: 'daniel' })).body).toEqual({
+        profile: { displayName: 'Daniel Rocha', email: 'daniel.rocha@example.com', nickname: 'daniel', pronoun: null },
+      });
+    });
+
+    it('refuses a new password whose only special character is a space (contracts/session/v1)', async () => {
+      const token = await signIn('ana.souza@example.com', ANA_PASSWORD);
+
+      expectErrorFixture(
+        await call('post', '/profile/password', token).send({ currentPassword: ANA_PASSWORD, newPassword: 'Uma frase nova da Ana 1' }),
+        fixtures.profilePasswordWeak,
+      );
+      expect(fake.users.get(ANA)?.password).toBe(ANA_PASSWORD);
+    });
+
     it('answers the auth contract\'s 403 while a change is pending', async () => {
       fake.status.set(ANA, { active: true, mustChange: true, expiresAt: NOW + DAY });
       const token = await signIn('ana.souza@example.com', ANA_PASSWORD);

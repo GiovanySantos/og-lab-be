@@ -43,6 +43,7 @@ import profilePasswordDefault from '../../../contracts/profile/v1/password.defau
 import profilePasswordWeak from '../../../contracts/profile/v1/password.weak.json';
 import profileProfileDefault from '../../../contracts/profile/v1/profile.default.json';
 import profileProfileNew from '../../../contracts/profile/v1/profile.new.json';
+import profileProfileUnnamed from '../../../contracts/profile/v1/profile.unnamed.json';
 import profileRateLimited from '../../../contracts/profile/v1/rate-limited.json';
 import profileUnavailable from '../../../contracts/profile/v1/unavailable.json';
 import homeForbidden from '../../../contracts/home/v1/forbidden.json';
@@ -81,7 +82,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 8416fc1); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4); only tests import them. */
 export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
@@ -147,6 +148,7 @@ export const fixtures = {
   profilePasswordWeak,
   profileProfileDefault,
   profileProfileNew,
+  profileProfileUnnamed,
   profileRateLimited,
   profileUnavailable,
   homeForbidden,
