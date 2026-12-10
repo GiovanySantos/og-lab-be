@@ -84,12 +84,14 @@ describe('the profile routes (profile v1)', () => {
     expect(response.body).toEqual(fixtures.profileProfileNew.body);
   });
 
-  it('reads a name an account never had as the empty string', async () => {
-    use.read.mockResolvedValue({ ...ANA, displayName: null });
+  it('GET /profile answers profile.unnamed.json for an account with no name: "", never null', async () => {
+    use.read.mockResolvedValue({ displayName: null, email: 'daniel.rocha@example.com', nickname: null, pronoun: null });
 
     const response = await request(app).get('/profile').set('Authorization', 'Bearer access-1');
 
-    expect(response.body).toEqual({ profile: { ...fixtures.profileProfileDefault.body.profile, displayName: '' } });
+    expect(response.status).toBe(fixtures.profileProfileUnnamed.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileProfileUnnamed.body);
   });
 
   it('PUT /profile/identity answers profile.default.json with the parsed name and lower-cased nickname', async () => {
@@ -118,8 +120,10 @@ describe('the profile routes (profile v1)', () => {
     { label: 'a nickname starting with a dot', body: { displayName: 'Ana', nickname: '.aninha' } },
     { label: 'a 21-character nickname', body: { displayName: 'Ana', nickname: 'a'.repeat(21) } },
     { label: 'an accented nickname', body: { displayName: 'Ana', nickname: 'anínha' } },
-    { label: 'an empty name', body: { displayName: '   ', nickname: 'aninha' } },
-    { label: 'an 81-character name', body: { displayName: 'a'.repeat(81), nickname: 'aninha' } },
+    { label: 'an empty name', body: { displayName: '', nickname: 'aninha' } },
+    { label: 'a blank name', body: { displayName: '   ', nickname: 'aninha' } },
+    { label: 'a 65-unit name', body: { displayName: 'a'.repeat(65), nickname: 'aninha' } },
+    { label: 'a name of 33 emoji (66 units)', body: { displayName: String.fromCodePoint(0x1f331).repeat(33), nickname: 'aninha' } },
     { label: 'a name with a control character', body: { displayName: 'Ana\u0007', nickname: 'aninha' } },
     { label: 'a name with a lone surrogate', body: { displayName: 'Ana\ud800', nickname: 'aninha' } },
     { label: 'a numeric name', body: { displayName: 7, nickname: 'aninha' } },
@@ -128,8 +132,8 @@ describe('the profile routes (profile v1)', () => {
     expect(use.setIdentity).not.toHaveBeenCalled();
   });
 
-  it('accepts an 80-character name', async () => {
-    await write(app, 'put', '/profile/identity').send({ displayName: 'a'.repeat(80), nickname: 'aninha' }).expect(200);
+  it('accepts a 64-unit name', async () => {
+    await write(app, 'put', '/profile/identity').send({ displayName: 'a'.repeat(64), nickname: 'aninha' }).expect(200);
   });
 
   it.each(['ela', 'ele', 'elu', null])('PUT /profile/pronoun takes %p and answers profile.default.json', async (pronoun) => {

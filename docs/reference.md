@@ -135,11 +135,11 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   «Esqueci minha senha» 10 per 15 min per address and 5 per hour per
   e-mail, and an e-mailed link the sign-in's limit per address. An
   IPv6 client counts by its /56.
-- A chosen password (og-lab-fe `docs/specs/profile.md`, «The password rule»,
-  2026-12-09, replacing the 15-character rule) has at least 8 Unicode code
-  points with an uppercase letter, a lowercase letter, a digit and a special
-  character (anything that is not a letter or a digit, a space included), at
-  most 72 UTF-8 bytes after NFKC, is not on the bundled blocklist
+- A chosen password (`contracts/session/v1/README.md`, «The password rule»,
+  replacing the 15-character rule) has, after NFKC, at least 8 Unicode code
+  points with an uppercase letter (`\p{Lu}`), a lowercase letter (`\p{Ll}`), a
+  number (any `\p{N}`) and a special character (`[^\p{L}\p{N}\p{White_Space}]`:
+  a space never counts), at most 72 UTF-8 bytes, is not on the bundled blocklist
   (`data/password-blocklist.txt`, DD-004) and is not the account's e-mail, its
   local part, its display name, «oglab» or «og lab». It holds on every route
   that takes a new password: the forced change, the profile's change and, in
@@ -203,7 +203,9 @@ account in standing `ok` with no pending change (401, or the auth contract's
 takes 8 kB bodies and `/home` 64 kB (the rules hold up to 10 000 characters).
 Each has 120 reads and 60 writes per minute per account.
 
-- `GET /profile`, `PUT /profile/identity` (name 1 to 80 code points, `@apelido`
+- `GET /profile` (an account with no name reads `displayName: ""`, never
+  `null`), `PUT /profile/identity` (name as admin v1's: 1 to 64 UTF-16 code
+  units, `""` refused; `@apelido`
   3 to 20 of `a-z0-9_.`, unique, required and never cleared; the reserved
   words and prefixes live in one list, `src/domain/nicknames.ts`, and answer
   the same 409 as a taken one), `PUT /profile/pronoun` (`ela`, `ele`, `elu` or

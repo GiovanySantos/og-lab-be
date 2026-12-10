@@ -627,18 +627,19 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     });
 
     it.each([
-      { label: '14 code points', password: 'abcdefghijklmn' },
-      { label: '73 bytes', password: 'a'.repeat(73) },
-      { label: 'a blocklisted password in another case', password: '1QAZ2WSX3EDC4RFV' },
-      { label: 'the e-mail', password: 'Bruno.Lima@Example.com' },
-      { label: 'the display name', password: 'BRUNO LIMA DA SILVA' },
+      { label: '7 code points', password: 'Abc1!xy' },
+      { label: '73 bytes', password: `Ab1!${'a'.repeat(69)}` },
+      { label: 'no number', password: 'Bruno.Lima@Example.com' },
+      { label: 'a space as the only special character', password: 'Uma frase longa e minha 1' },
+      { label: 'a blocklisted password in another case', password: '!QAZxsw2#EDCvfr4' },
+      { label: 'the display name', password: 'BRUNO Lima da Silva 1!' },
     ])('answers 422 for $label with no GoTrue call', async ({ password }) => {
       const composed = app();
       const token = await brunoSignsIn(composed);
       const bruno = fake.users.get(BRUNO);
 
       if (bruno !== undefined) {
-        bruno.displayName = 'Bruno Lima da Silva';
+        bruno.displayName = 'Bruno Lima da Silva 1!';
       }
 
       const response = await write(composed, '/session/password')

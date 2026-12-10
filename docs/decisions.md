@@ -7,6 +7,24 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-10: The profile name and the password rule follow og-lab-fe #35
+
+Decided by: owner, in og-lab-fe #35 (contracts copied byte for byte from
+og-lab-fe `3aea4d4`). This replaces two readings of the entry «The profile,
+Início's notice board and rules, and the new password rule» below:
+
+- **The profile's `displayName`** is admin v1's account name: NFC, trimmed, 1
+  to 64 UTF-16 code units (Zoom's `first_name`), no Cc or Cf, `""` never
+  accepted; `parseProfileName` now calls admin v1's `parseDisplayName`. An
+  account with no name reads `""` (`profile.unnamed.json`), never `null`.
+- **The password rule** is `contracts/session/v1`'s «The password rule»: the
+  number is any `\p{N}` (not only `Nd`) and the special character matches
+  `[^\p{L}\p{N}\p{White_Space}]`, so a space no longer counts. Both are
+  checked after NFKC, so a character NFKC turns into letters (the Roman
+  numeral `Ⅻ`) counts as letters.
+- Nothing changes on `/home`: the app shows the rules button while `rules` is
+  `null`, which `GET /home/rules` already answers as `rules.none.json`.
+
 ## 2026-12-10: CI runs the database tests
 
 Decided by: owner, through the coordinator. The pgTAP tests of

@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /profile",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "profile": {
+      "displayName": "",
+      "email": "daniel.rocha@example.com",
+      "nickname": null,
+      "pronoun": null
+    }
+  }
+}

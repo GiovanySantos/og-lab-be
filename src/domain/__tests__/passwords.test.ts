@@ -11,7 +11,7 @@ const BLOCKLIST: PasswordBlocklist = {
 };
 const ACCOUNT = { email: 'Ana.Souza@Example.com', displayName: 'Ana Souza de Oliveira' };
 
-describe('the password rule (og-lab-fe docs/specs/profile.md, 2026-12-09)', () => {
+describe('the password rule (contracts/session/v1, «The password rule»)', () => {
   it('asks for 8 code points and at most 72 bytes', () => {
     expect(MIN_PASSWORD_CODE_POINTS).toBe(8);
     expect(MAX_PASSWORD_BYTES).toBe(72);
@@ -28,17 +28,28 @@ describe('the password rule (og-lab-fe docs/specs/profile.md, 2026-12-09)', () =
   it.each([
     { lacks: 'an uppercase letter', password: 'abcdef1!' },
     { lacks: 'a lowercase letter', password: 'ABCDEF1!' },
-    { lacks: 'a digit', password: 'Abcdefg!' },
+    { lacks: 'a number', password: 'Abcdefg!' },
     { lacks: 'a special character', password: 'Abcdefg1' },
   ])('refuses a password with no $lacks', ({ password }) => {
     expect(checkNewPassword(password, ACCOUNT, BLOCKLIST)).toBe('composition');
   });
 
-  it('counts a space, punctuation or an emoji as the special character, and accented letters as letters', () => {
-    expect(checkNewPassword('Abcdef 1', ACCOUNT, BLOCKLIST)).toBe('accepted');
+  it('counts punctuation, a symbol or an emoji as the special character, never a space (contracts/session/v1)', () => {
+    expect(checkNewPassword('Abcdef1!', ACCOUNT, BLOCKLIST)).toBe('accepted');
+    expect(checkNewPassword('Abcdef1€', ACCOUNT, BLOCKLIST)).toBe('accepted');
     expect(checkNewPassword(`Abcdef1${String.fromCodePoint(0x1f331)}`, ACCOUNT, BLOCKLIST)).toBe('accepted');
+    expect(checkNewPassword('Abcdef 1', ACCOUNT, BLOCKLIST)).toBe('composition');
+    expect(checkNewPassword('Abcdef\u00a01', ACCOUNT, BLOCKLIST)).toBe('composition');
+    expect(checkNewPassword('Abcdef 1!', ACCOUNT, BLOCKLIST)).toBe('accepted');
     expect(checkNewPassword('Ébcdéf1x', ACCOUNT, BLOCKLIST)).toBe('composition');
     expect(checkNewPassword('Ébcdéf1-', ACCOUNT, BLOCKLIST)).toBe('accepted');
+  });
+
+  it('counts any Unicode number as the number, after NFKC', () => {
+    expect(checkNewPassword('Abcdefg!٣', ACCOUNT, BLOCKLIST)).toBe('accepted');
+    expect(checkNewPassword('Abcdefg!²', ACCOUNT, BLOCKLIST)).toBe('accepted');
+    // NFKC turns the Roman numeral twelve into the letters XII: no number is left.
+    expect(checkNewPassword('Abcdefg!Ⅻ', ACCOUNT, BLOCKLIST)).toBe('composition');
   });
 
   it('counts code points, not UTF-16 units', () => {
@@ -66,7 +77,7 @@ describe('the password rule (og-lab-fe docs/specs/profile.md, 2026-12-09)', () =
   it.each([
     { label: 'the e-mail', password: 'ANA.Souza1@EXAMPLE.COM', email: 'ana.souza1@example.com' },
     { label: 'its local part', password: 'Joaquim.Da.Silva.1', email: 'joaquim.da.silva.1@example.com' },
-    { label: 'the display name', password: 'ANA Souza 2', email: 'ana@example.com', displayName: 'Ana Souza 2' },
+    { label: 'the display name', password: 'ANA Souza 2!', email: 'ana@example.com', displayName: 'Ana Souza 2!' },
   ])('refuses $label, compared after lower-casing', ({ password, email, displayName }) => {
     expect(
       checkNewPassword(password, { email, displayName: displayName ?? ACCOUNT.displayName }, BLOCKLIST),

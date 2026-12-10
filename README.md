@@ -347,7 +347,7 @@ Depois:
 2. Abra `http://127.0.0.1:5173` e entre com `default@example.com` e `123@Mudar`.
 3. O primeiro acesso força a troca de senha. A senha nova precisa de pelo menos
    8 caracteres, com letra maiúscula, letra minúscula, número e caractere
-   especial, e no máximo 72 bytes; não pode estar na lista de senhas comuns
+   especial (espaço não conta), e no máximo 72 bytes; não pode estar na lista de senhas comuns
    (`data/password-blocklist.txt`) e não pode ser o e-mail, a parte dele antes
    do `@`, o nome da conta, «oglab» nem «og lab». Enquanto o
    `minimum_password_length` de `supabase/config.toml` for 15, o GoTrue local

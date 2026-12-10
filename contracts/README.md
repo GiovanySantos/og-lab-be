@@ -36,11 +36,14 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   for byte (`cmp`).
 
 - `profile/v1/` and `home/v1/`: the whole folders, their `README.md`
-  included, for the `/profile` and `/home` routes, from og-lab-fe `8416fc1`
-  ("Specify the home contract, community rules and the first Início
-  delivery", og-lab-fe PR #34, branch `dev`). Every file matches that commit
-  byte for byte (`cmp`). Their `README.md` still says "not yet implemented by
-  og-lab-be"; og-lab-fe updates that status, and this copy follows.
+  included, for the `/profile` and `/home` routes, first from og-lab-fe
+  `8416fc1` (og-lab-fe PR #34), then again from `3aea4d4` ("Build the mosaic
+  Início and the profile against the mocks", og-lab-fe PR #35), which adds
+  `profile/v1/profile.unnamed.json`, sets `displayName` to admin v1's 1 to 64
+  UTF-16 code units and states the password rule. `session/v1/README.md` is
+  copied again from `3aea4d4` too, for its «The password rule» section.
+  Every file of `profile/v1/`, `home/v1/` and `session/v1/` matches
+  `3aea4d4` byte for byte (`cmp`).
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
