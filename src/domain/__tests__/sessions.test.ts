@@ -781,14 +781,14 @@ describe('SessionService.logout', () => {
 });
 
 describe('SessionService.changePassword', () => {
-  const CHANGE = { accessToken: 'access-1', newPassword: 'uma frase longa e minha' };
+  const CHANGE = { accessToken: 'access-1', newPassword: 'Uma frase longa e minha 1!' };
 
   it('changes a pending password and clears the pending change (criterion 8)', async () => {
     const s = subject(PENDING);
     const deadline = fixedDeadline();
 
     await expect(s.service().changePassword(CHANGE, deadline)).resolves.toEqual({ kind: 'changed' });
-    expect(s.updatePassword).toHaveBeenCalledWith('access-1', 'uma frase longa e minha', deadline);
+    expect(s.updatePassword).toHaveBeenCalledWith('access-1', 'Uma frase longa e minha 1!', deadline);
     expect(s.passwordChanged).toHaveBeenCalledWith(PENDING.id, PENDING.sessionId, deadline);
     expect(s.limiters.passwordPerAccount.taken).toEqual([PENDING.id]);
   });

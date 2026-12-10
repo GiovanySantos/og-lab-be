@@ -1,0 +1,10 @@
+{
+  "endpoint": "GET /home/notices",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "notices": []
+  }
+}

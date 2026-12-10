@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /profile, PUT /profile/identity, PUT /profile/pronoun",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "profile": {
+      "displayName": "Ana Souza",
+      "email": "ana.souza@example.com",
+      "nickname": "aninha",
+      "pronoun": "ela"
+    }
+  }
+}

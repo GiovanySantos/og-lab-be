@@ -13,7 +13,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** The API's paths, whose answers are never stored. */
-const NO_STORE = /^\/(academy|session|admin)(\/|$)/;
+const NO_STORE = /^\/(academy|session|admin|profile|home)(\/|$)/;
 
 /**
  * Sets E1's headers before any route runs, so the 404, the body parser's

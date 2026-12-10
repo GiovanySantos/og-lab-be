@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /profile/identity, PUT /profile/pronoun, POST /profile/password",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This request cannot use the profile."
+  }
+}

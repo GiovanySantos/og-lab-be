@@ -155,7 +155,8 @@ from the Worker.
   in São Paulo on the free plan, with no Branching and no GitHub integration.
 - `supabase/config.toml` configures only the local stack. The hosted
   projects' Auth settings (sign-ups and anonymous sign-ins off, a 15-character
-  minimum password, secure e-mail change, legacy API keys disabled, an ES256
+  minimum password, to be lowered with the owner's OK now that the backend
+  enforces the 8-character rule of 2026-12-09 (see [decisions.md](decisions.md)), secure e-mail change, legacy API keys disabled, an ES256
   signing key) and their e-mail settings ([email.md](email.md)) are set by hand
   in each project. Never run `supabase config push`.
 - The first «Deploy main» applies every migration to both projects and creates

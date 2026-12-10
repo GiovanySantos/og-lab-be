@@ -1,6 +1,6 @@
 /**
- * The fixed error bodies of the contracts in `contracts/` (og-lab-fe 895efa5
- * and 3811a9c). The route tests compare each one with its fixture. They are
+ * The fixed error bodies of the contracts in `contracts/` (og-lab-fe 895efa5,
+ * 3811a9c and, for profile v1 and home v1, 8416fc1). The route tests compare each one with its fixture. They are
  * never shown to the person and never name a cause.
  */
 export type ErrorBody = { readonly error: string };
@@ -117,4 +117,49 @@ export const JOIN_RATE_LIMITED_BODY: ErrorBody = {
 /** contracts/live/v1/join.unavailable.json */
 export const JOIN_UNAVAILABLE_BODY: ErrorBody = {
   error: 'Live class join is temporarily unavailable.',
+};
+
+export type ProfileBodyName =
+  | 'currentWrong'
+  | 'forbidden'
+  | 'invalidInput'
+  | 'nicknameTaken'
+  | 'rateLimited'
+  | 'unavailable'
+  | 'weak';
+
+/** The fixed error bodies of contracts/profile/v1. */
+export const PROFILE_BODIES: Readonly<Record<ProfileBodyName, ErrorBody>> = {
+  /** password.current-wrong.json */
+  currentWrong: { error: 'The current password is wrong.' },
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the profile.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid profile request.' },
+  /** nickname-taken.json */
+  nicknameTaken: { error: 'This nickname is taken.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many profile requests for this account.' },
+  /** unavailable.json */
+  unavailable: { error: 'The profile is temporarily unavailable.' },
+  /** password.weak.json, the same body as contracts/session/v1/password.weak.json */
+  weak: PASSWORD_WEAK_BODY,
+};
+
+export type HomeBodyName = 'forbidden' | 'invalidInput' | 'notFound' | 'rateLimited' | 'stale' | 'unavailable';
+
+/** The fixed error bodies of contracts/home/v1. */
+export const HOME_BODIES: Readonly<Record<HomeBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot change the home page.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid home request.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many home requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The rules changed since they were read.' },
+  /** unavailable.json */
+  unavailable: { error: 'The home page is temporarily unavailable.' },
 };

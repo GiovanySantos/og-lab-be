@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /home/rules",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "rules": {
+      "version": 2,
+      "text": "1. Respeito acima de tudo: sem ataques, preconceito ou exposição de ninguém.\n2. Nada de comprar, vender ou trocar plantas, sementes ou derivados.\n3. Não publique dados que identifiquem você ou outra pessoa.\n4. Dúvidas sobre as regras: fale com a equipe em https://oglab.app.br/canais",
+      "publishedAt": "2026-12-10T12:00:00.000Z"
+    },
+    "accepted": false
+  }
+}

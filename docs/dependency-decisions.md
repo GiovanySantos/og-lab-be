@@ -224,6 +224,12 @@ for the recording requirements.
   leaked-password protection, a larger licensed list is chosen, or the
   password rule's lengths change. To rebuild, run the same normalization and
   filter over the source and update this entry's hashes and count.
+- **2026-12-10 note:** the revisit trigger is reached: the password rule's
+  minimum became 8 code points with a composition rule (og-lab-fe
+  `docs/specs/profile.md`, see [decisions.md](decisions.md)). The file is
+  unchanged in that pull request, so entries of 8 to 14 code points are not
+  listed yet; rebuilding it (with a filter for the new minimum and the
+  composition) is an open follow-up for the owner.
 
 ### DD-005: Keep the rate limiters, the join queue and the circuit breaker hand-written
 

@@ -23,6 +23,7 @@ import {
   type SupabaseSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
+import { HomeService } from './domain/home.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
 import {
@@ -31,6 +32,8 @@ import {
   type CaptchaVerifier,
   type SessionLimiters,
 } from './domain/sessions.js';
+import { ProfileService } from './domain/profiles.js';
+import type { PasswordBlocklist } from './domain/passwords.js';
 import type { AuthenticationDependencies } from './domain/students.js';
 import type { Clock } from './domain/time.js';
 import type { AttemptLimiter } from './domain/limits.js';
@@ -41,6 +44,8 @@ import {
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
+import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
+import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
 import {
@@ -59,6 +64,8 @@ import {
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
+import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
+import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
 import type { RequestRecord } from './routes/request-telemetry.js';
@@ -246,7 +253,28 @@ export function composeLiveClassServices(
  * address, an e-mail) evicts its oldest key at the cap; one keyed by an
  * authenticated account refuses (M-1).
  */
+const SESSION_LIMITERS = new WeakMap<LimiterFactory, SessionLimiters>();
+
 function sessionLimiters(limiters: LimiterFactory): SessionLimiters {
+  const built: SessionLimiters | undefined = SESSION_LIMITERS.get(limiters);
+
+  if (built !== undefined) {
+    return built;
+  }
+
+  const created: SessionLimiters = buildSessionLimiters(limiters);
+
+  SESSION_LIMITERS.set(limiters, created);
+
+  return created;
+}
+
+/**
+ * One environment's session limits, built once per limiter factory, so the
+ * profile's current-password check counts toward the very limiters the
+ * sign-in uses, in process memory too.
+ */
+function buildSessionLimiters(limiters: LimiterFactory): SessionLimiters {
   const limiter = (name: string, limit: number, windowMs: number, atCap: RateLimit['atCap']): AttemptLimiter =>
     limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap });
 
@@ -276,10 +304,7 @@ export function composeSessionServices(
     return null;
   }
 
-  const blocklist =
-    infrastructure.blocklistText === undefined
-      ? FilePasswordBlocklist.load(infrastructure.blocklistPath ?? passwordBlocklistPath())
-      : FilePasswordBlocklist.fromText(infrastructure.blocklistText);
+  const blocklist: PasswordBlocklist | null = loadBlocklist(infrastructure);
 
   if (blocklist === null) {
     console.warn('[config] the password blocklist is missing or unreadable; POST /session/password answers 503.');
@@ -304,6 +329,13 @@ export function composeSessionServices(
       log: scope.log,
     }),
   };
+}
+
+/** The password blocklist, from the bundled text on Workers or the file on Node; `null` when unreadable. */
+function loadBlocklist(infrastructure: Infrastructure): PasswordBlocklist | null {
+  return infrastructure.blocklistText === undefined
+    ? FilePasswordBlocklist.load(infrastructure.blocklistPath ?? passwordBlocklistPath())
+    : FilePasswordBlocklist.fromText(infrastructure.blocklistText);
 }
 
 /**
@@ -362,6 +394,77 @@ export function composeAdminServices(
   };
 }
 
+/**
+ * The profile routes need what the session BFF needs; without it they
+ * answer 503. Reads 120 and writes 60 per minute per account, as the staff
+ * routes; the password change also 5 per 15 min per account, as the forced
+ * change, and the sign-in limits.
+ */
+export function composeProfileServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): ProfileRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const blocklist: PasswordBlocklist | null = loadBlocklist(infrastructure);
+  const signIn: SessionLimiters = sessionLimiters(scope.limiters);
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+
+  if (blocklist === null) {
+    console.warn('[config] the password blocklist is missing or unreadable; POST /profile/password answers 503.');
+  }
+
+  return {
+    appOrigin: configuration.appOrigin,
+    profiles: new ProfileService({
+      authentication: shared.authentication,
+      store: new SupabaseProfileStore(shared.postgrest),
+      directory: shared.gateway,
+      gateway: shared.gateway,
+      registry: shared.store,
+      limiters: {
+        reads: limiter('profileReads', 120, MINUTE),
+        writes: limiter('profileWrites', 60, MINUTE),
+        password: limiter('profilePasswordPerAccount', 5, 15 * MINUTE),
+        signInPerAddress: signIn.signInPerAddress,
+        signInFailures: signIn.signInFailures,
+        signInFailuresPerEmail: signIn.signInFailuresPerEmail,
+      },
+      blocklist,
+      log: scope.log,
+    }),
+  };
+}
+
+/** The home routes need what the session BFF needs; without it they answer 503. Reads 120 and writes 60 per minute per account. */
+export function composeHomeServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): HomeRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const limiter = (name: string, limit: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    home: new HomeService({
+      authentication: shared.authentication,
+      store: new SupabaseHomeStore(shared.postgrest),
+      limiters: { reads: limiter('homeReads', 120), writes: limiter('homeWrites', 60) },
+    }),
+  };
+}
+
 /** One environment's routers, built from its own configuration and Supabase project. */
 export function composeEnvironment(
   configuration: EnvironmentConfiguration,
@@ -389,6 +492,16 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeAdminServices(session, infrastructure, shared, scope),
+    }),
+    createProfileRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeProfileServices(session, infrastructure, shared, scope),
+    }),
+    createHomeRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeHomeServices(session, infrastructure, shared, scope),
     }),
   );
 

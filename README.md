@@ -346,9 +346,12 @@ Depois:
 1. Suba o backend (passo 5) e o frontend (passo 8).
 2. Abra `http://127.0.0.1:5173` e entre com `default@example.com` e `123@Mudar`.
 3. O primeiro acesso força a troca de senha. A senha nova precisa de pelo menos
-   15 caracteres e no máximo 72 bytes, não pode estar na lista de senhas
-   comuns (`data/password-blocklist.txt`) e não pode ser o e-mail, a parte dele
-   antes do `@` nem o nome da conta.
+   8 caracteres, com letra maiúscula, letra minúscula, número e caractere
+   especial, e no máximo 72 bytes; não pode estar na lista de senhas comuns
+   (`data/password-blocklist.txt`) e não pode ser o e-mail, a parte dele antes
+   do `@`, o nome da conta, «oglab» nem «og lab». Enquanto o
+   `minimum_password_length` de `supabase/config.toml` for 15, o GoTrue local
+   ainda recusa senhas com menos de 15 caracteres.
 4. Depois da troca, a Gestão abre. Ali você cria contas e cargos. Cada conta
    nova recebe um convite por e-mail e define a própria senha pelo link; o
    «Redefinir senha» da Gestão e o «Esqueci minha senha» mandam o e-mail de

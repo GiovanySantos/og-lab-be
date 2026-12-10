@@ -1,0 +1,11 @@
+{
+  "endpoint": "GET /home/rules",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "rules": null,
+    "accepted": false
+  }
+}
