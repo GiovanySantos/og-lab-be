@@ -7,6 +7,66 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-10: CI runs the database tests
+
+Decided by: owner, through the coordinator. The pgTAP tests of
+`supabase/tests/` must run before a merge: `ci.yml` gains «Database tests
+(pgTAP)», which starts the local Supabase stack on the runner's Docker with the
+pinned CLI (DD-002), generates a throwaway signing key there, runs `supabase
+test db` and stops the stack. It uses no secret and no hosted project, and
+«CI passed» needs it. Containers the tests never reach are left out
+(technical). `npm run pipeline` still leaves the pgTAP tests out; run them
+locally when `supabase/` changes.
+
+## 2026-12-10: The profile, Início's notice board and rules, and the new password rule
+
+Decided by: owner, in og-lab-fe's specs (`docs/specs/profile.md`,
+`docs/specs/home.md`, decisions of 2026-12-09 and 2026-12-10) and contracts
+(`contracts/profile/v1/`, `contracts/home/v1/`, og-lab-fe `8416fc1`), copied
+here byte for byte. The owner confirmed that accepting the rules does not
+block the app. The readings marked technical are the implementer's. One pull
+request, with migrations `20261210120000` to `20261210120200`, applied by
+«Deploy Cloudflare» like any other.
+
+- **The password rule** is the profile spec's for every route that takes a
+  new password: at least 8 code points with an uppercase letter, a lowercase
+  letter, a digit and a special character (not a letter or a digit, a space
+  included), at most 72 bytes after NFKC, plus the existing refusals. It
+  replaces the 15-character rule of 2026-11-30. Upper and lower case are
+  Unicode's `Lu` and `Ll`, a digit `Nd` (technical). The blocklist file is
+  unchanged: it holds only entries of 15 code points or more (DD-004), so
+  rebuilding it for 8 to 14 is a follow-up. GoTrue's own minimum stays 15
+  locally and in the hosted projects until the owner lowers it (a separate
+  step, with the owner's OK); until then GoTrue refuses an 8 to 14 character
+  password as weak. Its `password_requirements` should stay empty or
+  `lower_upper_letters_digits`: GoTrue's symbol set is narrower than the
+  rule's «special character» (technical).
+- **The current password is checked through GoTrue's password grant**
+  (technical): it counts toward the sign-in limits as a failed sign-in when
+  wrong, and the session it opens is deleted at once through `session_end`.
+  The change itself goes through GoTrue's `PUT /user` as the caller's
+  session, which keeps that session and ends the others at GoTrue; then
+  `profile_password_changed` ends the other registry rows. GoTrue's
+  `secure_password_change` must stay off; when it asks for a
+  reauthentication the route answers 503 and logs it.
+- **The profile's limits** (technical): 120 reads and 60 writes per minute
+  per account, as the staff routes; the password change also 5 per 15 min
+  per account, as the forced change. Início's: 120 reads and 60 writes.
+- **Nicknames**: stored in `profiles` (unique, lower case, the contract's
+  form, checked by the table too); the reserved words and prefixes live in
+  `src/domain/nicknames.ts` alone and answer `nickname-taken`. A nickname the
+  account already holds is never re-checked against the list.
+- **Notices** expire 24 hours after publication by the database's clock;
+  expired ones are kept, never read, and answer 404 (technical: a purge can
+  come later). **Rules** are numbered versions; publishing records the
+  admin's acceptance; acceptances are kept per account and version.
+- **Audit**: every nickname, name, pronoun and voluntary password change and
+  every notice or rules write writes an `access_audit_log` row, whose actions
+  `20261210120000` widens; repeats write none.
+- **A name an account never had** reads as `""` in the profile body
+  (technical), since profile v1 gives `displayName` as a string; reported to
+  og-lab-fe.
+
 ## 2026-12-09: Public docs keep architecture and principles
 
 Decided by: owner. og-lab-be and og-lab-fe are public open-source

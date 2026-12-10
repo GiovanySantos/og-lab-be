@@ -135,10 +135,18 @@ holds a Supabase value. Under the session v1 contract (`contracts/session/v1/`):
   «Esqueci minha senha» 10 per 15 min per address and 5 per hour per
   e-mail, and an e-mailed link the sign-in's limit per address. An
   IPv6 client counts by its /56.
-- A chosen password has at least 15 Unicode code points and at most 72 UTF-8
-  bytes after NFKC, is not on the bundled blocklist (`data/password-blocklist.txt`,
-  DD-004) and is not the account's e-mail, its local part or its display
-  name. A missing blocklist makes the forced change answer 503.
+- A chosen password (og-lab-fe `docs/specs/profile.md`, «The password rule»,
+  2026-12-09, replacing the 15-character rule) has at least 8 Unicode code
+  points with an uppercase letter, a lowercase letter, a digit and a special
+  character (anything that is not a letter or a digit, a space included), at
+  most 72 UTF-8 bytes after NFKC, is not on the bundled blocklist
+  (`data/password-blocklist.txt`, DD-004) and is not the account's e-mail, its
+  local part, its display name, «oglab» or «og lab». It holds on every route
+  that takes a new password: the forced change, the profile's change and, in
+  the app, the link's «definir senha». Existing passwords keep working. A
+  missing blocklist makes those routes answer 503. GoTrue's own minimum (15
+  in `supabase/config.toml` and in the hosted projects until the owner
+  changes it) still refuses a shorter password as weak.
 
 The staff panel's routes, under the admin v1 contract (`contracts/admin/v1/`),
 answer only an active account holding the `admin` role, read from the
@@ -184,6 +192,43 @@ ends every session of the account, the backend's and GoTrue's. Deleting a
 role removes it from every rule, and a rule left allowing no one is removed,
 so its page follows its area again. The `/access` and `/admin/access` routes
 that call these functions come in a later change.
+
+## Profile and Início
+
+The profile (`contracts/profile/v1/`, og-lab-fe `docs/specs/profile.md`) and
+Início's notice board and community rules (`contracts/home/v1/`, og-lab-fe
+`docs/specs/home.md`) are `signed-in` pages: every route needs an active
+account in standing `ok` with no pending change (401, or the auth contract's
+403), and no access rule applies. Writes pass the origin guard (E2); `/profile`
+takes 8 kB bodies and `/home` 64 kB (the rules hold up to 10 000 characters).
+Each has 120 reads and 60 writes per minute per account.
+
+- `GET /profile`, `PUT /profile/identity` (name 1 to 80 code points, `@apelido`
+  3 to 20 of `a-z0-9_.`, unique, required and never cleared; the reserved
+  words and prefixes live in one list, `src/domain/nicknames.ts`, and answer
+  the same 409 as a taken one), `PUT /profile/pronoun` (`ela`, `ele`, `elu` or
+  `null`), `POST /profile/password`. The name stays in GoTrue's
+  `app_metadata`; the nickname and pronoun in `profiles`
+  (`20261210120100`). An account with no row reads a null nickname. The
+  password change checks the current password through GoTrue's password grant
+  first (a wrong one counts toward the sign-in failure limits, and the
+  check's session is deleted at once), then the rule, then changes it as the
+  caller's session, which stays while every other session ends; it also has 5
+  attempts per 15 min per account. GoTrue's `secure_password_change` must
+  stay off: when it asks for a reauthentication the route answers 503.
+- `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
+  /home/notices/{id}`: a notice expires 24 hours after its publication by the
+  database's clock, an edit never moves it, only valid notices are read, and
+  an expired one answers 404. `GET /home/rules`, `PUT /home/rules` (admins,
+  with `expectedVersion`; 409 when stale; each change is a new version, which
+  counts as the admin's acceptance) and `POST /home/rules/accept` (any member,
+  once per version). Accepting blocks nothing else (owner, 2026-12-10). The
+  tables are `home_notices`, `home_rules_versions` and `home_rules_acceptances`
+  (`20261210120200`); the admin role is read from the database on each
+  request and checked again in each function.
+- Every profile change and every notice or rules write writes one row to
+  `access_audit_log` (`20261210120000` widens its actions); a repeat that
+  changes nothing writes none, and an acceptance is its own record.
 
 The first admin is granted by the operator with `supabase/scripts/grant-first-admin.sql`
 on an existing account (see the script's header): it registers the account
@@ -309,7 +354,7 @@ new migrations to a running stack; the access functions' migration ends with
 test db` runs the pgTAP tests of `supabase/tests/` against the local stack
 (privileges, the session and admin functions, the advisory lock through
 `dblink`, and the first-admin grant); every test rolls back. They are not part
-of `npm run pipeline`.
+of `npm run pipeline`; CI runs them on a stack started on the runner.
 
 **First admin, locally.** On an account under `example.com` that exists in the
 local stack:

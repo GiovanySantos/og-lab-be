@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /profile/identity",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This nickname is taken."
+  }
+}

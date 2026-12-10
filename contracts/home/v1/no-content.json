@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /home/notices/{id}, POST /home/rules/accept",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

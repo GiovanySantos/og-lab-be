@@ -1,0 +1,291 @@
+import express from 'express';
+import request from 'supertest';
+import { createApp } from '../../app.js';
+import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.js';
+import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
+import { ManualClock } from '../../__tests__/support/manual-clock.js';
+import type { MemberGate } from '../../domain/members.js';
+import type { IdentityOutcome, Profile, ProfilePasswordOutcome } from '../../domain/profiles.js';
+import { createProfileRouter, type ProfileUseCases } from '../profile-routes.js';
+
+const ORIGIN = 'https://oglab.example.com';
+const ANA: Profile = {
+  displayName: 'Ana Souza',
+  email: 'ana.souza@example.com',
+  nickname: 'aninha',
+  pronoun: 'ela',
+};
+
+function doubles() {
+  return {
+    admit: jest.fn<Promise<MemberGate>, Parameters<ProfileUseCases['admit']>>(() =>
+      Promise.resolve({ kind: 'admitted', member: STUDENT }),
+    ),
+    read: jest.fn<Promise<Profile>, Parameters<ProfileUseCases['read']>>(() => Promise.resolve(ANA)),
+    setIdentity: jest.fn<Promise<IdentityOutcome>, Parameters<ProfileUseCases['setIdentity']>>(() =>
+      Promise.resolve({ kind: 'done', profile: ANA }),
+    ),
+    setPronoun: jest.fn<Promise<Profile>, Parameters<ProfileUseCases['setPronoun']>>(() => Promise.resolve(ANA)),
+    changePassword: jest.fn<Promise<ProfilePasswordOutcome>, Parameters<ProfileUseCases['changePassword']>>(() =>
+      Promise.resolve({ kind: 'changed' }),
+    ),
+  };
+}
+
+type Doubles = ReturnType<typeof doubles>;
+
+function appWith(profiles: ProfileUseCases | null): ReturnType<typeof createApp> {
+  return createApp({
+    routers: [
+      createProfileRouter({
+        clock: new ManualClock(),
+        deadlineMs: 15_000,
+        service: profiles === null ? null : { profiles, appOrigin: ORIGIN },
+      }),
+    ],
+  });
+}
+
+function write(app: ReturnType<typeof createApp>, method: 'put' | 'post', path: string): request.Test {
+  return request(app)
+    [method](path)
+    .set('Origin', ORIGIN)
+    .set('Content-Type', 'application/json')
+    .set('Authorization', 'Bearer access-1');
+}
+
+const IDENTITY = { displayName: 'Ana Souza', nickname: 'aninha' };
+const PASSWORD = { currentPassword: 'a senha antiga', newPassword: 'Nova senha 1!' };
+
+describe('the profile routes (profile v1)', () => {
+  let use: Doubles;
+  let app: ReturnType<typeof createApp>;
+
+  beforeEach(() => {
+    use = doubles();
+    app = appWith(use);
+  });
+
+  it('GET /profile answers profile.default.json', async () => {
+    const response = await request(app).get('/profile').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profileProfileDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileProfileDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('GET /profile answers profile.new.json for an account with no nickname or pronoun yet', async () => {
+    use.read.mockResolvedValue({ ...ANA, nickname: null, pronoun: null });
+
+    const response = await request(app).get('/profile').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profileProfileNew.status);
+    expect(response.body).toEqual(fixtures.profileProfileNew.body);
+  });
+
+  it('reads a name an account never had as the empty string', async () => {
+    use.read.mockResolvedValue({ ...ANA, displayName: null });
+
+    const response = await request(app).get('/profile').set('Authorization', 'Bearer access-1');
+
+    expect(response.body).toEqual({ profile: { ...fixtures.profileProfileDefault.body.profile, displayName: '' } });
+  });
+
+  it('PUT /profile/identity answers profile.default.json with the parsed name and lower-cased nickname', async () => {
+    const response = await write(app, 'put', '/profile/identity').send({
+      displayName: '  Ana Souza ',
+      nickname: 'AnInHa',
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(fixtures.profileProfileDefault.body);
+    expect(use.setIdentity).toHaveBeenCalledWith(STUDENT, IDENTITY, expect.anything());
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+  });
+
+  it('PUT /profile/identity answers nickname-taken.json (409)', async () => {
+    use.setIdentity.mockResolvedValue({ kind: 'nickname-taken' });
+
+    expectErrorFixture(await write(app, 'put', '/profile/identity').send(IDENTITY), fixtures.profileNicknameTaken);
+  });
+
+  it.each([
+    { label: 'a missing key', body: { displayName: 'Ana' } },
+    { label: 'an extra key', body: { ...IDENTITY, pronoun: 'ela' } },
+    { label: 'a null nickname', body: { displayName: 'Ana', nickname: null } },
+    { label: 'a two-letter nickname', body: { displayName: 'Ana', nickname: 'an' } },
+    { label: 'a nickname starting with a dot', body: { displayName: 'Ana', nickname: '.aninha' } },
+    { label: 'a 21-character nickname', body: { displayName: 'Ana', nickname: 'a'.repeat(21) } },
+    { label: 'an accented nickname', body: { displayName: 'Ana', nickname: 'anínha' } },
+    { label: 'an empty name', body: { displayName: '   ', nickname: 'aninha' } },
+    { label: 'an 81-character name', body: { displayName: 'a'.repeat(81), nickname: 'aninha' } },
+    { label: 'a name with a control character', body: { displayName: 'Ana\u0007', nickname: 'aninha' } },
+    { label: 'a name with a lone surrogate', body: { displayName: 'Ana\ud800', nickname: 'aninha' } },
+    { label: 'a numeric name', body: { displayName: 7, nickname: 'aninha' } },
+  ])('PUT /profile/identity answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/identity').send(body), fixtures.profileInvalidInput);
+    expect(use.setIdentity).not.toHaveBeenCalled();
+  });
+
+  it('accepts an 80-character name', async () => {
+    await write(app, 'put', '/profile/identity').send({ displayName: 'a'.repeat(80), nickname: 'aninha' }).expect(200);
+  });
+
+  it.each(['ela', 'ele', 'elu', null])('PUT /profile/pronoun takes %p and answers profile.default.json', async (pronoun) => {
+    const response = await write(app, 'put', '/profile/pronoun').send({ pronoun });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(fixtures.profileProfileDefault.body);
+    expect(use.setPronoun).toHaveBeenCalledWith(STUDENT, pronoun, expect.anything());
+  });
+
+  it.each([{ pronoun: 'Ela' }, { pronoun: 'they' }, { pronoun: 1 }, {}, { pronoun: 'ela', other: 1 }, []])(
+    'PUT /profile/pronoun answers invalid-input.json for %p',
+    async (body) => {
+      expectErrorFixture(await write(app, 'put', '/profile/pronoun').send(body), fixtures.profileInvalidInput);
+      expect(use.setPronoun).not.toHaveBeenCalled();
+    },
+  );
+
+  it('POST /profile/password answers password.default.json (204) and passes the client address', async () => {
+    const response = await write(app, 'post', '/profile/password').send(PASSWORD);
+
+    expect(response.status).toBe(fixtures.profilePasswordDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.text).toBe('');
+    const [member, input] = use.changePassword.mock.calls[0] ?? [];
+
+    expect(member).toBe(STUDENT);
+    expect(input?.accessToken).toBe('access-1');
+    expect(input?.currentPassword).toBe(PASSWORD.currentPassword);
+    expect(input?.newPassword).toBe(PASSWORD.newPassword);
+    expect(input?.client.key).toMatch(/\S/);
+    expect(input?.client.forwarded).toMatch(/\S/);
+  });
+
+  it.each([
+    { kind: 'current-wrong' as const, fixture: fixtures.profilePasswordCurrentWrong },
+    { kind: 'weak' as const, fixture: fixtures.profilePasswordWeak },
+    { kind: 'unauthorized' as const, fixture: fixtures.unauthorized },
+    { kind: 'unavailable' as const, fixture: fixtures.profileUnavailable },
+  ])('POST /profile/password answers $kind with its fixture', async ({ kind, fixture }) => {
+    use.changePassword.mockResolvedValue({ kind });
+
+    expectErrorFixture(await write(app, 'post', '/profile/password').send(PASSWORD), {
+      ...fixture,
+      status: kind === 'unauthorized' ? 401 : fixture.status,
+    });
+  });
+
+  it('POST /profile/password answers rate-limited.json with Retry-After', async () => {
+    use.changePassword.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 42 });
+
+    const response = await write(app, 'post', '/profile/password').send(PASSWORD);
+
+    expectErrorFixture(response, fixtures.profileRateLimited);
+    expect(response.get('Retry-After')).toBe('42');
+  });
+
+  it.each([
+    { label: 'an empty current password', body: { ...PASSWORD, currentPassword: '' } },
+    { label: 'a 1025-character new password', body: { ...PASSWORD, newPassword: 'a'.repeat(1025) } },
+    { label: 'a missing key', body: { newPassword: 'Nova senha 1!' } },
+    { label: 'a numeric password', body: { ...PASSWORD, currentPassword: 1234 } },
+    { label: 'an extra key', body: { ...PASSWORD, remember: true } },
+  ])('POST /profile/password answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'post', '/profile/password').send(body), fixtures.profileInvalidInput);
+    expect(use.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('accepts a 1024-character password, judged later by the rule', async () => {
+    await write(app, 'post', '/profile/password')
+      .send({ ...PASSWORD, newPassword: 'a'.repeat(1024) })
+      .expect(204);
+  });
+
+  it('answers unavailable.json when the request has no address to key the sign-in limits', async () => {
+    const router = createProfileRouter({
+      clock: new ManualClock(),
+      deadlineMs: 15_000,
+      service: { profiles: use, appOrigin: ORIGIN },
+    });
+    const noAddress = express.Router();
+
+    noAddress.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
+      Object.defineProperty(req, 'ip', { value: undefined });
+      next();
+    });
+
+    const app2 = createApp({ routers: [noAddress, router] });
+
+    expectErrorFixture(await write(app2, 'post', '/profile/password').send(PASSWORD), fixtures.profileUnavailable);
+    expect(use.changePassword).not.toHaveBeenCalled();
+  });
+
+  describe('the gate', () => {
+    it.each([
+      { gate: { kind: 'unauthorized' } as const, fixture: fixtures.unauthorized },
+      { gate: { kind: 'password-change-required' } as const, fixture: fixtures.passwordChangeRequired },
+      { gate: { kind: 'forbidden' } as const, fixture: fixtures.unauthorized },
+    ])('answers $gate.kind before any work', async ({ gate, fixture }) => {
+      use.admit.mockResolvedValue(gate);
+
+      expectErrorFixture(await request(app).get('/profile').set('Authorization', 'Bearer access-1'), fixture);
+      expect(use.read).not.toHaveBeenCalled();
+    });
+
+    it('answers rate-limited.json with Retry-After', async () => {
+      use.admit.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 7 });
+
+      const response = await write(app, 'put', '/profile/pronoun').send({ pronoun: 'ela' });
+
+      expectErrorFixture(response, fixtures.profileRateLimited);
+      expect(response.get('Retry-After')).toBe('7');
+    });
+
+    it('answers 401 without a Bearer, even if the gate admitted', async () => {
+      expectErrorFixture(await request(app).get('/profile'), fixtures.unauthorized);
+      expect(use.admit).toHaveBeenCalledWith(null, 'read', expect.anything());
+    });
+  });
+
+  describe('E2 and the body parser', () => {
+    it.each([
+      { label: 'another origin', origin: 'https://evil.example.com', type: 'application/json', site: null },
+      { label: 'a form body', origin: ORIGIN, type: 'text/plain', site: null },
+      { label: 'a cross-site fetch', origin: ORIGIN, type: 'application/json', site: 'cross-site' },
+    ])('answers forbidden.json to a write from $label, before the gate', async ({ origin, type, site }) => {
+      let pending = request(app).put('/profile/pronoun').set('Origin', origin).set('Content-Type', type);
+
+      if (site !== null) {
+        pending = pending.set('Sec-Fetch-Site', site);
+      }
+
+      expectErrorFixture(await pending.send('{"pronoun":"ela"}'), fixtures.profileForbidden);
+      expect(use.admit).not.toHaveBeenCalled();
+    });
+
+    it('answers invalid-input.json to malformed JSON and to a body over 8 kB', async () => {
+      expectErrorFixture(await write(app, 'put', '/profile/pronoun').send('{"pronoun":'), fixtures.profileInvalidInput);
+      expectErrorFixture(
+        await write(app, 'put', '/profile/identity').send({ displayName: 'a'.repeat(9_000), nickname: 'aninha' }),
+        fixtures.profileInvalidInput,
+      );
+    });
+
+    it('answers unavailable.json when a use case fails', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      use.read.mockRejectedValue(new Error('down'));
+
+      expectErrorFixture(await request(app).get('/profile').set('Authorization', 'Bearer a'), fixtures.profileUnavailable);
+    });
+  });
+
+  it('answers unavailable.json on every route without its configuration', async () => {
+    const unconfigured = appWith(null);
+
+    expectErrorFixture(await request(unconfigured).get('/profile'), fixtures.profileUnavailable);
+    expectErrorFixture(await write(unconfigured, 'put', '/profile/identity').send(IDENTITY), fixtures.profileUnavailable);
+  });
+});

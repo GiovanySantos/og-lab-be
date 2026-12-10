@@ -5,11 +5,16 @@ import { recordFailure } from './request-telemetry.js';
 const WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
- * The JSON body parser of `/session` and `/admin`, mounted only there and
- * after the write guard: 8 kB, objects and arrays only, and no compressed
- * body (`inflate: false` refuses one as `encoding.unsupported`).
+ * A JSON body parser mounted after the write guard: objects and arrays
+ * only, and no compressed body (`inflate: false` refuses one as
+ * `encoding.unsupported`), up to `limit`.
  */
-export const jsonBody: RequestHandler = express.json({ limit: '8kb', strict: true, inflate: false });
+export function jsonBodyOf(limit: '8kb' | '64kb'): RequestHandler {
+  return express.json({ limit, strict: true, inflate: false });
+}
+
+/** The JSON body parser of `/session`, `/admin` and `/profile`: 8 kB. */
+export const jsonBody: RequestHandler = jsonBodyOf('8kb');
 
 /**
  * The body parser's refusals that answer 400 (M8, N9): malformed JSON, a
@@ -57,7 +62,7 @@ export function isBodyRefusal(error: Error): boolean {
 }
 
 /**
- * Ends `/session` and `/admin` with their own folder's bodies (N9): the body
+ * Ends `/session`, `/admin`, `/profile` and `/home` with their own folder's bodies (N9): the body
  * parser's refusals and a malformed route parameter answer 400, and any
  * other failure 503, logged by its class name alone, since the app's
  * terminal handler answers the join's body. A failure after the headers were

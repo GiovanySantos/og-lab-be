@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /home/rules, POST /home/rules/accept",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The rules changed since they were read."
+  }
+}

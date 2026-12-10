@@ -1,0 +1,11 @@
+{
+  "endpoint": "any /profile route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many profile requests for this account."
+  }
+}

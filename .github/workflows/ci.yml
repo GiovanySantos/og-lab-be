@@ -1,9 +1,9 @@
 name: CI
 
 # One job per kind of check, so a pull request shows at a glance what failed.
-# Together they run what `npm run pipeline` runs locally. The database's pgTAP
-# tests (supabase/tests/) need the local Supabase stack and stay outside, as in
-# the pipeline.
+# Together they run what `npm run pipeline` runs locally, plus the database's
+# pgTAP tests (supabase/tests/) against a local Supabase stack started on the
+# runner (owner, 2026-12-10), which the pipeline leaves out.
 on:
   pull_request:
   push:
@@ -160,6 +160,39 @@ jobs:
           # this message appears in both.
           grep -q 'failed to connect to postgres' <<< "$output"
 
+  pgtap:
+    name: Database tests (pgTAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The local stack only, on the runner's Docker, with the pinned CLI
+      # (DD-002): no secret, no link to a hosted project. The signing key is
+      # generated here and dies with the runner. Containers the tests never
+      # reach are left out to save time; GoTrue stays, since it creates the
+      # auth schema the tests write to.
+      - name: Start the local Supabase stack
+        run: |
+          printf '[]\n' > supabase/signing_keys.json
+          chmod 600 supabase/signing_keys.json
+          npx --no-install supabase gen signing-key --algorithm ES256 --append --yes
+          npx --no-install supabase start \
+            --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      # Every test file under supabase/tests/; each one rolls back.
+      - run: npx --no-install supabase test db
+      - name: Stop the stack
+        if: always()
+        run: npx --no-install supabase stop --no-backup
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
@@ -204,7 +237,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [lint, typecheck, test, build, audit, worker, supabase-cli, docker, dependency-review]
+    needs: [lint, typecheck, test, build, audit, worker, supabase-cli, pgtap, docker, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -35,6 +35,31 @@ import joinNotFound from '../../../contracts/live/v1/join.not-found.json';
 import joinNotLive from '../../../contracts/live/v1/join.not-live.json';
 import joinRateLimited from '../../../contracts/live/v1/join.rate-limited.json';
 import joinUnavailable from '../../../contracts/live/v1/join.unavailable.json';
+import profileForbidden from '../../../contracts/profile/v1/forbidden.json';
+import profileInvalidInput from '../../../contracts/profile/v1/invalid-input.json';
+import profileNicknameTaken from '../../../contracts/profile/v1/nickname-taken.json';
+import profilePasswordCurrentWrong from '../../../contracts/profile/v1/password.current-wrong.json';
+import profilePasswordDefault from '../../../contracts/profile/v1/password.default.json';
+import profilePasswordWeak from '../../../contracts/profile/v1/password.weak.json';
+import profileProfileDefault from '../../../contracts/profile/v1/profile.default.json';
+import profileProfileNew from '../../../contracts/profile/v1/profile.new.json';
+import profileRateLimited from '../../../contracts/profile/v1/rate-limited.json';
+import profileUnavailable from '../../../contracts/profile/v1/unavailable.json';
+import homeForbidden from '../../../contracts/home/v1/forbidden.json';
+import homeInvalidInput from '../../../contracts/home/v1/invalid-input.json';
+import homeNoContent from '../../../contracts/home/v1/no-content.json';
+import homeNotFound from '../../../contracts/home/v1/not-found.json';
+import homeNoticeCreated from '../../../contracts/home/v1/notice.created.json';
+import homeNoticeDefault from '../../../contracts/home/v1/notice.default.json';
+import homeNoticesDefault from '../../../contracts/home/v1/notices.default.json';
+import homeNoticesEmpty from '../../../contracts/home/v1/notices.empty.json';
+import homeRateLimited from '../../../contracts/home/v1/rate-limited.json';
+import homeRulesAccepted from '../../../contracts/home/v1/rules.accepted.json';
+import homeRulesNone from '../../../contracts/home/v1/rules.none.json';
+import homeRulesPending from '../../../contracts/home/v1/rules.pending.json';
+import homeRulesUpdated from '../../../contracts/home/v1/rules.updated.json';
+import homeStale from '../../../contracts/home/v1/stale.json';
+import homeUnavailable from '../../../contracts/home/v1/unavailable.json';
 import sessionCreateDefault from '../../../contracts/session/v1/create.default.json';
 import sessionCreateInvalidCredentials from '../../../contracts/session/v1/create.invalid-credentials.json';
 import sessionCreateMustChangePassword from '../../../contracts/session/v1/create.must-change-password.json';
@@ -56,7 +81,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 8416fc1); only tests import them. */
 export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
@@ -114,6 +139,31 @@ export const fixtures = {
   adminSystemRole,
   adminTargetIsAdmin,
   adminUnavailable,
+  profileForbidden,
+  profileInvalidInput,
+  profileNicknameTaken,
+  profilePasswordCurrentWrong,
+  profilePasswordDefault,
+  profilePasswordWeak,
+  profileProfileDefault,
+  profileProfileNew,
+  profileRateLimited,
+  profileUnavailable,
+  homeForbidden,
+  homeInvalidInput,
+  homeNoContent,
+  homeNotFound,
+  homeNoticeCreated,
+  homeNoticeDefault,
+  homeNoticesDefault,
+  homeNoticesEmpty,
+  homeRateLimited,
+  homeRulesAccepted,
+  homeRulesNone,
+  homeRulesPending,
+  homeRulesUpdated,
+  homeStale,
+  homeUnavailable,
 };
 
 type ErrorFixture = {

@@ -607,10 +607,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
       await write(composed, '/session/password')
         .set('Authorization', `Bearer ${token}`)
-        .send({ newPassword: 'uma frase longa e minha' })
+        .send({ newPassword: 'Uma frase longa e minha 1!' })
         .expect(204);
 
-      expect(fake.users.get(BRUNO)?.password).toBe('uma frase longa e minha');
+      expect(fake.users.get(BRUNO)?.password).toBe('Uma frase longa e minha 1!');
       await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${token}`).expect(200);
       expectErrorFixture(
         await request(composed).get('/academy/live-classes').set('Authorization', `Bearer ${other}`),
@@ -620,10 +620,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expectErrorFixture(
         await write(composed, '/session/password')
           .set('Authorization', `Bearer ${token}`)
-          .send({ newPassword: 'outra frase longa minha' }),
+          .send({ newPassword: 'Outra frase longa minha 2!' }),
         fixtures.sessionPasswordNotRequired,
       );
-      expectNothingSecretLogged(['uma frase longa e minha']);
+      expectNothingSecretLogged(['Uma frase longa e minha 1!']);
     });
 
     it.each([
@@ -675,7 +675,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expectErrorFixture(
         await write(composed, '/session/password')
           .set('Authorization', `Bearer ${token}`)
-          .send({ newPassword: 'uma frase longa e minha' }),
+          .send({ newPassword: 'Uma frase longa e minha 1!' }),
         fixtures.unauthorized,
       );
       expect(fake.status.get(BRUNO)).toEqual({ active: true, mustChange: true, expiresAt: NOW + 7 * DAY });
@@ -684,7 +684,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       const again = await signIn(composed, { email: 'bruno.lima@example.com', password: resetPassword });
 
       expect(again.body).toMatchObject({ session: { user: { mustChangePassword: true } } });
-      expectNothingSecretLogged([resetPassword, 'uma frase longa e minha']);
+      expectNothingSecretLogged([resetPassword, 'Uma frase longa e minha 1!']);
     });
 
     it('answers 503 without the blocklist file (fail closed)', async () => {
@@ -694,7 +694,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expectErrorFixture(
         await write(composed, '/session/password')
           .set('Authorization', `Bearer ${token}`)
-          .send({ newPassword: 'uma frase longa e minha' }),
+          .send({ newPassword: 'Uma frase longa e minha 1!' }),
         fixtures.sessionUnavailable,
       );
       expect(logged).toContain(
@@ -705,14 +705,14 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     it('reads the blocklist from the text the Worker bundles, and no file', async () => {
       const composed = app(
         {},
-        { blocklistText: 'uma frase longa e minha\n', blocklistPath: '/nonexistent/password-blocklist.txt' },
+        { blocklistText: 'uma frase longa e minha 1!\n', blocklistPath: '/nonexistent/password-blocklist.txt' },
       );
       const token = await brunoSignsIn(composed);
 
       expectErrorFixture(
         await write(composed, '/session/password')
           .set('Authorization', `Bearer ${token}`)
-          .send({ newPassword: 'uma frase longa e minha' }),
+          .send({ newPassword: 'Uma frase longa e minha 1!' }),
         fixtures.sessionPasswordWeak,
       );
       expect(logged.join('\n')).not.toContain('blocklist is missing');
@@ -725,14 +725,14 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expectErrorFixture(
         await write(composed, '/session/password')
           .set('Authorization', `Bearer ${token}`)
-          .send({ newPassword: 'uma frase longa e minha' }),
+          .send({ newPassword: 'Uma frase longa e minha 1!' }),
         fixtures.sessionUnavailable,
       );
     });
 
     it('answers the 401 of the auth contract without a valid token', async () => {
       expectErrorFixture(
-        await write(app(), '/session/password').send({ newPassword: 'uma frase longa e minha' }),
+        await write(app(), '/session/password').send({ newPassword: 'Uma frase longa e minha 1!' }),
         fixtures.unauthorized,
       );
     });
@@ -766,7 +766,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
 
       await write(composed, '/session/password')
         .set('Authorization', `Bearer ${accessTokenOf(created)}`)
-        .send({ newPassword: 'uma frase longa e minha' })
+        .send({ newPassword: 'Uma frase longa e minha 1!' })
         .expect(401);
     });
 
@@ -885,7 +885,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       expectErrorFixture(
         await write(composed, '/session/password')
           .set('Authorization', `Bearer ${accessTokenOf(created)}`)
-          .send({ newPassword: 'uma frase longa e minha' }),
+          .send({ newPassword: 'Uma frase longa e minha 1!' }),
         fixtures.sessionRateLimited,
       );
     });
@@ -1037,6 +1037,11 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:recoveryPerEmail:5/3600000:evict',
       'local:staffReads:120/60000:refuse',
       'local:staffWrites:60/60000:refuse',
+      'local:profileReads:120/60000:refuse',
+      'local:profileWrites:60/60000:refuse',
+      'local:profilePasswordPerAccount:5/900000:refuse',
+      'local:homeReads:120/60000:refuse',
+      'local:homeWrites:60/60000:refuse',
     ]);
   });
 

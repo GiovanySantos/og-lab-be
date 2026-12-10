@@ -82,6 +82,8 @@ export type FakeRow = {
   endReason: string | null;
 };
 
+type FakeNotice = { id: string; title: string; text: string; publishedAt: number; expiresAt: number };
+
 type FakeToken = { token: string; sessionId: string; userId: string; revoked: boolean };
 
 /** Answers a call in a test's own way; returns `true` when it did. */
@@ -119,6 +121,13 @@ export class FakeSupabase {
   /** Every e-mail GoTrue sent, in order. */
   public readonly mailbox: FakeMail[] = [];
   private readonly links = new Map<string, FakeLink>();
+  /** Account id to its profile row (20261210120100). */
+  public readonly profiles = new Map<string, { nickname: string | null; pronoun: string | null }>();
+  /** The notices (20261210120200), by id. */
+  public readonly notices = new Map<string, FakeNotice>();
+  public readonly rulesVersions: Array<{ version: number; text: string; publishedAt: number }> = [];
+  /** `user id|version` pairs. */
+  public readonly rulesAcceptances = new Set<string>();
   public override: FakeOverride | null = null;
   private tokenCount = 0;
 
@@ -648,7 +657,215 @@ export class FakeSupabase {
         return { status: 200, body: 1 };
       }
       default:
+        if (fn.startsWith('profile_')) {
+          return this.profileRpc(fn, args);
+        }
+
+        if (fn.startsWith('home_')) {
+          return this.homeRpc(fn, args);
+        }
+
         return fn.startsWith('admin_') ? this.adminRpc(fn, args) : { status: 404, body: { code: 'PGRST202' } };
+    }
+  }
+
+  /** The profile functions of 20261210120100, in memory. */
+  private profileRpc(fn: string, args: JsonObject): { status: number; body: JsonValue } {
+    const user: string = text(args, 'p_user');
+    const account: FakeUser | undefined = this.users.get(user);
+    const profile = this.profiles.get(user) ?? { nickname: null, pronoun: null };
+    const audit = (action: string, details: JsonObject = {}): void => {
+      this.audit.push({ action, actor: user, ...details });
+    };
+
+    if (this.status.get(user)?.active !== true || account === undefined) {
+      return refusal('OGP02');
+    }
+
+    switch (fn) {
+      case 'profile_get':
+        return {
+          status: 200,
+          body: {
+            displayName: account.displayName === '' ? null : account.displayName,
+            email: account.email,
+            nickname: profile.nickname,
+            pronoun: profile.pronoun,
+          },
+        };
+      case 'profile_set_nickname': {
+        const nickname: string = text(args, 'p_nickname');
+
+        if (profile.nickname === nickname) {
+          return { status: 200, body: 1 };
+        }
+
+        if ([...this.profiles].some(([owner, other]) => owner !== user && other.nickname === nickname)) {
+          return refusal('OGP01');
+        }
+
+        this.profiles.set(user, { ...profile, nickname });
+        audit('profile_nickname_changed', { from: profile.nickname, to: nickname });
+        return { status: 200, body: 1 };
+      }
+      case 'profile_record_rename':
+        if (args['p_previous_name'] !== args['p_display_name']) {
+          audit('profile_renamed', { from: args['p_previous_name'] ?? null, to: args['p_display_name'] ?? null });
+        }
+
+        return { status: 200, body: 1 };
+      case 'profile_set_pronoun': {
+        const rawPronoun: JsonValue | undefined = args['p_pronoun'];
+        const pronoun: string | null = typeof rawPronoun === 'string' ? rawPronoun : null;
+
+        if (profile.pronoun !== pronoun) {
+          this.profiles.set(user, { ...profile, pronoun });
+          audit('profile_pronoun_changed', { from: profile.pronoun, to: pronoun });
+        }
+
+        return { status: 200, body: 1 };
+      }
+      case 'profile_password_changed': {
+        const session: string = text(args, 'p_session');
+        const row: FakeRow | undefined = this.registry.get(session);
+
+        if (row?.userId !== user || row.endedAt !== null || row.endsAt <= this.clock.now()) {
+          return { status: 200, body: 0 };
+        }
+
+        for (const other of this.rowsOf(user)) {
+          if (other.sessionId !== session) {
+            this.endRow(other, 'password_changed');
+          }
+        }
+
+        this.endSessions(user, session);
+        audit('profile_password_changed');
+        return { status: 200, body: 1 };
+      }
+      default:
+        return { status: 404, body: { code: 'PGRST202' } };
+    }
+  }
+
+  /** The home functions of 20261210120200, in memory, by the test's clock. */
+  private homeRpc(fn: string, args: JsonObject): { status: number; body: JsonValue } {
+    const now: number = this.clock.now();
+    const actor: string = text(args, 'p_actor') || text(args, 'p_user');
+    const isAdmin: boolean = this.status.get(actor)?.active === true && this.userRoles.has(`${actor}|${ADMIN_ROLE}`);
+    const valid = (id: string): FakeNotice | undefined => {
+      const notice: FakeNotice | undefined = this.notices.get(id);
+
+      return notice !== undefined && notice.expiresAt > now ? notice : undefined;
+    };
+    const noticeJson = (notice: FakeNotice): JsonObject => ({
+      id: notice.id,
+      title: notice.title,
+      text: notice.text,
+      publishedAt: new Date(notice.publishedAt).toISOString(),
+      expiresAt: new Date(notice.expiresAt).toISOString(),
+    });
+    const current = this.rulesVersions.at(-1);
+    const rulesJson = (user: string): JsonObject => {
+      const latest = this.rulesVersions.at(-1);
+
+      return latest === undefined
+        ? { rules: null, accepted: false }
+        : {
+            rules: { version: latest.version, text: latest.text, publishedAt: new Date(latest.publishedAt).toISOString() },
+            accepted: this.rulesAcceptances.has(`${user}|${String(latest.version)}`),
+          };
+    };
+    const audit = (action: string, details: JsonObject): void => {
+      this.audit.push({ action, actor, ...details });
+    };
+
+    if (fn === 'home_list_notices') {
+      return {
+        status: 200,
+        body: {
+          notices: [...this.notices.values()]
+            .filter((notice) => notice.expiresAt > now)
+            .sort((left, right) => right.publishedAt - left.publishedAt || left.id.localeCompare(right.id))
+            .map(noticeJson),
+        },
+      };
+    }
+
+    if (this.status.get(actor)?.active !== true) {
+      return refusal('OGA01');
+    }
+
+    if (['home_create_notice', 'home_update_notice', 'home_delete_notice', 'home_publish_rules'].includes(fn) && !isAdmin) {
+      return refusal('OGA01');
+    }
+
+    switch (fn) {
+      case 'home_create_notice': {
+        const notice: FakeNotice = {
+          id: randomUUID(),
+          title: text(args, 'p_title'),
+          text: text(args, 'p_text'),
+          publishedAt: now,
+          expiresAt: now + 86_400_000,
+        };
+
+        this.notices.set(notice.id, notice);
+        audit('home_notice_created', { noticeId: notice.id });
+        return { status: 200, body: noticeJson(notice) };
+      }
+      case 'home_update_notice': {
+        const notice: FakeNotice | undefined = valid(text(args, 'p_notice'));
+
+        if (notice === undefined) {
+          return refusal('OGA02');
+        }
+
+        if (notice.title !== text(args, 'p_title') || notice.text !== text(args, 'p_text')) {
+          notice.title = text(args, 'p_title');
+          notice.text = text(args, 'p_text');
+          audit('home_notice_edited', { noticeId: notice.id });
+        }
+
+        return { status: 200, body: noticeJson(notice) };
+      }
+      case 'home_delete_notice': {
+        const notice: FakeNotice | undefined = valid(text(args, 'p_notice'));
+
+        if (notice === undefined) {
+          return refusal('OGA02');
+        }
+
+        this.notices.delete(notice.id);
+        audit('home_notice_deleted', { noticeId: notice.id });
+        return { status: 200, body: 1 };
+      }
+      case 'home_get_rules':
+        return { status: 200, body: rulesJson(actor) };
+      case 'home_publish_rules': {
+        const version: number = current?.version ?? 0;
+
+        if (args['p_expected_version'] !== version) {
+          return refusal('OGA05');
+        }
+
+        if (current?.text !== text(args, 'p_text')) {
+          this.rulesVersions.push({ version: version + 1, text: text(args, 'p_text'), publishedAt: now });
+          this.rulesAcceptances.add(`${actor}|${String(version + 1)}`);
+          audit('home_rules_published', { version: version + 1 });
+        }
+
+        return { status: 200, body: rulesJson(actor) };
+      }
+      case 'home_accept_rules':
+        if (current === undefined || args['p_version'] !== current.version) {
+          return refusal('OGA05');
+        }
+
+        this.rulesAcceptances.add(`${actor}|${String(current.version)}`);
+        return { status: 200, body: 1 };
+      default:
+        return { status: 404, body: { code: 'PGRST202' } };
     }
   }
 

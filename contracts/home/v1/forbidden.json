@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /home/notices, PUT /home/notices/{id}, DELETE /home/notices/{id}, PUT /home/rules, POST /home/rules/accept",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This request cannot change the home page."
+  }
+}

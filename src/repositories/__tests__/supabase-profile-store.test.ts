@@ -1,0 +1,101 @@
+import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
+import type { JsonObject, JsonValue } from '../../clients/json.js';
+import { NicknameTakenError } from '../../domain/profiles.js';
+import type { Deadline } from '../../domain/time.js';
+import { SupabaseProfileStore } from '../supabase-profile-store.js';
+import { SupabaseResponseError, SupabaseRestError } from '../supabase-rest-port.js';
+
+const USER = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
+const SESSION = '0b7e4c2a-1d3f-4e5a-8b6c-9d0e1f2a3b4c';
+const PROFILE: JsonObject = { displayName: 'Ana Souza', email: 'ana.souza@example.com', nickname: 'aninha', pronoun: 'ela' };
+
+function storeAnswering(value: JsonValue | null | Error) {
+  const rpc = jest.fn<Promise<JsonValue | null>, [string, JsonObject, Deadline]>(() =>
+    value instanceof Error ? Promise.reject(value) : Promise.resolve(value),
+  );
+
+  return { store: new SupabaseProfileStore({ rpc }), rpc };
+}
+
+describe('SupabaseProfileStore', () => {
+  it('reads profile_get', async () => {
+    const { store, rpc } = storeAnswering(PROFILE);
+    const deadline = fixedDeadline();
+
+    await expect(store.read(USER, deadline)).resolves.toEqual(PROFILE);
+    expect(rpc).toHaveBeenCalledWith('profile_get', { p_user: USER }, deadline);
+  });
+
+  it('reads an account with no name, nickname or pronoun as nulls', async () => {
+    const { store } = storeAnswering({ displayName: '', email: 'a@example.com', nickname: null, pronoun: null });
+
+    await expect(store.read(USER, fixedDeadline())).resolves.toEqual({
+      displayName: null,
+      email: 'a@example.com',
+      nickname: null,
+      pronoun: null,
+    });
+    await expect(
+      storeAnswering({ displayName: null, email: 'a@example.com', nickname: '', pronoun: null }).store.read(USER, fixedDeadline()),
+    ).resolves.toMatchObject({ displayName: null, nickname: null });
+  });
+
+  it.each([
+    null,
+    [],
+    { ...PROFILE, email: 3 },
+    { ...PROFILE, displayName: 3 },
+    { ...PROFILE, nickname: false },
+    { ...PROFILE, pronoun: 'they' },
+    { displayName: 'Ana', email: 'a@example.com', nickname: 'aninha' },
+  ])('fails a read off its shape: %p', async (value) => {
+    await expect(storeAnswering(value).store.read(USER, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('sets the nickname, and maps OGP01 to NicknameTakenError', async () => {
+    const { store, rpc } = storeAnswering(1);
+
+    await store.setNickname(USER, 'aninha', fixedDeadline());
+    expect(rpc).toHaveBeenCalledWith('profile_set_nickname', { p_user: USER, p_nickname: 'aninha' }, expect.anything());
+    await expect(
+      storeAnswering(new SupabaseRestError(400, 'OGP01')).store.setNickname(USER, 'bruno', fixedDeadline()),
+    ).rejects.toBeInstanceOf(NicknameTakenError);
+  });
+
+  it('throws any other failure of the nickname as it is', async () => {
+    const failure = new SupabaseRestError(400, 'OGP02');
+
+    await expect(storeAnswering(failure).store.setNickname(USER, 'b', fixedDeadline())).rejects.toBe(failure);
+    await expect(storeAnswering(new Error('down')).store.setNickname(USER, 'b', fixedDeadline())).rejects.toThrow('down');
+  });
+
+  it('records a rename and sets the pronoun', async () => {
+    const { store, rpc } = storeAnswering(1);
+
+    await store.recordRename(USER, null, 'Ana Souza', fixedDeadline());
+    await store.setPronoun(USER, null, fixedDeadline());
+    expect(rpc).toHaveBeenCalledWith(
+      'profile_record_rename',
+      { p_user: USER, p_previous_name: null, p_display_name: 'Ana Souza' },
+      expect.anything(),
+    );
+    expect(rpc).toHaveBeenCalledWith('profile_set_pronoun', { p_user: USER, p_pronoun: null }, expect.anything());
+  });
+
+  it('fails a write that does not return 1', async () => {
+    await expect(storeAnswering(0).store.setPronoun(USER, 'ela', fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
+  it('reads profile_password_changed as a boolean, and fails anything but 0 or 1', async () => {
+    const { store, rpc } = storeAnswering(1);
+
+    await expect(store.passwordChanged(USER, SESSION, fixedDeadline())).resolves.toBe(true);
+    expect(rpc).toHaveBeenCalledWith('profile_password_changed', { p_user: USER, p_session: SESSION }, expect.anything());
+    await expect(storeAnswering(0).store.passwordChanged(USER, SESSION, fixedDeadline())).resolves.toBe(false);
+    await expect(storeAnswering(2).store.passwordChanged(USER, SESSION, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+});

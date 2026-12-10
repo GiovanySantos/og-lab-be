@@ -128,6 +128,9 @@ describe('migration privileges', () => {
       '20261208140300_create_access_rule_functions.sql',
       '20261208150000_create_email_link_functions.sql',
       '20261209120000_harden_recovery_links_and_admin_actions.sql',
+      '20261210120000_extend_access_audit_for_profile_and_home.sql',
+      '20261210120100_create_profiles.sql',
+      '20261210120200_create_home_notices_and_rules.sql',
     ]);
   });
 
@@ -391,6 +394,8 @@ describe('migration privileges', () => {
     '20261208120100_refuse_actions_on_other_admins.sql',
     '20261208140300_create_access_rule_functions.sql',
     '20261209120000_harden_recovery_links_and_admin_actions.sql',
+    '20261210120100_create_profiles.sql',
+    '20261210120200_create_home_notices_and_rules.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -399,11 +404,138 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
     }
+  });
+});
+
+describe('the profile and home migrations (2026-12-10)', () => {
+  const AUDIT = '20261210120000_extend_access_audit_for_profile_and_home.sql';
+  const PROFILES = '20261210120100_create_profiles.sql';
+  const HOME = '20261210120200_create_home_notices_and_rules.sql';
+
+  /** The migration without its comments. */
+  function code(name: string): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const sql: string = code(AUDIT);
+    const earlier: string = migration('20261208140200_extend_access_audit_and_session_reasons.sql');
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    const before: string[] = actions(earlier.slice(0, earlier.indexOf('alter table public.app_sessions')));
+
+    expect(privilegeLines(AUDIT)).toEqual([]);
+    expect(actions(sql)).toEqual([
+      ...before,
+      'profile_nickname_changed',
+      'profile_renamed',
+      'profile_pronoun_changed',
+      'profile_password_changed',
+      'home_notice_created',
+      'home_notice_edited',
+      'home_notice_deleted',
+      'home_rules_published',
+    ]);
+  });
+
+  it.each([AUDIT, PROFILES, HOME])('%s only adds: no drop of a table, column or function, no rename, no type change', (name) => {
+    const sql: string = code(name);
+
+    expect(sql).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+
+  it('pins the profiles: the table for select, every function revoked, then execute on the backend ones alone', () => {
+    const backend = [
+      'profile_get(uuid)',
+      'profile_set_nickname(uuid, text)',
+      'profile_record_rename(uuid, text, text)',
+      'profile_set_pronoun(uuid, text)',
+      'profile_password_changed(uuid, uuid)',
+    ];
+
+    expect(privilegeLines(PROFILES)).toEqual([
+      revokeTable('profiles'),
+      grantSelect('profiles'),
+      ...['profile_require_member(uuid)', ...backend].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...backend.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('pins the home tables for select, every function revoked, then execute on the backend ones alone', () => {
+    const tables = ['home_notices', 'home_rules_versions', 'home_rules_acceptances'];
+    const backend = [
+      'home_list_notices()',
+      'home_create_notice(uuid, text, text)',
+      'home_update_notice(uuid, uuid, text, text)',
+      'home_delete_notice(uuid, uuid)',
+      'home_get_rules(uuid)',
+      'home_publish_rules(uuid, text, integer)',
+      'home_accept_rules(uuid, integer)',
+    ];
+    const helpers = ['home_notice_json(public.home_notices)', 'home_rules_json(uuid)', 'home_require_member(uuid)'];
+
+    expect(privilegeLines(HOME)).toEqual([
+      ...tables.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...helpers, ...backend].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...backend.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of ['profiles', 'home_notices', 'home_rules_versions', 'home_rules_acceptances']) {
+      expect(`${migration(PROFILES)}${migration(HOME)}`).toContain(
+        `alter table public.${table} enable row level security;`,
+      );
+    }
+  });
+
+  it('keeps the nickname form and its uniqueness in the database, as the backend checks it', () => {
+    const sql: string = code(PROFILES);
+
+    expect(sql).toContain("check (nickname ~ '^[a-z0-9][a-z0-9_.]{2,19}$')");
+    expect(sql).toContain('constraint profiles_nickname_unique unique');
+    expect(sql).toContain("check (pronoun in ('ela', 'ele', 'elu'))");
+    expect(sql).toContain("using errcode = 'OGP01'");
+  });
+
+  it('sets a notice\'s expiry once, 24 hours after it, and never moves it on an edit (home v1, reading 1)', () => {
+    const sql: string = code(HOME);
+    const update: string = sql.slice(sql.indexOf('create function public.home_update_notice'));
+
+    expect(sql).toContain("check (expires_at = published_at + interval '24 hours')");
+    expect(sql).toContain("values (p_title, p_text, now(), now() + interval '24 hours', p_actor)");
+    expect(update.slice(0, update.indexOf('$$;'))).toContain('set title = p_title, body = p_text, edited_at = now()');
+    expect(update.slice(0, update.indexOf('$$;'))).not.toMatch(/set[^;]*(published_at|expires_at)/);
+  });
+
+  it('reads only valid notices, and refuses an expired one as not found (home v1, readings 2 and 4)', () => {
+    const sql: string = code(HOME);
+
+    expect(sql.match(/expires_at > now\(\)/g)).toHaveLength(3);
+    expect(sql.match(/errcode = 'OGA02'/g)).toHaveLength(2);
+  });
+
+  it('re-checks the admin role in every notice write and in publishing the rules, never in the acceptance', () => {
+    const sql: string = code(HOME);
+
+    for (const fn of ['home_create_notice', 'home_update_notice', 'home_delete_notice', 'home_publish_rules']) {
+      const body: string = sql.slice(sql.indexOf(`create function public.${fn}(`));
+
+      expect(body.slice(0, body.indexOf('$$;'))).toContain('perform public.access_require_admin(p_actor);');
+    }
+
+    const accept: string = sql.slice(sql.indexOf('create function public.home_accept_rules('));
+
+    expect(accept.slice(0, accept.indexOf('$$;'))).not.toContain('access_require_admin');
   });
 });
 

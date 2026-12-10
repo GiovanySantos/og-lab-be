@@ -26,7 +26,8 @@ failure:
 
 The database's pgTAP tests (`supabase/tests/`) are not part of the pipeline:
 they need the local Supabase stack running and are run with
-`npx supabase test db` (see the README).
+`npx supabase test db` (see the README). CI runs them (the «Database tests
+(pgTAP)» job, owner's decision of 2026-12-10).
 
 ## GitHub Actions
 
@@ -36,6 +37,7 @@ they need the local Supabase stack running and are run with
 | `ci.yml` | Dependency audit | `npm audit --audit-level=moderate` of both lockfiles, as in the pipeline |
 | `ci.yml` | Worker bundle | `npm ci --prefix deploy`, then `wrangler deploy --dry-run`: bundles `src/worker.ts` with `wrangler.jsonc`, without credentials, and prints the compressed size; then bundles `oglab-monitor` (`monitor/wrangler.jsonc`) the same way |
 | `ci.yml` | Supabase CLI config | Runs the deploy's `supabase db push` (with `--dry-run`) against an address where nothing listens and requires it to fail only at the connection («failed to connect to postgres»), so a `supabase/config.toml` the CLI cannot load fails in CI rather than on `main` |
+| `ci.yml` | Database tests (pgTAP) | Starts the local Supabase stack on the runner's Docker with the pinned CLI (a signing key generated on the runner; no secret and no hosted project), runs `supabase test db` over every file of `supabase/tests/`, then stops the stack |
 | `ci.yml` | Docker image | Builds the `Dockerfile`, starts it with no variable and checks that `/health` answers, the container turns healthy and runs as `node` |
 | `ci.yml` | Dependency review | Pull requests only: refuses a new dependency with a moderate or worse advisory |
 | `ci.yml` | CI passed | Passes only when every other job passed or was skipped: the check the `dev` ruleset requires |
@@ -49,7 +51,7 @@ token, no secrets and no install scripts. The actions are pinned by commit SHA,
 and Dependabot (`.github/dependabot.yml`) proposes their updates, the npm ones
 (the app's and `deploy/`'s) and the `Dockerfile`'s base image every week,
 against `dev`, only for releases at least 7 days old. The
-pgTAP tests stay outside CI, as they stay outside the pipeline.
+pgTAP tests run in CI only, against a stack started on the runner.
 
 ## Branch flow
 

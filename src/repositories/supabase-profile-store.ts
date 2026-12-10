@@ -1,0 +1,98 @@
+import { readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import { NicknameTakenError, parsePronoun, type Profile, type ProfileStore, type Pronoun } from '../domain/profiles.js';
+import type { Deadline } from '../domain/time.js';
+import type { AccessFunctions } from './supabase-access-store.js';
+import { objectOf } from './supabase-access-store.js';
+import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
+
+/** The SQLSTATE `profile_set_nickname` raises when another account holds the nickname. */
+export const NICKNAME_TAKEN_SQLSTATE = 'OGP01';
+
+/**
+ * The profile functions of `20261210120000`, called under the service role.
+ * Every write to `profiles` and every audit row happens inside them.
+ */
+export class SupabaseProfileStore implements ProfileStore {
+  public constructor(private readonly functions: AccessFunctions) {}
+
+  public async read(userId: string, deadline: Deadline): Promise<Profile> {
+    return profileOf(await this.functions.rpc('profile_get', { p_user: userId }, deadline));
+  }
+
+  public async setNickname(userId: string, nickname: string, deadline: Deadline): Promise<void> {
+    try {
+      done(await this.functions.rpc('profile_set_nickname', { p_user: userId, p_nickname: nickname }, deadline));
+    } catch (error) {
+      if (error instanceof SupabaseRestError && error.code === NICKNAME_TAKEN_SQLSTATE) {
+        throw new NicknameTakenError();
+      }
+
+      throw error;
+    }
+  }
+
+  public async recordRename(
+    userId: string,
+    previousName: string | null,
+    displayName: string,
+    deadline: Deadline,
+  ): Promise<void> {
+    done(
+      await this.functions.rpc(
+        'profile_record_rename',
+        { p_user: userId, p_previous_name: previousName, p_display_name: displayName },
+        deadline,
+      ),
+    );
+  }
+
+  public async setPronoun(userId: string, pronoun: Pronoun | null, deadline: Deadline): Promise<void> {
+    done(await this.functions.rpc('profile_set_pronoun', { p_user: userId, p_pronoun: pronoun }, deadline));
+  }
+
+  public async passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<boolean> {
+    const value: JsonValue | null = await this.functions.rpc(
+      'profile_password_changed',
+      { p_user: userId, p_session: sessionId },
+      deadline,
+    );
+
+    if (value !== 0 && value !== 1) {
+      throw new SupabaseResponseError();
+    }
+
+    return value === 1;
+  }
+}
+
+/** The 1 every profile write returns, or the call fails. */
+function done(value: JsonValue | null): void {
+  if (value !== 1) {
+    throw new SupabaseResponseError();
+  }
+}
+
+/** A profile as `profile_get` writes it, or the read fails. */
+function profileOf(value: JsonValue | null): Profile {
+  const object: JsonObject = objectOf(value);
+  const email: string | null = readString(object, 'email');
+  const displayName: JsonValue | undefined = object['displayName'];
+  const nickname: JsonValue | undefined = object['nickname'];
+  const pronoun: Pronoun | null | undefined = parsePronoun(object['pronoun']);
+
+  if (
+    email === null ||
+    !(displayName === null || typeof displayName === 'string') ||
+    !(nickname === null || typeof nickname === 'string') ||
+    pronoun === undefined
+  ) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    displayName: displayName === '' ? null : displayName,
+    email,
+    nickname: nickname === '' ? null : nickname,
+    pronoun,
+  };
+}

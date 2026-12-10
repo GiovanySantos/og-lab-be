@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /home/notices/{id}, DELETE /home/notices/{id}",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Not found."
+  }
+}

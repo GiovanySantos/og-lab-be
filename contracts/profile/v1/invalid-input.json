@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /profile route",
+  "status": 400,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Invalid profile request."
+  }
+}

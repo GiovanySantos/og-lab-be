@@ -15,7 +15,7 @@ const ANA = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
 const COHORT = '5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50';
 const ADMIN_PASSWORD = 'a frase longa do admin de teste';
 const ANA_PASSWORD = 'a senha da ana para os testes';
-const NEW_PASSWORD = 'uma frase nova e bem longa da pessoa';
+const NEW_PASSWORD = 'Uma frase nova e bem longa 3!';
 /** The dummy token Cloudflare's Turnstile test site keys issue. */
 const CAPTCHA_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
