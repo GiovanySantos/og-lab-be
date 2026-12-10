@@ -1,5 +1,6 @@
 -- Privileges of the auth layer's tables, sequence and functions (auth layer
--- spec, criteria 26 and 34; H4, M11, N12). Read with the has_*_privilege
+-- spec, criteria 26 and 34; H4, M11, N12), and since 2026-12-10 the
+-- profile's and Início's. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -23,7 +24,11 @@ insert into expected_tables values
   ('public.access_rule_roles'),
   ('public.account_access'),
   ('public.account_overrides'),
-  ('public.xp_events');
+  ('public.xp_events'),
+  ('public.profiles'),
+  ('public.home_notices'),
+  ('public.home_rules_versions'),
+  ('public.home_rules_acceptances');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure set comparison, v for writes.
@@ -97,7 +102,23 @@ insert into expected_functions values
   ('public.admin_set_account_progression(uuid,uuid,boolean,boolean)', true, 'v'),
   ('public.admin_adjust_account_xp(uuid,uuid,integer,text)', true, 'v'),
   ('public.admin_add_account_override(uuid,uuid,text,text,text,text,timestamptz)', true, 'v'),
-  ('public.admin_remove_account_override(uuid,uuid,uuid)', true, 'v');
+  ('public.admin_remove_account_override(uuid,uuid,uuid)', true, 'v'),
+  ('public.profile_require_member(uuid)', false, 's'),
+  ('public.profile_get(uuid)', true, 's'),
+  ('public.profile_set_nickname(uuid,text)', true, 'v'),
+  ('public.profile_record_rename(uuid,text,text)', true, 'v'),
+  ('public.profile_set_pronoun(uuid,text)', true, 'v'),
+  ('public.profile_password_changed(uuid,uuid)', true, 'v'),
+  ('public.home_notice_json(public.home_notices)', false, 's'),
+  ('public.home_rules_json(uuid)', false, 's'),
+  ('public.home_require_member(uuid)', false, 's'),
+  ('public.home_list_notices()', true, 's'),
+  ('public.home_create_notice(uuid,text,text)', true, 'v'),
+  ('public.home_update_notice(uuid,uuid,text,text)', true, 'v'),
+  ('public.home_delete_notice(uuid,uuid)', true, 'v'),
+  ('public.home_get_rules(uuid)', true, 's'),
+  ('public.home_publish_rules(uuid,text,integer)', true, 'v'),
+  ('public.home_accept_rules(uuid,integer)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
