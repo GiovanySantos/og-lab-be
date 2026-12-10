@@ -379,7 +379,7 @@ hospedado.
 | `npm run build` | Compila para `dist/` | Nada |
 | `npm run check` | `lint`, `typecheck`, `npm test -- --ci` e `build`, nessa ordem | Nada |
 | `npm run pipeline` | `npm ci`, `check` e `npm audit --audit-level=moderate` (do app e do `deploy/`) | Internet (o registro do npm); reinstala o `node_modules` |
-| `SUPABASE_TELEMETRY_DISABLED=1 npx supabase test db` | Testes pgTAP de `supabase/tests/`: privilégios, funções de sessão e de admin, o lock e o primeiro admin; cada teste desfaz o que fez | O Supabase local no ar (passo 3). Não tem script npm e fica fora do `pipeline` |
+| `SUPABASE_TELEMETRY_DISABLED=1 npx supabase test db` | Testes pgTAP de `supabase/tests/`: privilégios, funções de sessão e de admin, o lock e o primeiro admin; cada teste desfaz o que fez | O Supabase local no ar (passo 3). Não tem script npm e fica fora do `pipeline`; o CI roda no job «Database tests (pgTAP)» |
 
 Não há script de smoke. Para conferir à mão, rode o `curl` do `/health` (passo 5)
 e entre pelo frontend.

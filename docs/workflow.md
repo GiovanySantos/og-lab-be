@@ -44,7 +44,7 @@ npm run pipeline
     --var SITE_PROD_URL:https://oglab.app.br --var SITE_BETA_URL:https://beta.oglab.app.br --outdir /tmp/monitor
   docker build -t og-lab-be .
   ```
-- When the change touches `supabase/`, also run the database tests against the local stack, which CI does not run:
+- When the change touches `supabase/`, also run the database tests against the local stack (CI runs them too, in «Database tests (pgTAP)», but run them before pushing):
 
   ```sh
   npx supabase test db
@@ -73,7 +73,7 @@ npm run pipeline
 
   | Check | Required to merge | Notes |
   |---|---|---|
-  | «CI passed» | Yes | Passes only when every `ci.yml` job passed: lint, typecheck, tests and coverage, build, dependency audit, Worker bundle, Supabase CLI config, Docker image and dependency review |
+  | «CI passed» | Yes | Passes only when every `ci.yml` job passed: lint, typecheck, tests and coverage, build, dependency audit, Worker bundle, Supabase CLI config, database tests (pgTAP), Docker image and dependency review |
   | CodeQL | No, but never ignore it | Static security analysis of the TypeScript and of the workflows |
 
 - If a check fails, push a new commit that fixes the cause. Never re-run blindly hoping for green, never push an empty commit and never close and reopen the pull request to restart CI.

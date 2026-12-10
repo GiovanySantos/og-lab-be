@@ -7,6 +7,17 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-10: CI runs the database tests
+
+Decided by: owner, through the coordinator. The pgTAP tests of
+`supabase/tests/` must run before a merge: `ci.yml` gains «Database tests
+(pgTAP)», which starts the local Supabase stack on the runner's Docker with the
+pinned CLI (DD-002), generates a throwaway signing key there, runs `supabase
+test db` and stops the stack. It uses no secret and no hosted project, and
+«CI passed» needs it. Containers the tests never reach are left out
+(technical). `npm run pipeline` still leaves the pgTAP tests out; run them
+locally when `supabase/` changes.
+
 ## 2026-12-10: The profile, Início's notice board and rules, and the new password rule
 
 Decided by: owner, in og-lab-fe's specs (`docs/specs/profile.md`,

@@ -354,7 +354,7 @@ new migrations to a running stack; the access functions' migration ends with
 test db` runs the pgTAP tests of `supabase/tests/` against the local stack
 (privileges, the session and admin functions, the advisory lock through
 `dblink`, and the first-admin grant); every test rolls back. They are not part
-of `npm run pipeline`.
+of `npm run pipeline`; CI runs them on a stack started on the runner.
 
 **First admin, locally.** On an account under `example.com` that exists in the
 local stack:
