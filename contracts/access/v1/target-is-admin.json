@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/access/accounts/{id}/standing, POST /admin/access/accounts/{id}/overrides",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This action cannot target another admin account."
+  }
+}

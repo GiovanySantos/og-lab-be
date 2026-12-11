@@ -1,0 +1,267 @@
+{
+  "endpoint": "GET /admin/access/catalog",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "areas": [
+      {
+        "id": "inicio",
+        "name": "Início",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "academia",
+        "name": "Academia OG",
+        "actions": [
+          "view",
+          "create-content",
+          "moderate"
+        ]
+      },
+      {
+        "id": "discussoes",
+        "name": "Discussões",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "diarios",
+        "name": "Diários",
+        "actions": [
+          "view",
+          "participate",
+          "create-space",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade",
+        "name": "Comunidade",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "biblioteca",
+        "name": "Biblioteca",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "parceiros",
+        "name": "Parceiros",
+        "actions": [
+          "view",
+          "create-space",
+          "moderate"
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "id": "entrar",
+        "areaId": null,
+        "name": "Entrar",
+        "gate": "public",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "trocar-senha",
+        "areaId": null,
+        "name": "Trocar senha",
+        "gate": "signed-in",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "gestao",
+        "areaId": null,
+        "name": "Gestão",
+        "gate": "admin",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "inicio",
+        "areaId": "inicio",
+        "name": "Início",
+        "gate": "rules",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "academia",
+        "areaId": "academia",
+        "name": "Academia OG",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "create-content",
+          "moderate"
+        ]
+      },
+      {
+        "id": "academia.aula-ao-vivo",
+        "areaId": "academia",
+        "name": "Aula ao vivo",
+        "gate": "rules",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "discussoes",
+        "areaId": "discussoes",
+        "name": "Discussões",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "diarios",
+        "areaId": "diarios",
+        "name": "Diários",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "create-space",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade",
+        "areaId": "comunidade",
+        "name": "Comunidade",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "biblioteca",
+        "areaId": "biblioteca",
+        "name": "Biblioteca",
+        "gate": "rules",
+        "actions": [
+          "view"
+        ]
+      },
+      {
+        "id": "parceiros",
+        "areaId": "parceiros",
+        "name": "Parceiros",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "moderate"
+        ]
+      },
+      {
+        "id": "parceiros.oficiais",
+        "areaId": "parceiros",
+        "name": "Parceiros OG Lab",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "create-space"
+        ]
+      },
+      {
+        "id": "parceiros.empreendedores",
+        "areaId": "parceiros",
+        "name": "Empreendedores",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "create-space"
+        ]
+      },
+      {
+        "id": "parceiros.criadores",
+        "areaId": "parceiros",
+        "name": "Criadores de conteúdo",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "create-space"
+        ]
+      }
+    ],
+    "levels": [
+      {
+        "id": "novato",
+        "name": "Novato",
+        "rank": 1,
+        "minXp": 0
+      },
+      {
+        "id": "aluno",
+        "name": "Aluno",
+        "rank": 2,
+        "minXp": 100
+      },
+      {
+        "id": "grower",
+        "name": "Grower",
+        "rank": 3,
+        "minXp": 300
+      },
+      {
+        "id": "crosser",
+        "name": "Crosser",
+        "rank": 4,
+        "minXp": 700
+      },
+      {
+        "id": "polen-chucker",
+        "name": "Pólen Chucker",
+        "rank": 5,
+        "minXp": 1500
+      },
+      {
+        "id": "breeder",
+        "name": "Breeder",
+        "rank": 6,
+        "minXp": 3000
+      }
+    ],
+    "plans": [
+      {
+        "id": "basic",
+        "name": "Básico",
+        "rank": 1
+      },
+      {
+        "id": "intermediate",
+        "name": "Médio",
+        "rank": 2
+      },
+      {
+        "id": "advanced",
+        "name": "Avançado",
+        "rank": 3
+      }
+    ]
+  }
+}

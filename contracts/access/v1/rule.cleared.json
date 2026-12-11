@@ -1,0 +1,12 @@
+{
+  "endpoint": "PUT /admin/access/rules/{targetId}/{action}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "targetId": "academia.aula-ao-vivo",
+    "action": "view",
+    "rule": null
+  }
+}

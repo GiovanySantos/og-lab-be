@@ -1,0 +1,96 @@
+{
+  "endpoint": "GET /admin/access/rules",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "rules": [
+      {
+        "targetId": "inicio",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "academia",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "academia",
+        "action": "create-content",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000301"
+          ]
+        }
+      },
+      {
+        "targetId": "academia",
+        "action": "moderate",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000302"
+          ]
+        }
+      },
+      {
+        "targetId": "diarios",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "diarios",
+        "action": "participate",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "diarios",
+        "action": "create-space",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "parceiros.empreendedores",
+        "action": "create-space",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000305"
+          ]
+        }
+      }
+    ]
+  }
+}

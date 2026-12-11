@@ -1,0 +1,20 @@
+{
+  "endpoint": "PUT /admin/access/rules/{targetId}/{action}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "targetId": "diarios",
+    "action": "participate",
+    "rule": {
+      "levelAndPlan": {
+        "minLevelId": "aluno",
+        "minPlanId": "intermediate"
+      },
+      "roleIds": [
+        "00000000-0000-4000-8000-000000000302"
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /access or /admin/access route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Access is temporarily unavailable."
+  }
+}

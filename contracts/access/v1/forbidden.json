@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /access or /admin/access route",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This request cannot use the access area."
+  }
+}
