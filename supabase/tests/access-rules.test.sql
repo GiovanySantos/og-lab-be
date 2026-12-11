@@ -84,9 +84,12 @@ select is(
     {"targetId": "inicio", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "academia", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "academia", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000301"]}},
-    {"targetId": "academia", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}}
+    {"targetId": "academia", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
+    {"targetId": "diarios", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "diarios", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "diarios", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access'
+  'the seeded rules keep today''s access, and open Diários to every member (2026-12-11)'
 );
 
 select is(
@@ -109,10 +112,10 @@ select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'gestao', 'view
 
 select is(
   public.admin_set_access_rule(
-    'a4000000-0000-4000-8000-000000000001', 'diarios', 'view',
+    'a4000000-0000-4000-8000-000000000001', 'comunidade', 'view',
     '{"levelAndPlan": {"minLevelId": "aluno", "minPlanId": "intermediate"}, "roleIds": ["00000000-0000-4000-8000-000000000303"]}', null
   ),
-  '{"targetId": "diarios", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "aluno", "minPlanId": "intermediate"}, "roleIds": ["00000000-0000-4000-8000-000000000303"]}}'::jsonb,
+  '{"targetId": "comunidade", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "aluno", "minPlanId": "intermediate"}, "roleIds": ["00000000-0000-4000-8000-000000000303"]}}'::jsonb,
   'a rule is written'
 );
 
@@ -123,21 +126,21 @@ select is(
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'diarios', 'view', null, null) $$),
+  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'view', null, null) $$),
   'OGA05',
   'a stale expected rule is refused'
 );
 
-select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'diarios', 'view'), 'false area-rule diarios', 'Novato on Básico does not reach Aluno on Médio');
+select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'comunidade', 'view'), 'false area-rule comunidade', 'Novato on Básico does not reach Aluno on Médio');
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'diarios', 'participate', '{"levelAndPlan": null, "roleIds": []}', null) $$),
+  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'participate', '{"levelAndPlan": null, "roleIds": []}', null) $$),
   'OGA06',
   'a rule that allows no one is refused'
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'diarios', 'participate', '{"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000001"]}', null) $$),
+  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'participate', '{"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000001"]}', null) $$),
   'OGA06',
   'the admin role cannot be in a rule'
 );
@@ -193,25 +196,25 @@ select is(
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000002', 'diarios', 'view', 'deny', 'x', null) $$),
+  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000002', 'comunidade', 'view', 'deny', 'x', null) $$),
   'OGA10',
   'no exception for another admin'
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000001', 'diarios', 'view', 'deny', 'x', null) $$),
+  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000001', 'comunidade', 'view', 'deny', 'x', null) $$),
   'OGA03',
   'no exception for the signed-in account'
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'diarios', 'view', 'deny', ' x', null) $$),
+  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'comunidade', 'view', 'deny', ' x', null) $$),
   'OGA06',
   'an untrimmed reason is refused'
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'diarios', 'view', 'deny', 'x', now() + interval '400 days') $$),
+  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'comunidade', 'view', 'deny', 'x', now() + interval '400 days') $$),
   'OGA06',
   'an expiry more than 366 days ahead is refused'
 );
@@ -249,7 +252,7 @@ select is(
 
 select public.admin_set_account_plan('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'intermediate', 'basic');
 
-select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'diarios', 'view'), 'true area-rule diarios', 'Aluno on Médio now reaches the rule');
+select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'comunidade', 'view'), 'true area-rule comunidade', 'Aluno on Médio now reaches the rule');
 
 select is(
   public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 350, 'Ajuste.')

@@ -1,0 +1,744 @@
+import { Router, type ErrorRequestHandler, type NextFunction, type Request, type Response } from 'express';
+import {
+  decodeCursor,
+  isDiaryId,
+  parseDiaryTitle,
+  parseDuration,
+  parseInstant,
+  parseMessageText,
+  parseQuery,
+  parseReason,
+  parseScope,
+  parseStrains,
+  parseVisibility,
+  type Cursor,
+  type Diary,
+  type DiaryAccess,
+  type DiaryRefusal,
+  type DiaryResult,
+  type DiaryScope,
+  type DiaryService,
+  type DiarySettings,
+  type Message,
+  type Page,
+  type PublicDiary,
+  type PublicDiaryService,
+  type PublicMessage,
+  type ReportEntry,
+  type Suspension,
+} from '../domain/diaries.js';
+import type { Admission } from '../domain/limits.js';
+import type { MemberGate } from '../domain/members.js';
+import type { ClientAddress } from '../domain/sessions.js';
+import type { AccessContext } from '../domain/students.js';
+import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { bearerToken } from './academy-routes.js';
+import { clientAddressOf } from './client-address.js';
+import {
+  ADMIN_BODIES,
+  DIARY_BODIES,
+  PASSWORD_CHANGE_REQUIRED_BODY,
+  UNAUTHORIZED_BODY,
+  type ErrorBody,
+} from './contract-bodies.js';
+import { isKnownCrawler } from './crawler-agents.js';
+import { exactObject, stringArray, wellFormedString, type BodyValue } from './json-body.js';
+import { apiErrorHandler, isBodyRefusal, jsonBodyOf, writeGuard } from './request-guards.js';
+import { recordFailure } from './request-telemetry.js';
+
+type ParamsRequest = Request<Record<string, string>, object, BodyValue>;
+type Query = Readonly<Record<string, string>>;
+
+/** The member and admin use cases the routes call. */
+export type DiaryUseCases = Pick<
+  DiaryService,
+  | 'admit'
+  | 'list'
+  | 'get'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'pinned'
+  | 'setPin'
+  | 'markRead'
+  | 'messages'
+  | 'postMessage'
+  | 'editMessage'
+  | 'deleteMessage'
+  | 'report'
+  | 'reports'
+  | 'ignoreReports'
+  | 'deleteReportedMessage'
+  | 'suspendAuthor'
+>;
+
+/** The public use cases the routes call. */
+export type PublicDiaryUseCases = Pick<PublicDiaryService, 'admit' | 'list' | 'get' | 'messages'>;
+
+export type DiaryRouteDependencies = {
+  readonly clock: Clock;
+  readonly deadlineMs: number;
+  /** `null` when a variable they need is missing or invalid: every route answers 503. */
+  readonly service: {
+    readonly diaries: DiaryUseCases;
+    readonly publicDiaries: PublicDiaryUseCases;
+    readonly appOrigin: string;
+  } | null;
+};
+
+/** Each refusal's answer in diaries v1; the suspension's two reuse access v1's. */
+const REFUSED: Readonly<Record<DiaryRefusal, { readonly status: number; readonly body: ErrorBody }>> = {
+  forbidden: { status: 403, body: DIARY_BODIES.forbidden },
+  'not-found': { status: 404, body: DIARY_BODIES.notFound },
+  stale: { status: 409, body: DIARY_BODIES.stale },
+  'nickname-required': { status: 409, body: DIARY_BODIES.nicknameRequired },
+  self: { status: 409, body: ADMIN_BODIES.self },
+  'target-is-admin': { status: 409, body: ADMIN_BODIES.targetIsAdmin },
+};
+
+/** A route's work once the account is admitted; `null` means the input was refused (400). */
+type Work = (
+  member: AccessContext,
+  request: ParamsRequest,
+  query: Query,
+  response: Response,
+  deadline: Deadline,
+) => Promise<null | (() => void)>;
+
+/** A public route's work once admitted; `null` means the input was refused (404). */
+type PublicWork = (request: ParamsRequest, query: Query, response: Response, deadline: Deadline) => Promise<null | (() => void)>;
+
+/**
+ * Diários' routes (diaries v1): the members' routes under `/diaries`, the
+ * admins' report queue under `/admin/reports` and the public, read-only
+ * routes under `/diaries/public`. A member or admin route runs E2's guard
+ * and the 16 kB body parser first; then the token, an active account in
+ * standing `ok`, no pending change, for `/admin/reports` the admin role, the
+ * account's limits, and its input, before any store call. A public route
+ * refuses a known crawler, then counts the client's address, then checks
+ * its input. Mounted before the staff router, so `/admin/reports` answers
+ * with the diaries' bodies.
+ */
+export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router {
+  const router: Router = Router();
+  const { service } = dependencies;
+
+  if (service === null) {
+    router.use(['/diaries', '/admin/reports'], (_request: Request, response: Response) => {
+      response.status(503).json(DIARY_BODIES.unavailable);
+    });
+
+    return router;
+  }
+
+  const { diaries, publicDiaries } = service;
+  const route =
+    (access: DiaryAccess, queryKeys: readonly string[], work: Work) =>
+    async (request: ParamsRequest, response: Response, next: NextFunction): Promise<void> => {
+      const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
+
+      try {
+        const gate: MemberGate = await diaries.admit(bearerToken(request.get('authorization')), access, deadline);
+
+        if (gate.kind !== 'admitted') {
+          refuseGate(response, gate);
+          return;
+        }
+
+        const query: Query | null = queryOf(request.originalUrl, queryKeys);
+        const send: (() => void) | null =
+          query === null ? null : await work(gate.member, request, query, response, deadline);
+
+        if (send === null) {
+          response.status(400).json(DIARY_BODIES.invalidInput);
+        } else {
+          send();
+        }
+      } catch (error) {
+        next(error);
+      } finally {
+        deadline.stop();
+      }
+    };
+  const publicRoute =
+    (queryKeys: readonly string[], work: PublicWork) =>
+    async (request: ParamsRequest, response: Response, next: NextFunction): Promise<void> => {
+      if (isKnownCrawler(request.get('user-agent'))) {
+        response.status(404).json(DIARY_BODIES.publicNotFound);
+        return;
+      }
+
+      const client: ClientAddress | null = clientAddressOf(request.ip);
+
+      if (client === null) {
+        response.status(503).json(DIARY_BODIES.unavailable);
+        return;
+      }
+
+      const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
+
+      try {
+        const admission: Admission = await publicDiaries.admit(client.key);
+
+        if (!admission.admitted) {
+          response
+            .status(429)
+            .set('Retry-After', String(admission.retryAfterSeconds))
+            .json(DIARY_BODIES.publicRateLimited);
+          return;
+        }
+
+        const query: Query | null = noBody(request.body) ? queryOf(request.originalUrl, queryKeys) : null;
+        const send: (() => void) | null = query === null ? null : await work(request, query, response, deadline);
+
+        if (send === null) {
+          response.status(404).json(DIARY_BODIES.publicNotFound);
+        } else {
+          send();
+        }
+      } catch (error) {
+        next(error);
+      } finally {
+        deadline.stop();
+      }
+    };
+
+  router.use(['/diaries', '/admin/reports'], writeGuard(service.appOrigin, DIARY_BODIES.forbidden), jsonBodyOf('16kb'));
+
+  router.get(
+    '/diaries',
+    route('read', ['scope', 'q', 'cursor'], async (member, request, query, response, deadline) => {
+      const scope: DiaryScope | null = parseScope(query['scope'] ?? 'all');
+      const search: string | null = parseQuery(query['q'] ?? '');
+      const cursor: Cursor | null | undefined = cursorOf(query['cursor']);
+
+      if (!noBody(request.body) || scope === null || search === null || cursor === undefined) {
+        return null;
+      }
+
+      const result = await diaries.list(member, { scope, query: search, cursor }, deadline);
+
+      return () => {
+        answer(response, result, 200, (page) => ({ diaries: page.items.map(diaryBody), nextCursor: page.next }));
+      };
+    }),
+  );
+
+  router.post(
+    '/diaries',
+    route('create', [], async (member, request, _query, response, deadline) => {
+      const settings: DiarySettings | null = settingsOf(exactObject(request.body, ['title', 'strains', 'visibility']));
+
+      if (settings === null) {
+        return null;
+      }
+
+      const result = await diaries.create(member, settings, deadline);
+
+      return () => {
+        answer(response, result, 201, (diary) => ({ diary: diaryBody(diary) }));
+      };
+    }),
+  );
+
+  router.get(
+    '/diaries/pinned',
+    route('read', [], async (member, request, _query, response, deadline) => {
+      if (!noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.pinned(member, deadline);
+
+      return () => {
+        answer(response, result, 200, (diary) => ({ diary: diary === null ? null : diaryBody(diary) }));
+      };
+    }),
+  );
+
+  router.get(
+    '/diaries/public',
+    publicRoute(['q', 'cursor'], async (_request, query, response, deadline) => {
+      const search: string | null = parseQuery(query['q'] ?? '');
+      const cursor: Cursor | null | undefined = cursorOf(query['cursor']);
+
+      if (search === null || cursor === undefined) {
+        return null;
+      }
+
+      const page: Page<PublicDiary> = await publicDiaries.list({ query: search, cursor }, deadline);
+
+      return () => {
+        response.status(200).json({ diaries: page.items.map(publicDiaryBody), nextCursor: page.next });
+      };
+    }),
+  );
+
+  router.get(
+    '/diaries/public/:id',
+    publicRoute([], async (request, _query, response, deadline) => {
+      const id: string = String(request.params['id']);
+      const diary: PublicDiary | null = isDiaryId(id) ? await publicDiaries.get(id, deadline) : null;
+
+      return diary === null
+        ? null
+        : () => {
+            response.status(200).json({ diary: publicDiaryBody(diary) });
+          };
+    }),
+  );
+
+  router.get(
+    '/diaries/public/:id/messages',
+    publicRoute(['before'], async (request, query, response, deadline) => {
+      const id: string = String(request.params['id']);
+      const before: Cursor | null | undefined = cursorOf(query['before']);
+      const page: Page<PublicMessage> | null =
+        isDiaryId(id) && before !== undefined ? await publicDiaries.messages(id, before, deadline) : null;
+
+      return page === null
+        ? null
+        : () => {
+            response.status(200).json({ messages: page.items.map(publicMessageBody), nextBefore: page.next });
+          };
+    }),
+  );
+
+  router.get(
+    '/diaries/:id',
+    route('read', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+
+      if (id === null || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.get(member, id, deadline);
+
+      return () => {
+        answer(response, result, 200, (diary) => ({ diary: diaryBody(diary) }));
+      };
+    }),
+  );
+
+  router.put(
+    '/diaries/:id',
+    route('write', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const body = exactObject(request.body, ['title', 'strains', 'visibility', 'expectedUpdatedAt']);
+      const settings: DiarySettings | null = settingsOf(body);
+      const rawExpected: string | null = wellFormedString(body?.['expectedUpdatedAt']);
+      const expected: number | null = rawExpected === null ? null : parseInstant(rawExpected);
+
+      if (id === null || settings === null || expected === null) {
+        return null;
+      }
+
+      const result = await diaries.update(member, id, settings, expected, deadline);
+
+      return () => {
+        answer(response, result, 200, (diary) => ({ diary: diaryBody(diary) }));
+      };
+    }),
+  );
+
+  router.delete(
+    '/diaries/:id',
+    route('write', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+
+      if (id === null || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.delete(member, id, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    }),
+  );
+
+  router.put(
+    '/diaries/:id/pin',
+    route('write', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const pinned: BodyValue = exactObject(request.body, ['pinned'])?.['pinned'];
+
+      if (id === null || typeof pinned !== 'boolean') {
+        return null;
+      }
+
+      const result = await diaries.setPin(member, id, pinned, deadline);
+
+      return () => {
+        answer(response, result, 200, (diary) => ({ diary: diaryBody(diary) }));
+      };
+    }),
+  );
+
+  router.post(
+    '/diaries/:id/read',
+    route('write', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+
+      if (id === null || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.markRead(member, id, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    }),
+  );
+
+  router.get(
+    '/diaries/:id/messages',
+    route('read', ['before'], async (member, request, query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const before: Cursor | null | undefined = cursorOf(query['before']);
+
+      if (id === null || before === undefined || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.messages(member, id, before, deadline);
+
+      return () => {
+        answer(response, result, 200, (page) => ({ messages: page.items.map(messageBody), nextBefore: page.next }));
+      };
+    }),
+  );
+
+  router.post(
+    '/diaries/:id/messages',
+    route('message', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const text: string | null = textOf(request.body);
+
+      if (id === null || text === null) {
+        return null;
+      }
+
+      const result = await diaries.postMessage(member, id, text, deadline);
+
+      return () => {
+        answer(response, result, 201, (message) => ({ message: messageBody(message) }));
+      };
+    }),
+  );
+
+  router.put(
+    '/diaries/:id/messages/:messageId',
+    route('write', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const messageId: string | null = idParam(request, 'messageId');
+      const text: string | null = textOf(request.body);
+
+      if (id === null || messageId === null || text === null) {
+        return null;
+      }
+
+      const result = await diaries.editMessage(member, id, messageId, text, deadline);
+
+      return () => {
+        answer(response, result, 200, (message) => ({ message: messageBody(message) }));
+      };
+    }),
+  );
+
+  router.delete(
+    '/diaries/:id/messages/:messageId',
+    route('write', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const messageId: string | null = idParam(request, 'messageId');
+
+      if (id === null || messageId === null || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.deleteMessage(member, id, messageId, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    }),
+  );
+
+  router.post(
+    '/diaries/:id/messages/:messageId/reports',
+    route('report', [], async (member, request, _query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const messageId: string | null = idParam(request, 'messageId');
+
+      if (id === null || messageId === null || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.report(member, id, messageId, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    }),
+  );
+
+  router.get(
+    '/admin/reports',
+    route('admin-read', [], async (member, request, _query, response, deadline) => {
+      if (!noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.reports(member, deadline);
+
+      return () => {
+        answer(response, result, 200, (entries) => ({ reports: entries.map(reportBody) }));
+      };
+    }),
+  );
+
+  const resolution = (resolve: (member: AccessContext, messageId: string, deadline: Deadline) => Promise<DiaryResult<null>>) =>
+    route('admin-write', [], async (member, request, _query, response, deadline) => {
+      const messageId: string | null = idParam(request, 'messageId');
+
+      if (messageId === null || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await resolve(member, messageId, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    });
+
+  router.post(
+    '/admin/reports/:messageId/ignore',
+    resolution((member, messageId, deadline) => diaries.ignoreReports(member, messageId, deadline)),
+  );
+
+  router.post(
+    '/admin/reports/:messageId/delete-message',
+    resolution((member, messageId, deadline) => diaries.deleteReportedMessage(member, messageId, deadline)),
+  );
+
+  router.post(
+    '/admin/reports/:messageId/suspend',
+    route('admin-write', [], async (member, request, _query, response, deadline) => {
+      const messageId: string | null = idParam(request, 'messageId');
+      const suspension: Suspension | null = suspensionOf(request.body);
+
+      if (messageId === null || suspension === null) {
+        return null;
+      }
+
+      const result = await diaries.suspendAuthor(member, messageId, suspension, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    }),
+  );
+
+  router.use('/diaries/public', publicErrorHandler);
+  router.use(
+    ['/diaries', '/admin/reports'],
+    apiErrorHandler('[diaries]', { invalidInput: DIARY_BODIES.invalidInput, unavailable: DIARY_BODIES.unavailable }),
+  );
+
+  return router;
+}
+
+/**
+ * Ends the public routes: any refused input, a malformed body or a
+ * malformed `%` in the id included, answers `public-not-found.json`; any
+ * other failure 503, logged by its class name alone.
+ */
+export const publicErrorHandler: ErrorRequestHandler = (error, _request, response, next) => {
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
+
+  if (error instanceof Error && (isBodyRefusal(error) || error instanceof URIError)) {
+    response.status(404).json(DIARY_BODIES.publicNotFound);
+    return;
+  }
+
+  const name: string = error instanceof Error ? error.constructor.name : 'NonError';
+
+  recordFailure(response, name);
+  console.error(`[diaries] public request failed: ${name}`);
+  response.status(503).json(DIARY_BODIES.unavailable);
+};
+
+/**
+ * The query string's keys, each at most once and each one of `allowed`;
+ * `null` for anything else (diaries v1, «Requests»).
+ */
+function queryOf(url: string, allowed: readonly string[]): Query | null {
+  const start: number = url.indexOf('?');
+  const query: Record<string, string> = {};
+
+  if (start === -1) {
+    return query;
+  }
+
+  for (const [key, value] of new URLSearchParams(url.slice(start + 1))) {
+    if (!allowed.includes(key) || Object.hasOwn(query, key)) {
+      return null;
+    }
+
+    query[key] = value;
+  }
+
+  return query;
+}
+
+/** No cursor (`null`), a cursor, or `undefined` for one this server did not write. */
+function cursorOf(value: string | undefined): Cursor | null | undefined {
+  return value === undefined ? null : (decodeCursor(value) ?? undefined);
+}
+
+/** A body-less route takes no body, or an empty object. */
+function noBody(body: BodyValue): boolean {
+  return body === undefined || exactObject(body, []) !== null;
+}
+
+function idParam(request: ParamsRequest, name: string): string | null {
+  const value: string = String(request.params[name]);
+
+  return isDiaryId(value) ? value : null;
+}
+
+function settingsOf(body: ReturnType<typeof exactObject>): DiarySettings | null {
+  const rawTitle: string | null = wellFormedString(body?.['title']);
+  const rawStrains: string[] | null = stringArray(body?.['strains']);
+  const rawVisibility: string | null = wellFormedString(body?.['visibility']);
+  const title: string | null = rawTitle === null ? null : parseDiaryTitle(rawTitle);
+  const strains: string[] | null = rawStrains === null ? null : parseStrains(rawStrains);
+  const visibility = rawVisibility === null ? null : parseVisibility(rawVisibility);
+
+  return title === null || strains === null || visibility === null ? null : { title, strains, visibility };
+}
+
+function textOf(body: BodyValue): string | null {
+  const raw: string | null = wellFormedString(exactObject(body, ['text'])?.['text']);
+
+  return raw === null ? null : parseMessageText(raw);
+}
+
+function suspensionOf(body: BodyValue): Suspension | null {
+  const object = exactObject(body, ['duration', 'reason', 'deleteMessage']);
+  const rawDuration: string | null = wellFormedString(object?.['duration']);
+  const rawReason: string | null = wellFormedString(object?.['reason']);
+  const deleteMessage: BodyValue = object?.['deleteMessage'];
+  const duration = rawDuration === null ? null : parseDuration(rawDuration);
+  const reason: string | null = rawReason === null ? null : parseReason(rawReason);
+
+  return duration === null || reason === null || typeof deleteMessage !== 'boolean'
+    ? null
+    : { duration, reason, deleteMessage };
+}
+
+function refuseGate(response: Response, gate: Exclude<MemberGate, { kind: 'admitted' }>): void {
+  switch (gate.kind) {
+    case 'unauthorized':
+      response.status(401).json(UNAUTHORIZED_BODY);
+      return;
+    case 'password-change-required':
+      response.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
+      return;
+    case 'forbidden':
+      response.status(403).json(DIARY_BODIES.forbidden);
+      return;
+    case 'rate-limited':
+      response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(DIARY_BODIES.rateLimited);
+      return;
+  }
+}
+
+/** A result's answer: the refusal's, or `status` with the body (none for a 204). */
+function answer<T>(
+  response: Response,
+  result: DiaryResult<T>,
+  status: number,
+  body: ((value: T) => object) | null,
+): void {
+  if (result.kind === 'refused') {
+    const refused = REFUSED[result.refusal];
+
+    response.status(refused.status).json(refused.body);
+  } else if (body === null) {
+    response.status(status).end();
+  } else {
+    response.status(status).json(body(result.value));
+  }
+}
+
+function instant(value: number): string {
+  return new Date(value).toISOString();
+}
+
+function publicDiaryBody(diary: PublicDiary): object {
+  return {
+    id: diary.id,
+    title: diary.title,
+    strains: diary.strains,
+    owner: { nickname: diary.ownerNickname },
+    createdAt: instant(diary.createdAt),
+    lastActivityAt: instant(diary.lastActivityAt),
+  };
+}
+
+function diaryBody(diary: Diary): object {
+  return {
+    id: diary.id,
+    title: diary.title,
+    strains: diary.strains,
+    visibility: diary.visibility,
+    owner: { nickname: diary.ownerNickname },
+    createdAt: instant(diary.createdAt),
+    lastActivityAt: instant(diary.lastActivityAt),
+    updatedAt: instant(diary.updatedAt),
+    isOwner: diary.isOwner,
+    canDelete: diary.canDelete,
+    pinned: diary.pinned,
+    hasNew: diary.hasNew,
+  };
+}
+
+function publicMessageBody(message: PublicMessage): object {
+  return {
+    id: message.id,
+    author: { nickname: message.authorNickname },
+    text: message.text,
+    createdAt: instant(message.createdAt),
+    editedAt: message.editedAt === null ? null : instant(message.editedAt),
+  };
+}
+
+function messageBody(message: Message): object {
+  return {
+    ...publicMessageBody(message),
+    canEdit: message.canEdit,
+    canDelete: message.canDelete,
+    canReport: message.canReport,
+  };
+}
+
+function reportBody(entry: ReportEntry): object {
+  return {
+    messageId: entry.messageId,
+    diary: { id: entry.diary.id, title: entry.diary.title },
+    author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
+    text: entry.text,
+    sentAt: instant(entry.sentAt),
+    firstReportedAt: instant(entry.firstReportedAt),
+    lastReportedAt: instant(entry.lastReportedAt),
+    reporters: entry.reporters,
+  };
+}

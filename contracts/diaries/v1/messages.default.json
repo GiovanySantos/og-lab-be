@@ -1,0 +1,48 @@
+{
+  "endpoint": "GET /diaries/{id}/messages",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "messages": [
+      {
+        "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "author": {
+          "nickname": "aninha"
+        },
+        "text": "Semana 3 de vega. Subi a luz para 18/6 e as folhas novas já estão mais largas.",
+        "createdAt": "2026-12-07T09:12:00.000Z",
+        "editedAt": null,
+        "canEdit": true,
+        "canDelete": true,
+        "canReport": false
+      },
+      {
+        "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+        "author": {
+          "nickname": "cobalo"
+        },
+        "text": "Que vigor! Qual substrato você usou nesse ciclo?",
+        "createdAt": "2026-12-07T10:40:00.000Z",
+        "editedAt": null,
+        "canEdit": false,
+        "canDelete": true,
+        "canReport": true
+      },
+      {
+        "id": "c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f",
+        "author": {
+          "nickname": "aninha"
+        },
+        "text": "Húmus, fibra de coco e perlita, metade de cada parte.\nRego a cada dois dias.",
+        "createdAt": "2026-12-08T11:02:00.000Z",
+        "editedAt": "2026-12-08T11:30:00.000Z",
+        "canEdit": true,
+        "canDelete": true,
+        "canReport": false
+      }
+    ],
+    "nextBefore": null
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /diaries/{id}, DELETE /diaries/{id}/messages/{messageId}, POST /diaries/{id}/read, POST /diaries/{id}/messages/{messageId}/reports, POST /admin/reports/{messageId}/ignore, POST /admin/reports/{messageId}/delete-message, POST /admin/reports/{messageId}/suspend",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

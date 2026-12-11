@@ -1,0 +1,12 @@
+{
+  "endpoint": "any /diaries/public route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many requests."
+  }
+}

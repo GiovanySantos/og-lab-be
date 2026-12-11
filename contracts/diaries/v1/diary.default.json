@@ -1,0 +1,27 @@
+{
+  "endpoint": "GET /diaries/{id}, PUT /diaries/{id}, PUT /diaries/{id}/pin",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "diary": {
+      "id": "3b9e7c21-4a5f-4d8e-b6c0-1f2a3d4e5f60",
+      "title": "Northern Lights no armário",
+      "strains": [
+        "Northern Lights"
+      ],
+      "visibility": "public",
+      "owner": {
+        "nickname": "aninha"
+      },
+      "createdAt": "2026-11-20T12:00:00.000Z",
+      "lastActivityAt": "2026-12-08T11:30:00.000Z",
+      "updatedAt": "2026-11-21T08:00:00.000Z",
+      "isOwner": true,
+      "canDelete": true,
+      "pinned": true,
+      "hasNew": false
+    }
+  }
+}

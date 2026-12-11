@@ -1,6 +1,6 @@
 /**
  * The fixed error bodies of the contracts in `contracts/` (og-lab-fe 895efa5,
- * 3811a9c and, for profile v1 and home v1, 8416fc1). The route tests compare each one with its fixture. They are
+ * 3811a9c, for profile v1 and home v1, 8416fc1 and, for diaries v1, fa3765d). The route tests compare each one with its fixture. They are
  * never shown to the person and never name a cause.
  */
 export type ErrorBody = { readonly error: string };
@@ -162,4 +162,41 @@ export const HOME_BODIES: Readonly<Record<HomeBodyName, ErrorBody>> = {
   stale: { error: 'The rules changed since they were read.' },
   /** unavailable.json */
   unavailable: { error: 'The home page is temporarily unavailable.' },
+};
+
+export type DiaryBodyName =
+  | 'forbidden'
+  | 'invalidInput'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'publicNotFound'
+  | 'publicRateLimited'
+  | 'rateLimited'
+  | 'stale'
+  | 'unavailable';
+
+/**
+ * The fixed error bodies of contracts/diaries/v1 (og-lab-fe fa3765d). The
+ * suspension's self and target-is-admin answers reuse access v1's bodies,
+ * which are admin v1's `self` and `targetIsAdmin`.
+ */
+export const DIARY_BODIES: Readonly<Record<DiaryBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use diaries.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid diary request.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'This account needs a nickname first.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** public-not-found.json */
+  publicNotFound: { error: 'Not found.' },
+  /** public-rate-limited.json */
+  publicRateLimited: { error: 'Too many requests.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many diary requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The diary changed since it was read.' },
+  /** unavailable.json */
+  unavailable: { error: 'Diaries are temporarily unavailable.' },
 };

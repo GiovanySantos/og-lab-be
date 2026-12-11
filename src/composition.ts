@@ -23,6 +23,7 @@ import {
   type SupabaseSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
+import { DiaryService, PublicDiaryService } from './domain/diaries.js';
 import { HomeService } from './domain/home.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
@@ -44,6 +45,7 @@ import {
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
+import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
@@ -63,6 +65,7 @@ import {
   type RequestJoin,
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
+import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
@@ -465,6 +468,46 @@ export function composeHomeServices(
   };
 }
 
+/**
+ * Diários' routes need what the session BFF needs; without it they answer
+ * 503. Per account: reads 120 and writes 60 per minute, as the staff routes;
+ * new diaries also 10 per hour, messages 30 per minute and reports 30 per
+ * hour. The public routes: 60 per minute per client address, evicting at the
+ * cap, since an anonymous caller chooses its keys.
+ */
+export function composeDiaryServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): DiaryRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number, atCap: RateLimit['atCap'] = 'refuse'): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    diaries: new DiaryService({
+      authentication: shared.authentication,
+      store: new SupabaseDiaryStore(shared.postgrest),
+      limiters: {
+        reads: limiter('diaryReads', 120, MINUTE),
+        writes: limiter('diaryWrites', 60, MINUTE),
+        creates: limiter('diaryCreates', 10, 60 * MINUTE),
+        messages: limiter('diaryMessages', 30, MINUTE),
+        reports: limiter('diaryReports', 30, 60 * MINUTE),
+      },
+    }),
+    publicDiaries: new PublicDiaryService({
+      store: new SupabasePublicDiaryStore(shared.postgrest),
+      limiter: limiter('diaryPublicPerAddress', 60, MINUTE, 'evict'),
+    }),
+  };
+}
+
 /** One environment's routers, built from its own configuration and Supabase project. */
 export function composeEnvironment(
   configuration: EnvironmentConfiguration,
@@ -487,6 +530,12 @@ export function composeEnvironment(
       deadlineMs: REQUEST_DEADLINE_MS,
       cookie: sessionCookieFor(session.development),
       service: composeSessionServices(session, infrastructure, shared, scope),
+    }),
+    // Before the staff router, so /admin/reports answers with the diaries' bodies.
+    createDiaryRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeDiaryServices(session, infrastructure, shared, scope),
     }),
     createAdminRouter({
       clock: infrastructure.clock,

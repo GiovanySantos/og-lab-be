@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /diaries or /admin/reports route",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Not found."
+  }
+}

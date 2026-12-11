@@ -45,6 +45,12 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   Every file of `profile/v1/`, `home/v1/` and `session/v1/` matches
   `3aea4d4` byte for byte (`cmp`).
 
+- `diaries/v1/`: the whole folder, its `README.md` included, for the
+  `/diaries` routes, the public ones and `/admin/reports` included, from
+  og-lab-fe `fa3765d` (which adds `isAdmin` to a report's author and
+  `deleteMessage` to the suspension). Every file of `diaries/v1/` matches
+  `fa3765d` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

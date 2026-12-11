@@ -9,7 +9,7 @@ const WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DEL
  * only, and no compressed body (`inflate: false` refuses one as
  * `encoding.unsupported`), up to `limit`.
  */
-export function jsonBodyOf(limit: '8kb' | '64kb'): RequestHandler {
+export function jsonBodyOf(limit: '8kb' | '16kb' | '64kb'): RequestHandler {
   return express.json({ limit, strict: true, inflate: false });
 }
 
@@ -62,7 +62,7 @@ export function isBodyRefusal(error: Error): boolean {
 }
 
 /**
- * Ends `/session`, `/admin`, `/profile` and `/home` with their own folder's bodies (N9): the body
+ * Ends `/session`, `/admin`, `/profile`, `/home` and `/diaries` with their own folder's bodies (N9): the body
  * parser's refusals and a malformed route parameter answer 400, and any
  * other failure 503, logged by its class name alone, since the app's
  * terminal handler answers the join's body. A failure after the headers were

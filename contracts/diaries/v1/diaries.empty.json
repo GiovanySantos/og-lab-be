@@ -1,0 +1,11 @@
+{
+  "endpoint": "GET /diaries",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "diaries": [],
+    "nextCursor": null
+  }
+}

@@ -46,6 +46,30 @@ import profileProfileNew from '../../../contracts/profile/v1/profile.new.json';
 import profileProfileUnnamed from '../../../contracts/profile/v1/profile.unnamed.json';
 import profileRateLimited from '../../../contracts/profile/v1/rate-limited.json';
 import profileUnavailable from '../../../contracts/profile/v1/unavailable.json';
+import diariesDiariesDefault from '../../../contracts/diaries/v1/diaries.default.json';
+import diariesDiariesEmpty from '../../../contracts/diaries/v1/diaries.empty.json';
+import diariesDiaryCreated from '../../../contracts/diaries/v1/diary.created.json';
+import diariesDiaryDefault from '../../../contracts/diaries/v1/diary.default.json';
+import diariesForbidden from '../../../contracts/diaries/v1/forbidden.json';
+import diariesInvalidInput from '../../../contracts/diaries/v1/invalid-input.json';
+import diariesMessageCreated from '../../../contracts/diaries/v1/message.created.json';
+import diariesMessageDefault from '../../../contracts/diaries/v1/message.default.json';
+import diariesMessagesDefault from '../../../contracts/diaries/v1/messages.default.json';
+import diariesNicknameRequired from '../../../contracts/diaries/v1/nickname-required.json';
+import diariesNoContent from '../../../contracts/diaries/v1/no-content.json';
+import diariesNotFound from '../../../contracts/diaries/v1/not-found.json';
+import diariesPinnedDefault from '../../../contracts/diaries/v1/pinned.default.json';
+import diariesPinnedNone from '../../../contracts/diaries/v1/pinned.none.json';
+import diariesPublicDiariesDefault from '../../../contracts/diaries/v1/public-diaries.default.json';
+import diariesPublicDiaryDefault from '../../../contracts/diaries/v1/public-diary.default.json';
+import diariesPublicMessagesDefault from '../../../contracts/diaries/v1/public-messages.default.json';
+import diariesPublicNotFound from '../../../contracts/diaries/v1/public-not-found.json';
+import diariesPublicRateLimited from '../../../contracts/diaries/v1/public-rate-limited.json';
+import diariesRateLimited from '../../../contracts/diaries/v1/rate-limited.json';
+import diariesReportsDefault from '../../../contracts/diaries/v1/reports.default.json';
+import diariesReportsEmpty from '../../../contracts/diaries/v1/reports.empty.json';
+import diariesStale from '../../../contracts/diaries/v1/stale.json';
+import diariesUnavailable from '../../../contracts/diaries/v1/unavailable.json';
 import homeForbidden from '../../../contracts/home/v1/forbidden.json';
 import homeInvalidInput from '../../../contracts/home/v1/invalid-input.json';
 import homeNoContent from '../../../contracts/home/v1/no-content.json';
@@ -82,7 +106,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of fa3765d); only tests import them. */
 export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
@@ -166,6 +190,30 @@ export const fixtures = {
   homeRulesUpdated,
   homeStale,
   homeUnavailable,
+  diariesDiariesDefault,
+  diariesDiariesEmpty,
+  diariesDiaryCreated,
+  diariesDiaryDefault,
+  diariesForbidden,
+  diariesInvalidInput,
+  diariesMessageCreated,
+  diariesMessageDefault,
+  diariesMessagesDefault,
+  diariesNicknameRequired,
+  diariesNoContent,
+  diariesNotFound,
+  diariesPinnedDefault,
+  diariesPinnedNone,
+  diariesPublicDiariesDefault,
+  diariesPublicDiaryDefault,
+  diariesPublicMessagesDefault,
+  diariesPublicNotFound,
+  diariesPublicRateLimited,
+  diariesRateLimited,
+  diariesReportsDefault,
+  diariesReportsEmpty,
+  diariesStale,
+  diariesUnavailable,
 };
 
 type ErrorFixture = {

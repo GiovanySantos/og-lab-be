@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /diaries, POST /diaries/{id}/messages",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This account needs a nickname first."
+  }
+}

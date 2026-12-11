@@ -1,0 +1,27 @@
+{
+  "endpoint": "POST /diaries",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "diary": {
+      "id": "d4e5f6a7-b8c9-4d0e-8f1a-3b4c5d6e7f80",
+      "title": "Orgânico na varanda",
+      "strains": [
+        "Jack Herer"
+      ],
+      "visibility": "members",
+      "owner": {
+        "nickname": "aninha"
+      },
+      "createdAt": "2026-12-09T15:00:00.000Z",
+      "lastActivityAt": "2026-12-09T15:00:00.000Z",
+      "updatedAt": "2026-12-09T15:00:00.000Z",
+      "isOwner": true,
+      "canDelete": true,
+      "pinned": false,
+      "hasNew": false
+    }
+  }
+}
