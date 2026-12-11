@@ -1,4 +1,9 @@
 import type { Response } from 'supertest';
+import accessForbidden from '../../../contracts/access/v1/forbidden.json';
+import accessInvalidInput from '../../../contracts/access/v1/invalid-input.json';
+import accessMeDefault from '../../../contracts/access/v1/me.default.json';
+import accessRateLimited from '../../../contracts/access/v1/rate-limited.json';
+import accessUnavailable from '../../../contracts/access/v1/unavailable.json';
 import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
@@ -106,8 +111,13 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of fa3765d); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of fa3765d, access v1 as of 2f8591a); only tests import them. */
 export const fixtures = {
+  accessForbidden,
+  accessInvalidInput,
+  accessMeDefault,
+  accessRateLimited,
+  accessUnavailable,
   liveClassesDefault,
   liveClassesEmpty,
   liveClassesError,

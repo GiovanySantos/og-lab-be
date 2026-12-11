@@ -5,7 +5,7 @@ import rulesFixture from '../../contracts/access/v1/rules.default.json';
 
 /**
  * contracts/access/v1 is og-lab-fe's copy of the access catalogue and its
- * default rules. No route serves it yet, so this test keeps it honest against
+ * default rules. Only GET /access/me serves part of it so far, so this test keeps it honest against
  * the database instead: replaying the migrations' top-level seeds must give
  * the catalogue in catalog.default.json, and every seeded rule must appear in
  * rules.default.json as the migrations set it.

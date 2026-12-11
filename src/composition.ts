@@ -25,6 +25,7 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, PublicDiaryService } from './domain/diaries.js';
 import { HomeService } from './domain/home.js';
+import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
 import {
@@ -47,6 +48,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
+import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
@@ -68,6 +70,7 @@ import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-r
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
+import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -468,6 +471,31 @@ export function composeHomeServices(
   };
 }
 
+/** `GET /access/me` needs what the session BFF needs; without it it answers 503. 120 per minute per account. */
+export function composeAccessServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): AccessRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  return {
+    access: new MyAccessService({
+      authentication: shared.authentication,
+      store: new SupabaseMyAccessStore(shared.postgrest),
+      limiter: scope.limiters.attempts('accessReads', {
+        limit: 120,
+        windowMs: MINUTE,
+        maxKeys: MAX_LIMITER_KEYS,
+        atCap: 'refuse',
+      }),
+    }),
+  };
+}
+
 /**
  * Diários' routes need what the session BFF needs; without it they answer
  * 503. Per account: reads 120 and writes 60 per minute, as the staff routes;
@@ -551,6 +579,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeHomeServices(session, infrastructure, shared, scope),
+    }),
+    createAccessRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeAccessServices(session, infrastructure, shared, scope),
     }),
   );
 
