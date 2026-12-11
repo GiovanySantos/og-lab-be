@@ -1016,6 +1016,13 @@ describe('composeApplication without configuration', () => {
           fixtures.sessionUnavailable,
         );
       }
+
+      for (const path of ['/diaries', '/diaries/public', '/admin/reports']) {
+        expectErrorFixture(
+          await request(composed).get(path).set('x-env-id', environment).set('User-Agent', 'Mozilla/5.0'),
+          fixtures.diariesUnavailable,
+        );
+      }
     }
 
     await request(composed).get('/health').expect(200, { status: 'ok' });

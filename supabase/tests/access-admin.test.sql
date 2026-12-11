@@ -136,14 +136,14 @@ insert into admin_calls values
   ('admin_access_rules', 'select public.admin_access_rules(%L)'),
   ('admin_access_check', 'select public.admin_access_check(%L, ''a2000000-0000-4000-8000-000000000004'', ''academia'', ''view'')'),
   ('admin_get_account_access', 'select public.admin_get_account_access(%L, ''a2000000-0000-4000-8000-000000000004'')'),
-  ('admin_set_access_rule', 'select public.admin_set_access_rule(%L, ''diarios'', ''view'', null, null)'),
+  ('admin_set_access_rule', 'select public.admin_set_access_rule(%L, ''comunidade'', ''view'', null, null)'),
   ('admin_set_level_thresholds', 'select public.admin_set_level_thresholds(%L, ''{0,100,300,700,1500,3000}'', ''{0,100,300,700,1500,3000}'')'),
   ('admin_set_account_level', 'select public.admin_set_account_level(%L, ''a2000000-0000-4000-8000-000000000004'', ''aluno'', ''novato'')'),
   ('admin_set_account_plan', 'select public.admin_set_account_plan(%L, ''a2000000-0000-4000-8000-000000000004'', ''advanced'', ''basic'')'),
   ('admin_set_account_standing', 'select public.admin_set_account_standing(%L, ''a2000000-0000-4000-8000-000000000004'', ''banned'', null, ''Teste.'', ''ok'')'),
   ('admin_set_account_progression', 'select public.admin_set_account_progression(%L, ''a2000000-0000-4000-8000-000000000004'', true, false)'),
   ('admin_adjust_account_xp', 'select public.admin_adjust_account_xp(%L, ''a2000000-0000-4000-8000-000000000004'', 10, ''Teste.'')'),
-  ('admin_add_account_override', 'select public.admin_add_account_override(%L, ''a2000000-0000-4000-8000-000000000004'', ''diarios'', ''view'', ''allow'', ''Teste.'', null)'),
+  ('admin_add_account_override', 'select public.admin_add_account_override(%L, ''a2000000-0000-4000-8000-000000000004'', ''comunidade'', ''view'', ''allow'', ''Teste.'', null)'),
   ('admin_remove_account_override', 'select public.admin_remove_account_override(%L, ''a2000000-0000-4000-8000-000000000004'', gen_random_uuid())');
 
 select set_eq(

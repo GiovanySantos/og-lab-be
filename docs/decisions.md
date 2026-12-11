@@ -7,6 +7,64 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-11: Diários v1
+
+Decided by: owner, in og-lab-fe's `docs/specs/diaries.md` and
+`contracts/diaries/v1/` (copied here byte for byte from og-lab-fe `fa3765d`)
+and in the briefing of the Diários backend. The readings marked technical are
+the implementer's. Migrations `20261211120000` and `20261211120100`, applied
+by «Deploy main» like any other.
+
+- **Access.** The area `diarios` gains the action `create-space`, which the
+  spec names; its actions are `view`, `participate`, `create-space` and
+  `moderate`. `20261211120000` adds area rules giving `view`, `participate`
+  and `create-space` to Novato on Básico (`on conflict do nothing`, so a rule
+  «Acesso» already holds is kept) and none for `moderate`: only admins
+  moderate. Every route decides in its `diary_*` function through
+  `access_decide`, on every call. og-lab-fe's `contracts/access/v1/`
+  catalogue still lists the area without `create-space`: reported there.
+- **Tables** (technical names): `diaries`, `diary_strains`,
+  `diary_messages`, `diary_pins` (one row per member), `diary_reads` (the
+  last read, for `hasNew`), `diary_reports` (one row per message and
+  reporter, so a repeat counts once) and `diary_report_resolutions`, which
+  keeps the admin, the action and the report count after the message is gone.
+  Row level security is on, and the service role may only `select`; every
+  write goes through a `SECURITY DEFINER` function.
+- **Search** (technical): the backend folds the title and the strains (NFD,
+  marks removed, lower case, NFC) into a stored `search_text`, and folds `q`
+  the same way; a diary matches when `q` is in it or in the owner's
+  nickname. Postgres's `unaccent` is not used, so the folding is one
+  function, in `src/domain/diaries.ts`.
+- **Pages and cursors** (technical): 20 diaries and 50 messages per page; a
+  cursor is the base64url of the last item's millisecond and id, and any
+  other string answers `invalid-input.json` (the public routes' 404).
+  Timestamps are stored to the millisecond, so a cursor round-trips.
+- **Limits** (technical): per account, 120 reads and 60 writes per minute on
+  the member routes, plus 10 new diaries per hour, 30 messages per minute and
+  30 reports per hour; on the public routes, 60 requests per minute per
+  address, evicting at the cap like every limiter keyed by an anonymous
+  caller. Bodies up to 16 kB under `/diaries` and `/admin/reports`.
+- **The nickname guard**: a create or a message from an account with no
+  nickname is refused with the new SQLSTATE `OGD01` (`nickname-required.json`).
+  A reporter with no nickname is left out of `reporters` (technical).
+- **Moderation**: suspension goes through `admin_set_account_standing`
+  (`7d` and `30d` suspended until then, `none` banned), which ends every
+  session; self and another admin answer access v1's `self.json` and
+  `target-is-admin.json`. New audit actions: `diary_settings_changed` (every
+  settings save that changes something, the spec's reading 9),
+  `diary_deleted` (written only when an admin deletes another's diary),
+  `diary_report_ignored`, `diary_report_message_deleted` and
+  `diary_report_author_suspended`.
+- **Public routes**: every response under `/diaries` carries
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`, the
+  directive of og-lab-fe's `config/crawlers.ts`, and `Cache-Control:
+  no-store`. A `User-Agent` that calls itself a bot, crawler, spider or
+  scraper, or names a crawler in `src/routes/crawler-agents.ts` (the AI
+  crawlers og-lab-fe's `robots.txt` lists, search engines, archivers, link
+  previewers and headless Chrome), answers the same 404 as a private diary
+  (technical: the list is a courtesy filter, not a defence; the address
+  limit is).
+
 ## 2026-12-10: The profile name and the password rule follow og-lab-fe #35
 
 Decided by: owner, in og-lab-fe #35 (contracts copied byte for byte from

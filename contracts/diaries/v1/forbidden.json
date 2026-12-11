@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /diaries or /admin/reports route",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This request cannot use diaries."
+  }
+}

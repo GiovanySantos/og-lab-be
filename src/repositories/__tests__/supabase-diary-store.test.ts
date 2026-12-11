@@ -1,0 +1,321 @@
+import { fixtures } from '../../__tests__/support/contracts.js';
+import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
+import type { JsonObject, JsonValue } from '../../clients/json.js';
+import { DiaryRefusedError, type Diary, type DiaryRefusal, type Message, type PublicDiary, type ReportEntry } from '../../domain/diaries.js';
+import type { Deadline } from '../../domain/time.js';
+import { SupabaseDiaryStore, SupabasePublicDiaryStore } from '../supabase-diary-store.js';
+import { SupabaseResponseError, SupabaseRestError } from '../supabase-rest-port.js';
+
+const READER = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
+const ID = '3b9e7c21-4a5f-4d8e-b6c0-1f2a3d4e5f60';
+const MESSAGE_ID = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
+const DEADLINE: Deadline = fixedDeadline();
+const CURSOR = { at: Date.parse('2026-12-08T11:30:00.000Z'), id: ID };
+
+/** The first entry of a fixture's list, which the fixtures always have. */
+function first<T>(items: readonly T[]): T {
+  const [item] = items;
+
+  if (item === undefined) {
+    throw new Error('The fixture has no entry.');
+  }
+
+  return item;
+}
+
+/** The fixtures' bodies are what the database functions write, key for key. */
+const DIARY: JsonObject = fixtures.diariesDiaryDefault.body.diary;
+const MESSAGE: JsonObject = fixtures.diariesMessageDefault.body.message;
+const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
+const PUBLIC_DIARY: JsonObject = fixtures.diariesPublicDiaryDefault.body.diary;
+const PUBLIC_MESSAGE: JsonObject = first(fixtures.diariesPublicMessagesDefault.body.messages);
+
+const MAPPED_DIARY: Diary = {
+  id: ID,
+  title: 'Northern Lights no armário',
+  strains: ['Northern Lights'],
+  ownerNickname: 'aninha',
+  createdAt: Date.parse('2026-11-20T12:00:00.000Z'),
+  lastActivityAt: Date.parse('2026-12-08T11:30:00.000Z'),
+  visibility: 'public',
+  updatedAt: Date.parse('2026-11-21T08:00:00.000Z'),
+  isOwner: true,
+  canDelete: true,
+  pinned: true,
+  hasNew: false,
+};
+const MAPPED_MESSAGE: Message = {
+  id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f',
+  authorNickname: 'aninha',
+  text: 'Húmus, fibra de coco e perlita, metade de cada parte.\nRego a cada dois dias.',
+  createdAt: Date.parse('2026-12-08T11:02:00.000Z'),
+  editedAt: Date.parse('2026-12-08T11:30:00.000Z'),
+  canEdit: true,
+  canDelete: true,
+  canReport: false,
+};
+const MAPPED_REPORT: ReportEntry = {
+  messageId: MESSAGE_ID,
+  diary: { id: ID, title: 'Northern Lights no armário' },
+  author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
+  text: 'Que vigor! Qual substrato você usou nesse ciclo?',
+  sentAt: Date.parse('2026-12-07T10:40:00.000Z'),
+  firstReportedAt: Date.parse('2026-12-07T12:00:00.000Z'),
+  lastReportedAt: Date.parse('2026-12-08T08:00:00.000Z'),
+  reporters: ['aninha', 'zion'],
+};
+const MAPPED_PUBLIC: PublicDiary = {
+  id: ID,
+  title: 'Northern Lights no armário',
+  strains: ['Northern Lights'],
+  ownerNickname: 'aninha',
+  createdAt: Date.parse('2026-11-20T12:00:00.000Z'),
+  lastActivityAt: Date.parse('2026-12-08T11:30:00.000Z'),
+};
+
+function rpcAnswering(value: JsonValue | null | Error) {
+  return jest.fn<Promise<JsonValue | null>, [string, JsonObject, Deadline]>(() =>
+    value instanceof Error ? Promise.reject(value) : Promise.resolve(value),
+  );
+}
+
+function storeAnswering(value: JsonValue | null | Error) {
+  const rpc = rpcAnswering(value);
+
+  return { store: new SupabaseDiaryStore({ rpc }), rpc };
+}
+
+function publicAnswering(value: JsonValue | null | Error) {
+  const rpc = rpcAnswering(value);
+
+  return { store: new SupabasePublicDiaryStore({ rpc }), rpc };
+}
+
+describe('SupabaseDiaryStore', () => {
+  it('lists with the reader, the scope, the folded search and the cursor', async () => {
+    const { store, rpc } = storeAnswering({ diaries: [DIARY] });
+
+    await expect(
+      store.list(READER, { mine: true, search: 'northern', after: CURSOR, limit: 21 }, DEADLINE),
+    ).resolves.toEqual([MAPPED_DIARY]);
+    expect(rpc).toHaveBeenCalledWith(
+      'diary_list',
+      {
+        p_user: READER,
+        p_mine: true,
+        p_query: 'northern',
+        p_after_at: '2026-12-08T11:30:00.000Z',
+        p_after_id: ID,
+        p_limit: 21,
+      },
+      DEADLINE,
+    );
+
+    await store.list(READER, { mine: false, search: '', after: null, limit: 21 }, DEADLINE);
+    expect(rpc.mock.calls[1]?.[1]).toMatchObject({ p_after_at: null, p_after_id: null });
+  });
+
+  it('reads, creates, updates, pins a diary, each as diary_json writes it', async () => {
+    const { store, rpc } = storeAnswering(DIARY);
+    const settings = { title: 'T', strains: ['A', 'B'], visibility: 'members' as const, searchText: 't\na\nb' };
+    const args = { p_title: 'T', p_strains: ['A', 'B'], p_visibility: 'members', p_search_text: 't\na\nb' };
+
+    await expect(store.get(READER, ID, DEADLINE)).resolves.toEqual(MAPPED_DIARY);
+    await expect(store.create(READER, settings, DEADLINE)).resolves.toEqual(MAPPED_DIARY);
+    await expect(store.update(READER, ID, settings, Date.parse('2026-11-21T08:00:00.000Z'), DEADLINE)).resolves.toEqual(
+      MAPPED_DIARY,
+    );
+    await expect(store.setPin(READER, ID, false, DEADLINE)).resolves.toEqual(MAPPED_DIARY);
+
+    expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['diary_get', { p_user: READER, p_diary: ID }],
+      ['diary_create', { p_user: READER, ...args }],
+      ['diary_update', { p_user: READER, p_diary: ID, ...args, p_expected: '2026-11-21T08:00:00.000Z' }],
+      ['diary_set_pin', { p_user: READER, p_diary: ID, p_pinned: false }],
+    ]);
+  });
+
+  it('reads the pinned diary, or none', async () => {
+    await expect(storeAnswering({ diary: DIARY }).store.pinned(READER, DEADLINE)).resolves.toEqual(MAPPED_DIARY);
+    await expect(storeAnswering({ diary: null }).store.pinned(READER, DEADLINE)).resolves.toBeNull();
+    await expect(storeAnswering({}).store.pinned(READER, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it.each([
+    ['not an object', 'x'],
+    ['a malformed id', { ...DIARY, id: 'x' }],
+    ['no id', { ...DIARY, id: null }],
+    ['an empty title', { ...DIARY, title: '' }],
+    ['no strain', { ...DIARY, strains: [] }],
+    ['strains not a list', { ...DIARY, strains: 'Skunk' }],
+    ['an empty strain', { ...DIARY, strains: [''] }],
+    ['a strain not a string', { ...DIARY, strains: [3] }],
+    ['an unknown visibility', { ...DIARY, visibility: 'private' }],
+    ['no owner', { ...DIARY, owner: null }],
+    ['an owner with no nickname', { ...DIARY, owner: { nickname: null } }],
+    ['a malformed instant', { ...DIARY, updatedAt: 'ontem' }],
+    ['a flag not a boolean', { ...DIARY, hasNew: 'no' }],
+  ])('fails a diary with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.get(READER, ID, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it.each([{}, { diaries: null }, null])('fails a list off its shape: %p', async (value) => {
+    await expect(
+      storeAnswering(value).store.list(READER, { mine: false, search: '', after: null, limit: 21 }, DEADLINE),
+    ).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('reads the feed newest first, before the cursor', async () => {
+    const { store, rpc } = storeAnswering({ messages: [MESSAGE, { ...MESSAGE, editedAt: null }] });
+
+    await expect(store.messages(READER, ID, CURSOR, 51, DEADLINE)).resolves.toEqual([
+      MAPPED_MESSAGE,
+      { ...MAPPED_MESSAGE, editedAt: null },
+    ]);
+    expect(rpc).toHaveBeenCalledWith(
+      'diary_list_messages',
+      { p_user: READER, p_diary: ID, p_before_at: '2026-12-08T11:30:00.000Z', p_before_id: ID, p_limit: 51 },
+      DEADLINE,
+    );
+  });
+
+  it('sends and edits a message, as diary_message_json writes it', async () => {
+    const { store, rpc } = storeAnswering(MESSAGE);
+
+    await expect(store.postMessage(READER, ID, 'Oi', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
+    await expect(store.editMessage(READER, ID, MESSAGE_ID, 'Olá', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
+    expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['diary_post_message', { p_user: READER, p_diary: ID, p_text: 'Oi' }],
+      ['diary_edit_message', { p_user: READER, p_diary: ID, p_message: MESSAGE_ID, p_text: 'Olá' }],
+    ]);
+  });
+
+  it.each([
+    ['no text', { ...MESSAGE, text: null }],
+    ['a malformed edit instant', { ...MESSAGE, editedAt: 'ontem' }],
+    ['no author', { ...MESSAGE, author: 'aninha' }],
+    ['a flag not a boolean', { ...MESSAGE, canReport: null }],
+  ])('fails a message with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.postMessage(READER, ID, 'Oi', DEADLINE)).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
+  it('runs the writes that answer nothing, each returning 1', async () => {
+    const { store, rpc } = storeAnswering(1);
+
+    await store.delete(READER, ID, DEADLINE);
+    await store.markRead(READER, ID, DEADLINE);
+    await store.deleteMessage(READER, ID, MESSAGE_ID, DEADLINE);
+    await store.report(READER, ID, MESSAGE_ID, DEADLINE);
+    await store.ignoreReports(READER, MESSAGE_ID, DEADLINE);
+    await store.deleteReportedMessage(READER, MESSAGE_ID, DEADLINE);
+    await store.suspendAuthor(READER, MESSAGE_ID, { duration: 'none', reason: 'Spam', deleteMessage: true }, DEADLINE);
+
+    expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['diary_delete', { p_user: READER, p_diary: ID }],
+      ['diary_mark_read', { p_user: READER, p_diary: ID }],
+      ['diary_delete_message', { p_user: READER, p_diary: ID, p_message: MESSAGE_ID }],
+      ['diary_report_message', { p_user: READER, p_diary: ID, p_message: MESSAGE_ID }],
+      ['diary_admin_ignore', { p_actor: READER, p_message: MESSAGE_ID }],
+      ['diary_admin_delete_message', { p_actor: READER, p_message: MESSAGE_ID }],
+      [
+        'diary_admin_suspend',
+        { p_actor: READER, p_message: MESSAGE_ID, p_duration: 'none', p_reason: 'Spam', p_delete_message: true },
+      ],
+    ]);
+  });
+
+  it('fails a write that answers anything but 1', async () => {
+    await expect(storeAnswering(0).store.delete(READER, ID, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('reads the report queue', async () => {
+    const { store, rpc } = storeAnswering({ reports: [REPORT] });
+
+    await expect(store.reports(READER, DEADLINE)).resolves.toEqual([MAPPED_REPORT]);
+    expect(rpc).toHaveBeenCalledWith('diary_admin_reports', { p_actor: READER }, DEADLINE);
+    await expect(storeAnswering({ reports: [{ ...REPORT, reporters: [] }] }).store.reports(READER, DEADLINE)).resolves.toEqual([
+      { ...MAPPED_REPORT, reporters: [] },
+    ]);
+  });
+
+  const withoutAuthor: JsonObject = Object.fromEntries(Object.entries(REPORT).filter(([key]) => key !== 'author'));
+
+  it.each<[string, JsonValue]>([
+    ['no diary', { ...REPORT, diary: null }],
+    ['no author', withoutAuthor],
+    ['an author with no account id', { ...REPORT, author: { nickname: 'cobalo', isAdmin: false } }],
+    ['reporters not a list', { ...REPORT, reporters: 'aninha' }],
+  ])('fails a report entry with %s', async (_name, value) => {
+    await expect(storeAnswering({ reports: [value] }).store.reports(READER, DEADLINE)).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
+  it.each<[string, DiaryRefusal]>([
+    ['OGA01', 'forbidden'],
+    ['OGA02', 'not-found'],
+    ['OGA03', 'self'],
+    ['OGA05', 'stale'],
+    ['OGA10', 'target-is-admin'],
+    ['OGD01', 'nickname-required'],
+  ])('turns %s into the refusal %s', async (code, refusal) => {
+    await expect(storeAnswering(new SupabaseRestError(400, code)).store.get(READER, ID, DEADLINE)).rejects.toEqual(
+      new DiaryRefusedError(refusal),
+    );
+  });
+
+  it.each([new SupabaseRestError(400, 'OGA06'), new SupabaseRestError(500), new Error('down')])(
+    'throws any other failure as it is: %p',
+    async (error) => {
+      await expect(storeAnswering(error).store.get(READER, ID, DEADLINE)).rejects.toBe(error);
+    },
+  );
+});
+
+describe('SupabasePublicDiaryStore', () => {
+  it('lists the public diaries with the folded search and the cursor', async () => {
+    const { store, rpc } = publicAnswering({ diaries: [PUBLIC_DIARY] });
+
+    await expect(store.list('northern', CURSOR, 21, DEADLINE)).resolves.toEqual([MAPPED_PUBLIC]);
+    expect(rpc).toHaveBeenCalledWith(
+      'diary_public_list',
+      { p_query: 'northern', p_after_at: '2026-12-08T11:30:00.000Z', p_after_id: ID, p_limit: 21 },
+      DEADLINE,
+    );
+  });
+
+  it('reads a public diary and its feed, with only the public keys', async () => {
+    const { store, rpc } = publicAnswering(PUBLIC_DIARY);
+
+    await expect(store.get(ID, DEADLINE)).resolves.toEqual(MAPPED_PUBLIC);
+    expect(rpc).toHaveBeenCalledWith('diary_public_get', { p_diary: ID }, DEADLINE);
+
+    const feed = publicAnswering({ messages: [PUBLIC_MESSAGE] });
+
+    await expect(feed.store.messages(ID, null, 51, DEADLINE)).resolves.toEqual([
+      {
+        id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+        authorNickname: 'aninha',
+        text: 'Semana 3 de vega. Subi a luz para 18/6 e as folhas novas já estão mais largas.',
+        createdAt: Date.parse('2026-12-07T09:12:00.000Z'),
+        editedAt: null,
+      },
+    ]);
+    expect(feed.rpc).toHaveBeenCalledWith(
+      'diary_public_messages',
+      { p_diary: ID, p_before_at: null, p_before_id: null, p_limit: 51 },
+      DEADLINE,
+    );
+  });
+
+  it('turns OGA02 into not-found, and throws anything else', async () => {
+    await expect(publicAnswering(new SupabaseRestError(400, 'OGA02')).store.get(ID, DEADLINE)).rejects.toEqual(
+      new DiaryRefusedError('not-found'),
+    );
+    await expect(publicAnswering({ messages: null }).store.messages(ID, null, 51, DEADLINE)).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+});

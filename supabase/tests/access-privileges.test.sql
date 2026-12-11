@@ -1,6 +1,6 @@
 -- Privileges of the auth layer's tables, sequence and functions (auth layer
--- spec, criteria 26 and 34; H4, M11, N12), and since 2026-12-10 the
--- profile's and Início's. Read with the has_*_privilege
+-- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
+-- profile's and Início's, and since 2026-12-11 Diários'. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -28,7 +28,14 @@ insert into expected_tables values
   ('public.profiles'),
   ('public.home_notices'),
   ('public.home_rules_versions'),
-  ('public.home_rules_acceptances');
+  ('public.home_rules_acceptances'),
+  ('public.diaries'),
+  ('public.diary_strains'),
+  ('public.diary_messages'),
+  ('public.diary_pins'),
+  ('public.diary_reads'),
+  ('public.diary_report_resolutions'),
+  ('public.diary_reports');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure set comparison, v for writes.
@@ -118,7 +125,43 @@ insert into expected_functions values
   ('public.home_delete_notice(uuid,uuid)', true, 'v'),
   ('public.home_get_rules(uuid)', true, 's'),
   ('public.home_publish_rules(uuid,text,integer)', true, 'v'),
-  ('public.home_accept_rules(uuid,integer)', true, 'v');
+  ('public.home_accept_rules(uuid,integer)', true, 'v'),
+  ('public.diary_allows(uuid,text)', false, 's'),
+  ('public.diary_require(uuid,text)', false, 's'),
+  ('public.diary_require_nickname(uuid)', false, 's'),
+  ('public.diary_check_limit(integer)', false, 'i'),
+  ('public.diary_find(uuid)', false, 's'),
+  ('public.diary_find_message(uuid,uuid)', false, 's'),
+  ('public.diary_touch(uuid)', false, 'v'),
+  ('public.diary_write_strains(uuid,text[])', false, 'v'),
+  ('public.diary_strains_json(uuid)', false, 's'),
+  ('public.diary_json(public.diaries,uuid)', false, 's'),
+  ('public.diary_public_json(public.diaries)', false, 's'),
+  ('public.diary_message_json(public.diary_messages,uuid,uuid,boolean)', false, 's'),
+  ('public.diary_public_message_json(public.diary_messages)', false, 's'),
+  ('public.diary_lock_open_reports(uuid)', false, 'v'),
+  ('public.diary_resolve_reports(uuid,uuid,text,jsonb)', false, 'v'),
+  ('public.diary_public_find(uuid)', false, 's'),
+  ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),
+  ('public.diary_get(uuid,uuid)', true, 's'),
+  ('public.diary_create(uuid,text,text[],text,text)', true, 'v'),
+  ('public.diary_update(uuid,uuid,text,text[],text,text,timestamptz)', true, 'v'),
+  ('public.diary_delete(uuid,uuid)', true, 'v'),
+  ('public.diary_get_pinned(uuid)', true, 's'),
+  ('public.diary_set_pin(uuid,uuid,boolean)', true, 'v'),
+  ('public.diary_mark_read(uuid,uuid)', true, 'v'),
+  ('public.diary_list_messages(uuid,uuid,timestamptz,uuid,integer)', true, 's'),
+  ('public.diary_post_message(uuid,uuid,text)', true, 'v'),
+  ('public.diary_edit_message(uuid,uuid,uuid,text)', true, 'v'),
+  ('public.diary_delete_message(uuid,uuid,uuid)', true, 'v'),
+  ('public.diary_report_message(uuid,uuid,uuid)', true, 'v'),
+  ('public.diary_admin_reports(uuid)', true, 's'),
+  ('public.diary_admin_ignore(uuid,uuid)', true, 'v'),
+  ('public.diary_admin_delete_message(uuid,uuid)', true, 'v'),
+  ('public.diary_admin_suspend(uuid,uuid,text,text,boolean)', true, 'v'),
+  ('public.diary_public_list(text,timestamptz,uuid,integer)', true, 's'),
+  ('public.diary_public_get(uuid)', true, 's'),
+  ('public.diary_public_messages(uuid,timestamptz,uuid,integer)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /diaries or /admin/reports route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Diaries are temporarily unavailable."
+  }
+}

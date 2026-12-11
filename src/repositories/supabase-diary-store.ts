@@ -1,0 +1,420 @@
+import { asArray, asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import {
+  DiaryRefusedError,
+  isDiaryId,
+  type Cursor,
+  type Diary,
+  type DiaryListQuery,
+  type DiaryRefusal,
+  type DiaryStore,
+  type Message,
+  type PublicDiary,
+  type PublicDiaryStore,
+  type PublicMessage,
+  type ReportEntry,
+  type StoredDiarySettings,
+  type Suspension,
+} from '../domain/diaries.js';
+import type { Deadline } from '../domain/time.js';
+import { instantOf, objectOf, type AccessFunctions } from './supabase-access-store.js';
+import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
+
+/** The SQLSTATEs the diary functions raise for a refusal: the access functions' own, and OGD01. */
+const REFUSALS: ReadonlyMap<string, DiaryRefusal> = new Map([
+  ['OGA01', 'forbidden'],
+  ['OGA02', 'not-found'],
+  ['OGA03', 'self'],
+  ['OGA05', 'stale'],
+  ['OGA10', 'target-is-admin'],
+  ['OGD01', 'nickname-required'],
+]);
+
+/**
+ * The diary functions of `20261211120100`, called under the service role.
+ * Every write to the diaries, their messages, pins, reads and reports, and
+ * every audit row, happens inside them; each member call decides the access
+ * again there.
+ */
+export class SupabaseDiaryStore implements DiaryStore {
+  public constructor(private readonly functions: AccessFunctions) {}
+
+  public async list(reader: string, query: DiaryListQuery, deadline: Deadline): Promise<readonly Diary[]> {
+    const value: JsonValue | null = await this.call(
+      'diary_list',
+      {
+        p_user: reader,
+        p_mine: query.mine,
+        p_query: query.search,
+        ...cursorArgs('p_after', query.after),
+        p_limit: query.limit,
+      },
+      deadline,
+    );
+
+    return listOf(value, 'diaries').map(diaryOf);
+  }
+
+  public async get(reader: string, id: string, deadline: Deadline): Promise<Diary> {
+    return diaryOf(await this.call('diary_get', { p_user: reader, p_diary: id }, deadline));
+  }
+
+  public async create(reader: string, settings: StoredDiarySettings, deadline: Deadline): Promise<Diary> {
+    return diaryOf(await this.call('diary_create', { p_user: reader, ...settingsArgs(settings) }, deadline));
+  }
+
+  public async update(
+    reader: string,
+    id: string,
+    settings: StoredDiarySettings,
+    expectedUpdatedAt: number,
+    deadline: Deadline,
+  ): Promise<Diary> {
+    return diaryOf(
+      await this.call(
+        'diary_update',
+        {
+          p_user: reader,
+          p_diary: id,
+          ...settingsArgs(settings),
+          p_expected: new Date(expectedUpdatedAt).toISOString(),
+        },
+        deadline,
+      ),
+    );
+  }
+
+  public async delete(reader: string, id: string, deadline: Deadline): Promise<void> {
+    done(await this.call('diary_delete', { p_user: reader, p_diary: id }, deadline));
+  }
+
+  public async pinned(reader: string, deadline: Deadline): Promise<Diary | null> {
+    const diary: JsonValue | undefined = objectOf(await this.call('diary_get_pinned', { p_user: reader }, deadline))[
+      'diary'
+    ];
+
+    if (diary === undefined) {
+      throw new SupabaseResponseError();
+    }
+
+    return diary === null ? null : diaryOf(diary);
+  }
+
+  public async setPin(reader: string, id: string, pinned: boolean, deadline: Deadline): Promise<Diary> {
+    return diaryOf(await this.call('diary_set_pin', { p_user: reader, p_diary: id, p_pinned: pinned }, deadline));
+  }
+
+  public async markRead(reader: string, id: string, deadline: Deadline): Promise<void> {
+    done(await this.call('diary_mark_read', { p_user: reader, p_diary: id }, deadline));
+  }
+
+  public async messages(
+    reader: string,
+    id: string,
+    before: Cursor | null,
+    limit: number,
+    deadline: Deadline,
+  ): Promise<readonly Message[]> {
+    const value: JsonValue | null = await this.call(
+      'diary_list_messages',
+      { p_user: reader, p_diary: id, ...cursorArgs('p_before', before), p_limit: limit },
+      deadline,
+    );
+
+    return listOf(value, 'messages').map(messageOf);
+  }
+
+  public async postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<Message> {
+    return messageOf(await this.call('diary_post_message', { p_user: reader, p_diary: id, p_text: text }, deadline));
+  }
+
+  public async editMessage(
+    reader: string,
+    id: string,
+    messageId: string,
+    text: string,
+    deadline: Deadline,
+  ): Promise<Message> {
+    return messageOf(
+      await this.call(
+        'diary_edit_message',
+        { p_user: reader, p_diary: id, p_message: messageId, p_text: text },
+        deadline,
+      ),
+    );
+  }
+
+  public async deleteMessage(reader: string, id: string, messageId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('diary_delete_message', { p_user: reader, p_diary: id, p_message: messageId }, deadline));
+  }
+
+  public async report(reader: string, id: string, messageId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('diary_report_message', { p_user: reader, p_diary: id, p_message: messageId }, deadline));
+  }
+
+  public async reports(actor: string, deadline: Deadline): Promise<readonly ReportEntry[]> {
+    return listOf(await this.call('diary_admin_reports', { p_actor: actor }, deadline), 'reports').map(reportOf);
+  }
+
+  public async ignoreReports(actor: string, messageId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('diary_admin_ignore', { p_actor: actor, p_message: messageId }, deadline));
+  }
+
+  public async deleteReportedMessage(actor: string, messageId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('diary_admin_delete_message', { p_actor: actor, p_message: messageId }, deadline));
+  }
+
+  public async suspendAuthor(actor: string, messageId: string, suspension: Suspension, deadline: Deadline): Promise<void> {
+    done(
+      await this.call(
+        'diary_admin_suspend',
+        {
+          p_actor: actor,
+          p_message: messageId,
+          p_duration: suspension.duration,
+          p_reason: suspension.reason,
+          p_delete_message: suspension.deleteMessage,
+        },
+        deadline,
+      ),
+    );
+  }
+
+  private call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
+    return callDiaryFunction(this.functions, fn, args, deadline);
+  }
+}
+
+/**
+ * The public functions of `20261211120100`: read-only, the public diaries
+ * alone, and the public shapes, with nothing about an account but a
+ * nickname. A private, unknown or deleted diary raises `not-found`.
+ */
+export class SupabasePublicDiaryStore implements PublicDiaryStore {
+  public constructor(private readonly functions: AccessFunctions) {}
+
+  public async list(
+    search: string,
+    after: Cursor | null,
+    limit: number,
+    deadline: Deadline,
+  ): Promise<readonly PublicDiary[]> {
+    const value: JsonValue | null = await this.call(
+      'diary_public_list',
+      { p_query: search, ...cursorArgs('p_after', after), p_limit: limit },
+      deadline,
+    );
+
+    return listOf(value, 'diaries').map(publicDiaryOf);
+  }
+
+  public async get(id: string, deadline: Deadline): Promise<PublicDiary> {
+    return publicDiaryOf(await this.call('diary_public_get', { p_diary: id }, deadline));
+  }
+
+  public async messages(
+    id: string,
+    before: Cursor | null,
+    limit: number,
+    deadline: Deadline,
+  ): Promise<readonly PublicMessage[]> {
+    const value: JsonValue | null = await this.call(
+      'diary_public_messages',
+      { p_diary: id, ...cursorArgs('p_before', before), p_limit: limit },
+      deadline,
+    );
+
+    return listOf(value, 'messages').map(publicMessageOf);
+  }
+
+  private call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
+    return callDiaryFunction(this.functions, fn, args, deadline);
+  }
+}
+
+/** Calls a diary function and turns its refusal SQLSTATE into the domain's refusal. */
+async function callDiaryFunction(
+  functions: AccessFunctions,
+  fn: string,
+  args: JsonObject,
+  deadline: Deadline,
+): Promise<JsonValue | null> {
+  try {
+    return await functions.rpc(fn, args, deadline);
+  } catch (error) {
+    const refusal: DiaryRefusal | undefined =
+      error instanceof SupabaseRestError ? REFUSALS.get(error.code ?? '') : undefined;
+
+    if (refusal !== undefined) {
+      throw new DiaryRefusedError(refusal);
+    }
+
+    throw error;
+  }
+}
+
+function cursorArgs(prefix: 'p_after' | 'p_before', cursor: Cursor | null): JsonObject {
+  return {
+    [`${prefix}_at`]: cursor === null ? null : new Date(cursor.at).toISOString(),
+    [`${prefix}_id`]: cursor === null ? null : cursor.id,
+  };
+}
+
+function settingsArgs(settings: StoredDiarySettings): JsonObject {
+  return {
+    p_title: settings.title,
+    p_strains: [...settings.strains],
+    p_visibility: settings.visibility,
+    p_search_text: settings.searchText,
+  };
+}
+
+/** The 1 a write that answers nothing returns, or the call fails. */
+function done(value: JsonValue | null): void {
+  if (value !== 1) {
+    throw new SupabaseResponseError();
+  }
+}
+
+/** The array under `key`, or the read fails. */
+function listOf(value: JsonValue | null, key: string): JsonValue[] {
+  const items: JsonValue[] | null = asArray(objectOf(value)[key]);
+
+  if (items === null) {
+    throw new SupabaseResponseError();
+  }
+
+  return items;
+}
+
+function idOf(object: JsonObject, key: string): string {
+  const id: string | null = readString(object, key);
+
+  if (id === null || !isDiaryId(id)) {
+    throw new SupabaseResponseError();
+  }
+
+  return id;
+}
+
+function textOf(object: JsonObject, key: string): string {
+  const text: string | null = readString(object, key);
+
+  if (text === null) {
+    throw new SupabaseResponseError();
+  }
+
+  return text;
+}
+
+function flagOf(object: JsonObject, key: string): boolean {
+  const flag: JsonValue | undefined = object[key];
+
+  if (typeof flag !== 'boolean') {
+    throw new SupabaseResponseError();
+  }
+
+  return flag;
+}
+
+/** A list of non-empty strings, or the read fails. */
+function textsOf(value: JsonValue | undefined): string[] {
+  const items: JsonValue[] | null = asArray(value);
+
+  return (items ?? [null]).map((item) => {
+    if (typeof item !== 'string' || item === '') {
+      throw new SupabaseResponseError();
+    }
+
+    return item;
+  });
+}
+
+/** The nickname under `key`'s `nickname` (`owner`, `author`). */
+function nicknameOf(object: JsonObject, key: string): string {
+  return textOf(asObject(object[key]) ?? {}, 'nickname');
+}
+
+function publicDiaryOf(value: JsonValue | null): PublicDiary {
+  const object: JsonObject = objectOf(value);
+  const strains: string[] = textsOf(object['strains']);
+
+  if (strains.length === 0) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    id: idOf(object, 'id'),
+    title: textOf(object, 'title'),
+    strains,
+    ownerNickname: nicknameOf(object, 'owner'),
+    createdAt: instantOf(object['createdAt']),
+    lastActivityAt: instantOf(object['lastActivityAt']),
+  };
+}
+
+/** A diary as `diary_json` writes it, or the read fails. */
+function diaryOf(value: JsonValue | null): Diary {
+  const object: JsonObject = objectOf(value);
+  const visibility: JsonValue | undefined = object['visibility'];
+
+  if (visibility !== 'members' && visibility !== 'public') {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    ...publicDiaryOf(object),
+    visibility,
+    updatedAt: instantOf(object['updatedAt']),
+    isOwner: flagOf(object, 'isOwner'),
+    canDelete: flagOf(object, 'canDelete'),
+    pinned: flagOf(object, 'pinned'),
+    hasNew: flagOf(object, 'hasNew'),
+  };
+}
+
+function publicMessageOf(value: JsonValue | null): PublicMessage {
+  const object: JsonObject = objectOf(value);
+  const editedAt: JsonValue | undefined = object['editedAt'];
+
+  return {
+    id: idOf(object, 'id'),
+    authorNickname: nicknameOf(object, 'author'),
+    text: textOf(object, 'text'),
+    createdAt: instantOf(object['createdAt']),
+    editedAt: editedAt === null ? null : instantOf(editedAt),
+  };
+}
+
+/** A message as `diary_message_json` writes it, or the read fails. */
+function messageOf(value: JsonValue | null): Message {
+  const object: JsonObject = objectOf(value);
+
+  return {
+    ...publicMessageOf(object),
+    canEdit: flagOf(object, 'canEdit'),
+    canDelete: flagOf(object, 'canDelete'),
+    canReport: flagOf(object, 'canReport'),
+  };
+}
+
+/** An entry of `diary_admin_reports`, or the read fails. */
+function reportOf(value: JsonValue): ReportEntry {
+  const object: JsonObject = objectOf(value);
+  const diary: JsonObject = objectOf(object['diary'] ?? null);
+  const author: JsonObject = objectOf(object['author'] ?? null);
+
+  return {
+    messageId: idOf(object, 'messageId'),
+    diary: { id: idOf(diary, 'id'), title: textOf(diary, 'title') },
+    author: {
+      accountId: idOf(author, 'accountId'),
+      nickname: textOf(author, 'nickname'),
+      isAdmin: flagOf(author, 'isAdmin'),
+    },
+    text: textOf(object, 'text'),
+    sentAt: instantOf(object['sentAt']),
+    firstReportedAt: instantOf(object['firstReportedAt']),
+    lastReportedAt: instantOf(object['lastReportedAt']),
+    reporters: textsOf(object['reporters']),
+  };
+}

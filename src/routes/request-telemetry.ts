@@ -25,7 +25,7 @@ export type RequestRecord = {
 
 const KNOWN_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
-const FOLDERS: readonly string[] = ['/session', '/admin', '/academy', '/profile', '/home'];
+const FOLDERS: readonly string[] = ['/session', '/admin', '/academy', '/profile', '/home', '/diaries'];
 
 const failures = new WeakMap<Response, string>();
 

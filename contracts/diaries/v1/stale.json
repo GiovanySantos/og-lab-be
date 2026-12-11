@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /diaries/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The diary changed since it was read."
+  }
+}

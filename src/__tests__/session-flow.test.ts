@@ -1036,6 +1036,12 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:passwordPerAccount:5/900000:refuse',
       'local:recoveryPerAddress:10/900000:evict',
       'local:recoveryPerEmail:5/3600000:evict',
+      'local:diaryReads:120/60000:refuse',
+      'local:diaryWrites:60/60000:refuse',
+      'local:diaryCreates:10/3600000:refuse',
+      'local:diaryMessages:30/60000:refuse',
+      'local:diaryReports:30/3600000:refuse',
+      'local:diaryPublicPerAddress:60/60000:evict',
       'local:staffReads:120/60000:refuse',
       'local:staffWrites:60/60000:refuse',
       'local:profileReads:120/60000:refuse',
@@ -1060,6 +1066,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       request(composed).get('/academy/live-classes').set('Authorization', bearer),
       request(composed).get('/admin/accounts').set('Authorization', bearer),
       write(composed, '/admin/roles').set('Authorization', bearer).send({ name: 'Nova' }),
+      request(composed).get('/diaries').set('Authorization', bearer),
+      request(composed).get('/admin/reports').set('Authorization', bearer),
     ]) {
       expectErrorFixture(await pending, fixtures.passwordChangeRequired);
     }

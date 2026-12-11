@@ -1,0 +1,67 @@
+-- Diários in the access catalogue (og-lab-fe docs/specs/diaries.md, «Access»;
+-- contracts/diaries/v1, og-lab-fe fa3765d): the area and its page gain the
+-- action create-space, and the area's rules open view, participate and
+-- create-space to every account from Novato on Básico. moderate keeps no
+-- rule: only admins moderate the reports. A rule an admin already set on one
+-- of these actions in «Acesso» is kept as it is.
+--
+-- The access audit log also names the diaries' writes: a settings change by
+-- the owner, an admin deleting someone else's diary, and each resolution of
+-- a reported message. The check only widens: every existing row still
+-- passes.
+
+update public.access_areas
+set actions = array['view', 'participate', 'create-space', 'moderate']
+where id = 'diarios';
+
+update public.access_pages
+set actions = array['view', 'participate', 'create-space', 'moderate']
+where id = 'diarios';
+
+insert into public.access_rules (target_id, action, min_level_id, min_plan_id) values
+  ('diarios', 'view', 'novato', 'basic'),
+  ('diarios', 'participate', 'novato', 'basic'),
+  ('diarios', 'create-space', 'novato', 'basic')
+on conflict (target_id, action) do nothing;
+
+alter table public.access_audit_log
+  drop constraint access_audit_log_action_known;
+
+alter table public.access_audit_log
+  add constraint access_audit_log_action_known check (
+    action in (
+      'account_created',
+      'account_renamed',
+      'account_deactivated',
+      'account_reactivated',
+      'password_reset',
+      'account_roles_changed',
+      'role_created',
+      'role_renamed',
+      'role_deleted',
+      'live_class_roles_changed',
+      'operator_grant_admin',
+      'access_rule_changed',
+      'level_thresholds_changed',
+      'account_level_changed',
+      'account_plan_changed',
+      'account_standing_changed',
+      'account_progression_changed',
+      'account_xp_adjusted',
+      'account_override_added',
+      'account_override_removed',
+      'profile_nickname_changed',
+      'profile_renamed',
+      'profile_pronoun_changed',
+      'profile_password_changed',
+      'home_notice_created',
+      'home_notice_edited',
+      'home_notice_deleted',
+      'home_rules_published',
+      'diary_settings_changed',
+      'diary_deleted',
+      'diary_report_ignored',
+      'diary_report_message_deleted',
+      'diary_report_author_suspended'
+    )
+  );

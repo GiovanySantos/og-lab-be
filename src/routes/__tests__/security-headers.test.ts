@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../../app.js';
-import { SECURITY_HEADERS } from '../security-headers.js';
+import { ROBOTS_DIRECTIVE, SECURITY_HEADERS } from '../security-headers.js';
 
 function expectSecurityHeaders(response: request.Response): void {
   expect(response.get('X-Content-Type-Options')).toBe('nosniff');
@@ -63,6 +63,8 @@ describe('securityHeaders (E1)', () => {
     '/admin/roles',
     '/ADMIN/roles',
     '/academy',
+    '/diaries',
+    '/diaries/public/x',
   ])('adds Cache-Control: no-store under %s, even on a 404', async (path) => {
     const response = await request(createApp()).get(path);
 
@@ -71,7 +73,7 @@ describe('securityHeaders (E1)', () => {
     expectSecurityHeaders(response);
   });
 
-  it.each(['/sessions', '/administracao', '/gestao', '/academy-x'])(
+  it.each(['/sessions', '/administracao', '/gestao', '/academy-x', '/diaries-x'])(
     'leaves Cache-Control alone on %s',
     async (path) => {
       const response = await request(createApp()).get(path);
@@ -79,6 +81,23 @@ describe('securityHeaders (E1)', () => {
       expect(response.get('Cache-Control')).toBeUndefined();
     },
   );
+
+  it.each(['/diaries', '/diaries/public', '/DIARIES/public/x'])(
+    'adds X-Robots-Tag under %s, even on a 404',
+    async (path) => {
+      const response = await request(createApp()).get(path);
+
+      expect(response.status).toBe(404);
+      expect(response.get('X-Robots-Tag')).toBe(ROBOTS_DIRECTIVE);
+      expect(ROBOTS_DIRECTIVE).toBe('noindex, nofollow, noarchive, nosnippet, noimageindex');
+    },
+  );
+
+  it.each(['/health', '/diary', '/diaries-x', '/session'])('sends no X-Robots-Tag on %s', async (path) => {
+    const response = await request(createApp()).get(path);
+
+    expect(response.get('X-Robots-Tag')).toBeUndefined();
+  });
 
   it('keeps a route of its own from adding CORS headers', async () => {
     const router = Router();

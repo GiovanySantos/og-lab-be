@@ -1,0 +1,21 @@
+{
+  "endpoint": "POST /diaries/{id}/messages",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "e5f6a7b8-c9d0-4e1f-9a2b-4c5d6e7f8091",
+      "author": {
+        "nickname": "aninha"
+      },
+      "text": "Hoje fiz a primeira poda apical.",
+      "createdAt": "2026-12-09T15:05:00.000Z",
+      "editedAt": null,
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false
+    }
+  }
+}

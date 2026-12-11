@@ -1,0 +1,25 @@
+{
+  "endpoint": "GET /diaries/public",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet, noimageindex"
+  },
+  "body": {
+    "diaries": [
+      {
+        "id": "3b9e7c21-4a5f-4d8e-b6c0-1f2a3d4e5f60",
+        "title": "Northern Lights no armário",
+        "strains": [
+          "Northern Lights"
+        ],
+        "owner": {
+          "nickname": "aninha"
+        },
+        "createdAt": "2026-11-20T12:00:00.000Z",
+        "lastActivityAt": "2026-12-08T11:30:00.000Z"
+      }
+    ],
+    "nextCursor": null
+  }
+}

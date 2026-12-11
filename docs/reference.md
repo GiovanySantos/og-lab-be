@@ -237,6 +237,56 @@ on an existing account (see the script's header): it registers the account
 if it has no `account_status` row, grants `admin` and arms the forced change.
 It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
 
+## Diários
+
+Diários (`contracts/diaries/v1/`, og-lab-fe `docs/specs/diaries.md`,
+2026-12-11) are grow diaries: a title, one to ten strains and a feed of plain
+text messages. Each member route needs an active account in standing `ok`
+with no pending change (401, or the auth contract's 403) and is decided by
+`access_decide` for the area `diarios` inside its database function, on
+every call: `view` to read, `participate` to post, pin and report,
+`create-space` to create a diary. Migration `20261211120000` opens all three
+to Novato on Básico and leaves `moderate` with no rule, so only admins
+moderate. A diary the account may not read answers the same 404 as one that
+does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
+
+- `GET /diaries` (search `q` over the title, the strains and the owner's
+  `@apelido`, case and accents ignored; `scope=mine`; an opaque `cursor`, 20
+  per page), `POST /diaries`, `GET`, `PUT` (with `expectedUpdatedAt`; 409
+  `stale.json` when it changed since it was read) and `DELETE
+  /diaries/{id}` (the owner, or an admin, which the audit log records).
+- `GET /diaries/pinned` (one pin per member, private, with `hasNew`), `PUT`
+  and `DELETE /diaries/{id}/pin`, `POST /diaries/{id}/read`.
+- `GET /diaries/{id}/messages` (the newest page first, oldest first within a
+  page, 50 per page, `before` cursor for older ones),
+  `POST` (1 to 4000 characters; an account with no nickname answers 409
+  `nickname-required.json`), `PATCH` and `DELETE …/messages/{messageId}` (the
+  author edits; the author or the diary's owner deletes), `POST
+  …/messages/{messageId}/report` (once per member and message, never one's
+  own; no reason).
+- Admins: `GET /admin/reports` (open reports grouped by message), `POST
+  /admin/reports/{messageId}/ignore`, `…/delete-message` and `…/suspend`
+  (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional).
+  An admin cannot suspend themself or another admin (409). Suspending goes
+  through `admin_set_account_standing`, which ends every session of the
+  account. Editing a message keeps its reports; deleting it closes them. Every
+  resolution, every settings change and every deletion by an admin writes one
+  `access_audit_log` row.
+- Public, with no token: `GET /diaries/public`, `GET /diaries/public/{id}`
+  and `GET /diaries/public/{id}/messages`, read-only and showing authors by
+  `@apelido` alone. A private, unknown or malformed id, a body, a known
+  crawler's `User-Agent` and any refused input answer the same 404. No
+  cookie and no CORS header are sent; 60 requests per minute per address,
+  then 429 with `Retry-After`.
+- Every response under `/diaries` carries `Cache-Control: no-store` and
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
+- Limits per account: 120 reads and 60 writes per minute, plus 10 new diaries
+  per hour, 30 messages per minute and 30 reports per hour.
+- The tables are `diaries`, `diary_strains`, `diary_messages`, `diary_pins`,
+  `diary_reads`, `diary_reports` and `diary_report_resolutions`
+  (`20261211120100`), with row level security on and no grant beyond the
+  service role's `select`; every write goes through a `diary_*` function.
+
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,

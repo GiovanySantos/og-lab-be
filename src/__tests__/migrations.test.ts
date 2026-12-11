@@ -131,6 +131,8 @@ describe('migration privileges', () => {
       '20261210120000_extend_access_audit_for_profile_and_home.sql',
       '20261210120100_create_profiles.sql',
       '20261210120200_create_home_notices_and_rules.sql',
+      '20261211120000_open_diaries_access_and_audit.sql',
+      '20261211120100_create_diaries.sql',
     ]);
   });
 
@@ -396,6 +398,7 @@ describe('migration privileges', () => {
     '20261209120000_harden_recovery_links_and_admin_actions.sql',
     '20261210120100_create_profiles.sql',
     '20261210120200_create_home_notices_and_rules.sql',
+    '20261211120100_create_diaries.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -404,7 +407,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
@@ -536,6 +539,169 @@ describe('the profile and home migrations (2026-12-10)', () => {
     const accept: string = sql.slice(sql.indexOf('create function public.home_accept_rules('));
 
     expect(accept.slice(0, accept.indexOf('$$;'))).not.toContain('access_require_admin');
+  });
+});
+
+describe('the diaries migrations (2026-12-11)', () => {
+  const ACCESS = '20261211120000_open_diaries_access_and_audit.sql';
+  const DIARIES = '20261211120100_create_diaries.sql';
+  const TABLES = [
+    'diaries',
+    'diary_strains',
+    'diary_messages',
+    'diary_pins',
+    'diary_reads',
+    'diary_report_resolutions',
+    'diary_reports',
+  ];
+  const BACKEND = [
+    'diary_list(uuid, boolean, text, timestamptz, uuid, integer)',
+    'diary_get(uuid, uuid)',
+    'diary_create(uuid, text, text[], text, text)',
+    'diary_update(uuid, uuid, text, text[], text, text, timestamptz)',
+    'diary_delete(uuid, uuid)',
+    'diary_get_pinned(uuid)',
+    'diary_set_pin(uuid, uuid, boolean)',
+    'diary_mark_read(uuid, uuid)',
+    'diary_list_messages(uuid, uuid, timestamptz, uuid, integer)',
+    'diary_post_message(uuid, uuid, text)',
+    'diary_edit_message(uuid, uuid, uuid, text)',
+    'diary_delete_message(uuid, uuid, uuid)',
+    'diary_report_message(uuid, uuid, uuid)',
+    'diary_admin_reports(uuid)',
+    'diary_admin_ignore(uuid, uuid)',
+    'diary_admin_delete_message(uuid, uuid)',
+    'diary_admin_suspend(uuid, uuid, text, text, boolean)',
+    'diary_public_list(text, timestamptz, uuid, integer)',
+    'diary_public_get(uuid)',
+    'diary_public_messages(uuid, timestamptz, uuid, integer)',
+  ];
+  const HELPERS = [
+    'diary_allows(uuid, text)',
+    'diary_require(uuid, text)',
+    'diary_require_nickname(uuid)',
+    'diary_check_limit(integer)',
+    'diary_find(uuid)',
+    'diary_find_message(uuid, uuid)',
+    'diary_touch(uuid)',
+    'diary_write_strains(uuid, text[])',
+    'diary_strains_json(uuid)',
+    'diary_json(public.diaries, uuid)',
+    'diary_public_json(public.diaries)',
+    'diary_message_json(public.diary_messages, uuid, uuid, boolean)',
+    'diary_public_message_json(public.diary_messages)',
+    'diary_lock_open_reports(uuid)',
+    'diary_resolve_reports(uuid, uuid, text, jsonb)',
+    'diary_public_find(uuid)',
+  ];
+
+  /** The migration without its comments. */
+  function code(name: string): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code(DIARIES);
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const sql: string = code(ACCESS);
+    const earlier: string = code('20261210120000_extend_access_audit_for_profile_and_home.sql');
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(sql.slice(sql.indexOf('alter table public.access_audit_log')))).toEqual([
+      ...actions(earlier),
+      'diary_settings_changed',
+      'diary_deleted',
+      'diary_report_ignored',
+      'diary_report_message_deleted',
+      'diary_report_author_suspended',
+    ]);
+  });
+
+  it('opens view, participate and create-space to Novato on Básico, keeping any rule already set, and no moderate rule', () => {
+    const sql: string = code(ACCESS);
+
+    expect(sql).toContain("set actions = array['view', 'participate', 'create-space', 'moderate']\nwhere id = 'diarios';");
+    expect(sql.match(/where id = 'diarios';/g)).toHaveLength(2);
+    expect(sql).toContain(
+      "  ('diarios', 'view', 'novato', 'basic'),\n  ('diarios', 'participate', 'novato', 'basic'),\n  ('diarios', 'create-space', 'novato', 'basic')\non conflict (target_id, action) do nothing;",
+    );
+    expect(sql).not.toContain("'diarios', 'moderate'");
+  });
+
+  it.each([ACCESS, DIARIES])('%s only adds: no drop of a table, column or function, no rename, no type change', (name) => {
+    expect(code(name)).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+
+  it('pins every table for select, every function revoked, then execute on the backend ones alone', () => {
+    expect(privilegeLines(DIARIES)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(code(DIARIES)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('keeps the contract\'s lengths in the tables, as the backend checks them', () => {
+    const sql: string = code(DIARIES);
+
+    expect(sql).toContain('check (char_length(title) between 1 and 80)');
+    expect(sql).toContain('check (char_length(name) between 1 and 60)');
+    expect(sql).toContain('check (position between 1 and 10)');
+    expect(sql).toContain('check (char_length(body) between 1 and 4000)');
+    expect(sql).toContain("check (visibility in ('members', 'public'))");
+    expect(sql).toContain('create unique index diary_strains_distinct_idx on public.diary_strains (diary_id, lower(name));');
+    expect(sql).toContain('primary key (message_id, reporter_id)');
+  });
+
+  it('decides the access to diarios again in every member function, before anything else', () => {
+    for (const signature of BACKEND.filter((name) => !/^diary_(admin|public)_/.test(name))) {
+      const name: string = signature.slice(0, signature.indexOf('('));
+      const body: string = functionBody(name);
+      const action: string = name === 'diary_create' ? 'create-space' : 'view';
+
+      expect(body.slice(body.indexOf('begin'))).toMatch(
+        new RegExp(`^begin\\n  perform public\\.diary_require\\(p_user, '${action}'\\);`),
+      );
+    }
+  });
+
+  it('re-checks the admin role in every admin function', () => {
+    for (const name of ['diary_admin_reports', 'diary_admin_ignore', 'diary_admin_delete_message', 'diary_admin_suspend']) {
+      expect(functionBody(name)).toContain('perform public.access_require_admin(p_actor);');
+    }
+  });
+
+  it('suspends through the standing function, under the staff lock, never on the actor or another admin', () => {
+    const body: string = functionBody('diary_admin_suspend');
+
+    expect(body).toContain('perform pg_advisory_xact_lock(1869048930, 1);');
+    expect(body).toContain('perform public.access_require_other_member(p_actor, v_message.author_id);');
+    expect(body).toContain('perform public.admin_set_account_standing(');
+    expect(body).toContain("v_until := now() + interval '7 days';");
+    expect(body).toContain("v_until := now() + interval '30 days';");
+    expect(body).toContain("v_state := 'banned';");
+  });
+
+  it('reads only public diaries on the public routes', () => {
+    expect(functionBody('diary_public_list')).toContain("where d.visibility = 'public'");
+    expect(functionBody('diary_public_find')).toContain("where id = p_diary and visibility = 'public'");
+    expect(functionBody('diary_public_get')).toContain('public.diary_public_find(p_diary)');
+    expect(functionBody('diary_public_messages')).toContain('perform public.diary_public_find(p_diary);');
   });
 });
 
