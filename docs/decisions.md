@@ -7,6 +7,21 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-11: GET /access/me
+
+Decided by: owner (2026-12-11, after «Novo diário» did not show in beta),
+Tech Lead (how). og-lab-fe shows «Novo diário» only when `GET /access/me`
+allows `create-space` on `diarios`, and hides it when the read fails; no
+route served it, so no one, admins included, saw the button. This change
+serves `GET /access/me` as `contracts/access/v1/` describes it, from the
+existing database function `access_my_access` (`20261208140300`), with no
+migration: the `signed-in` gate (`admitMember`), 120 reads per minute per
+account (`accessReads`), no query string, `Cache-Control: no-store` under
+`/access`, and the access contract's own error bodies. The answer is strictly
+checked (known actions, distinct, never an empty list) or the route answers
+503. The `/admin/access` routes stay for a later change. og-lab-fe forwards
+`/access` in its dev proxy and hosting Worker in a change of its own.
+
 ## 2026-12-11: The access contract copied from og-lab-fe
 
 Decided by: owner, in og-lab-fe PR #40 (merged as `2f8591a`), which lists the

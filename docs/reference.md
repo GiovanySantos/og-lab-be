@@ -190,10 +190,16 @@ rule, area rule, closed); `access_context` and `session_open` refuse a
 suspended or banned account as a deactivated one, and suspending or banning
 ends every session of the account, the backend's and GoTrue's. Deleting a
 role removes it from every rule, and a rule left allowing no one is removed,
-so its page follows its area again. The `/access` and `/admin/access` routes
-that call these functions come in a later change; until then a test checks
-the copy in `contracts/access/v1/` against the migrations' seeded catalogue
-and rules.
+so its page follows its area again. `GET /access/me` (2026-12-11) answers the signed-in account's own access
+from `access_my_access`: `isAdmin`, its level and plan, and every page it may
+open with the actions it may take there, decided on each request and never
+cached. It is a `signed-in` route: an active account in standing `ok` with no
+pending change (401, or the auth contract's 403), then 120 reads per minute
+per account; it takes no query string. The app uses it only to shape its
+screens (for example «Novo diário» needs `create-space` on `diarios`); every
+route decides again. The `/admin/access` routes come in a later change; a
+test checks the copy in `contracts/access/v1/` against the migrations' seeded
+catalogue and rules.
 
 ## Profile and Início
 

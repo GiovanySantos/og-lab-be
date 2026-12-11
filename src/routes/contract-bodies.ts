@@ -164,6 +164,20 @@ export const HOME_BODIES: Readonly<Record<HomeBodyName, ErrorBody>> = {
   unavailable: { error: 'The home page is temporarily unavailable.' },
 };
 
+export type AccessBodyName = 'forbidden' | 'invalidInput' | 'rateLimited' | 'unavailable';
+
+/** The fixed error bodies of contracts/access/v1 that `GET /access/me` answers (og-lab-fe 2f8591a). */
+export const ACCESS_BODIES: Readonly<Record<AccessBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the access area.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid access request.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many access requests for this account.' },
+  /** unavailable.json */
+  unavailable: { error: 'Access is temporarily unavailable.' },
+};
+
 export type DiaryBodyName =
   | 'forbidden'
   | 'invalidInput'

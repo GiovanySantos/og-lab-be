@@ -65,6 +65,7 @@ describe('securityHeaders (E1)', () => {
     '/academy',
     '/diaries',
     '/diaries/public/x',
+    '/access/me',
   ])('adds Cache-Control: no-store under %s, even on a 404', async (path) => {
     const response = await request(createApp()).get(path);
 
@@ -73,7 +74,7 @@ describe('securityHeaders (E1)', () => {
     expectSecurityHeaders(response);
   });
 
-  it.each(['/sessions', '/administracao', '/gestao', '/academy-x', '/diaries-x'])(
+  it.each(['/sessions', '/administracao', '/gestao', '/academy-x', '/diaries-x', '/accessories'])(
     'leaves Cache-Control alone on %s',
     async (path) => {
       const response = await request(createApp()).get(path);

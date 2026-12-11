@@ -1049,6 +1049,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:profilePasswordPerAccount:5/900000:refuse',
       'local:homeReads:120/60000:refuse',
       'local:homeWrites:60/60000:refuse',
+      'local:accessReads:120/60000:refuse',
     ]);
   });
 
