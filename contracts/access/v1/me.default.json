@@ -1,0 +1,54 @@
+{
+  "endpoint": "GET /access/me",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "access": {
+      "isAdmin": false,
+      "levelId": "aluno",
+      "planId": "basic",
+      "pages": [
+        {
+          "id": "entrar",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "trocar-senha",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "inicio",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "academia",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "academia.aula-ao-vivo",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "diarios",
+          "actions": [
+            "view",
+            "participate",
+            "create-space"
+          ]
+        }
+      ]
+    }
+  }
+}

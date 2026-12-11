@@ -1,0 +1,47 @@
+{
+  "endpoint": "PUT /admin/access/levels",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "levels": [
+      {
+        "id": "novato",
+        "name": "Novato",
+        "rank": 1,
+        "minXp": 0
+      },
+      {
+        "id": "aluno",
+        "name": "Aluno",
+        "rank": 2,
+        "minXp": 100
+      },
+      {
+        "id": "grower",
+        "name": "Grower",
+        "rank": 3,
+        "minXp": 300
+      },
+      {
+        "id": "crosser",
+        "name": "Crosser",
+        "rank": 4,
+        "minXp": 700
+      },
+      {
+        "id": "polen-chucker",
+        "name": "Pólen Chucker",
+        "rank": 5,
+        "minXp": 1500
+      },
+      {
+        "id": "breeder",
+        "name": "Breeder",
+        "rank": 6,
+        "minXp": 3000
+      }
+    ]
+  }
+}

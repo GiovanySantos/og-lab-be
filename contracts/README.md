@@ -51,11 +51,26 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `deleteMessage` to the suspension). Every file of `diaries/v1/` matches
   `fa3765d` byte for byte (`cmp`).
 
+- `access/v1/`: the whole folder, its `README.md` included, from og-lab-fe
+  `2f8591a` ("Add create-space to Diários in the access contract and gate
+  «Novo diário» on it", og-lab-fe PR #40, squashed from `b5787a0`, whose
+  `contracts/` is identical). That PR changed `README.md`,
+  `catalog.default.json`, `me.default.json` and `rules.default.json`: the area
+  and page `diarios` list `view`, `participate`, `create-space` and
+  `moderate`, and the default rules open `view`, `participate` and
+  `create-space` to `novato` on `basic`, with no `moderate` rule. The folder
+  was not here before, so every file is new. No `/access` or
+  `/admin/access` route serves it yet; until one does,
+  `src/__tests__/access-contract.test.ts` replays the migrations' seeds and
+  checks the catalogue and the seeded rules against these fixtures. Every
+  file of `access/v1/` matches `2f8591a` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 
 Do not edit these files here. A contract change is made in og-lab-fe first and
 copied again, so `cmp` against the frontend's copy stays clean. Only tests read
 them: the route tests compare statuses, pinned headers and bodies with these
-fixtures. Production code never imports them, because
+fixtures, and the access contract test compares `access/v1/` with the
+migrations. Production code never imports them, because
 `live/v1/join.default.json` holds a JWT-shaped fake signature.

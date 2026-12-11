@@ -1,0 +1,14 @@
+{
+  "endpoint": "GET /admin/access/check",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "check": {
+      "allowed": true,
+      "layer": "area-rule",
+      "ruleTargetId": "academia"
+    }
+  }
+}

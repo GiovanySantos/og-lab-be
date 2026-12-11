@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /admin/access route with an {id}, an {overrideId}, a target or an action",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Not found."
+  }
+}

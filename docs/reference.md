@@ -191,7 +191,9 @@ suspended or banned account as a deactivated one, and suspending or banning
 ends every session of the account, the backend's and GoTrue's. Deleting a
 role removes it from every rule, and a rule left allowing no one is removed,
 so its page follows its area again. The `/access` and `/admin/access` routes
-that call these functions come in a later change.
+that call these functions come in a later change; until then a test checks
+the copy in `contracts/access/v1/` against the migrations' seeded catalogue
+and rules.
 
 ## Profile and Início
 

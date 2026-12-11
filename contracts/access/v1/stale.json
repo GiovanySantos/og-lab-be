@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/access/rules/{targetId}/{action}, PUT /admin/access/levels, PUT /admin/access/accounts/{id}/level, PUT /admin/access/accounts/{id}/plan, PUT /admin/access/accounts/{id}/standing, PUT /admin/access/accounts/{id}/progression",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The access setting changed since it was read."
+  }
+}

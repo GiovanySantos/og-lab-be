@@ -7,6 +7,19 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-11: The access contract copied from og-lab-fe
+
+Decided by: owner, in og-lab-fe PR #40 (merged as `2f8591a`), which lists the
+files to copy. This repository now holds `contracts/access/v1/`, the whole
+folder, byte for byte from `2f8591a`; `cmp` against og-lab-fe's copy is
+clean. og-lab-fe's catalogue now lists `create-space` for the area and page
+`diarios` and the three Diários rules that migration `20261211120000` seeds,
+so the gap the Diários v1 entry below reports is closed. As no route serves
+the access contract yet, `src/__tests__/access-contract.test.ts` replays the
+migrations' top-level seeds and requires the same areas, pages, levels and
+plans as `catalog.default.json`, and every seeded rule in
+`rules.default.json`. Nothing in the database changes.
+
 ## 2026-12-11: Diários v1
 
 Decided by: owner, in og-lab-fe's `docs/specs/diaries.md` and

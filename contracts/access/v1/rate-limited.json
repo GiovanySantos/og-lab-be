@@ -1,0 +1,11 @@
+{
+  "endpoint": "any /access or /admin/access route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many access requests for this account."
+  }
+}
