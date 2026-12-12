@@ -323,6 +323,15 @@ and its read limit, read the Analytics Engine datasets `oglab_requests` and
 through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
 «Dados».
 
+«Insights» reads the environment's own database through five more:
+`GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy` and
+`/moderation`, each with `range` `7d`, `30d` or `90d`. Each calls one
+`insights_*` function of `20261212130000` (security definer, executable by the
+service role alone, read-only), which answers aggregates only: rankings name
+people by @apelido, a breakdown of people answers `null` for any group of fewer
+than five accounts, and the journey of fewer than five new accounts has no
+steps. They need no Cloudflare setting.
+
 ### Browser errors (telemetry v1)
 
 `POST /telemetry/client-errors` (`contracts/telemetry/v1/`) takes one error a
@@ -375,8 +384,8 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   always passes (development compares only siteverify's `success`).
 - `CF_ACCOUNT_ID` and `CF_ANALYTICS_TOKEN`: the Cloudflare account that holds
   the metrics datasets (32 lowercase hexadecimal characters) and a read-only
-  API token with Account Analytics Read, for «Dados». Without them only
-  `/admin/data` answers 503.
+  API token with Account Analytics Read, for «Dados» › «Saúde». Without them
+  only `/admin/data/health` answers 503; «Insights» reads the database.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

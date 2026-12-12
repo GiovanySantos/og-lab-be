@@ -1,0 +1,39 @@
+{
+  "endpoint": "GET /admin/data/insights/moderation?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "moderation": {
+      "range": "30d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "reports": 9,
+      "reportedMessages": 7,
+      "messages": 163,
+      "open": 2,
+      "medianHoursToResolve": 5.2,
+      "outcomes": {
+        "ignored": 2,
+        "messageDeleted": 3,
+        "authorSuspended": 1
+      },
+      "repeatAuthors": 1,
+      "staffActions": [
+        {
+          "action": "account_created",
+          "count": 14
+        },
+        {
+          "action": "account_roles_changed",
+          "count": 6
+        },
+        {
+          "action": "password_reset",
+          "count": 2
+        }
+      ],
+      "notices": 4
+    }
+  }
+}

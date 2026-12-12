@@ -1,0 +1,34 @@
+{
+  "endpoint": "GET /admin/data/insights/academy?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academy": {
+      "range": "30d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "upcoming": 2,
+      "classes": [
+        {
+          "title": "Rega e EC",
+          "startsAt": "2026-12-05T22:00:00.000Z",
+          "eligible": 60,
+          "joined": 41
+        },
+        {
+          "title": "Clonagem",
+          "startsAt": "2026-11-28T22:00:00.000Z",
+          "eligible": 60,
+          "joined": 33
+        },
+        {
+          "title": "Turma 2026: genética",
+          "startsAt": "2026-11-14T22:00:00.000Z",
+          "eligible": 18,
+          "joined": 12
+        }
+      ]
+    }
+  }
+}

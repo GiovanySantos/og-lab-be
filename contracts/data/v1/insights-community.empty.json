@@ -1,0 +1,85 @@
+{
+  "endpoint": "GET /admin/data/insights/community?range=7d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "community": {
+      "range": "7d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "members": {
+        "total": 1,
+        "active": 1,
+        "inactive": 0,
+        "new": 1
+      },
+      "signIns": {
+        "sessions": 0,
+        "remembered": 0,
+        "members": 0,
+        "lastSevenDays": 0,
+        "endReasons": []
+      },
+      "profiles": {
+        "withNickname": 0,
+        "pronouns": {
+          "ela": null,
+          "ele": null,
+          "elu": null,
+          "none": null
+        }
+      },
+      "levels": [
+        {
+          "id": "novato",
+          "name": "Novato",
+          "members": null
+        },
+        {
+          "id": "aluno",
+          "name": "Aluno",
+          "members": null
+        },
+        {
+          "id": "grower",
+          "name": "Grower",
+          "members": null
+        },
+        {
+          "id": "crosser",
+          "name": "Crosser",
+          "members": null
+        },
+        {
+          "id": "polen-chucker",
+          "name": "Pólen Chucker",
+          "members": null
+        },
+        {
+          "id": "breeder",
+          "name": "Breeder",
+          "members": null
+        }
+      ],
+      "plans": [
+        {
+          "id": "basic",
+          "name": "Básico",
+          "members": null
+        },
+        {
+          "id": "intermediate",
+          "name": "Médio",
+          "members": null
+        },
+        {
+          "id": "advanced",
+          "name": "Avançado",
+          "members": null
+        }
+      ],
+      "rules": null
+    }
+  }
+}

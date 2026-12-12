@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /admin/data/insights/academy?range=7d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academy": {
+      "range": "7d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "upcoming": 0,
+      "classes": []
+    }
+  }
+}

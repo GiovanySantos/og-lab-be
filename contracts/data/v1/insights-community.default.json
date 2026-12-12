@@ -1,0 +1,106 @@
+{
+  "endpoint": "GET /admin/data/insights/community?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "community": {
+      "range": "30d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "members": {
+        "total": 84,
+        "active": 78,
+        "inactive": 6,
+        "new": 14
+      },
+      "signIns": {
+        "sessions": 412,
+        "remembered": 301,
+        "members": 61,
+        "lastSevenDays": 43,
+        "endReasons": [
+          {
+            "reason": "expired",
+            "count": 188
+          },
+          {
+            "reason": "logout",
+            "count": 97
+          },
+          {
+            "reason": "replaced",
+            "count": 12
+          },
+          {
+            "reason": "password_changed",
+            "count": 3
+          }
+        ]
+      },
+      "profiles": {
+        "withNickname": 66,
+        "pronouns": {
+          "ela": 21,
+          "ele": 38,
+          "elu": null,
+          "none": 17
+        }
+      },
+      "levels": [
+        {
+          "id": "novato",
+          "name": "Novato",
+          "members": 41
+        },
+        {
+          "id": "aluno",
+          "name": "Aluno",
+          "members": 22
+        },
+        {
+          "id": "grower",
+          "name": "Grower",
+          "members": 9
+        },
+        {
+          "id": "crosser",
+          "name": "Crosser",
+          "members": null
+        },
+        {
+          "id": "polen-chucker",
+          "name": "Pólen Chucker",
+          "members": null
+        },
+        {
+          "id": "breeder",
+          "name": "Breeder",
+          "members": null
+        }
+      ],
+      "plans": [
+        {
+          "id": "basic",
+          "name": "Básico",
+          "members": 58
+        },
+        {
+          "id": "intermediate",
+          "name": "Médio",
+          "members": 12
+        },
+        {
+          "id": "advanced",
+          "name": "Avançado",
+          "members": null
+        }
+      ],
+      "rules": {
+        "version": 3,
+        "publishedAt": "2026-12-08T13:00:00.000Z",
+        "accepted": 55
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "endpoint": "GET /admin/data/insights/diaries?range=7d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "diaries": {
+      "range": "7d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "diaries": {
+        "total": 0,
+        "public": 0,
+        "new": 0,
+        "alive": 0,
+        "stalled": 0,
+        "pinnedBy": 0
+      },
+      "messages": {
+        "total": 0,
+        "inPeriod": 0,
+        "edited": 0,
+        "inOthersDiaries": 0,
+        "writers": 0,
+        "averageLength": null
+      },
+      "perDay": [],
+      "heatmap": [],
+      "strains": {
+        "distinct": 0,
+        "top": []
+      },
+      "topWriters": [],
+      "mostRead": []
+    }
+  }
+}

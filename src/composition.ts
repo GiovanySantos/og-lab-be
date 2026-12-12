@@ -27,6 +27,7 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, PublicDiaryService } from './domain/diaries.js';
 import { HealthService } from './domain/health.js';
+import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
 import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
 import { MyAccessService } from './domain/my-access.js';
@@ -53,6 +54,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
+import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
@@ -416,19 +418,32 @@ export function composeAdminServices(
 }
 
 /**
- * The «Dados» routes need the staff gate and the Cloudflare settings;
- * without either they answer 503. They share the staff routes' gate, and so
- * their read limit (120 per minute per account).
+ * The «Dados» routes need the staff gate and its database; without them they
+ * answer 503. «Saúde» also needs the Cloudflare settings; without them its
+ * routes answer 503 and «Insights» still works. They share the staff routes' gate, and
+ * so their read limit (120 per minute per account).
  */
 export function composeDataServices(
   admin: AdminRouteDependencies['service'],
   analytics: AnalyticsSettings | null,
   infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
 ): DataRouteDependencies['service'] {
-  if (admin === null || analytics === null) {
+  if (admin === null || shared === null) {
     return null;
   }
 
+  return {
+    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure),
+    insights: new InsightsService({ admission: admin.admin, readings: new SupabaseInsightReadings(shared.postgrest) }),
+  };
+}
+
+function composeHealth(
+  admin: NonNullable<AdminRouteDependencies['service']>,
+  analytics: AnalyticsSettings,
+  infrastructure: Infrastructure,
+): HealthService {
   const api = new CloudflareAnalyticsClient({
     fetch: infrastructure.fetch,
     clock: infrastructure.clock,
@@ -437,12 +452,10 @@ export function composeDataServices(
     baseUrl: infrastructure.cloudflareApiUrl,
   });
 
-  return {
-    health: new HealthService({
-      admission: admin.admin,
-      readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
-    }),
-  };
+  return new HealthService({
+    admission: admin.admin,
+    readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
+  });
 }
 
 /**
@@ -653,7 +666,7 @@ export function composeEnvironment(
     createDataRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeDataServices(admin, analytics, infrastructure),
+      service: composeDataServices(admin, analytics, infrastructure, shared),
     }),
     createAdminRouter({
       clock: infrastructure.clock,

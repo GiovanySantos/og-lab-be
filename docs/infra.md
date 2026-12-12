@@ -112,7 +112,7 @@ the other environment keeps working.
 | `TRUST_PROXY` | Always `1` (see above). | Required outside development. |
 | `PORT` | Not used. | `3000` when absent. |
 | `ZOOM_*` (7 variables) | Not uploaded while the live class is disabled: the join answers 503. | Optional; only the join needs them. |
-| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | Worker secrets for «Dados» (`/admin/data`, see [monitoring.md](monitoring.md)), shared by both environments: «Deploy Cloudflare» uploads them only when the GitHub secret `CF_ANALYTICS_TOKEN` is set, with `CLOUDFLARE_ACCOUNT_ID` as the account id. Missing or invalid, they are logged by name and only `/admin/data` answers 503. | The same, in `.env`; usually left empty locally. |
+| `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | Worker secrets for «Dados» › «Saúde» (`/admin/data/health`, see [monitoring.md](monitoring.md)), shared by both environments: «Deploy Cloudflare» uploads them only when the GitHub secret `CF_ANALYTICS_TOKEN` is set, with `CLOUDFLARE_ACCOUNT_ID` as the account id. Missing or invalid, they are logged by name and only `/admin/data/health` answers 503. | The same, in `.env`; usually left empty locally. |
 | `TURNSTILE_SECRET_KEY` | A Worker secret, uploaded by «Deploy Cloudflare» from the GitHub `production` environment; one value for both environments (see «Turnstile»). Missing or invalid, it is logged by name and `POST /session/password-recovery` answers 503 while every other route works. | The same; locally, Cloudflare's test secret `1x0000000000000000000000000000000AA` (always passes) with the frontend's test site key. In development only siteverify's `success` is compared, since the test keys answer a hostname and an action of their own. |
 
 ### Development
@@ -140,7 +140,7 @@ only in its deploy job, which runs in the `production` environment.
 | `SUPABASE_DB_URL_PROD` | The oglab-prod **session pooler** connection string, with the database password. The direct connection is IPv6-only and GitHub's runners have no IPv6. |
 | `SUPABASE_DB_URL_BETA` | The same for oglab-beta. |
 | `TURNSTILE_SECRET_KEY` | The Turnstile widget's **secret key** (see «Turnstile»). One value: the one widget serves both hostnames. |
-| `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data` answers 503. |
+| `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,

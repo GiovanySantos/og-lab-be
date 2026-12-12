@@ -153,6 +153,8 @@ async function answerSupabase(
     sendJson(response, 200, { keys: [keys.publicJwk] });
   } else if (path === '/rest/v1/rpc/access_context') {
     sendJson(response, 200, context());
+  } else if (path === '/rest/v1/rpc/insights_academy') {
+    sendJson(response, 200, { upcoming: 1, classes: [] });
   } else if (path === '/rest/v1/live_classes') {
     const id = eqValue(params, 'id');
 
@@ -958,7 +960,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual([]);
   });
 
-  it('serves «Dados» to an admin from Cloudflare\'s APIs, sharing the staff gate, and 503 without its settings', async () => {
+  it('serves «Dados» to an admin, «Saúde» from Cloudflare\'s APIs and «Insights» from the database, sharing the staff gate; «Saúde» answers 503 without its settings', async () => {
     const cloudflare: StandInServer = await StandInServer.start();
 
     try {
@@ -1002,6 +1004,16 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         .set('Authorization', `Bearer ${await token()}`);
 
       expectErrorFixture(closed, fixtures.dataUnavailable);
+
+      const insights = await request(app())
+        .get('/admin/data/insights/academy?range=7d')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expect(insights.status).toBe(200);
+      expect(insights.body).toEqual({
+        academy: { range: '7d', generatedAt: new Date(NOW).toISOString(), upcoming: 1, classes: [] },
+      });
+      expect(vendorCalls()).toContain('POST /rest/v1/rpc/insights_academy');
     } finally {
       await cloudflare.stop();
     }

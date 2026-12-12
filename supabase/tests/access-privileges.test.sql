@@ -41,7 +41,7 @@ insert into expected_tables values
   ('public.diary_feed_deletions');
 
 -- Every function these migrations create, whether the backend calls it, and
--- its volatility: s for reads, i for the pure set comparison, v for writes.
+-- its volatility: s for reads, i for the pure helpers, v for writes.
 create temporary table expected_functions (
   signature text primary key,
   backend boolean not null,
@@ -173,7 +173,14 @@ insert into expected_functions values
   ('public.diary_feed_overflows(uuid,bigint,integer)', false, 's'),
   ('public.diary_feed_deleted_ids(uuid,bigint)', false, 's'),
   ('public.diary_feed_changes(uuid,uuid,bigint,integer)', true, 's'),
-  ('public.diary_public_feed_changes(uuid,bigint,integer)', true, 's');
+  ('public.diary_public_feed_changes(uuid,bigint,integer)', true, 's'),
+  ('public.insights_check_days(integer)', false, 'i'),
+  ('public.insights_k(bigint)', false, 'i'),
+  ('public.insights_community(integer)', true, 's'),
+  ('public.insights_journey(integer)', true, 's'),
+  ('public.insights_diaries(integer)', true, 's'),
+  ('public.insights_academy(integer)', true, 's'),
+  ('public.insights_moderation(integer)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

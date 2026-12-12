@@ -134,6 +134,7 @@ describe('migration privileges', () => {
       '20261211120000_open_diaries_access_and_audit.sql',
       '20261211120100_create_diaries.sql',
       '20261212120000_create_diary_feed_changes.sql',
+      '20261212130000_create_insights_functions.sql',
     ]);
   });
 
@@ -401,6 +402,7 @@ describe('migration privileges', () => {
     '20261210120200_create_home_notices_and_rules.sql',
     '20261211120100_create_diaries.sql',
     '20261212120000_create_diary_feed_changes.sql',
+    '20261212130000_create_insights_functions.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -812,6 +814,28 @@ describe('the role name check', () => {
     for (const name of readdirSync(MIGRATIONS)) {
       expect(INVISIBLE.test(migration(name))).toBe(false);
     }
+  });
+});
+
+describe('the insights migration (2026-12-12)', () => {
+  const INSIGHTS = '20261212130000_create_insights_functions.sql';
+  const READS = ['community', 'journey', 'diaries', 'academy', 'moderation'].map((name) => `insights_${name}(integer)`);
+
+  it('revokes every function, then lets the service role execute the five reads alone', () => {
+    expect(privilegeLines(INSIGHTS)).toEqual([
+      ...['insights_check_days(integer)', 'insights_k(bigint)', ...READS].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...READS.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('creates functions only: no table, no write and no message body in an answer', () => {
+    const body: string = migration(INSIGHTS);
+
+    expect(body).not.toMatch(/create table|insert into|update public|delete from/i);
+    expect(body).not.toMatch(/'(email|body|displayName)'/);
+    expect(body).toContain("when p_count >= 5 then p_count::integer else null end");
   });
 });
 
