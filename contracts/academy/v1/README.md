@@ -67,7 +67,7 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 - `positionSeconds`: a number from 0 to 86 400. `stretches`: 0 to 50 of `{ "from", "to" }`, numbers in the same range with `from` below `to`.
 - `completed`: a boolean. `status`: `draft` or `published`.
 - `videoUrl`: at most 500 characters, `https://drive.google.com/file/d/<id>` with whatever follows, or `https://drive.google.com/open?id=<id>`; `<id>` is 10 to 100 characters of `A-Z a-z 0-9 _ -`.
-- `lessonIds`: 1 to 200 UUIDs with no repeat.
+- `lessonIds`: 1 to 200 UUIDs with no repeat. A course holds at most 200 lessons: adding one more is `invalid-input.json` too.
 - Bodies have exactly the keys above.
 
 ## Errors
@@ -87,7 +87,7 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 | `last-lesson.json` | 409 | Deleting the last lesson of a published course. |
 | `stale.json` | 409 | `lessonIds` is not exactly the course's lessons. |
 | `video-not-shared.json` | 422 | Google does not let OG Lab read the file, or it does not exist. |
-| `video-not-playable.json` | 422 | The file is not an MP4 with H.264 and AAC, or is a shortcut. |
+| `video-not-playable.json` | 422 | The file is not an MP4 with H.264 (Baseline, Main or High) and AAC, or is a shortcut. |
 | `video-not-ready.json` | 422 | Drive does not know the video's length yet. |
 | `video-public.json` | 422 | Anyone with the link can open the file. |
 | `video-unavailable.json` | 503 | Google did not answer or refused for its quota, or the videos are not set up. |
