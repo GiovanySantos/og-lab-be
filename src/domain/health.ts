@@ -65,6 +65,45 @@ export type RouteHealth = {
   readonly latencyMs: Latency;
 };
 
+/** The 5xx answers of one failure at one place, over the period. */
+export type ErrorGroup = {
+  /** The failure's class name, or empty when a route answered 5xx without one. */
+  readonly errorClass: string;
+  /** The app's own frames where it was thrown, or empty (request telemetry, `ownFramesOf`). */
+  readonly frames: string;
+  readonly method: string;
+  readonly route: string;
+  readonly count: number;
+  readonly lastSeenAt: string;
+};
+
+/** One 5xx answer, newest first: its request id finds its line in Workers Logs. */
+export type ErrorOccurrence = {
+  readonly at: string;
+  readonly status: number;
+  readonly errorClass: string;
+  readonly method: string;
+  readonly route: string;
+  readonly requestId: string;
+  /** The Worker version that answered, or empty when unknown. */
+  readonly version: string;
+};
+
+export type HealthErrors = {
+  readonly groups: readonly ErrorGroup[];
+  readonly recent: readonly ErrorOccurrence[];
+};
+
+/** The browser errors of one kind, class, place and page over the period (telemetry v1). */
+export type ClientErrorGroup = {
+  readonly kind: string;
+  readonly errorClass: string;
+  readonly frames: string;
+  readonly page: string;
+  readonly count: number;
+  readonly lastSeenAt: string;
+};
+
 export type AvailabilityBucket = {
   readonly start: string;
   readonly probes: number;
@@ -106,6 +145,10 @@ export type DailyUsage = {
 export interface HealthReadings {
   summary(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthSummary>;
   routes(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<readonly RouteHealth[]>;
+  /** The 5xx answers, grouped by failure and place, and the newest ones. */
+  errors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthErrors>;
+  /** The errors members' browsers reported, grouped. */
+  clientErrors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<readonly ClientErrorGroup[]>;
   availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]>;
   /** Today's usage, from 00:00 UTC (when the free plan's allowances reset) to `now`. */
   usage(dayStart: Date, now: Date, deadline: Deadline): Promise<DailyUsage>;
@@ -151,6 +194,18 @@ export class HealthService {
     deadline: Deadline,
   ): Promise<readonly RouteHealth[]> {
     return this.dependencies.readings.routes(environment, range, deadline);
+  }
+
+  public errors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthErrors> {
+    return this.dependencies.readings.errors(environment, range, deadline);
+  }
+
+  public clientErrors(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    deadline: Deadline,
+  ): Promise<readonly ClientErrorGroup[]> {
+    return this.dependencies.readings.clientErrors(environment, range, deadline);
   }
 
   public availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]> {

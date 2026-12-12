@@ -2,7 +2,11 @@ import { asArray, asObject, type JsonObject, type JsonValue } from '../clients/j
 import {
   RANGE_MINUTES,
   type AvailabilityBucket,
+  type ClientErrorGroup,
   type DailyUsage,
+  type ErrorGroup,
+  type ErrorOccurrence,
+  type HealthErrors,
   type HealthEnvironment,
   type HealthRange,
   type HealthReadings,
@@ -88,6 +92,38 @@ export function routesQuery(environment: HealthEnvironment, range: HealthRange):
     `SELECT blob3 AS method, blob2 AS route, ${COUNTS} FROM ${REQUESTS_DATASET} ` +
     `WHERE blob1 = '${environment}' AND ${sinceClause(RANGE_MINUTES[range].total)} ` +
     `GROUP BY method, route ORDER BY requests DESC LIMIT ${String(ROUTE_LIMIT)}`
+  );
+}
+
+/** The most error groups and recent errors a reading returns. */
+export const ERROR_GROUP_LIMIT = 50;
+export const RECENT_ERROR_LIMIT = 20;
+
+/** The 5xx answers of one environment: grouped by failure and place, and the newest ones. */
+export function errorQueries(environment: HealthEnvironment, range: HealthRange): { groups: string; recent: string } {
+  const where = `WHERE blob1 = '${environment}' AND double1 >= 500 AND ${sinceClause(RANGE_MINUTES[range].total)}`;
+
+  return {
+    groups:
+      `SELECT blob5 AS error_class, blob6 AS frames, blob3 AS method, blob2 AS route, ` +
+      `sum(_sample_interval) AS occurrences, max(timestamp) AS last_seen FROM ${REQUESTS_DATASET} ${where} ` +
+      `GROUP BY error_class, frames, method, route ORDER BY occurrences DESC LIMIT ${String(ERROR_GROUP_LIMIT)}`,
+    recent:
+      `SELECT timestamp, double1 AS status, blob5 AS error_class, blob3 AS method, blob2 AS route, ` +
+      `blob7 AS request_id, blob8 AS version FROM ${REQUESTS_DATASET} ${where} ` +
+      `ORDER BY timestamp DESC LIMIT ${String(RECENT_ERROR_LIMIT)}`,
+  };
+}
+
+export const CLIENT_ERRORS_DATASET = 'oglab_client_errors';
+
+/** The browser errors of one environment, grouped by kind, class, frames and page. */
+export function clientErrorsQuery(environment: HealthEnvironment, range: HealthRange): string {
+  return (
+    `SELECT blob3 AS kind, blob4 AS error_class, blob5 AS frames, blob2 AS page, ` +
+    `sum(_sample_interval) AS occurrences, max(timestamp) AS last_seen FROM ${CLIENT_ERRORS_DATASET} ` +
+    `WHERE blob1 = '${environment}' AND ${sinceClause(RANGE_MINUTES[range].total)} ` +
+    `GROUP BY kind, error_class, frames, page ORDER BY occurrences DESC LIMIT ${String(ERROR_GROUP_LIMIT)}`
   );
 }
 
@@ -225,6 +261,54 @@ export class CloudflareHealthReadings implements HealthReadings {
         latencyMs: latencyOf(row, requests),
       };
     });
+  }
+
+  public async errors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthErrors> {
+    const queries = errorQueries(environment, range);
+    const [groups, recent] = await Promise.all([this.rows(queries.groups, deadline), this.rows(queries.recent, deadline)]);
+
+    return {
+      groups: groups.map(
+        (row): ErrorGroup => ({
+          errorClass: text(row, 'error_class'),
+          frames: text(row, 'frames'),
+          method: text(row, 'method'),
+          route: text(row, 'route'),
+          count: count(row, 'occurrences'),
+          lastSeenAt: instant(row, 'last_seen'),
+        }),
+      ),
+      recent: recent.map(
+        (row): ErrorOccurrence => ({
+          at: instant(row, 'timestamp'),
+          status: count(row, 'status'),
+          errorClass: text(row, 'error_class'),
+          method: text(row, 'method'),
+          route: text(row, 'route'),
+          requestId: text(row, 'request_id'),
+          version: text(row, 'version'),
+        }),
+      ),
+    };
+  }
+
+  public async clientErrors(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    deadline: Deadline,
+  ): Promise<readonly ClientErrorGroup[]> {
+    const rows: readonly JsonObject[] = await this.rows(clientErrorsQuery(environment, range), deadline);
+
+    return rows.map(
+      (row): ClientErrorGroup => ({
+        kind: text(row, 'kind'),
+        errorClass: text(row, 'error_class'),
+        frames: text(row, 'frames'),
+        page: text(row, 'page'),
+        count: count(row, 'occurrences'),
+        lastSeenAt: instant(row, 'last_seen'),
+      }),
+    );
   }
 
   public async availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]> {

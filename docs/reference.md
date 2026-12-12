@@ -313,14 +313,25 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
 
 ### Dados (data v1)
 
-The staff screen «Dados» reads the app's health through four admin routes
+The staff screen «Dados» reads the app's health through six admin routes
 (`contracts/data/v1/`): `GET /admin/data/health/summary?env=&range=`,
-`/routes?env=&range=`, `/availability?range=` and `/usage`, with `env` `prod`
+`/routes?env=&range=`, `/errors?env=&range=`, `/client-errors?env=&range=`,
+`/availability?range=` and `/usage`, with `env` `prod`
 or `beta` and `range` `1h`, `24h`, `7d` or `30d`. They share the staff gate
 and its read limit, read the Analytics Engine datasets `oglab_requests` and
 `oglab_probes` through the SQL API and the account's Worker invocations
 through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
 «Dados».
+
+### Browser errors (telemetry v1)
+
+`POST /telemetry/client-errors` (`contracts/telemetry/v1/`) takes one error a
+signed-in member's browser met in the app: its kind (`error` or `rejection`),
+class name, the app bundle's own frames and the route template of the page,
+each in a fixed shape, and never a message, URL or anything typed. The write
+guard and the member gate apply, then 20 reports per minute per account; it
+answers 204 and the Worker writes the report to the Analytics Engine dataset
+`oglab_client_errors` (`CLIENT_ERRORS` binding; Node logs one line).
 
 ### Environment
 

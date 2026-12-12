@@ -11,6 +11,7 @@ import { JOIN_UNAVAILABLE_BODY } from './routes/contract-bodies.js';
 import {
   recordFailure,
   requestLogLine,
+  requestIdOf,
   requestRecordOf,
   type RequestRecord,
 } from './routes/request-telemetry.js';
@@ -60,9 +61,11 @@ export function createApp(options: AppOptions = {}): Express {
       // route matched: a query string such as ?search= can hold an e-mail.
       // Read now, since a mounted router rewrites the URL.
       const path: string = request.path;
+      const requestId: string = requestIdOf(request);
 
+      response.setHeader('x-request-id', requestId);
       response.on('finish', () => {
-        recordRequest(requestRecordOf(request, response, path, Date.now() - startedAt));
+        recordRequest(requestRecordOf(request, response, path, Date.now() - startedAt, requestId));
       });
 
       next();
@@ -100,9 +103,7 @@ export function createApp(options: AppOptions = {}): Express {
  * only there, where that print is off.
  */
 const terminalErrorHandler: ErrorRequestHandler = (error, request, response, next) => {
-  const name: string = error instanceof Error ? error.constructor.name : 'NonError';
-
-  recordFailure(response, name);
+  const name: string = recordFailure(response, error instanceof Error ? error : null);
 
   if (response.headersSent) {
     console.error(`[HTTP] request failed after the headers were sent: ${name}`);

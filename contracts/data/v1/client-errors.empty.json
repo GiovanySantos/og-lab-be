@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /admin/data/health/client-errors?env=beta&range=1h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "clientErrors": {
+      "env": "beta",
+      "range": "1h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "groups": []
+    }
+  }
+}

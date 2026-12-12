@@ -34,8 +34,10 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            ├─ POST /session/password-recovery ─▶ Turnstile siteverify
                                            │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
-                                           └─ Durable Objects RateLimiterObject, JoinLimiterObject
-                                              (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+                                           ├─ Durable Objects RateLimiterObject, JoinLimiterObject
+                                           │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+                                           └─ Analytics Engine datasets oglab_requests (METRICS)
+                                              and oglab_client_errors (CLIENT_ERRORS)
 
 Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)
@@ -66,7 +68,8 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   the only way to keep it out. The app's own request lines, below, already
   hold the path alone.
 - Every request yields one structured record (environment, method, route
-  template, status, `duration_ms`, error class; `-` when no environment was
+  template, status, `duration_ms`, error class, the app's own frames of the
+  failure, the request id and, on Workers, the version; `-` when no environment was
   selected, so an unknown header value is never logged), which the Worker logs
   as an object for Workers Logs to index; see [monitoring.md](monitoring.md).
   The session and staff use cases prefix their own lines with the environment

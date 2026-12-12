@@ -38,6 +38,9 @@ and `src/app.ts` hands it to the entry's recorder:
 | `status` | `503` | |
 | `duration_ms` | `41` | From the first middleware to the response's `finish`, measured with `Date.now()` (which only moves after I/O on Workers) |
 | `error` | `DeadlineExceededError` | The failure's class name, or `null` |
+| `frames` | `readMessages@worker.js:4410 < handle@worker.js:2210` | Where the failure was thrown in the app's own code: at most 5 frames, innermost first, function and file name with the line, no directory, no message; runtime and dependency frames dropped; at most 400 characters; `null` without a failure (owner, 2026-12-12) |
+| `request_id` | `8f1e2d3c4b5a6978-GRU` | Cloudflare's `cf-ray` when well formed, a random UUID otherwise; also sent back as the `x-request-id` header |
+| `version` | `a1b2c3d4-…` | Workers only: the running version's id, from the `CF_VERSION_METADATA` binding |
 
 - **Workers** (`src/worker.ts`) logs the record as an object, `console.info({
   type: 'request', … })`. Workers Logs extracts the fields of a logged object
@@ -73,6 +76,9 @@ to the dataset **`oglab_requests`** through the `METRICS` binding in
 | `blob3` | `method` |
 | `blob4` | The status class: `2xx`, `3xx`, `4xx` or `5xx` |
 | `blob5` | The error class, empty when none |
+| `blob6` | `frames`, empty when none |
+| `blob7` | `request_id` |
+| `blob8` | `version`, empty when unknown |
 | `double1` | `status` |
 | `double2` | `duration_ms` |
 
@@ -186,12 +192,14 @@ Observability**, filtered on `type = probe` and `up = false`.
 
 «Dados» (og-lab-fe `/dados`, admins only, plan approved by the owner on
 2026-12-12) shows this page's signals without the Cloudflare dashboard. Its
-«Saúde» tab reads them through four routes (data v1, `contracts/data/v1/`):
+«Saúde» tab reads them through six routes (data v1, `contracts/data/v1/`):
 
 | Route | Reads |
 |---|---|
 | `GET /admin/data/health/summary?env=&range=` | `oglab_requests`: requests, 5xx and 4xx, p50/p95/p99 and the traffic per bucket |
 | `GET /admin/data/health/routes?env=&range=` | `oglab_requests` by method and route template |
+| `GET /admin/data/health/client-errors?env=&range=` | `oglab_client_errors`: the errors members' browsers reported, grouped by kind, class, frames and page (count and last seen, at most 50) |
+| `GET /admin/data/health/errors?env=&range=` | `oglab_requests` with status 500 or more: grouped by error class, frames, method and route (count and last seen, at most 50), and the 20 newest with their request id and version, to look up in Workers Logs (`request_id = …`) |
 | `GET /admin/data/health/availability?range=` | `oglab_probes` per target, per bucket, and the newest failure |
 | `GET /admin/data/health/usage` | GraphQL `workersInvocationsAdaptive` for every Worker of the account since 00:00 UTC (requests, errors, and the invocations that ended before the app answered: `exceededResources`, `scriptThrewException`, `internalError`), and today's writes to both datasets |
 
@@ -212,6 +220,26 @@ Observability**, filtered on `type = probe` and `up = false`.
   request, which is what the free plan counts, so the backend reads
   Cloudflare on every request; the app keeps each answer for 60 seconds and
   refreshes only on opening, a new period or «Atualizar» (data v1, «Freshness»).
+
+## Browser errors
+
+The app reports the errors a signed-in member's browser meets
+(`POST /telemetry/client-errors`, telemetry v1, owner, 2026-12-12): a thrown
+error or an unhandled rejection, by class name, the app bundle's own frames
+(`function@file:line`, the file a hashed asset name) and the page's route
+template. No message, URL, query string, user agent or typed text is ever
+sent or accepted: a field off its fixed shape refuses the whole report.
+
+- **Where.** `src/routes/telemetry-routes.ts` → `ClientErrorService`
+  (`src/domain/client-errors.ts`, port `ClientErrorSink`) → the entry's
+  `recordClientError`: on Workers a logged object and one data point in
+  **`oglab_client_errors`** (`CLIENT_ERRORS` binding: `index1` and `blob1`
+  the environment, `blob2` the page, `blob3` the kind, `blob4` the class,
+  `blob5` the frames, `double1` 1); on Node one JSON line.
+- **Limits.** The write guard, the member gate and 20 reports per minute per
+  account; the app sends at most 5 per page load and never the same twice.
+- **Read.** «Dados» › «Saúde» › «Erros» groups them
+  (`GET /admin/data/health/client-errors`).
 
 ## Alerts
 
