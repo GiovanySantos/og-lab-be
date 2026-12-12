@@ -9,6 +9,8 @@ import type { JsonValue } from './json.js';
 export interface HttpResponse {
   readonly status: number;
   readonly headers: { get(name: string): string | null };
+  /** The bytes, for the one call that streams them (`openCall`). */
+  readonly body?: ReadableStream<Uint8Array> | null;
   json(): Promise<JsonValue>;
 }
 
@@ -95,6 +97,54 @@ export async function timedCall(
   }
 
   return result;
+}
+
+/**
+ * Sends one request and returns as soon as its headers arrive, so the caller
+ * reads the body, as bytes or as JSON, at its own pace. The timeout covers
+ * the headers alone; the body follows the request's deadline, until that is
+ * stopped, and `left`, which aborts once nobody waits for the bytes. The
+ * failures and the refused redirect are `timedCall`'s.
+ */
+export async function openCall(
+  fetcher: HttpFetch,
+  clock: Clock,
+  url: string,
+  request: HttpRequest,
+  deadline: Deadline,
+  timeoutMs: number,
+  left: AbortSignal,
+): Promise<HttpResponse> {
+  if (deadline.remainingMs() <= 0) {
+    throw new DeadlineExceededError();
+  }
+
+  const call: AbortController = new AbortController();
+  const timer: Timer = clock.setTimer(timeoutMs, () => {
+    call.abort();
+  });
+  let response: HttpResponse;
+
+  try {
+    const signal: AbortSignal = AbortSignal.any([deadline.signal, call.signal, left]);
+
+    response = await fetcher(url, { ...request, redirect: 'manual', signal });
+  } catch {
+    if (deadline.signal.aborted) {
+      throw new DeadlineExceededError();
+    }
+
+    throw call.signal.aborted ? new CallTimeoutError() : new NetworkError();
+  } finally {
+    timer.cancel();
+  }
+
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    throw new NetworkError();
+  }
+
+  return response;
 }
 
 async function readJson(

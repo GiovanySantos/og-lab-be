@@ -1,7 +1,7 @@
 import { fakeFetch } from '../../__tests__/support/fake-fetch.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
 import { DeadlineExceededError } from '../../domain/time.js';
-import { CallTimeoutError, NetworkError, timedCall } from '../http.js';
+import { CallTimeoutError, NetworkError, openCall, timedCall, type HttpFetch, type HttpResponse } from '../http.js';
 
 const URL_UNDER_TEST = 'http://127.0.0.1:9/resource';
 
@@ -175,5 +175,79 @@ describe('timedCall', () => {
 
     await expect(pending).rejects.toBeInstanceOf(NetworkError);
     await expect(pending).rejects.toThrow(/^The call failed before a response arrived\.$/);
+  });
+});
+
+describe('openCall', () => {
+  const GET = { method: 'GET', headers: { Range: 'bytes=0-9' } } as const;
+  const never = new AbortController().signal;
+
+  function open(
+    fetch: HttpFetch,
+    { clock = new ManualClock(), deadline = fixedDeadline(), left = never }: {
+      clock?: ManualClock;
+      deadline?: ReturnType<typeof fixedDeadline>;
+      left?: AbortSignal;
+    } = {},
+  ): Promise<HttpResponse> {
+    return openCall(fetch, clock, URL_UNDER_TEST, GET, deadline, 4_000, left);
+  }
+
+  it('answers once the headers arrive, its body unread and its timeout over', async () => {
+    const clock = new ManualClock();
+    const { fetch, calls } = fakeFetch(() => 'stall-body');
+
+    await expect(open(fetch, { clock })).resolves.toMatchObject({ status: 200 });
+    expect(calls[0]).toMatchObject({ url: URL_UNDER_TEST, ...GET, redirect: 'manual' });
+    expect(clock.pendingTimers()).toBe(0);
+    await clock.advance(10_000);
+    expect(calls[0]?.signal.aborted).toBe(false);
+  });
+
+  it('aborts the bytes once nobody waits for them, or when the deadline ends', async () => {
+    const reader = new AbortController();
+    const deadline = fixedDeadline();
+    const { fetch, calls } = fakeFetch(() => ({ status: 206 }));
+
+    await open(fetch, { left: reader.signal });
+    reader.abort();
+    expect(calls[0]?.signal.aborted).toBe(true);
+    await open(fetch, { deadline });
+    expect(calls[1]?.signal.aborted).toBe(false);
+    deadline.abort();
+    expect(calls[1]?.signal.aborted).toBe(true);
+  });
+
+  it('sends nothing once the deadline has no time left', async () => {
+    const { fetch, calls } = fakeFetch(() => ({ status: 200 }));
+
+    await expect(open(fetch, { deadline: fixedDeadline(0) })).rejects.toBeInstanceOf(DeadlineExceededError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('tells a stalled call, an ended deadline and a failed network apart', async () => {
+    const clock = new ManualClock();
+    const stalled = expect(open(fakeFetch(() => 'stall').fetch, { clock })).rejects.toBeInstanceOf(CallTimeoutError);
+
+    await clock.advance(4_000);
+    await stalled;
+
+    const deadline = fixedDeadline();
+    const ended = expect(open(fakeFetch(() => 'stall').fetch, { deadline })).rejects.toBeInstanceOf(
+      DeadlineExceededError,
+    );
+
+    deadline.abort();
+    await ended;
+    await expect(open(fakeFetch(() => 'network-error').fetch)).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it('never follows a redirect, and gives its body up', async () => {
+    const cancel = jest.fn<Promise<void>, []>(() => Promise.resolve());
+    const answer = new Response(new ReadableStream({ cancel }), { status: 302 });
+
+    await expect(open(() => Promise.resolve(answer))).rejects.toBeInstanceOf(NetworkError);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    await expect(open(fakeFetch(() => ({ status: 307 })).fetch)).rejects.toBeInstanceOf(NetworkError);
   });
 });
