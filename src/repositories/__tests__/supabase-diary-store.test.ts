@@ -179,6 +179,42 @@ describe('SupabaseDiaryStore', () => {
     );
   });
 
+  it('reads the feed changes since a version, as diary_feed_body writes them (reading 15)', async () => {
+    const body: JsonObject = fixtures.diariesChangesDefault.body;
+    const { store, rpc } = storeAnswering(body);
+    const changes = await store.changes(READER, ID, '41', 100, DEADLINE);
+
+    expect(changes.feedVersion).toBe('42');
+    expect(changes.reset).toBe(false);
+    expect(changes.messages.map((item) => item.authorNickname)).toEqual(['aninha', 'zion']);
+    expect(changes.deletedIds).toEqual([MESSAGE_ID]);
+    expect(rpc).toHaveBeenCalledWith(
+      'diary_feed_changes',
+      { p_user: READER, p_diary: ID, p_since: '41', p_limit: 100 },
+      DEADLINE,
+    );
+    await expect(storeAnswering(fixtures.diariesChangesReset.body).store.changes(READER, ID, null, 100, DEADLINE)).resolves.toEqual({
+      feedVersion: '180',
+      reset: true,
+      messages: [],
+      deletedIds: [],
+    });
+  });
+
+  it.each([
+    ['no version', { ...fixtures.diariesChangesNone.body, feedVersion: null }],
+    ['a numeric version', { ...fixtures.diariesChangesNone.body, feedVersion: 42 }],
+    ['a version with a leading zero', { ...fixtures.diariesChangesNone.body, feedVersion: '042' }],
+    ['no reset flag', { ...fixtures.diariesChangesNone.body, reset: 'no' }],
+    ['no messages', { ...fixtures.diariesChangesNone.body, messages: null }],
+    ['a malformed deleted id', { ...fixtures.diariesChangesNone.body, deletedIds: ['x'] }],
+    ['not an object', null],
+  ])('fails changes with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.changes(READER, ID, '1', 100, DEADLINE)).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
   it('sends and edits a message, as diary_message_json writes it', async () => {
     const { store, rpc } = storeAnswering(MESSAGE);
 
@@ -308,6 +344,15 @@ describe('SupabasePublicDiaryStore', () => {
       { p_diary: ID, p_before_at: null, p_before_id: null, p_limit: 51 },
       DEADLINE,
     );
+  });
+
+  it('reads a public feed\'s changes, in the public shape', async () => {
+    const { store, rpc } = publicAnswering(fixtures.diariesPublicChangesDefault.body);
+    const changes = await store.changes(ID, '41', 100, DEADLINE);
+
+    expect(changes.messages.map((item) => item.authorNickname)).toEqual(['zion']);
+    expect(changes.deletedIds).toEqual([MESSAGE_ID]);
+    expect(rpc).toHaveBeenCalledWith('diary_public_feed_changes', { p_diary: ID, p_since: '41', p_limit: 100 }, DEADLINE);
   });
 
   it('turns OGA02 into not-found, and throws anything else', async () => {
