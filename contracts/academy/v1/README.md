@@ -14,23 +14,23 @@ One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with 
 |---|---|---|
 | `GET /academy/live-classes` | `live-classes.default.json`, `live-classes.empty.json` (200), `live-classes.error.json` (503) | Yes |
 | `POST /academy/live-classes/{id}/join` | `contracts/live/v1/` | Yes |
-| `GET /academy/courses` | `courses.default.json`, `courses.empty.json` (200) | Not yet |
-| `GET /academy/courses/{id}` | `course.default.json` (200) | Not yet |
-| `GET /academy/courses/{id}/cover` | `cover.default.json` (200) | Not yet |
-| `POST /academy/lessons/{id}/playback` | `playback.default.json` (200) | Not yet |
-| `GET /academy/lessons/{id}/video` | `video.piece.json` (206) | Not yet |
-| `PUT /academy/lessons/{id}/progress` | `progress.default.json`, `progress.completed.json` (200) | Not yet |
-| `PUT /academy/lessons/{id}/completion` | `progress.default.json`, `progress.completed.json` (200) | Not yet |
-| `GET /admin/courses` | `admin-courses.default.json`, `admin-courses.not-set-up.json` (200) | Not yet |
-| `POST /admin/courses` | `admin-course.created.json` (201) | Not yet |
-| `PATCH /admin/courses/{id}` | `admin-course.default.json` (200) | Not yet |
-| `DELETE /admin/courses/{id}` | `no-content.json` (204) | Not yet |
-| `GET /admin/courses/{id}/cover` | `cover.default.json` (200) | Not yet |
-| `PUT /admin/courses/{id}/status` | `admin-course.default.json` (200) | Not yet |
-| `POST /admin/courses/{id}/lessons` | `admin-course.default.json` (200) | Not yet |
-| `PUT /admin/courses/{id}/lesson-order` | `admin-course.default.json` (200) | Not yet |
-| `PATCH`, `DELETE /admin/lessons/{id}` | `admin-course.default.json` (200) | Not yet |
-| `POST /admin/lesson-videos/check` | `video-check.default.json` (200) | Not yet |
+| `GET /academy/courses` | `courses.default.json`, `courses.empty.json` (200) | Yes |
+| `GET /academy/courses/{id}` | `course.default.json` (200) | Yes |
+| `GET /academy/courses/{id}/cover` | `cover.default.json` (200) | Yes |
+| `POST /academy/lessons/{id}/playback` | `playback.default.json` (200) | Yes |
+| `GET /academy/lessons/{id}/video` | `video.piece.json` (206) | Yes |
+| `PUT /academy/lessons/{id}/progress` | `progress.default.json`, `progress.completed.json` (200) | Yes |
+| `PUT /academy/lessons/{id}/completion` | `progress.default.json`, `progress.completed.json` (200) | Yes |
+| `GET /admin/courses` | `admin-courses.default.json`, `admin-courses.not-set-up.json` (200) | Yes |
+| `POST /admin/courses` | `admin-course.created.json` (201) | Yes |
+| `PATCH /admin/courses/{id}` | `admin-course.default.json` (200) | Yes |
+| `DELETE /admin/courses/{id}` | `no-content.json` (204) | Yes |
+| `GET /admin/courses/{id}/cover` | `cover.default.json` (200) | Yes |
+| `PUT /admin/courses/{id}/status` | `admin-course.default.json` (200) | Yes |
+| `POST /admin/courses/{id}/lessons` | `admin-course.default.json` (200) | Yes |
+| `PUT /admin/courses/{id}/lesson-order` | `admin-course.default.json` (200) | Yes |
+| `PATCH`, `DELETE /admin/lessons/{id}` | `admin-course.default.json` (200) | Yes |
+| `POST /admin/lesson-videos/check` | `video-check.default.json` (200) | Yes |
 
 ## The model
 
