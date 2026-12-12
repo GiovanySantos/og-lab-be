@@ -26,8 +26,11 @@ stays small.
 
 ## Structured request logs
 
-`src/routes/request-telemetry.ts` builds one record per finished request,
-and `src/app.ts` hands it to the entry's recorder:
+`src/routes/request-telemetry.ts` builds one record per request, once its
+answer ends or is cut, and `src/app.ts` hands it to the entry's recorder. A
+request whose client left before any answer is recorded with the status 499,
+which is never sent; one cut midway keeps the status it was answering, as a
+video piece the player gave up on (2026-12-12):
 
 | Field | Example | Notes |
 |---|---|---|

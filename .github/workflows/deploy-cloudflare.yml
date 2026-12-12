@@ -158,6 +158,14 @@ jobs:
           # «Dados»). Optional: without it only /admin/data answers 503, so the
           # deploy uploads it, with the account id, only when it is set.
           CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+          # The recorded lessons' videos (docs/infra.md, «Lesson videos»).
+          # Optional, each uploaded only when it is set: an environment without
+          # both opens its courses and answers 503 for the videos alone. The
+          # pilot sets the beta ones only.
+          GOOGLE_DRIVE_KEY_PROD: ${{ secrets.GOOGLE_DRIVE_KEY_PROD }}
+          PLAYBACK_COOKIE_KEY_PROD: ${{ secrets.PLAYBACK_COOKIE_KEY_PROD }}
+          GOOGLE_DRIVE_KEY_BETA: ${{ secrets.GOOGLE_DRIVE_KEY_BETA }}
+          PLAYBACK_COOKIE_KEY_BETA: ${{ secrets.PLAYBACK_COOKIE_KEY_BETA }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -181,7 +189,10 @@ jobs:
           } + (if (env.CF_ANALYTICS_TOKEN // "") != "" then {
             CF_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
             CF_ANALYTICS_TOKEN: env.CF_ANALYTICS_TOKEN
-          } else {} end)' > "$secrets")
+          } else {} end)
+            + (env | with_entries(select(
+                (.key | test("^(GOOGLE_DRIVE_KEY|PLAYBACK_COOKIE_KEY)_(PROD|BETA)$")) and .value != ""
+              )))' > "$secrets")
           npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
             | tee "$RUNNER_TEMP/deploy.log"
           grep -oE 'Current Version ID: [0-9a-f-]+' "$RUNNER_TEMP/deploy.log" | awk '{ print $4 }' \

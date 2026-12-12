@@ -233,6 +233,8 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 | `TRUST_PROXY` | vazia | Os proxies na frente do servidor: de 1 a 99 saltos, ou uma lista de CIDRs separados por vírgula. Em `development` fica desligado; fora dele é obrigatório (em produção, use os CIDRs dos proxies). |
 | `TURNSTILE_SECRET_KEY` | `1x0000000000000000000000000000000AA` | A chave secreta do widget do Cloudflare Turnstile, com que o «Esqueci minha senha» confere o captcha. O valor local é a chave de teste da Cloudflare que sempre aprova (em `development` só o `success` é conferido). Sem ela, só essa rota responde 503. Em produção é um secret do Worker; veja `docs/infra.md`, «Turnstile». |
 | `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | vazias | A conta da Cloudflare com os datasets de métricas e um token só de leitura (Account Analytics Read), para a aba «Saúde» da tela «Dados». Sem eles, só `/admin/data/health` responde 503; a aba «Insights» lê o banco e funciona mesmo assim. Em produção são secrets do Worker; veja `docs/infra.md`. |
+| `GOOGLE_DRIVE_KEY` | vazia | A chave JSON, numa linha só, da conta de serviço do Google com que os vídeos das aulas gravadas são compartilhados. Sem ela (ou sem a próxima), os cursos abrem e são gerenciados normalmente; só as rotas que leem um vídeo respondem 503. Veja `docs/infra.md`, «Lesson videos». |
+| `PLAYBACK_COOKIE_KEY` | vazia | A chave que assina o cookie de reprodução das aulas: 64 ou mais caracteres hexadecimais minúsculos, por exemplo de `openssl rand -hex 32`. |
 | `ZOOM_SDK_CLIENT_ID`, `ZOOM_SDK_CLIENT_SECRET` | vazias | O app Meeting SDK do Zoom, que assina a entrada na aula. |
 | `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID`, `ZOOM_S2S_CLIENT_SECRET` | vazias | O app Server-to-Server OAuth do Zoom (reuniões e inscritos). |
 | `ZOOM_REGISTRANT_ID_KEY` | vazia | A chave HMAC que transforma o id do usuário no e-mail pseudônimo do inscrito no Zoom: 64 ou mais caracteres hexadecimais minúsculos, por exemplo de `openssl rand -hex 32`. Trocar a chave deixa órfãos os inscritos já criados no Zoom. |
@@ -240,8 +242,8 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
 Essas são as variáveis do desenvolvimento local, um único ambiente. Fora de
 `development`, cada ambiente tem o seu conjunto, com sufixo: `SUPABASE_URL_PROD`,
-`SUPABASE_SERVICE_ROLE_KEY_PROD` e `APP_ORIGIN_PROD`, e o mesmo com `_BETA`; as
-três sem sufixo são ignoradas, e cada requisição precisa do cabeçalho
+`SUPABASE_SERVICE_ROLE_KEY_PROD`, `APP_ORIGIN_PROD`, `GOOGLE_DRIVE_KEY_PROD` e
+`PLAYBACK_COOKIE_KEY_PROD`, e o mesmo com `_BETA`; as cinco sem sufixo são ignoradas, e cada requisição precisa do cabeçalho
 `x-env-id` (`prod` ou `beta`), senão recebe 404 (o `/health` responde sem ele).
 Em `development` o cabeçalho é opcional: sem ele, ou com `prod` ou `beta`, a
 requisição vai para o stack local. Veja [docs/infra.md](docs/infra.md).

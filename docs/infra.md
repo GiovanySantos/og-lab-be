@@ -34,6 +34,8 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            ├─ POST /session/password-recovery ─▶ Turnstile siteverify
                                            │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
+                                           ├─ GET /academy/lessons/{id}/video ─▶ Google Drive
+                                           │  (www.googleapis.com, GOOGLE_DRIVE_KEY_*; beta only)
                                            ├─ Durable Objects RateLimiterObject, JoinLimiterObject
                                            │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
@@ -93,8 +95,8 @@ their /56, the prefix an ISP commonly hands one customer).
 ### Per environment
 
 Outside development each environment reads its own suffixed set; the
-unsuffixed `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `APP_ORIGIN` are
-ignored. Both sets are validated at start like before: a missing or invalid
+unsuffixed `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_ORIGIN`,
+`GOOGLE_DRIVE_KEY` and `PLAYBACK_COOKIE_KEY` are ignored. Both sets are validated at start like before: a missing or invalid
 one is logged by name alone and that environment's routes answer 503, while
 the other environment keeps working.
 
@@ -103,6 +105,8 @@ the other environment keeps working.
 | `SUPABASE_URL_PROD` / `SUPABASE_URL_BETA` | `https://<oglab-prod ref>.supabase.co` | `https://<oglab-beta ref>.supabase.co` | The project URL, with no trailing slash. |
 | `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | The project's secret API key. A legacy `service_role` JWT is refused. |
 | `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
+| `GOOGLE_DRIVE_KEY_PROD` / `GOOGLE_DRIVE_KEY_BETA` | not set (pilot) | The service account's JSON key | Optional, see «Lesson videos». Without it and the key below, only the routes that read a video answer 503. |
+| `PLAYBACK_COOKIE_KEY_PROD` / `PLAYBACK_COOKIE_KEY_BETA` | not set (pilot) | 64 or more lowercase hex characters | Optional. Signs the playback cookie; a different one in each environment. |
 
 ### Shared
 
@@ -141,12 +145,16 @@ only in its deploy job, which runs in the `production` environment.
 | `SUPABASE_DB_URL_BETA` | The same for oglab-beta. |
 | `TURNSTILE_SECRET_KEY` | The Turnstile widget's **secret key** (see «Turnstile»). One value: the one widget serves both hostnames. |
 | `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
+| `GOOGLE_DRIVE_KEY_BETA`, `PLAYBACK_COOKIE_KEY_BETA` | Optional. The lessons' videos on beta (see «Lesson videos»). Unset, the deploy skips them. |
+| `GOOGLE_DRIVE_KEY_PROD`, `PLAYBACK_COOKIE_KEY_PROD` | Optional, and **not set during the pilot**: production needs the owner's word first. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
-`CF_ANALYTICS_TOKEN` when the latter is set. Secrets left out are not deleted
-from the Worker.
+`CF_ANALYTICS_TOKEN` when the latter is set, and each `GOOGLE_DRIVE_KEY_*` and
+`PLAYBACK_COOKIE_KEY_*` that is set. Secrets left out are not deleted from the
+Worker: to turn the videos off, also delete them there (`wrangler secret
+delete`).
 
 ### Variables of the GitHub `production` environment
 
@@ -208,6 +216,32 @@ goes to og-lab-fe, which serves it to `/esqueci-senha`. A change to the request
 body of `POST /session/password-recovery` spans both repositories (workflow
 §9).
 
+## Lesson videos
+
+The recorded lessons' videos stay in Google Drive and are read again on every
+viewing, **as a pilot on beta** (owner, 2026-12-12; [decisions.md](decisions.md)).
+`oglab-api` reads them with a Google service account, of the read-only Drive
+scope, which sees only the files shared with its address.
+
+To set an environment up:
+
+1. In a Google Cloud project of the account that owns the files, enable the
+   Google Drive API and create a service account with no role in the project.
+2. Create a JSON key for it and store it, on a single line (GitHub masks a
+   secret line by line), as the GitHub `production` environment secret
+   `GOOGLE_DRIVE_KEY_BETA`. Delete the downloaded file.
+3. Store the output of `openssl rand -hex 32` as `PLAYBACK_COOKIE_KEY_BETA`.
+4. Deploy. `/gestao/cursos` then shows the address to share the files with, as
+   a viewer. A file open to «anyone with the link» is refused.
+
+Before turning the beta on, ask Cloudflare whether serving these videos through
+Workers fits its terms: both environments share one account. Setting the
+`_PROD` pair needs the owner's word again.
+
+A refusal by Google's quota is recorded as `VideoQuotaError`; «Dados» › «Saúde»
+counts it, and repeated ones are the signal to move the files to R2, which
+changes neither a screen nor the contract (`LessonVideoSource`).
+
 ## The deploy
 
 ```
@@ -260,6 +294,12 @@ password blocklist), so cold starts are the part to watch in the Worker's CPU
 metrics. The plan's daily quotas are shared with the frontend Workers and the
 monitor; when the rate limiters' Durable Objects cannot answer, the routes
 that use them answer 503 (fail closed).
+
+A recorded lesson is the heaviest use: each piece of at most 2 MiB costs one
+request of the frontend Worker, one of `oglab-api`, one database call and one
+call to Drive. A lesson of 300 MB is about 150 pieces, so about 300 requests of
+the daily 100 000. The CPU of a piece is still to be measured with a real file,
+before the pilot is turned on.
 
 ### Defense in depth against floods
 

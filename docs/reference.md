@@ -313,6 +313,58 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   service role's `select`; every write goes through a `diary_*` function or
   its triggers.
 
+## Recorded courses
+
+The Academia OG's recorded courses (`contracts/academy/v1/`, og-lab-fe
+`docs/specs/courses.md`, 2026-12-12): each course is an ordered list of
+lessons, each lesson one video in Google Drive. Every member route needs an
+active account in standing `ok` with no pending change (401, or the auth
+contract's 403), then `access_decide` for `view` on `academia`, asked inside
+its `academy_*` function on every call. A draft, deleted or unknown course or
+lesson answers the same 404, for admins too. Writes pass the origin guard (E2)
+and take 8 kB bodies.
+
+- `GET /academy/courses` (the published courses with the member's progress,
+  and the lesson to go on with), `GET /academy/courses/{id}` and its `/cover`
+  (the photo in Base64).
+- `POST /academy/lessons/{id}/playback` marks the lesson as opened, records
+  one content view of the day and sets the playback cookie
+  (`__Secure-oglab-playback`; `oglab-playback-dev`, without `Secure`, in
+  development): `HttpOnly`, `SameSite=Strict`, `Path=/academy/lessons`, four
+  hours, the account, the session and the expiry signed with
+  `PLAYBACK_COOKIE_KEY` over the environment.
+- `GET /academy/lessons/{id}/video` takes that cookie and nothing else. Each
+  answer is a 206 of at most 2 MiB, whatever range was asked for, and 416 past
+  the end. `academy_video_access` checks the session, the account, the access
+  and the course again for every piece, so a closed session stops the video at
+  the next one. The bytes stream from Drive with our own headers alone, and a
+  reader who leaves aborts the call to Google.
+- `PUT …/progress` (the position and up to 50 stretches played) and `PUT
+  …/completion`. The database clamps the stretches to the lesson's length,
+  merges them, refuses more than twice the time since the last report plus 30
+  seconds, and completes the lesson at 90 %, after which the stretches are
+  deleted.
+- Admins: `GET` and `POST /admin/courses`, `PATCH` and `DELETE
+  /admin/courses/{id}`, `GET …/cover`, `PUT …/status`, `POST …/lessons`, `PUT
+  …/lesson-order`, `PATCH` and `DELETE /admin/lessons/{id}` and `POST
+  /admin/lesson-videos/check`. The admin role is read from the database on
+  each request and again in each function. Bodies are 16 kB, or 600 kB where a
+  cover comes. Every write leaves one `access_audit_log` row.
+- A cover is a JPEG of at most 400 KB and 1600 px a side, rewritten with only
+  the segments that draw it (`src/domain/jpeg.ts`): no EXIF, GPS, thumbnail or
+  comment is ever stored.
+- A lesson's file is named by a pasted Drive link, of which only the file id is
+  kept. It must be shared with the service account, not open to anyone with
+  the link, and an MP4 whose own headers name H.264 and AAC
+  (`src/domain/mp4.ts`). The file id and the link are never logged and never
+  reach a member.
+- Limits per account: 120 reads and 60 writes per minute, for members and for
+  admins apart, and 240 pieces of video per minute, counted in each process or
+  isolate ([decisions.md](decisions.md), 2026-12-12).
+- The tables are `academy_courses`, `academy_course_covers`, `academy_lessons`
+  and `academy_lesson_progress` (`20261212150100`), with row level security on
+  and no grant at all: the functions alone read and write them.
+
 ### Dados (data v1)
 
 The staff screen «Dados» reads the app's health through six admin routes
@@ -337,7 +389,8 @@ steps. They need no Cloudflare setting. Active members and retention read
 `member_activity_days`, one row per account per day it opened the app (the
 date alone, written by `GET /access/me`); the views of content read
 `content_views`, one row per account, item and day, written when a diary is
-marked read and when an account joins a live class.
+marked read, when an account joins a live class and when it opens a recorded
+lesson.
 
 ### Browser errors (telemetry v1)
 
@@ -352,8 +405,9 @@ answers 204 and the Worker writes the report to the Analytics Engine dataset
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
-`SUPABASE_SERVICE_ROLE_KEY_PROD` and `APP_ORIGIN_PROD`, and the same with
-`_BETA`; the unsuffixed three below are read only when `NODE_ENV=development`,
+`SUPABASE_SERVICE_ROLE_KEY_PROD`, `APP_ORIGIN_PROD`, `GOOGLE_DRIVE_KEY_PROD`
+and `PLAYBACK_COOKIE_KEY_PROD`, and the same with `_BETA`; the unsuffixed five
+below are read only when `NODE_ENV=development`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
 `TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`
@@ -393,6 +447,13 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   the metrics datasets (32 lowercase hexadecimal characters) and a read-only
   API token with Account Analytics Read, for «Dados» › «Saúde». Without them
   only `/admin/data/health` answers 503; «Insights» reads the database.
+- `GOOGLE_DRIVE_KEY`: the JSON key of the Google service account the lessons'
+  files are shared with. Only its `client_email` and `private_key` are read;
+  its `token_uri` is ignored, and the token address is fixed in the code.
+- `PLAYBACK_COOKIE_KEY`: the key that signs the playback cookie, 64 or more
+  lowercase hexadecimal characters (`openssl rand -hex 32`), each environment
+  its own and used for nothing else. Without both the courses open and are
+  managed, and only the routes that read a video answer 503.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.
