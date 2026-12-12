@@ -621,7 +621,7 @@ describe('every session route', () => {
       .set('Cookie', '__Secure-oglab-rt=OldCookie123')
       .send(SIGN_IN);
 
-    expect(info.mock.calls).toEqual([[expect.stringMatching(/^\{"type":"request","env":"-","method":"POST","route":"\/session","status":200,"duration_ms":\d+,"error":null\}$/)]]);
+    expect(info.mock.calls).toEqual([[expect.stringMatching(/^\{"type":"request","env":"-","method":"POST","route":"\/session","status":200,"duration_ms":\d+,"error":null,"frames":null,"request_id":"[0-9a-f-]{36}"\}$/)]]);
     jest.restoreAllMocks();
   });
 });

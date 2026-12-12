@@ -7,6 +7,7 @@ import {
   REQUESTS_DATASET,
   USAGE_QUERY,
   availabilityQueries,
+  errorQueries,
   readInstant,
   readNumber,
   routesQuery,
@@ -195,6 +196,62 @@ describe('CloudflareHealthReadings', () => {
         latencyMs: { p50: null, p95: null, p99: null },
       },
     ]);
+  });
+
+  it('groups the 5xx answers by failure and place, and reads the newest ones', async () => {
+    const queries = errorQueries('prod', '24h');
+    expect(queries.groups).toBe(
+      'SELECT blob5 AS error_class, blob6 AS frames, blob3 AS method, blob2 AS route, ' +
+        'sum(_sample_interval) AS occurrences, max(timestamp) AS last_seen FROM oglab_requests ' +
+        "WHERE blob1 = 'prod' AND double1 >= 500 AND timestamp > NOW() - INTERVAL '1440' MINUTE " +
+        'GROUP BY error_class, frames, method, route ORDER BY occurrences DESC LIMIT 50',
+    );
+    expect(queries.recent).toBe(
+      'SELECT timestamp, double1 AS status, blob5 AS error_class, blob3 AS method, blob2 AS route, ' +
+        'blob7 AS request_id, blob8 AS version FROM oglab_requests ' +
+        "WHERE blob1 = 'prod' AND double1 >= 500 AND timestamp > NOW() - INTERVAL '1440' MINUTE " +
+        'ORDER BY timestamp DESC LIMIT 20',
+    );
+
+    const source = api([
+      [
+        'GROUP BY error_class',
+        table([
+          { error_class: 'TypeError', frames: 'f@worker.js:1', method: 'GET', route: '/home', occurrences: '3', last_seen: '2026-12-12 14:20:00' },
+        ]),
+      ],
+      [
+        'ORDER BY timestamp DESC',
+        table([
+          {
+            timestamp: '2026-12-12 14:20:00',
+            status: 503,
+            error_class: 'TypeError',
+            method: 'GET',
+            route: '/home',
+            request_id: 'r-1',
+            version: 'v-1',
+          },
+        ]),
+      ],
+    ]);
+
+    await expect(readingsOver(source).errors('prod', '24h', fixedDeadline())).resolves.toEqual({
+      groups: [
+        { errorClass: 'TypeError', frames: 'f@worker.js:1', method: 'GET', route: '/home', count: 3, lastSeenAt: '2026-12-12T14:20:00.000Z' },
+      ],
+      recent: [
+        {
+          at: '2026-12-12T14:20:00.000Z',
+          status: 503,
+          errorClass: 'TypeError',
+          method: 'GET',
+          route: '/home',
+          requestId: 'r-1',
+          version: 'v-1',
+        },
+      ],
+    });
   });
 
   it('reads the availability per target, with its newest failure', async () => {

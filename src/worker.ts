@@ -35,10 +35,12 @@ composeApplication(processEnvironmentOf(env), {
   // An object, not a string: Workers Logs indexes its fields; and one
   // Analytics Engine data point (docs/monitoring.md).
   recordRequest: (record) => {
-    console.info({ type: 'request', ...record });
+    const version: string = env.CF_VERSION_METADATA?.id ?? '';
+
+    console.info({ type: 'request', ...record, version });
 
     if (env.METRICS !== undefined) {
-      writeRequestMetric(env.METRICS, record);
+      writeRequestMetric(env.METRICS, record, version);
     }
   },
 }).listen(WORKER_PORT);

@@ -97,17 +97,26 @@ describe('the Worker entry', () => {
   it('logs each request record as an object, which Workers Logs indexes field by field', () => {
     loadWorker();
     const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
-    const record = { env: 'prod', method: 'GET', route: '/admin/accounts', status: 200, duration_ms: 4, error: null };
+    const record = {
+      env: 'prod',
+      method: 'GET',
+      route: '/admin/accounts',
+      status: 200,
+      duration_ms: 4,
+      error: null,
+      frames: null,
+      request_id: '8f1e2d3c4b5a6978-GRU',
+    };
 
     composeApplication.mock.calls[0]?.[1].recordRequest?.(record);
 
-    expect(log.mock.calls).toEqual([[{ type: 'request', ...record }]]);
+    expect(log.mock.calls).toEqual([[{ type: 'request', ...record, version: '' }]]);
     log.mockRestore();
   });
 
-  it('also writes each request record to the METRICS dataset when it is bound', () => {
+  it('also writes each request record, with the running version, to the METRICS dataset when it is bound', () => {
     const writeDataPoint = jest.fn();
-    bindings = { ...baseBindings, METRICS: { writeDataPoint } };
+    bindings = { ...baseBindings, METRICS: { writeDataPoint }, CF_VERSION_METADATA: { id: 'v-123' } };
     loadWorker();
     bindings = baseBindings;
     const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -119,10 +128,12 @@ describe('the Worker entry', () => {
       status: 429,
       duration_ms: 9,
       error: null,
+      frames: null,
+      request_id: 'id-1',
     });
 
     expect(writeDataPoint.mock.calls).toEqual([
-      [{ indexes: ['beta'], blobs: ['beta', '/session', 'POST', '4xx', ''], doubles: [429, 9] }],
+      [{ indexes: ['beta'], blobs: ['beta', '/session', 'POST', '4xx', '', '', 'id-1', 'v-123'], doubles: [429, 9] }],
     ]);
     expect(log).toHaveBeenCalledTimes(1);
     log.mockRestore();

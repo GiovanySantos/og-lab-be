@@ -8,6 +8,7 @@ import {
   utcDayStart,
   type DailyUsage,
   type HealthEnvironment,
+  type HealthErrors,
   type HealthRange,
   type HealthService,
   type HealthSummary,
@@ -33,7 +34,7 @@ export const DATA_BODIES = {
 } as const;
 
 /** The «Saúde» use cases the routes call. */
-export type HealthUseCases = Pick<HealthService, 'admit' | 'summary' | 'routes' | 'availability' | 'usage'>;
+export type HealthUseCases = Pick<HealthService, 'admit' | 'summary' | 'routes' | 'errors' | 'availability' | 'usage'>;
 
 export type DataRouteDependencies = {
   readonly clock: Clock;
@@ -165,6 +166,38 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
             serverErrors: item.serverErrors,
             clientErrors: item.clientErrors,
             latencyMs: latencyBody(item.latencyMs),
+          })),
+        },
+      });
+    }),
+  );
+
+  router.get(
+    '/admin/data/health/errors',
+    route(scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
+      const errors: HealthErrors = await health.errors(env, period, deadline);
+
+      response.status(200).json({
+        errors: {
+          env,
+          range: period,
+          generatedAt: generatedAt(),
+          groups: errors.groups.map((group) => ({
+            errorClass: group.errorClass,
+            frames: group.frames,
+            method: group.method,
+            route: group.route,
+            count: group.count,
+            lastSeenAt: group.lastSeenAt,
+          })),
+          recent: errors.recent.map((occurrence) => ({
+            at: occurrence.at,
+            status: occurrence.status,
+            errorClass: occurrence.errorClass,
+            method: occurrence.method,
+            route: occurrence.route,
+            requestId: occurrence.requestId,
+            version: occurrence.version,
           })),
         },
       });

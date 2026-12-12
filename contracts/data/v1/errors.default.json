@@ -1,0 +1,52 @@
+{
+  "endpoint": "GET /admin/data/health/errors?env=prod&range=24h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "errors": {
+      "env": "prod",
+      "range": "24h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "groups": [
+        {
+          "errorClass": "DeadlineExceededError",
+          "frames": "readMessages@worker.js:4410 < DiaryService.messages@worker.js:3120 < handle@worker.js:2210",
+          "method": "GET",
+          "route": "/diaries/:id/messages",
+          "count": 3,
+          "lastSeenAt": "2026-12-12T14:20:00.000Z"
+        },
+        {
+          "errorClass": "",
+          "frames": "",
+          "method": "POST",
+          "route": "/session",
+          "count": 2,
+          "lastSeenAt": "2026-12-12T09:05:00.000Z"
+        }
+      ],
+      "recent": [
+        {
+          "at": "2026-12-12T14:20:00.000Z",
+          "status": 503,
+          "errorClass": "DeadlineExceededError",
+          "method": "GET",
+          "route": "/diaries/:id/messages",
+          "requestId": "8f1e2d3c4b5a6978-GRU",
+          "version": "a1b2c3d4-0000-4000-8000-000000000001"
+        },
+        {
+          "at": "2026-12-12T09:05:00.000Z",
+          "status": 502,
+          "errorClass": "",
+          "method": "POST",
+          "route": "/session",
+          "requestId": "0a1b2c3d4e5f6071-GRU",
+          "version": ""
+        }
+      ]
+    }
+  }
+}

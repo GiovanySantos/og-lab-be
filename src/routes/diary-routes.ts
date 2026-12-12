@@ -605,9 +605,7 @@ export const publicErrorHandler: ErrorRequestHandler = (error, _request, respons
     return;
   }
 
-  const name: string = error instanceof Error ? error.constructor.name : 'NonError';
-
-  recordFailure(response, name);
+  const name: string = recordFailure(response, error instanceof Error ? error : null);
   console.error(`[diaries] public request failed: ${name}`);
   response.status(503).json(DIARY_BODIES.unavailable);
 };

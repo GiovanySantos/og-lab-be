@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { environmentOf } from './environment-selection.js';
 
@@ -21,20 +22,94 @@ export type RequestRecord = {
   readonly duration_ms: number;
   /** The class name of the failure that answered it, or `null`. */
   readonly error: string | null;
+  /**
+   * Where that failure was thrown, in the app's own code: at most
+   * `MAX_FRAMES` frames, innermost first, each `function@file:line`, joined
+   * by ` < ` (owner, 2026-12-12: our own stack, never its message); `null`
+   * without a failure or a stack.
+   */
+  readonly frames: string | null;
+  /**
+   * The request's id, sent back as `x-request-id`: Cloudflare's `cf-ray`
+   * when it has one, a random UUID otherwise. It ties a «Dados» error to its
+   * line in Workers Logs and names nobody.
+   */
+  readonly request_id: string;
 };
 
 const KNOWN_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
 const FOLDERS: readonly string[] = ['/session', '/admin', '/academy', '/profile', '/home', '/diaries'];
 
-const failures = new WeakMap<Response, string>();
+type Failure = { readonly name: string; readonly frames: string | null };
+
+const failures = new WeakMap<Response, Failure>();
+
+/** The most frames a record keeps, and the most characters they take. */
+export const MAX_FRAMES = 5;
+export const MAX_FRAMES_LENGTH = 400;
+
+/** `    at fn (file:line:column)` or `    at file:line:column`; the location keeps its line. */
+const FRAME = /^\s*at (?:(.+?) \()?(.+?:\d+):\d+\)?$/;
+
+/** Frames of the runtime and of dependencies, which say nothing about the app's own code. */
+const FOREIGN = /node_modules|^node:|^internal\/|^cloudflare:|^native$/;
+
+/** Keeps a name or a file to the characters a code location uses. */
+function clean(text: string): string {
+  return text.replace(/[^\w.$<>:-]/g, '');
+}
 
 /**
- * Notes the class name of the failure a response answers, for its request
- * record: no message, URL, body or stack.
+ * The app's own frames of a stack: function names and file positions only,
+ * never the message on its first line, nor a directory (a path could name
+ * the machine's user); runtime and dependency frames are dropped.
  */
-export function recordFailure(response: Response, errorClass: string): void {
-  failures.set(response, errorClass);
+export function ownFramesOf(stack: string | undefined): string | null {
+  const frames: string[] = [];
+
+  for (const line of (stack ?? '').split('\n')) {
+    const match = FRAME.exec(line);
+    const location = match?.[2];
+
+    if (match === null || location === undefined || FOREIGN.test(location)) {
+      continue;
+    }
+
+    // The file name and its line, without the directory.
+    const file = clean(location.replace(/^.*[\\/]/, ''));
+    const name = clean((match[1] ?? '').replace(/^(async|new) /, ''));
+    frames.push(`${name === '' ? '' : `${name}@`}${file}`);
+
+    if (frames.length === MAX_FRAMES) {
+      break;
+    }
+  }
+
+  return frames.length === 0 ? null : frames.join(' < ').slice(0, MAX_FRAMES_LENGTH);
+}
+
+/**
+ * Notes the failure a response answers, for its request record: its class
+ * name and the app's own frames, never its message, URL or body; `null`
+ * stands for a thrown value that is not an `Error` (`NonError`). Returns the
+ * class name, for the caller's own log line.
+ */
+export function recordFailure(response: Response, error: Error | null): string {
+  const name: string = error === null ? 'NonError' : error.constructor.name;
+
+  failures.set(response, { name, frames: error === null ? null : ownFramesOf(error.stack) });
+  return name;
+}
+
+/** Cloudflare's ray id: 16 hex digits and, past the edge, the data centre. */
+const RAY = /^[0-9a-f]{16}(-[A-Z]{3})?$/;
+
+/** The request's id: its `cf-ray` when well formed, a random UUID otherwise. */
+export function requestIdOf(request: Pick<Request, 'get'>): string {
+  const ray: string | undefined = request.get('cf-ray');
+
+  return ray !== undefined && RAY.test(ray) ? ray : randomUUID();
 }
 
 /**
@@ -64,14 +139,24 @@ export function routeTemplateOf(request: RoutedRequest, path: string): string {
 }
 
 /** The record of a finished request; `path` is read before any router rewrites the URL. */
-export function requestRecordOf(request: Request, response: Response, path: string, durationMs: number): RequestRecord {
+export function requestRecordOf(
+  request: Request,
+  response: Response,
+  path: string,
+  durationMs: number,
+  requestId: string,
+): RequestRecord {
+  const failure: Failure | undefined = failures.get(response);
+
   return {
     env: environmentOf(response),
     method: KNOWN_METHODS.has(request.method) ? request.method : 'OTHER',
     route: routeTemplateOf(request, path),
     status: response.statusCode,
     duration_ms: durationMs,
-    error: failures.get(response) ?? null,
+    error: failure?.name ?? null,
+    frames: failure?.frames ?? null,
+    request_id: requestId,
   };
 }
 

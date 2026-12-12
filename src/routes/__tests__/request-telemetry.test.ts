@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../../app.js';
-import { recordFailure, requestLogLine, type RequestRecord } from '../request-telemetry.js';
+import { MAX_FRAMES, ownFramesOf, recordFailure, requestLogLine, type RequestRecord } from '../request-telemetry.js';
 
 /** An app whose request records are collected instead of logged. */
 function recordingApp(router: Router): { readonly app: ReturnType<typeof createApp>; readonly records: RequestRecord[] } {
@@ -67,7 +67,7 @@ describe('the request record', () => {
   it('folds an unknown method into OTHER and keeps the failure noted on the response', async () => {
     const router = Router();
     router.all('/academy/x', (_request: Request, response: Response) => {
-      recordFailure(response, 'RangeError');
+      recordFailure(response, new RangeError('kept out of the record'));
       response.status(503).end();
     });
     const { app, records } = recordingApp(router);
@@ -87,6 +87,8 @@ describe('requestLogLine', () => {
       status: 200,
       duration_ms: 1,
       error: null,
+      frames: null,
+      request_id: 'id',
     });
 
     expect(line).not.toMatch(/[\r\n]/);
@@ -98,6 +100,56 @@ describe('requestLogLine', () => {
       status: 200,
       duration_ms: 1,
       error: null,
+      frames: null,
+      request_id: 'id',
     });
+  });
+});
+
+describe('ownFramesOf', () => {
+  it('keeps the app’s own frames, innermost first, with no message, directory or column', () => {
+    const stack = [
+      'TypeError: ana@example.com is not a function',
+      '    at readAccount (/home/ana/og-lab-be/dist/repositories/accounts.js:12:7)',
+      '    at async AdminService.account (file:///srv/app/dist/domain/admin.js:88:20)',
+      '    at Layer.handle (/srv/app/node_modules/express/lib/router/layer.js:95:5)',
+      '    at node:internal/process/task_queues:95:5',
+      '    at worker.js:4410:13',
+    ].join('\n');
+
+    expect(ownFramesOf(stack)).toBe('readAccount@accounts.js:12 < AdminService.account@admin.js:88 < worker.js:4410');
+  });
+
+  it('keeps at most five frames and nothing without a stack', () => {
+    const stack = Array.from({ length: 8 }, (_, index) => `    at f${String(index)} (worker.js:${String(index)}:1)`).join('\n');
+
+    expect(ownFramesOf(stack)?.split(' < ')).toHaveLength(MAX_FRAMES);
+    expect(ownFramesOf(undefined)).toBeNull();
+    expect(ownFramesOf('Error: only a message')).toBeNull();
+  });
+});
+
+describe('recordFailure and the request id', () => {
+  it('notes the frames of an Error, none of another thrown value, and answers with x-request-id', async () => {
+    const router = Router();
+    router.get('/academy/error', (_request: Request, response: Response) => {
+      expect(recordFailure(response, new TypeError('secret message'))).toBe('TypeError');
+      response.status(503).end();
+    });
+    router.get('/academy/thrown', (_request: Request, response: Response) => {
+      expect(recordFailure(response, null)).toBe('NonError');
+      response.status(503).end();
+    });
+    const { app, records } = recordingApp(router);
+
+    const answer = await request(app).get('/academy/error').set('cf-ray', '8f1e2d3c4b5a6978-GRU').expect(503);
+    await request(app).get('/academy/thrown').set('cf-ray', 'not a ray').expect(503);
+
+    expect(answer.headers['x-request-id']).toBe('8f1e2d3c4b5a6978-GRU');
+    expect(records[0]).toEqual(expect.objectContaining({ error: 'TypeError', request_id: '8f1e2d3c4b5a6978-GRU' }));
+    expect(records[0]?.frames).toEqual(expect.stringContaining('request-telemetry.test.ts:'));
+    expect(JSON.stringify(records)).not.toContain('secret message');
+    expect(records[1]).toEqual(expect.objectContaining({ error: 'NonError', frames: null }));
+    expect(records[1]?.request_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

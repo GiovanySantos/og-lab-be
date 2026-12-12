@@ -23,7 +23,7 @@ describe('createApp', () => {
       .expect(200, { status: 'ok' });
 
     expect(log.mock.calls).toEqual([
-      [expect.stringMatching(/^\{"type":"request","env":"-","method":"GET","route":"\/health","status":200,"duration_ms":\d+,"error":null\}$/)],
+      [expect.stringMatching(/^\{"type":"request","env":"-","method":"GET","route":"\/health","status":200,"duration_ms":\d+,"error":null,"frames":null,"request_id":"[0-9a-f-]{36}"\}$/)],
     ]);
   });
 
@@ -56,7 +56,10 @@ describe('createApp', () => {
       status: 503,
       error: 'UnexpectedFailure',
     });
-    expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret|42/);
+    // The path's id and the message stay out; the frames hold positions only.
+    const line = String(log.mock.calls[0]?.[0]).replace(/"request_id":"[0-9a-f-]+"/, '').replace(/"frames":"[^"]*"/, '');
+    expect(line).not.toMatch(/secret|42/);
+    expect(String(log.mock.calls[0]?.[0])).toMatch(/"frames":"[^"]*app\.test\.ts:\d+/);
   });
 
   it('logs the route template without the query string, also inside a mounted router (M7)', async () => {
@@ -155,10 +158,16 @@ describe('createApp', () => {
     for (const secret of secrets) {
       expect(output).not.toContain(secret);
     }
-    expect(log.mock.calls.map(([line]) => String(line).replace(/"duration_ms":\d+/, '"duration_ms":0'))).toEqual([
-      '{"type":"request","env":"-","method":"POST","route":"/session/:id","status":401,"duration_ms":0,"error":null}',
-      '{"type":"request","env":"-","method":"GET","route":"/admin/accounts","status":503,"duration_ms":0,"error":"Error"}',
-      '{"type":"request","env":"-","method":"GET","route":"/admin/*","status":404,"duration_ms":0,"error":null}',
+    const normalized = log.mock.calls.map(([line]) =>
+      String(line)
+        .replace(/"duration_ms":\d+/, '"duration_ms":0')
+        .replace(/"request_id":"[0-9a-f-]{36}"/, '"request_id":"id"')
+        .replace(/"frames":"[^"]*"/, '"frames":"…"'),
+    );
+    expect(normalized).toEqual([
+      '{"type":"request","env":"-","method":"POST","route":"/session/:id","status":401,"duration_ms":0,"error":null,"frames":null,"request_id":"id"}',
+      '{"type":"request","env":"-","method":"GET","route":"/admin/accounts","status":503,"duration_ms":0,"error":"Error","frames":"…","request_id":"id"}',
+      '{"type":"request","env":"-","method":"GET","route":"/admin/*","status":404,"duration_ms":0,"error":null,"frames":null,"request_id":"id"}',
     ]);
   });
 

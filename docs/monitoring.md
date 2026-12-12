@@ -38,6 +38,9 @@ and `src/app.ts` hands it to the entry's recorder:
 | `status` | `503` | |
 | `duration_ms` | `41` | From the first middleware to the response's `finish`, measured with `Date.now()` (which only moves after I/O on Workers) |
 | `error` | `DeadlineExceededError` | The failure's class name, or `null` |
+| `frames` | `readMessages@worker.js:4410 < handle@worker.js:2210` | Where the failure was thrown in the app's own code: at most 5 frames, innermost first, function and file name with the line, no directory, no message; runtime and dependency frames dropped; at most 400 characters; `null` without a failure (owner, 2026-12-12) |
+| `request_id` | `8f1e2d3c4b5a6978-GRU` | Cloudflare's `cf-ray` when well formed, a random UUID otherwise; also sent back as the `x-request-id` header |
+| `version` | `a1b2c3d4-…` | Workers only: the running version's id, from the `CF_VERSION_METADATA` binding |
 
 - **Workers** (`src/worker.ts`) logs the record as an object, `console.info({
   type: 'request', … })`. Workers Logs extracts the fields of a logged object
@@ -73,6 +76,9 @@ to the dataset **`oglab_requests`** through the `METRICS` binding in
 | `blob3` | `method` |
 | `blob4` | The status class: `2xx`, `3xx`, `4xx` or `5xx` |
 | `blob5` | The error class, empty when none |
+| `blob6` | `frames`, empty when none |
+| `blob7` | `request_id` |
+| `blob8` | `version`, empty when unknown |
 | `double1` | `status` |
 | `double2` | `duration_ms` |
 
@@ -186,12 +192,13 @@ Observability**, filtered on `type = probe` and `up = false`.
 
 «Dados» (og-lab-fe `/dados`, admins only, plan approved by the owner on
 2026-12-12) shows this page's signals without the Cloudflare dashboard. Its
-«Saúde» tab reads them through four routes (data v1, `contracts/data/v1/`):
+«Saúde» tab reads them through five routes (data v1, `contracts/data/v1/`):
 
 | Route | Reads |
 |---|---|
 | `GET /admin/data/health/summary?env=&range=` | `oglab_requests`: requests, 5xx and 4xx, p50/p95/p99 and the traffic per bucket |
 | `GET /admin/data/health/routes?env=&range=` | `oglab_requests` by method and route template |
+| `GET /admin/data/health/errors?env=&range=` | `oglab_requests` with status 500 or more: grouped by error class, frames, method and route (count and last seen, at most 50), and the 20 newest with their request id and version, to look up in Workers Logs (`request_id = …`) |
 | `GET /admin/data/health/availability?range=` | `oglab_probes` per target, per bucket, and the newest failure |
 | `GET /admin/data/health/usage` | GraphQL `workersInvocationsAdaptive` for every Worker of the account since 00:00 UTC (requests, errors, and the invocations that ended before the app answered: `exceededResources`, `scriptThrewException`, `internalError`), and today's writes to both datasets |
 
