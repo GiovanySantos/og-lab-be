@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { isUuid } from '../domain/accounts.js';
 import {
   MAX_LESSONS,
@@ -47,11 +47,11 @@ const FOLDERS = ['/admin/courses', '/admin/lessons', '/admin/lesson-videos'];
 
 /**
  * The courses' management under `/admin` (academy v1), mounted before the
- * staff router so it answers with its own bodies. E2's guard and the body
- * parser run first: 600 kB where a cover comes, 16 kB elsewhere; then every
- * route checks the token, an active account in standing `ok`, no pending
- * change and the admin role, read from the database, then the account's
- * limit, then its input.
+ * staff router so it answers with its own bodies. E2's guard runs first, then
+ * a body of up to 16 kB is parsed; every route checks the token, an active
+ * account in standing `ok`, no pending change and the admin role, read from
+ * the database, then the account's limit, then its input. A body that brings
+ * a cover, up to 600 kB, is parsed only once the admin is admitted.
  */
 export function createCourseAdminRouter(dependencies: CourseAdminRouteDependencies): Router {
   const router: Router = Router();
@@ -68,7 +68,7 @@ export function createCourseAdminRouter(dependencies: CourseAdminRouteDependenci
   const { management } = service;
   const withCover = jsonBodyOf('600kb');
   const small = jsonBodyOf('16kb');
-  const route = (access: CourseAccess, work: Work) =>
+  const route = (access: CourseAccess, work: Work, readBody?: RequestHandler) =>
     gatedRoute(
       {
         clock: dependencies.clock,
@@ -78,6 +78,7 @@ export function createCourseAdminRouter(dependencies: CourseAdminRouteDependenci
       },
       access,
       work,
+      readBody,
     );
 
   router.use(FOLDERS, writeGuard(service.appOrigin, COURSE_BODIES.forbidden));
@@ -110,43 +111,49 @@ export function createCourseAdminRouter(dependencies: CourseAdminRouteDependenci
 
   router.post(
     '/admin/courses',
-    withCover,
-    route('write', async (admin, request, response, deadline) => {
-      const body = exactObject(request.body, ['title', 'description', 'coverJpegBase64']);
-      const text: CourseText | null = courseText(body);
-      const cover: Uint8Array | null | undefined = coverOf(body?.['coverJpegBase64']);
+    route(
+      'write',
+      async (admin, request, response, deadline) => {
+        const body = exactObject(request.body, ['title', 'description', 'coverJpegBase64']);
+        const text: CourseText | null = courseText(body);
+        const cover: Uint8Array | null | undefined = coverOf(body?.['coverJpegBase64']);
 
-      if (text === null || cover === undefined) {
-        return null;
-      }
+        if (text === null || cover === undefined) {
+          return null;
+        }
 
-      const result = await management.create(admin, text, cover, deadline);
+        const result = await management.create(admin, text, cover, deadline);
 
-      return () => {
-        answer(response, result, 201, answerCourse);
-      };
-    }),
+        return () => {
+          answer(response, result, 201, answerCourse);
+        };
+      },
+      withCover,
+    ),
   );
 
   router.patch(
     '/admin/courses/:id',
-    withCover,
-    route('write', async (admin, request, response, deadline) => {
-      // The cover's key is there only when the cover changes.
-      const changed = exactObject(request.body, ['title', 'description', 'coverJpegBase64']);
-      const text: CourseText | null = courseText(changed ?? exactObject(request.body, ['title', 'description']));
-      const cover: Uint8Array | null | undefined = coverOf(changed?.['coverJpegBase64']);
+    route(
+      'write',
+      async (admin, request, response, deadline) => {
+        // The cover's key is there only when the cover changes.
+        const changed = exactObject(request.body, ['title', 'description', 'coverJpegBase64']);
+        const text: CourseText | null = courseText(changed ?? exactObject(request.body, ['title', 'description']));
+        const cover: Uint8Array | null | undefined = coverOf(changed?.['coverJpegBase64']);
 
-      if (!isUuid(request.params.id) || text === null || (changed !== null && cover === undefined)) {
-        return null;
-      }
+        if (!isUuid(request.params.id) || text === null || (changed !== null && cover === undefined)) {
+          return null;
+        }
 
-      const result = await management.update(admin, request.params.id, text, cover, deadline);
+        const result = await management.update(admin, request.params.id, text, cover, deadline);
 
-      return () => {
-        answer(response, result, 200, answerCourse);
-      };
-    }),
+        return () => {
+          answer(response, result, 200, answerCourse);
+        };
+      },
+      withCover,
+    ),
   );
 
   router.delete(

@@ -141,6 +141,8 @@ export function routeTemplateOf(request: RoutedRequest, path: string): string {
 /**
  * The record of a request that ended; `path` is read before any router
  * rewrites the URL, and `status` differs from the answer's when there was none.
+ * An answer that began well and then failed, as a video cut by its source, is
+ * recorded as 502: the status already sent would hide it from «Dados».
  */
 export function requestRecordOf(
   request: Request,
@@ -156,7 +158,7 @@ export function requestRecordOf(
     env: environmentOf(response),
     method: KNOWN_METHODS.has(request.method) ? request.method : 'OTHER',
     route: routeTemplateOf(request, path),
-    status,
+    status: failure !== undefined && status < 400 ? 502 : status,
     duration_ms: durationMs,
     error: failure?.name ?? null,
     frames: failure?.frames ?? null,

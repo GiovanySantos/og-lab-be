@@ -30,7 +30,9 @@ stays small.
 answer ends or is cut, and `src/app.ts` hands it to the entry's recorder. A
 request whose client left before any answer is recorded with the status 499,
 which is never sent; one cut midway keeps the status it was answering, as a
-video piece the player gave up on (2026-12-12):
+video piece the player gave up on. One that failed midway is recorded as 502,
+though the browser got a 206: a video cut by Google Drive shows in «Dados» as
+the failure it is (2026-12-12):
 
 | Field | Example | Notes |
 |---|---|---|

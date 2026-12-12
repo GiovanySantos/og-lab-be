@@ -222,8 +222,9 @@ export type CourseDependencies = {
   readonly authentication: AuthenticationDependencies;
   readonly store: CourseStore;
   readonly limiters: CourseLimiters & {
-    /** Pieces of video, per account. */
+    /** Pieces of video per account: a burst in a minute, and what an hour takes. */
     readonly pieces: AttemptLimiter;
+    readonly piecesPerHour: AttemptLimiter;
   };
   readonly videos: LessonVideos | null;
 };
@@ -306,10 +307,12 @@ export class CourseService {
       return { kind: 'unauthorized' };
     }
 
-    const admission: Admission = await limiters.pieces.take(playback.userId);
+    for (const limiter of [limiters.pieces, limiters.piecesPerHour]) {
+      const admission: Admission = await limiter.take(playback.userId);
 
-    if (!admission.admitted) {
-      return { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
+      if (!admission.admitted) {
+        return { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
+      }
     }
 
     const access: VideoAccess = await store.videoAccess(playback.userId, playback.sessionId, lessonId, deadline);

@@ -355,12 +355,12 @@ and take 8 kB bodies.
   comment is ever stored.
 - A lesson's file is named by a pasted Drive link, of which only the file id is
   kept. It must be shared with the service account, not open to anyone with
-  the link, and an MP4 whose own headers name H.264 and AAC
-  (`src/domain/mp4.ts`). The file id and the link are never logged and never
+  the link, and an MP4 whose own headers name H.264, in the Baseline, Main or
+  High profile, and AAC (`src/domain/mp4.ts`). The file id and the link are never logged and never
   reach a member.
 - Limits per account: 120 reads and 60 writes per minute, for members and for
-  admins apart, and 240 pieces of video per minute, counted in each process or
-  isolate ([decisions.md](decisions.md), 2026-12-12).
+  admins apart, and 90 pieces of video per minute and 2,400 per hour, counted
+  in each process or isolate ([decisions.md](decisions.md), 2026-12-12).
 - The tables are `academy_courses`, `academy_course_covers`, `academy_lessons`
   and `academy_lesson_progress` (`20261212150100`), with row level security on
   and no grant beyond the service role's `select`; every read and write of the

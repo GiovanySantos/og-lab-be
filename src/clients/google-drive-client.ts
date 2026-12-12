@@ -1,5 +1,5 @@
 import { importPKCS8, SignJWT } from 'jose';
-import type { Clock, Deadline } from '../domain/time.js';
+import { DeadlineExceededError, type Clock, type Deadline, type Timer } from '../domain/time.js';
 import {
   DriveAuthError,
   DriveNetworkError,
@@ -92,7 +92,7 @@ export class GoogleDriveClient implements DriveApi {
       status: response.status,
       headers: response.headers,
       json: () => response.json().catch((): JsonValue => null),
-      bytes: () => bytesOf(response),
+      bytes: () => bytesOf(response, this.options.clock),
       discard: async () => {
         await response.body?.cancel();
       },
@@ -163,7 +163,8 @@ async function named<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-async function* bytesOf(response: HttpResponse): AsyncGenerator<Uint8Array> {
+/** The body in blocks; a connection that drops or stalls is named as a call's failure is. */
+async function* bytesOf(response: HttpResponse, clock: Clock): AsyncGenerator<Uint8Array> {
   const reader = response.body?.getReader({ mode: 'byob' });
 
   if (reader === undefined) {
@@ -172,7 +173,7 @@ async function* bytesOf(response: HttpResponse): AsyncGenerator<Uint8Array> {
 
   try {
     for (let done = false; !done; ) {
-      const read = await reader.read(new Uint8Array(READ_BLOCK_BYTES), { min: READ_BLOCK_BYTES });
+      const read = await readBlock(reader, clock);
 
       done = read.done;
 
@@ -185,5 +186,29 @@ async function* bytesOf(response: HttpResponse): AsyncGenerator<Uint8Array> {
     // A reader that stopped early leaves the rest at Google; one whose call
     // was aborted has nothing left to give up.
     await reader.cancel().catch(() => undefined);
+  }
+}
+
+type Block = ReadableStreamReadResult<Uint8Array>;
+
+async function readBlock(reader: ReadableStreamBYOBReader, clock: Clock): Promise<Block> {
+  const stalled: AbortController = new AbortController();
+  const timer: Timer = clock.setTimer(DRIVE_BLOCK_TIMEOUT_MS, () => {
+    stalled.abort();
+  });
+  const late = new Promise<Block>((_resolve, reject) => {
+    stalled.signal.addEventListener('abort', () => {
+      reject(new DeadlineExceededError());
+    });
+  });
+
+  try {
+    const block = await Promise.race([reader.read(new Uint8Array(READ_BLOCK_BYTES), { min: READ_BLOCK_BYTES }), late]);
+
+    timer.cancel();
+    return block;
+  } catch (error) {
+    timer.cancel();
+    throw error instanceof DeadlineExceededError ? new DriveTimeoutError() : new DriveNetworkError();
   }
 }

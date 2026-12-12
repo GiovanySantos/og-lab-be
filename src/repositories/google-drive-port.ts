@@ -50,7 +50,7 @@ export class DriveTimeoutError extends VideoSourceError {
 
 export class DriveNetworkError extends VideoSourceError {
   public constructor() {
-    super('A Google Drive call failed before a response arrived.');
+    super('A Google Drive call failed before its response ended.');
   }
 }
 

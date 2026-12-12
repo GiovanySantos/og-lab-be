@@ -186,6 +186,11 @@ export function createCourseRouter(dependencies: CourseRouteDependencies): Route
     }),
   );
 
+  // Express answers HEAD with the GET's work: a whole piece read, none of it sent.
+  router.head('/academy/lessons/:id/video', (_request: Request, response: Response) => {
+    response.status(405).set('Allow', 'GET').end();
+  });
+
   router.get(
     '/academy/lessons/:id/video',
     async (request: IdRequest, response: Response, next: NextFunction): Promise<void> => {
@@ -210,10 +215,17 @@ export function createCourseRouter(dependencies: CourseRouteDependencies): Route
           left.signal,
         );
 
-        // The bytes flow at the reader's pace: only `left` ends them early.
+        // A slow reader is no failure: past here only `left` and the source's
+        // own time for each block end the bytes. On Node they wait for the
+        // reader; on Workers the response queues them all, one piece at most.
         deadline.stop();
         await sendPiece(response, result, left.signal);
       } catch (error) {
+        if (error instanceof VideoSourceError && left.signal.aborted) {
+          // The reader left and took the source's answer along: nobody to answer.
+          return;
+        }
+
         if (error instanceof VideoSourceError || error instanceof VideoRefusedError) {
           answerVideoFailure(response, error);
         } else {

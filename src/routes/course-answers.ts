@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { CourseRefusal, CourseResult } from '../domain/courses.js';
 import { VideoRefusedError, VideoSourceError, type VideoRefusal } from '../domain/lesson-videos.js';
 import type { MemberGate } from '../domain/members.js';
@@ -49,6 +49,8 @@ export type Admit<Access> = (accessToken: string | null, access: Access, deadlin
 
 /**
  * Builds a route: the account's gate, then no query string, then the work.
+ * `readBody` parses a body too large to read for anyone but an admitted
+ * account; its time is the sender's, so the work gets a new deadline after it.
  * A failure of the video source answers its own 503; any other goes to the
  * folder's error handler.
  */
@@ -62,9 +64,10 @@ export function gatedRoute<Access>(
   },
   access: Access,
   work: Work,
+  readBody?: RequestHandler,
 ): (request: IdRequest, response: Response, next: NextFunction) => Promise<void> {
   return async (request, response, next) => {
-    const deadline: RunningDeadline = startDeadline(options.clock, options.deadlineMs);
+    let deadline: RunningDeadline = startDeadline(options.clock, options.deadlineMs);
 
     try {
       const gate: MemberGate = await options.admit(bearerToken(request.get('authorization')), access, deadline);
@@ -72,6 +75,21 @@ export function gatedRoute<Access>(
       if (gate.kind !== 'admitted') {
         refuseGate(response, gate, options.forbidden);
         return;
+      }
+
+      if (readBody !== undefined) {
+        deadline.stop();
+
+        const refused: Error | string | undefined = await new Promise((resolve) => {
+          void readBody(request, response, resolve);
+        });
+
+        if (refused !== undefined) {
+          next(refused);
+          return;
+        }
+
+        deadline = startDeadline(options.clock, options.deadlineMs);
       }
 
       const send: (() => void) | null = request.originalUrl.includes('?')

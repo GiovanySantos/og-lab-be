@@ -167,6 +167,7 @@ export type EnvironmentScope = {
 };
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 /** An environment's scope from the infrastructure: in-process limiters unless it gives others. */
 export function scopeFor(id: string, infrastructure: Infrastructure): EnvironmentScope {
@@ -657,8 +658,10 @@ export type CourseServices = {
  *
  * A piece of video is counted in this process's memory on Workers too
  * (docs/decisions.md, 2026-12-12): a lesson takes hundreds of pieces, each
- * would be one more Durable Object request of the free plan, and the limit
- * only holds back a runaway player. 240 pieces a minute are 480 MiB.
+ * would be one more Durable Object request of the free plan, and the limits
+ * only hold back a runaway player. Watching at twice the speed takes about 36
+ * pieces a minute: 90 leave room for seeking, and 2,400 an hour keep one
+ * account from spending the free plan's 100,000 requests of a day.
  */
 export function composeCourseServices(
   configuration: SessionConfiguration,
@@ -675,8 +678,9 @@ export function composeCourseServices(
   const { authentication } = shared;
   const store = new SupabaseCourseStore(shared.postgrest);
   const lessonVideos: LessonVideos | null = videos === null ? null : composeLessonVideos(videos, infrastructure, scope);
-  const limiter = (limiters: LimiterFactory, name: string, limit: number): AttemptLimiter =>
-    limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const limiter = (limiters: LimiterFactory, name: string, limit: number, windowMs: number = MINUTE): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const inProcess: LimiterFactory = inProcessLimiters(infrastructure.clock);
   const limits = (folder: string): CourseLimiters => ({
     reads: limiter(scope.limiters, `${folder}Reads`, 120),
     writes: limiter(scope.limiters, `${folder}Writes`, 60),
@@ -690,7 +694,8 @@ export function composeCourseServices(
         store,
         limiters: {
           ...limits('course'),
-          pieces: limiter(inProcessLimiters(infrastructure.clock), 'lessonPieces', 240),
+          pieces: limiter(inProcess, 'lessonPieces', 90),
+          piecesPerHour: limiter(inProcess, 'lessonPiecesPerHour', 2_400, HOUR),
         },
         videos: lessonVideos,
       }),
