@@ -1,6 +1,7 @@
 -- Privileges of the auth layer's tables, sequence and functions (auth layer
 -- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
--- profile's and Início's, and since 2026-12-11 Diários'. Read with the has_*_privilege
+-- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
+-- feed changes'. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -35,7 +36,9 @@ insert into expected_tables values
   ('public.diary_pins'),
   ('public.diary_reads'),
   ('public.diary_report_resolutions'),
-  ('public.diary_reports');
+  ('public.diary_reports'),
+  ('public.diary_feed_heads'),
+  ('public.diary_feed_deletions');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure set comparison, v for writes.
@@ -161,7 +164,16 @@ insert into expected_functions values
   ('public.diary_admin_suspend(uuid,uuid,text,text,boolean)', true, 'v'),
   ('public.diary_public_list(text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_public_get(uuid)', true, 's'),
-  ('public.diary_public_messages(uuid,timestamptz,uuid,integer)', true, 's');
+  ('public.diary_public_messages(uuid,timestamptz,uuid,integer)', true, 's'),
+  ('public.diary_feed_next(uuid)', false, 'v'),
+  ('public.diary_feed_stamp()', false, 'v'),
+  ('public.diary_feed_forget()', false, 'v'),
+  ('public.diary_feed_body(bigint,boolean,jsonb,uuid[])', false, 'i'),
+  ('public.diary_feed_state(uuid)', false, 's'),
+  ('public.diary_feed_overflows(uuid,bigint,integer)', false, 's'),
+  ('public.diary_feed_deleted_ids(uuid,bigint)', false, 's'),
+  ('public.diary_feed_changes(uuid,uuid,bigint,integer)', true, 's'),
+  ('public.diary_public_feed_changes(uuid,bigint,integer)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

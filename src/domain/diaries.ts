@@ -9,12 +9,16 @@ export const DIARY_PAGE_SIZE = 20;
 export const MESSAGE_PAGE_SIZE = 50;
 /** The longest `cursor` or `before` the contract accepts. */
 export const MAX_CURSOR_LENGTH = 200;
+/** The most changes `GET .../changes` lists; past it the answer is a reset (reading 15). */
+export const MAX_FEED_CHANGES = 100;
 
 /** Cc and Cf, but the line feed, which a message allows. */
 const CONTROL_OR_FORMAT_BUT_LINE_FEED = /[\p{Cf}\0-\x09\x0b-\x1f\x7f-\x9f]/u;
 const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CURSOR = /^(0|[1-9][0-9]{0,14})\.([0-9a-f-]{36})$/;
+/** A `feedVersion` (`since`): 1 to 18 decimal digits, no leading zero but `0` alone. */
+const FEED_VERSION = /^(0|[1-9][0-9]{0,17})$/;
 
 export type DiaryVisibility = 'members' | 'public';
 export type SuspensionDuration = '7d' | '30d' | 'none';
@@ -67,6 +71,18 @@ export type ReportEntry = {
   readonly firstReportedAt: number;
   readonly lastReportedAt: number;
   readonly reporters: readonly string[];
+};
+
+/**
+ * What changed in a feed since a `feedVersion` (diaries v1, readings chosen
+ * 15): the messages posted or edited after it, as they read now, oldest
+ * first, and the ids deleted after it. `reset` means they cannot be listed.
+ */
+export type FeedChanges<T> = {
+  readonly feedVersion: string;
+  readonly reset: boolean;
+  readonly messages: readonly T[];
+  readonly deletedIds: readonly string[];
 };
 
 /** A position in a list or a feed: the instant it is ordered by, then the id. */
@@ -134,6 +150,14 @@ export interface DiaryStore {
   markRead(reader: string, id: string, deadline: Deadline): Promise<void>;
   /** Newest first, before `before`, at most `limit`. */
   messages(reader: string, id: string, before: Cursor | null, limit: number, deadline: Deadline): Promise<readonly Message[]>;
+  /** Since `since` (`null`: the version alone); a reset past `limit` changes. */
+  changes(
+    reader: string,
+    id: string,
+    since: string | null,
+    limit: number,
+    deadline: Deadline,
+  ): Promise<FeedChanges<Message>>;
   postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<Message>;
   editMessage(reader: string, id: string, messageId: string, text: string, deadline: Deadline): Promise<Message>;
   deleteMessage(reader: string, id: string, messageId: string, deadline: Deadline): Promise<void>;
@@ -150,6 +174,8 @@ export interface PublicDiaryStore {
   get(id: string, deadline: Deadline): Promise<PublicDiary>;
   /** Newest first, before `before`, at most `limit`. */
   messages(id: string, before: Cursor | null, limit: number, deadline: Deadline): Promise<readonly PublicMessage[]>;
+  /** As `DiaryStore.changes`, for a public diary, in the public shape. */
+  changes(id: string, since: string | null, limit: number, deadline: Deadline): Promise<FeedChanges<PublicMessage>>;
 }
 
 export type DiaryLimiters = {
@@ -240,6 +266,11 @@ export function parseQuery(value: string): string | null {
   const query: string = normalized.trim();
 
   return !CONTROL_OR_FORMAT.test(normalized) && Array.from(query).length <= 80 ? query : null;
+}
+
+/** A `feedVersion` this server wrote, as `since` names it; anything else is refused. */
+export function parseFeedVersion(value: string): string | null {
+  return FEED_VERSION.test(value) ? value : null;
 }
 
 /** An instant as `toISOString()` writes it, and only so (`expectedUpdatedAt`). */
@@ -443,6 +474,16 @@ export class DiaryService {
     );
   }
 
+  /** What changed in the feed since `since`; without it, the current `feedVersion` alone (reading 15). */
+  public changes(
+    member: AccessContext,
+    id: string,
+    since: string | null,
+    deadline: Deadline,
+  ): Promise<DiaryResult<FeedChanges<Message>>> {
+    return refusable(() => this.dependencies.store.changes(member.id, id, since, MAX_FEED_CHANGES, deadline));
+  }
+
   public postMessage(member: AccessContext, id: string, text: string, deadline: Deadline): Promise<DiaryResult<Message>> {
     return refusable(() => this.dependencies.store.postMessage(member.id, id, text, deadline));
   }
@@ -550,6 +591,10 @@ export class PublicDiaryService {
     return unlessNotFound(async () =>
       feedPageOf(await this.dependencies.store.messages(id, before, MESSAGE_PAGE_SIZE + 1, deadline)),
     );
+  }
+
+  public changes(id: string, since: string | null, deadline: Deadline): Promise<FeedChanges<PublicMessage> | null> {
+    return unlessNotFound(() => this.dependencies.store.changes(id, since, MAX_FEED_CHANGES, deadline));
   }
 }
 
