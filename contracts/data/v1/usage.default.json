@@ -1,0 +1,44 @@
+{
+  "endpoint": "GET /admin/data/health/usage",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "usage": {
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "dayStart": "2026-12-12T00:00:00.000Z",
+      "resetsAt": "2026-12-13T00:00:00.000Z",
+      "workerRequests": {
+        "used": 3100,
+        "limit": 100000
+      },
+      "analyticsEngineWrites": {
+        "used": 2400,
+        "limit": 100000
+      },
+      "scripts": [
+        {
+          "script": "oglab-app-prod",
+          "requests": 1500,
+          "errors": 0
+        },
+        {
+          "script": "oglab-api",
+          "requests": 1420,
+          "errors": 3
+        },
+        {
+          "script": "oglab-monitor",
+          "requests": 180,
+          "errors": 0
+        }
+      ],
+      "failures": {
+        "exceededResources": 1,
+        "scriptThrewException": 2,
+        "internalError": 0
+      }
+    }
+  }
+}

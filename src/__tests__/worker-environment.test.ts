@@ -3,7 +3,7 @@ import { processEnvironmentOf, WORKER_VARIABLES, type WorkerBindings } from '../
 const namespace = { idFromName: () => ({}), get: jest.fn() };
 
 describe('processEnvironmentOf', () => {
-  it('names each environment set, the shared Zoom set and the Turnstile secret', () => {
+  it('names each environment set, the shared Zoom set, the Turnstile secret and the Cloudflare analytics settings', () => {
     expect(WORKER_VARIABLES).toEqual([
       'SUPABASE_URL_PROD',
       'SUPABASE_SERVICE_ROLE_KEY_PROD',
@@ -19,6 +19,8 @@ describe('processEnvironmentOf', () => {
       'ZOOM_REGISTRANT_ID_KEY',
       'ZOOM_REGISTRANT_EMAIL_DOMAIN',
       'TURNSTILE_SECRET_KEY',
+      'CF_ACCOUNT_ID',
+      'CF_ANALYTICS_TOKEN',
     ]);
   });
 

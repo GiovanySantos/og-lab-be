@@ -182,6 +182,37 @@ Analytics Engine keeps data for a limited time on the free plan.
 The probe lines can also be read in **Workers & Pages › oglab-monitor ›
 Observability**, filtered on `type = probe` and `up = false`.
 
+## Dados: the staff screen
+
+«Dados» (og-lab-fe `/dados`, admins only, plan approved by the owner on
+2026-12-12) shows this page's signals without the Cloudflare dashboard. Its
+«Saúde» tab reads them through four routes (data v1, `contracts/data/v1/`):
+
+| Route | Reads |
+|---|---|
+| `GET /admin/data/health/summary?env=&range=` | `oglab_requests`: requests, 5xx and 4xx, p50/p95/p99 and the traffic per bucket |
+| `GET /admin/data/health/routes?env=&range=` | `oglab_requests` by method and route template |
+| `GET /admin/data/health/availability?range=` | `oglab_probes` per target, per bucket, and the newest failure |
+| `GET /admin/data/health/usage` | GraphQL `workersInvocationsAdaptive` for every Worker of the account since 00:00 UTC (requests, errors, and the invocations that ended before the app answered: `exceededResources`, `scriptThrewException`, `internalError`), and today's writes to both datasets |
+
+- **Where.** `src/routes/data-routes.ts` → `HealthService` (`src/domain/health.ts`) →
+  `CloudflareHealthReadings` (`src/repositories/`) → `CloudflareAnalyticsClient`
+  (`src/clients/`), plain `fetch` through `timedCall`, 8 s per call.
+- **Access.** The staff gate and its read limit (120 per minute per account),
+  read from the database on every request, before any Cloudflare call.
+- **Credentials.** `CF_ACCOUNT_ID` and `CF_ANALYTICS_TOKEN`, a token with
+  **Account Analytics Read** only (docs/infra.md). They never reach the app.
+- **Queries.** Only values from fixed lists (`prod` or `beta`, the four
+  ranges, their buckets) are written into SQL; nothing a request sends is.
+- **Cost.** A tab costs about four requests to `oglab-api` (each with the
+  frontend Worker's, two Worker requests) and up to seven SQL reads and one
+  GraphQL read, against the free plan's 10,000 SQL reads a day.
+- **No server cache** (owner, 2026-12-12). The owner asked for cache rather
+  than a live screen. A cache inside the Worker would not save a Worker
+  request, which is what the free plan counts, so the backend reads
+  Cloudflare on every request; the app keeps each answer for 60 seconds and
+  refreshes only on opening, a new period or «Atualizar» (data v1, «Freshness»).
+
 ## Alerts
 
 `src/monitor/alerts.ts` holds the alert evaluation, kept apart from any

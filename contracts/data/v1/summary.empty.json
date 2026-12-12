@@ -1,0 +1,25 @@
+{
+  "endpoint": "GET /admin/data/health/summary?env=beta&range=1h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "summary": {
+      "env": "beta",
+      "range": "1h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "bucketMinutes": 1,
+      "requests": 0,
+      "perMinute": 0,
+      "serverErrors": 0,
+      "clientErrors": 0,
+      "latencyMs": {
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "series": []
+    }
+  }
+}

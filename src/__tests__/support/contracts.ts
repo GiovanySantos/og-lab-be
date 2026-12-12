@@ -4,6 +4,17 @@ import accessInvalidInput from '../../../contracts/access/v1/invalid-input.json'
 import accessMeDefault from '../../../contracts/access/v1/me.default.json';
 import accessRateLimited from '../../../contracts/access/v1/rate-limited.json';
 import accessUnavailable from '../../../contracts/access/v1/unavailable.json';
+import dataAvailabilityDefault from '../../../contracts/data/v1/availability.default.json';
+import dataAvailabilityEmpty from '../../../contracts/data/v1/availability.empty.json';
+import dataForbidden from '../../../contracts/data/v1/forbidden.json';
+import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
+import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
+import dataRoutesDefault from '../../../contracts/data/v1/routes.default.json';
+import dataRoutesEmpty from '../../../contracts/data/v1/routes.empty.json';
+import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
+import dataSummaryEmpty from '../../../contracts/data/v1/summary.empty.json';
+import dataUnavailable from '../../../contracts/data/v1/unavailable.json';
+import dataUsageDefault from '../../../contracts/data/v1/usage.default.json';
 import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
@@ -111,7 +122,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of fa3765d, access v1 as of 2f8591a); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of fa3765d, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   accessForbidden,
   accessInvalidInput,
@@ -224,6 +235,17 @@ export const fixtures = {
   diariesReportsEmpty,
   diariesStale,
   diariesUnavailable,
+  dataAvailabilityDefault,
+  dataAvailabilityEmpty,
+  dataForbidden,
+  dataInvalidInput,
+  dataRateLimited,
+  dataRoutesDefault,
+  dataRoutesEmpty,
+  dataSummaryDefault,
+  dataSummaryEmpty,
+  dataUnavailable,
+  dataUsageDefault,
 };
 
 type ErrorFixture = {

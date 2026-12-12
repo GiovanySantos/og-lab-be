@@ -295,6 +295,17 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   (`20261211120100`), with row level security on and no grant beyond the
   service role's `select`; every write goes through a `diary_*` function.
 
+### Dados (data v1)
+
+The staff screen «Dados» reads the app's health through four admin routes
+(`contracts/data/v1/`): `GET /admin/data/health/summary?env=&range=`,
+`/routes?env=&range=`, `/availability?range=` and `/usage`, with `env` `prod`
+or `beta` and `range` `1h`, `24h`, `7d` or `30d`. They share the staff gate
+and its read limit, read the Analytics Engine datasets `oglab_requests` and
+`oglab_probes` through the SQL API and the account's Worker invocations
+through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
+«Dados».
+
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
@@ -302,7 +313,8 @@ Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
 `_BETA`; the unsuffixed three below are read only when `NODE_ENV=development`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
-`TRUST_PROXY`, `TURNSTILE_SECRET_KEY` and the Zoom variables are shared. See
+`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`
+and the Zoom variables are shared. See
 [infra.md](infra.md) for the Worker, where `NODE_ENV` and `TRUST_PROXY` are
 fixed.
 
@@ -334,6 +346,10 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   whitespace. Without it that route answers 503 and every other route works.
   Locally, Cloudflare's test secret `1x0000000000000000000000000000000AA`
   always passes (development compares only siteverify's `success`).
+- `CF_ACCOUNT_ID` and `CF_ANALYTICS_TOKEN`: the Cloudflare account that holds
+  the metrics datasets (32 lowercase hexadecimal characters) and a read-only
+  API token with Account Analytics Read, for «Dados». Without them only
+  `/admin/data` answers 503.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

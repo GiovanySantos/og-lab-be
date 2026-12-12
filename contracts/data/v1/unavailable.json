@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /admin/data route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Data is temporarily unavailable."
+  }
+}

@@ -1,0 +1,34 @@
+# Data contract v1
+
+The contract between the app and og-lab-be for «Dados», the staff screen of the app's data (plan approved by the owner on 2026-12-12). Version 1 holds the «Saúde» tab: the golden signals, the routes, the availability and the free plan's daily usage, read from the metrics the backend and `oglab-monitor` already write to Cloudflare (og-lab-be `docs/monitoring.md`). The «Insights» tab comes in a later version. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`).
+
+## Format
+
+The admin v1 conventions apply: one fixture per response and scenario, camelCase fields, fictitious data, and `endpoint`, `status`, `headers` and `body` in each fixture. Every fixture pins `Cache-Control: no-store`, and `Retry-After` is compared by form. Error bodies are `{ "error": string }` and are never shown. No route sets a cookie, and nothing in an answer names a person: no e-mail, address, path, query string, message or stack.
+
+## Requests
+
+Every route is a `GET` with no body and needs `Authorization: Bearer <access token>` of an active account holding `admin` with no pending password change, read from the database on each request, within the staff routes' read limit (120 per minute per account, shared with admin v1). The query string takes exactly the names below, each once; anything else is `invalid-input.json`.
+
+| Route | Query | Answer |
+|---|---|---|
+| `GET /admin/data/health/summary` | `env` (`prod`, `beta`), `range` (`1h`, `24h`, `7d`, `30d`) | `summary.default.json`, `summary.empty.json` |
+| `GET /admin/data/health/routes` | `env`, `range` | `routes.default.json`, `routes.empty.json` |
+| `GET /admin/data/health/availability` | `range` | `availability.default.json`, `availability.empty.json` |
+| `GET /admin/data/health/usage` | none | `usage.default.json` |
+
+Errors: auth v1's `unauthorized.json` (401) and `password-change-required.json` (403); `forbidden.json` (403, not an admin); `invalid-input.json` (400); `rate-limited.json` (429); `unavailable.json` (503: the Cloudflare settings are missing, or Cloudflare failed or answered something unexpected).
+
+## Fields
+
+- **Times** are ISO 8601 in UTC with milliseconds. `generatedAt` is when the backend answered.
+- **Ranges and buckets.** `1h` in 1-minute buckets, `24h` in 1-hour buckets, `7d` in 6-hour buckets and `30d` in 1-day buckets (`bucketMinutes`). Availability's buckets are never under 5 minutes, the probes' period. A `series` lists only the buckets that had data, oldest first; the app draws the missing ones as empty.
+- **Counts** are whole numbers, weighted by Analytics Engine's sampling. `perMinute` is `requests` over the whole range, to two decimals. `serverErrors` counts 5xx answers and `clientErrors` 4xx answers.
+- **`latencyMs`**: `p50`, `p95` and `p99` in whole milliseconds, from the first middleware to the response's end; all `null` when the range had no request.
+- **`routes.items`**: one per method and route template, most requests first, at most 100. A route is a template (`/diaries/:id/messages`), a folder group (`/admin/*`) or `unmatched`, never a raw path.
+- **`availability.targets`**: one per probe target that ran in the range (`api-health`, `site-prod`, `site-beta`). `up` of `probes` answered 2xx within 10 s; `lastDownAt` is the newest failed probe in the range, or `null`.
+- **`usage`**: today, from `dayStart` (00:00 UTC, when the free plan's allowances reset) to `generatedAt`; `resetsAt` is the next reset. `workerRequests.used` sums every Worker of the account; `scripts` splits it by Worker with their errors, most requests first. `failures` counts invocations that ended before the app could answer (`exceededResources`, mostly CPU; `scriptThrewException`; `internalError`). `analyticsEngineWrites.used` counts the data points written today to `oglab_requests` and `oglab_probes`. Each `limit` is the Workers Free daily allowance.
+
+## Freshness
+
+The backend reads Cloudflare on every request and keeps nothing (no server cache: a cache inside the Worker would not save a Worker request). The app keeps each answer for 60 seconds before it asks again (owner, 2026-12-12: data with cache rather than live refresh), and refreshes only when the screen opens, the period changes, or «Atualizar» is pressed after that.

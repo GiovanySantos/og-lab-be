@@ -24,6 +24,14 @@ export const LIVE_CLASS_VARIABLES = [
 export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY', 'TURNSTILE_SECRET_KEY'] as const;
 
 /**
+ * The «Dados» screen's Cloudflare settings (data v1, 2026-12-12), shared by
+ * both environments: the account that holds the metrics datasets and a
+ * read-only Account Analytics token. Without them only `/admin/data` answers
+ * 503.
+ */
+export const ANALYTICS_VARIABLES = ['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -49,6 +57,13 @@ export type SupabaseSettings = {
   readonly projectUrl: string;
   /** The project's secret key, `sb_secret_…`, the one key of every Supabase call. */
   readonly serviceRoleKey: string;
+};
+
+export type AnalyticsSettings = {
+  /** `CF_ACCOUNT_ID`: 32 lowercase hexadecimal characters. */
+  readonly accountId: string;
+  /** `CF_ANALYTICS_TOKEN`: never logged. */
+  readonly apiToken: string;
 };
 
 export type ZoomSettings = {
@@ -108,6 +123,10 @@ const SECRET_KEY = /^sb_secret_\S+$/;
 /** 1 to 99 hops: 0 would trust no proxy and silently key every limit by the proxy's address (L2). */
 const HOP_COUNT = /^[1-9][0-9]?$/;
 const CIDR = /^([0-9A-Fa-f:.]+)\/([0-9]{1,3})$/;
+/** A Cloudflare account id. */
+const ACCOUNT_ID = /^[0-9a-f]{32}$/;
+/** A Cloudflare API token: printable, no whitespace. */
+const API_TOKEN = /^[\x21-\x7e]{20,256}$/;
 /** A Turnstile secret: printable, no whitespace (`0x4AAA…`, or a `1x0000…AA` test key). */
 const TURNSTILE_SECRET = /^[\x21-\x7e]{1,256}$/;
 
@@ -125,6 +144,19 @@ function reader<Name extends string>(
 
     return value;
   };
+}
+
+/** Reads the «Dados» screen's Cloudflare settings; never throws. */
+export function readAnalyticsConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: AnalyticsSettings | null;
+  readonly invalid: readonly string[];
+} {
+  const invalid: string[] = [];
+  const read = reader(environment, invalid);
+  const accountId = read('CF_ACCOUNT_ID', (value) => ACCOUNT_ID.test(value));
+  const apiToken = read('CF_ANALYTICS_TOKEN', (value) => API_TOKEN.test(value));
+
+  return { settings: accountId === null || apiToken === null ? null : { accountId, apiToken }, invalid };
 }
 
 /**
@@ -271,6 +303,8 @@ export type ApplicationConfiguration = {
   readonly development: boolean;
   /** One entry per environment, built from that environment's own variables. */
   readonly environments: readonly EnvironmentConfiguration[];
+  /** The «Dados» screen's Cloudflare settings, or `null` when one is missing or invalid. */
+  readonly analytics: AnalyticsSettings | null;
   /** The names, never the values, of the missing or invalid variables, each once. */
   readonly invalid: readonly string[];
 };
@@ -285,6 +319,7 @@ export type ApplicationConfiguration = {
  */
 export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): ApplicationConfiguration {
   const development: boolean = environment['NODE_ENV'] === 'development';
+  const analytics = readAnalyticsConfiguration(environment);
 
   if (development) {
     const live: LiveConfiguration = readLiveConfiguration(environment);
@@ -293,7 +328,8 @@ export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): Ap
     return {
       development,
       environments: [{ id: LOCAL_ENVIRONMENT, live, session }],
-      invalid: [...live.invalid, ...session.invalid],
+      analytics: analytics.settings,
+      invalid: [...live.invalid, ...session.invalid, ...analytics.invalid],
     };
   }
 
@@ -316,7 +352,11 @@ export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): Ap
     return { id, live, session };
   });
 
-  return { development, environments, invalid: [...invalid] };
+  for (const name of analytics.invalid) {
+    invalid.add(name);
+  }
+
+  return { development, environments, analytics: analytics.settings, invalid: [...invalid] };
 }
 
 function isPerEnvironment(name: string): boolean {
