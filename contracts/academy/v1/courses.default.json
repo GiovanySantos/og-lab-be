@@ -1,0 +1,51 @@
+{
+  "endpoint": "GET /academy/courses",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "courses": [
+      {
+        "id": "0b6f5a52-5f0e-4a53-9d3c-2f1f6f7a1c01",
+        "title": "Fundamentos OG",
+        "lessonCount": 8,
+        "completedLessonCount": 4,
+        "progress": {
+          "status": "inProgress",
+          "percent": 50
+        }
+      },
+      {
+        "id": "1c7a6b63-6a1f-4b64-8e4d-3a2a7a8b2d02",
+        "title": "História e cultura",
+        "lessonCount": 4,
+        "completedLessonCount": 0,
+        "progress": {
+          "status": "notStarted",
+          "percent": 0
+        }
+      },
+      {
+        "id": "2d8b7c74-7b2a-4c75-9f5e-4b3b8b9c3e03",
+        "title": "Genética e pesquisa",
+        "lessonCount": 3,
+        "completedLessonCount": 3,
+        "progress": {
+          "status": "completed",
+          "percent": 100
+        }
+      }
+    ],
+    "continue": {
+      "courseId": "0b6f5a52-5f0e-4a53-9d3c-2f1f6f7a1c01",
+      "courseTitle": "Fundamentos OG",
+      "lessonId": "1a000005-1111-4111-8111-000000000005",
+      "lessonTitle": "Análise de resultados",
+      "lessonNumber": 5,
+      "lessonCount": 8,
+      "positionSeconds": 372,
+      "durationSeconds": 1002
+    }
+  }
+}

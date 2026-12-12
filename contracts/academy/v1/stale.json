@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/courses/{id}/lesson-order",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The lessons changed since they were read."
+  }
+}

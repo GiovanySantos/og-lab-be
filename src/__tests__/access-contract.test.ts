@@ -157,6 +157,21 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     }
     return true;
   }
+  const roleRemoval = /^delete from public\.access_rule_roles\s+where target_id = '([^']+)'\s+and action = '([^']+)'\s+and role_id = '([^']+)'$/.exec(statement);
+  if (roleRemoval) {
+    const [, targetId = '', action = '', roleId = ''] = roleRemoval;
+    const key = ruleKey(targetId, action);
+    const rule = seeds.rules.get(key)?.rule;
+    if (rule === undefined || !rule.roleIds.includes(roleId)) {
+      return false;
+    }
+    rule.roleIds = rule.roleIds.filter((id) => id !== roleId);
+    // access_rule_roles_drop_empty_rule removes a rule left allowing no one.
+    if (rule.levelAndPlan === null && rule.roleIds.length === 0) {
+      seeds.rules.delete(key);
+    }
+    return true;
+  }
   return false;
 }
 

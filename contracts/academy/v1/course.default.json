@@ -1,0 +1,79 @@
+{
+  "endpoint": "GET /academy/courses/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "course": {
+      "id": "0b6f5a52-5f0e-4a53-9d3c-2f1f6f7a1c01",
+      "title": "Fundamentos OG",
+      "lessonCount": 8,
+      "completedLessonCount": 4,
+      "progress": {
+        "status": "inProgress",
+        "percent": 50
+      },
+      "description": "Da semente à colheita: a base para quem está começando a cultivar.",
+      "coverVersion": "5f2d1c7e-9a4b-4c3d-8e2f-1a0b9c8d7e6f",
+      "lessons": [
+        {
+          "id": "1a000001-1111-4111-8111-000000000001",
+          "title": "Introdução",
+          "durationSeconds": 742,
+          "positionSeconds": 0,
+          "completed": true
+        },
+        {
+          "id": "1a000002-1111-4111-8111-000000000002",
+          "title": "Conceitos básicos",
+          "durationSeconds": 1015,
+          "positionSeconds": 0,
+          "completed": true
+        },
+        {
+          "id": "1a000003-1111-4111-8111-000000000003",
+          "title": "Ferramentas essenciais",
+          "durationSeconds": 884,
+          "positionSeconds": 0,
+          "completed": true
+        },
+        {
+          "id": "1a000004-1111-4111-8111-000000000004",
+          "title": "Aplicação prática",
+          "durationSeconds": 1260,
+          "positionSeconds": 0,
+          "completed": true
+        },
+        {
+          "id": "1a000005-1111-4111-8111-000000000005",
+          "title": "Análise de resultados",
+          "durationSeconds": 1002,
+          "positionSeconds": 372,
+          "completed": false
+        },
+        {
+          "id": "1a000006-1111-4111-8111-000000000006",
+          "title": "Otimização",
+          "durationSeconds": 930,
+          "positionSeconds": 0,
+          "completed": false
+        },
+        {
+          "id": "1a000007-1111-4111-8111-000000000007",
+          "title": "Estudo de caso",
+          "durationSeconds": 1488,
+          "positionSeconds": 0,
+          "completed": false
+        },
+        {
+          "id": "1a000008-1111-4111-8111-000000000008",
+          "title": "Conclusão",
+          "durationSeconds": 410,
+          "positionSeconds": 0,
+          "completed": false
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "endpoint": "PATCH /admin/courses/{id}, PUT /admin/courses/{id}/status, POST /admin/courses/{id}/lessons, PATCH /admin/lessons/{id}, DELETE /admin/lessons/{id}, PUT /admin/courses/{id}/lesson-order",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "course": {
+      "id": "0b6f5a52-5f0e-4a53-9d3c-2f1f6f7a1c01",
+      "title": "Fundamentos OG",
+      "description": "Da semente à colheita: a base para quem está começando a cultivar.",
+      "status": "published",
+      "coverVersion": "5f2d1c7e-9a4b-4c3d-8e2f-1a0b9c8d7e6f",
+      "lessons": [
+        {
+          "id": "1a000001-1111-4111-8111-000000000001",
+          "title": "Introdução",
+          "durationSeconds": 742,
+          "videoName": "01-introdução.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1001/view"
+        },
+        {
+          "id": "1a000002-1111-4111-8111-000000000002",
+          "title": "Conceitos básicos",
+          "durationSeconds": 1015,
+          "videoName": "02-conceitos-básicos.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1002/view"
+        },
+        {
+          "id": "1a000003-1111-4111-8111-000000000003",
+          "title": "Ferramentas essenciais",
+          "durationSeconds": 884,
+          "videoName": "03-ferramentas-essenciais.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1003/view"
+        },
+        {
+          "id": "1a000004-1111-4111-8111-000000000004",
+          "title": "Aplicação prática",
+          "durationSeconds": 1260,
+          "videoName": "04-aplicação-prática.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1004/view"
+        },
+        {
+          "id": "1a000005-1111-4111-8111-000000000005",
+          "title": "Análise de resultados",
+          "durationSeconds": 1002,
+          "videoName": "05-análise-de-resultados.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1005/view"
+        },
+        {
+          "id": "1a000006-1111-4111-8111-000000000006",
+          "title": "Otimização",
+          "durationSeconds": 930,
+          "videoName": "06-otimização.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1006/view"
+        },
+        {
+          "id": "1a000007-1111-4111-8111-000000000007",
+          "title": "Estudo de caso",
+          "durationSeconds": 1488,
+          "videoName": "07-estudo-de-caso.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1007/view"
+        },
+        {
+          "id": "1a000008-1111-4111-8111-000000000008",
+          "title": "Conclusão",
+          "durationSeconds": 410,
+          "videoName": "08-conclusão.mp4",
+          "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1008/view"
+        }
+      ]
+    }
+  }
+}

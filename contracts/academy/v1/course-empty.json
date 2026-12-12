@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/courses/{id}/status",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A published course needs at least one lesson."
+  }
+}

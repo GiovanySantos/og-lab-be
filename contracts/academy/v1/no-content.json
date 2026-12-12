@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /admin/courses/{id}",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

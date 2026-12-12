@@ -30,16 +30,6 @@
       },
       {
         "targetId": "academia",
-        "action": "create-content",
-        "rule": {
-          "levelAndPlan": null,
-          "roleIds": [
-            "00000000-0000-4000-8000-000000000301"
-          ]
-        }
-      },
-      {
-        "targetId": "academia",
         "action": "moderate",
         "rule": {
           "levelAndPlan": null,

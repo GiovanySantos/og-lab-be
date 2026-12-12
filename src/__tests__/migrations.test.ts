@@ -136,6 +136,8 @@ describe('migration privileges', () => {
       '20261212120000_create_diary_feed_changes.sql',
       '20261212130000_create_insights_functions.sql',
       '20261212140000_create_activity_signals.sql',
+      '20261212150000_reserve_academy_content_and_extend_audit.sql',
+      '20261212150100_create_academy_courses.sql',
     ]);
   });
 
@@ -405,6 +407,7 @@ describe('migration privileges', () => {
     '20261212120000_create_diary_feed_changes.sql',
     '20261212130000_create_insights_functions.sql',
     '20261212140000_create_activity_signals.sql',
+    '20261212150100_create_academy_courses.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -871,6 +874,133 @@ describe('the activity signals migration (2026-12-12)', () => {
 
   it('leaves access_my_access as it was, for the Worker version before this one', () => {
     expect(migration(SIGNALS)).not.toMatch(/function public\.access_my_access\(/);
+  });
+});
+
+describe('the recorded courses migrations (2026-12-12)', () => {
+  const ACCESS = '20261212150000_reserve_academy_content_and_extend_audit.sql';
+  const COURSES = '20261212150100_create_academy_courses.sql';
+  const TABLES = ['academy_courses', 'academy_course_covers', 'academy_lessons', 'academy_lesson_progress'];
+  const HELPERS = [
+    'academy_require_view(uuid)',
+    'academy_find_published_lesson(uuid)',
+    'academy_course_summary_json(public.academy_courses, uuid)',
+    'academy_continue_json(uuid)',
+    'academy_cover_json(uuid)',
+    'academy_stretches_seconds(nummultirange)',
+    'academy_lock_progress(uuid, uuid)',
+    'academy_admin_course_json(uuid)',
+    'academy_lock_course(uuid)',
+    'academy_lock_course_of_lesson(uuid)',
+    'academy_write_cover(uuid, text)',
+    'academy_audit(uuid, text, jsonb)',
+  ];
+  const MEMBER = [
+    'academy_list_courses(uuid)',
+    'academy_get_course(uuid, uuid)',
+    'academy_get_cover(uuid, uuid)',
+    'academy_open_lesson(uuid, uuid)',
+    'academy_video_access(uuid, uuid, uuid)',
+    'academy_report_progress(uuid, uuid, numeric, jsonb)',
+    'academy_set_completion(uuid, uuid, boolean)',
+  ];
+  const ADMIN = [
+    'academy_admin_list_courses(uuid)',
+    'academy_admin_get_cover(uuid, uuid)',
+    'academy_admin_create_course(uuid, text, text, text)',
+    'academy_admin_update_course(uuid, uuid, text, text, boolean, text)',
+    'academy_admin_delete_course(uuid, uuid)',
+    'academy_admin_set_course_status(uuid, uuid, text)',
+    'academy_admin_add_lesson(uuid, uuid, text, text, text, integer)',
+    'academy_admin_update_lesson(uuid, uuid, text, text, text, integer)',
+    'academy_admin_delete_lesson(uuid, uuid)',
+    'academy_admin_reorder_lessons(uuid, uuid, uuid[])',
+  ];
+
+  /** The body of one function, from its name to its end. */
+  function bodyOf(signature: string): string {
+    const sql: string = migration(COURSES);
+    const start: number = sql.indexOf(`create function public.${signature.slice(0, signature.indexOf('('))}(`);
+
+    expect(start).toBeGreaterThan(-1);
+    return sql.slice(start, sql.indexOf('\n$$;', start));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const actions = (name: string): string[] => {
+      const sql: string = migration(name);
+
+      return [...sql.slice(sql.indexOf('add constraint')).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    };
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(ACCESS)).toEqual([
+      ...actions('20261211120000_open_diaries_access_and_audit.sql'),
+      'course_created',
+      'course_edited',
+      'course_deleted',
+      'course_published',
+      'course_unpublished',
+      'course_lesson_added',
+      'course_lesson_edited',
+      'course_lesson_deleted',
+      'course_lessons_reordered',
+    ]);
+  });
+
+  it('reads the tables to the service role alone and lets it execute only what the backend calls', () => {
+    expect(privilegeLines(COURSES)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...MEMBER, ...ADMIN].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...[...MEMBER, ...ADMIN].map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(migration(COURSES)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('only adds: it replaces, drops or renames nothing', () => {
+    const sql: string = migration(COURSES).split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n');
+
+    expect(sql).not.toMatch(/create or replace|drop (table|column|function|constraint)|rename |alter column/i);
+  });
+
+  it('decides the access to the Academia OG again in every member function, before anything else', () => {
+    for (const signature of MEMBER.filter((name) => !name.startsWith('academy_video_access'))) {
+      expect(bodyOf(signature)).toMatch(/\nbegin\n {2}perform public\.academy_require_view\(p_user\);\n/);
+    }
+  });
+
+  it('checks the session, the pending password and the access before a file\'s id is read', () => {
+    const body: string = bodyOf('academy_video_access(');
+    const order: number[] = ["'unauthorized'", "'password-change-required'", "'forbidden'", 'l.drive_file_id'].map((text) =>
+      body.indexOf(text),
+    );
+
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(body).toContain("and c.status = 'published'");
+  });
+
+  it('re-checks the admin role in every management function, before anything else', () => {
+    for (const signature of ADMIN) {
+      expect(bodyOf(signature)).toMatch(/\nbegin\n {2}perform public\.access_require_admin\(p_actor\);\n/);
+    }
+  });
+
+  it('never writes a file\'s id to the audit log', () => {
+    for (const signature of ADMIN) {
+      expect(bodyOf(signature)).not.toMatch(/jsonb_build_object\([^;]*'(fileId|videoUrl)'/);
+    }
+  });
+
+  it('answers a file\'s id only to the video route and to the management', () => {
+    expect(migration(COURSES).match(/'fileId'/g)).toHaveLength(2);
+    expect(bodyOf('academy_video_access(')).toContain("'fileId', v_file");
+    expect(bodyOf('academy_admin_course_json(')).toContain("'fileId', l.drive_file_id");
   });
 });
 

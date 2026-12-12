@@ -1,0 +1,13 @@
+{
+  "endpoint": "PUT /academy/lessons/{id}/progress, PUT /academy/lessons/{id}/completion",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "progress": {
+      "positionSeconds": 372,
+      "completed": false
+    }
+  }
+}

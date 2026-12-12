@@ -1,0 +1,13 @@
+{
+  "endpoint": "GET /academy/courses/{id}/cover, GET /admin/courses/{id}/cover",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "cover": {
+      "version": "5f2d1c7e-9a4b-4c3d-8e2f-1a0b9c8d7e6f",
+      "jpegBase64": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z"
+    }
+  }
+}

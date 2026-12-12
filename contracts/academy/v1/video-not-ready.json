@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/lesson-videos/check, POST /admin/courses/{id}/lessons, PATCH /admin/lessons/{id}",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Drive has not processed the video file yet."
+  }
+}

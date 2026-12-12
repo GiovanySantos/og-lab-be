@@ -1,0 +1,17 @@
+{
+  "endpoint": "POST /admin/courses",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "course": {
+      "id": "3e9c8d85-8c3b-4d86-a06f-5c4c9cad4f04",
+      "title": "Solo vivo",
+      "description": "",
+      "status": "draft",
+      "coverVersion": null,
+      "lessons": []
+    }
+  }
+}

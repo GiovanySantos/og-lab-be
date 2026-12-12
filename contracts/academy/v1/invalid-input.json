@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /academy/courses or /academy/lessons route, any /admin/courses, /admin/lessons or /admin/lesson-videos route",
+  "status": 400,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Invalid academy request."
+  }
+}
