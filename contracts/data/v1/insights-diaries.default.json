@@ -1,0 +1,296 @@
+{
+  "endpoint": "GET /admin/data/insights/diaries?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "diaries": {
+      "range": "30d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "diaries": {
+        "total": 37,
+        "public": 9,
+        "new": 8,
+        "alive": 19,
+        "stalled": 6,
+        "pinnedBy": 29
+      },
+      "messages": {
+        "total": 1842,
+        "inPeriod": 163,
+        "edited": 11,
+        "inOthersDiaries": 71,
+        "writers": 34,
+        "averageLength": 186
+      },
+      "perDay": [
+        {
+          "day": "2026-12-01",
+          "messages": 9
+        },
+        {
+          "day": "2026-12-02",
+          "messages": 14
+        },
+        {
+          "day": "2026-12-03",
+          "messages": 6
+        },
+        {
+          "day": "2026-12-05",
+          "messages": 21
+        },
+        {
+          "day": "2026-12-06",
+          "messages": 18
+        },
+        {
+          "day": "2026-12-08",
+          "messages": 25
+        },
+        {
+          "day": "2026-12-09",
+          "messages": 12
+        },
+        {
+          "day": "2026-12-10",
+          "messages": 17
+        },
+        {
+          "day": "2026-12-11",
+          "messages": 30
+        },
+        {
+          "day": "2026-12-12",
+          "messages": 11
+        }
+      ],
+      "heatmap": [
+        {
+          "weekday": 1,
+          "hour": 12,
+          "messages": 1
+        },
+        {
+          "weekday": 1,
+          "hour": 19,
+          "messages": 1
+        },
+        {
+          "weekday": 1,
+          "hour": 20,
+          "messages": 2
+        },
+        {
+          "weekday": 1,
+          "hour": 21,
+          "messages": 7
+        },
+        {
+          "weekday": 1,
+          "hour": 22,
+          "messages": 4
+        },
+        {
+          "weekday": 2,
+          "hour": 12,
+          "messages": 4
+        },
+        {
+          "weekday": 2,
+          "hour": 19,
+          "messages": 4
+        },
+        {
+          "weekday": 2,
+          "hour": 20,
+          "messages": 5
+        },
+        {
+          "weekday": 2,
+          "hour": 21,
+          "messages": 10
+        },
+        {
+          "weekday": 3,
+          "hour": 20,
+          "messages": 1
+        },
+        {
+          "weekday": 3,
+          "hour": 21,
+          "messages": 6
+        },
+        {
+          "weekday": 3,
+          "hour": 22,
+          "messages": 3
+        },
+        {
+          "weekday": 4,
+          "hour": 12,
+          "messages": 3
+        },
+        {
+          "weekday": 4,
+          "hour": 19,
+          "messages": 3
+        },
+        {
+          "weekday": 4,
+          "hour": 20,
+          "messages": 4
+        },
+        {
+          "weekday": 4,
+          "hour": 21,
+          "messages": 9
+        },
+        {
+          "weekday": 4,
+          "hour": 22,
+          "messages": 6
+        },
+        {
+          "weekday": 5,
+          "hour": 12,
+          "messages": 6
+        },
+        {
+          "weekday": 5,
+          "hour": 19,
+          "messages": 6
+        },
+        {
+          "weekday": 5,
+          "hour": 21,
+          "messages": 5
+        },
+        {
+          "weekday": 5,
+          "hour": 22,
+          "messages": 2
+        },
+        {
+          "weekday": 6,
+          "hour": 12,
+          "messages": 2
+        },
+        {
+          "weekday": 6,
+          "hour": 19,
+          "messages": 2
+        },
+        {
+          "weekday": 6,
+          "hour": 20,
+          "messages": 3
+        },
+        {
+          "weekday": 6,
+          "hour": 21,
+          "messages": 8
+        },
+        {
+          "weekday": 6,
+          "hour": 22,
+          "messages": 5
+        },
+        {
+          "weekday": 7,
+          "hour": 12,
+          "messages": 5
+        },
+        {
+          "weekday": 7,
+          "hour": 19,
+          "messages": 5
+        },
+        {
+          "weekday": 7,
+          "hour": 20,
+          "messages": 6
+        },
+        {
+          "weekday": 7,
+          "hour": 21,
+          "messages": 4
+        },
+        {
+          "weekday": 7,
+          "hour": 22,
+          "messages": 1
+        }
+      ],
+      "strains": {
+        "distinct": 58,
+        "top": [
+          {
+            "name": "Gelato 41",
+            "diaries": 14
+          },
+          {
+            "name": "Blue Dream",
+            "diaries": 11
+          },
+          {
+            "name": "Gorilla Glue #4",
+            "diaries": 9
+          },
+          {
+            "name": "Wedding Cake",
+            "diaries": 8
+          },
+          {
+            "name": "Northern Lights",
+            "diaries": 7
+          },
+          {
+            "name": "Amnesia Haze",
+            "diaries": 6
+          }
+        ]
+      },
+      "topWriters": [
+        {
+          "nickname": "aninha",
+          "messages": 31
+        },
+        {
+          "nickname": "bruno",
+          "messages": 22
+        },
+        {
+          "nickname": null,
+          "messages": 15
+        },
+        {
+          "nickname": "caio.cultiva",
+          "messages": 12
+        },
+        {
+          "nickname": "duda",
+          "messages": 9
+        }
+      ],
+      "mostRead": [
+        {
+          "title": "Gelato na estufa",
+          "ownerNickname": "aninha",
+          "readers": 41
+        },
+        {
+          "title": "Varanda indoor",
+          "ownerNickname": "bruno",
+          "readers": 28
+        },
+        {
+          "title": "Primeiro cultivo",
+          "ownerNickname": null,
+          "readers": 17
+        }
+      ]
+    }
+  }
+}

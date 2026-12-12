@@ -27,7 +27,9 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, PublicDiaryService } from './domain/diaries.js';
 import { HealthService } from './domain/health.js';
+import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
+import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
 import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
@@ -52,6 +54,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
+import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
@@ -76,6 +79,7 @@ import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-r
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
+import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -103,6 +107,12 @@ export type Infrastructure = {
    * console when absent (Node). The Worker logs it as an object.
    */
   readonly recordRequest?: (record: RequestRecord) => void;
+  /**
+   * Receives each browser error a member reports (telemetry v1); one JSON
+   * line on the console when absent (Node). The Worker writes it to
+   * Analytics Engine.
+   */
+  readonly recordClientError?: (environment: string, report: ClientErrorReport) => void;
   /** The CSPRNG of the reset's unseen passwords; `crypto.randomInt` when absent. */
   readonly randomInt?: (max: number) => number;
   /**
@@ -408,19 +418,32 @@ export function composeAdminServices(
 }
 
 /**
- * The «Dados» routes need the staff gate and the Cloudflare settings;
- * without either they answer 503. They share the staff routes' gate, and so
- * their read limit (120 per minute per account).
+ * The «Dados» routes need the staff gate and its database; without them they
+ * answer 503. «Saúde» also needs the Cloudflare settings; without them its
+ * routes answer 503 and «Insights» still works. They share the staff routes' gate, and
+ * so their read limit (120 per minute per account).
  */
 export function composeDataServices(
   admin: AdminRouteDependencies['service'],
   analytics: AnalyticsSettings | null,
   infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
 ): DataRouteDependencies['service'] {
-  if (admin === null || analytics === null) {
+  if (admin === null || shared === null) {
     return null;
   }
 
+  return {
+    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure),
+    insights: new InsightsService({ admission: admin.admin, readings: new SupabaseInsightReadings(shared.postgrest) }),
+  };
+}
+
+function composeHealth(
+  admin: NonNullable<AdminRouteDependencies['service']>,
+  analytics: AnalyticsSettings,
+  infrastructure: Infrastructure,
+): HealthService {
   const api = new CloudflareAnalyticsClient({
     fetch: infrastructure.fetch,
     clock: infrastructure.clock,
@@ -429,12 +452,10 @@ export function composeDataServices(
     baseUrl: infrastructure.cloudflareApiUrl,
   });
 
-  return {
-    health: new HealthService({
-      admission: admin.admin,
-      readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
-    }),
-  };
+  return new HealthService({
+    admission: admin.admin,
+    readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
+  });
 }
 
 /**
@@ -533,6 +554,43 @@ export function composeAccessServices(
   };
 }
 
+/** A browser error as one JSON line, where no Analytics Engine dataset is bound (Node). */
+export function logClientError(environment: string, report: ClientErrorReport): void {
+  console.info(JSON.stringify({ type: 'client-error', env: environment, ...report }));
+}
+
+/**
+ * `POST /telemetry/client-errors` needs what the session BFF needs; without
+ * it it answers 503. 20 reports per minute per account.
+ */
+export function composeTelemetryServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): TelemetryRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const record = infrastructure.recordClientError ?? logClientError;
+
+  return {
+    appOrigin: configuration.appOrigin,
+    clientErrors: new ClientErrorService({
+      authentication: shared.authentication,
+      limiter: scope.limiters.attempts('clientErrors', {
+        limit: 20,
+        windowMs: MINUTE,
+        maxKeys: MAX_LIMITER_KEYS,
+        atCap: 'refuse',
+      }),
+      sink: { record },
+      environment: scope.id,
+    }),
+  };
+}
+
 /**
  * Diários' routes need what the session BFF needs; without it they answer
  * 503. Per account: reads 120 and writes 60 per minute, as the staff routes;
@@ -608,7 +666,7 @@ export function composeEnvironment(
     createDataRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeDataServices(admin, analytics, infrastructure),
+      service: composeDataServices(admin, analytics, infrastructure, shared),
     }),
     createAdminRouter({
       clock: infrastructure.clock,
@@ -629,6 +687,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeAccessServices(session, infrastructure, shared, scope),
+    }),
+    createTelemetryRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeTelemetryServices(session, infrastructure, shared, scope),
     }),
   );
 

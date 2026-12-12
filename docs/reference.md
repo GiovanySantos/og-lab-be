@@ -313,14 +313,34 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
 
 ### Dados (data v1)
 
-The staff screen «Dados» reads the app's health through four admin routes
+The staff screen «Dados» reads the app's health through six admin routes
 (`contracts/data/v1/`): `GET /admin/data/health/summary?env=&range=`,
-`/routes?env=&range=`, `/availability?range=` and `/usage`, with `env` `prod`
+`/routes?env=&range=`, `/errors?env=&range=`, `/client-errors?env=&range=`,
+`/availability?range=` and `/usage`, with `env` `prod`
 or `beta` and `range` `1h`, `24h`, `7d` or `30d`. They share the staff gate
 and its read limit, read the Analytics Engine datasets `oglab_requests` and
 `oglab_probes` through the SQL API and the account's Worker invocations
 through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
 «Dados».
+
+«Insights» reads the environment's own database through five more:
+`GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy` and
+`/moderation`, each with `range` `7d`, `30d` or `90d`. Each calls one
+`insights_*` function of `20261212130000` (security definer, executable by the
+service role alone, read-only), which answers aggregates only: rankings name
+people by @apelido, a breakdown of people answers `null` for any group of fewer
+than five accounts, and the journey of fewer than five new accounts has no
+steps. They need no Cloudflare setting.
+
+### Browser errors (telemetry v1)
+
+`POST /telemetry/client-errors` (`contracts/telemetry/v1/`) takes one error a
+signed-in member's browser met in the app: its kind (`error` or `rejection`),
+class name, the app bundle's own frames and the route template of the page,
+each in a fixed shape, and never a message, URL or anything typed. The write
+guard and the member gate apply, then 20 reports per minute per account; it
+answers 204 and the Worker writes the report to the Analytics Engine dataset
+`oglab_client_errors` (`CLIENT_ERRORS` binding; Node logs one line).
 
 ### Environment
 
@@ -364,8 +384,8 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   always passes (development compares only siteverify's `success`).
 - `CF_ACCOUNT_ID` and `CF_ANALYTICS_TOKEN`: the Cloudflare account that holds
   the metrics datasets (32 lowercase hexadecimal characters) and a read-only
-  API token with Account Analytics Read, for «Dados». Without them only
-  `/admin/data` answers 503.
+  API token with Account Analytics Read, for «Dados» › «Saúde». Without them
+  only `/admin/data/health` answers 503; «Insights» reads the database.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

@@ -6,8 +6,10 @@ import {
   parseHealthEnvironment,
   parseHealthRange,
   utcDayStart,
+  type ClientErrorGroup,
   type DailyUsage,
   type HealthEnvironment,
+  type HealthErrors,
   type HealthRange,
   type HealthService,
   type HealthSummary,
@@ -15,6 +17,7 @@ import {
   type RouteHealth,
   type TargetAvailability,
 } from '../domain/health.js';
+import { parseInsightRange, type InsightRange, type InsightsService } from '../domain/insights.js';
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
 import { PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY } from './contract-bodies.js';
@@ -33,13 +36,23 @@ export const DATA_BODIES = {
 } as const;
 
 /** The «Saúde» use cases the routes call. */
-export type HealthUseCases = Pick<HealthService, 'admit' | 'summary' | 'routes' | 'availability' | 'usage'>;
+export type HealthUseCases = Pick<
+  HealthService,
+  'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage'
+>;
+
+/** The «Insights» use cases the routes call. */
+export type InsightUseCases = Pick<InsightsService, 'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'moderation'>;
 
 export type DataRouteDependencies = {
   readonly clock: Clock;
   readonly deadlineMs: number;
-  /** `null` when the staff gate or the Cloudflare settings are missing: every route answers 503. */
-  readonly service: { readonly health: HealthUseCases } | null;
+  /**
+   * `null` when the staff gate is missing: every route answers 503. Within
+   * it, `health` is `null` without the Cloudflare settings and `insights`
+   * without the database: that tab's routes answer 503.
+   */
+  readonly service: { readonly health: HealthUseCases | null; readonly insights: InsightUseCases | null } | null;
 };
 
 type Scoped = { readonly environment: HealthEnvironment; readonly range: HealthRange };
@@ -72,37 +85,45 @@ export function rangeQuery(originalUrl: string): HealthRange | null {
   return parseHealthRange(queryParameters(originalUrl, ['range'])?.get('range'));
 }
 
+/** `?range=7d|30d|90d`, the «Insights» periods. */
+export function insightRangeQuery(originalUrl: string): InsightRange | null {
+  return parseInsightRange(queryParameters(originalUrl, ['range'])?.get('range'));
+}
+
 /** No query string at all. */
 export function emptyQuery(originalUrl: string): true | null {
   return queryParameters(originalUrl, []) === null ? null : true;
 }
 
 /**
- * The «Dados» routes (data v1): `GET /admin/data/health/summary`, `/routes`,
- * `/availability` and `/usage`. Each checks the token, an active admin with
- * no pending change and the staff read limit, read from the database on this
- * request, then its query, before Cloudflare is read. No body, no cache.
+ * The «Dados» routes (data v1): «Saúde» under `/admin/data/health` and
+ * «Insights» under `/admin/data/insights`. Each checks the token, an active
+ * admin with no pending change and the staff read limit, read from the
+ * database on this request, then its query, before Cloudflare or the
+ * insights are read. No body, no cache.
  */
 export function createDataRouter(dependencies: DataRouteDependencies): Router {
   const router: Router = Router();
   const { service } = dependencies;
 
   if (service === null) {
-    router.use('/admin/data', (_request: Request, response: Response) => {
-      response.status(503).json(DATA_BODIES.unavailable);
-    });
+    router.use('/admin/data', unavailable);
 
     return router;
   }
 
-  const { health } = service;
+  const { health, insights } = service;
   const route =
-    <T>(parse: (originalUrl: string) => T | null, work: (query: T, response: Response, deadline: RunningDeadline) => Promise<void>) =>
+    <T>(
+      admit: HealthUseCases['admit'],
+      parse: (originalUrl: string) => T | null,
+      work: (query: T, response: Response, deadline: RunningDeadline) => Promise<void>,
+    ) =>
     async (request: Request, response: Response, next: NextFunction): Promise<void> => {
       const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
 
       try {
-        const gate: AdminGate = await health.admit(bearerToken(request.get('authorization')), deadline);
+        const gate: AdminGate = await admit(bearerToken(request.get('authorization')), deadline);
 
         if (gate.kind !== 'admitted') {
           refuseGate(response, gate);
@@ -125,9 +146,61 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
     };
   const generatedAt = (): string => new Date(dependencies.clock.now()).toISOString();
 
+  if (health === null) {
+    router.use('/admin/data/health', unavailable);
+  } else {
+    healthRoutes(router, health, route, generatedAt, dependencies.clock);
+  }
+
+  if (insights === null) {
+    router.use('/admin/data/insights', unavailable);
+  } else {
+    const admit: HealthUseCases['admit'] = (token, deadline) => insights.admit(token, deadline);
+    const section = (name: InsightSection) =>
+      route(admit, insightRangeQuery, async (period, response, deadline) => {
+        response.status(200).json({ [name]: { range: period, generatedAt: generatedAt(), ...(await insights[name](period, deadline)) } });
+      });
+
+    for (const name of INSIGHT_SECTIONS) {
+      router.get(`/admin/data/insights/${name}`, section(name));
+    }
+  }
+
+  router.use(
+    '/admin/data',
+    apiErrorHandler('[data]', { invalidInput: DATA_BODIES.invalidInput, unavailable: DATA_BODIES.unavailable }),
+  );
+
+  return router;
+}
+
+/** The «Insights» routes, one per section, each named as its body's key. */
+export const INSIGHT_SECTIONS = ['community', 'journey', 'diaries', 'academy', 'moderation'] as const;
+
+type InsightSection = (typeof INSIGHT_SECTIONS)[number];
+
+function unavailable(_request: Request, response: Response): void {
+  response.status(503).json(DATA_BODIES.unavailable);
+}
+
+type RouteFactory = <T>(
+  admit: HealthUseCases['admit'],
+  parse: (originalUrl: string) => T | null,
+  work: (query: T, response: Response, deadline: RunningDeadline) => Promise<void>,
+) => (request: Request, response: Response, next: NextFunction) => Promise<void>;
+
+function healthRoutes(
+  router: Router,
+  health: HealthUseCases,
+  route: RouteFactory,
+  generatedAt: () => string,
+  clock: Clock,
+): void {
+  const admit: HealthUseCases['admit'] = (token, deadline) => health.admit(token, deadline);
+
   router.get(
     '/admin/data/health/summary',
-    route(scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
+    route(admit, scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
       const summary: HealthSummary = await health.summary(env, period, deadline);
 
       response.status(200).json({
@@ -149,7 +222,7 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
 
   router.get(
     '/admin/data/health/routes',
-    route(scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
+    route(admit, scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
       const routes: readonly RouteHealth[] = await health.routes(env, period, deadline);
 
       response.status(200).json({
@@ -172,8 +245,63 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
   );
 
   router.get(
+    '/admin/data/health/errors',
+    route(admit, scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
+      const errors: HealthErrors = await health.errors(env, period, deadline);
+
+      response.status(200).json({
+        errors: {
+          env,
+          range: period,
+          generatedAt: generatedAt(),
+          groups: errors.groups.map((group) => ({
+            errorClass: group.errorClass,
+            frames: group.frames,
+            method: group.method,
+            route: group.route,
+            count: group.count,
+            lastSeenAt: group.lastSeenAt,
+          })),
+          recent: errors.recent.map((occurrence) => ({
+            at: occurrence.at,
+            status: occurrence.status,
+            errorClass: occurrence.errorClass,
+            method: occurrence.method,
+            route: occurrence.route,
+            requestId: occurrence.requestId,
+            version: occurrence.version,
+          })),
+        },
+      });
+    }),
+  );
+
+  router.get(
+    '/admin/data/health/client-errors',
+    route(admit, scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
+      const groups: readonly ClientErrorGroup[] = await health.clientErrors(env, period, deadline);
+
+      response.status(200).json({
+        clientErrors: {
+          env,
+          range: period,
+          generatedAt: generatedAt(),
+          groups: groups.map((group) => ({
+            kind: group.kind,
+            errorClass: group.errorClass,
+            frames: group.frames,
+            page: group.page,
+            count: group.count,
+            lastSeenAt: group.lastSeenAt,
+          })),
+        },
+      });
+    }),
+  );
+
+  router.get(
     '/admin/data/health/availability',
-    route(rangeQuery, async (period, response, deadline) => {
+    route(admit, rangeQuery, async (period, response, deadline) => {
       const targets: readonly TargetAvailability[] = await health.availability(period, deadline);
 
       response.status(200).json({
@@ -195,8 +323,8 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
 
   router.get(
     '/admin/data/health/usage',
-    route(emptyQuery, async (_query, response, deadline) => {
-      const now = new Date(dependencies.clock.now());
+    route(admit, emptyQuery, async (_query, response, deadline) => {
+      const now = new Date(clock.now());
       const usage: DailyUsage = await health.usage(now, deadline);
       const dayStart: Date = utcDayStart(now);
 
@@ -214,12 +342,6 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
     }),
   );
 
-  router.use(
-    '/admin/data',
-    apiErrorHandler('[data]', { invalidInput: DATA_BODIES.invalidInput, unavailable: DATA_BODIES.unavailable }),
-  );
-
-  return router;
 }
 
 /** Requests per minute over the whole range, to two decimals. */

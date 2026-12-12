@@ -3,7 +3,7 @@ import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject } from '../clients/json.js';
-import { composeApplication, composeLiveClassServices, detached } from '../composition.js';
+import { composeApplication, composeLiveClassServices, detached, logClientError } from '../composition.js';
 import { readLiveConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
@@ -153,6 +153,8 @@ async function answerSupabase(
     sendJson(response, 200, { keys: [keys.publicJwk] });
   } else if (path === '/rest/v1/rpc/access_context') {
     sendJson(response, 200, context());
+  } else if (path === '/rest/v1/rpc/insights_academy') {
+    sendJson(response, 200, { upcoming: 1, classes: [] });
   } else if (path === '/rest/v1/live_classes') {
     const id = eqValue(params, 'id');
 
@@ -958,7 +960,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual([]);
   });
 
-  it('serves «Dados» to an admin from Cloudflare\'s APIs, sharing the staff gate, and 503 without its settings', async () => {
+  it('serves «Dados» to an admin, «Saúde» from Cloudflare\'s APIs and «Insights» from the database, sharing the staff gate; «Saúde» answers 503 without its settings', async () => {
     const cloudflare: StandInServer = await StandInServer.start();
 
     try {
@@ -1002,6 +1004,16 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         .set('Authorization', `Bearer ${await token()}`);
 
       expectErrorFixture(closed, fixtures.dataUnavailable);
+
+      const insights = await request(app())
+        .get('/admin/data/insights/academy?range=7d')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expect(insights.status).toBe(200);
+      expect(insights.body).toEqual({
+        academy: { range: '7d', generatedAt: new Date(NOW).toISOString(), upcoming: 1, classes: [] },
+      });
+      expect(vendorCalls()).toContain('POST /rest/v1/rpc/insights_academy');
     } finally {
       await cloudflare.stop();
     }
@@ -1080,6 +1092,17 @@ describe('composeApplication without configuration', () => {
     await request(composed).get('/health').expect(200, { status: 'ok' });
     expect((await request(composed).get('/academy/live-classes')).status).toBe(404);
   });
+  it('logs a browser error as one JSON line where no dataset is bound', () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    logClientError('beta', { kind: 'rejection', errorClass: 'NonError', frames: '', page: '/' });
+
+    expect(log.mock.calls).toEqual([
+      ['{"type":"client-error","env":"beta","kind":"rejection","errorClass":"NonError","frames":"","page":"/"}'],
+    ]);
+    log.mockRestore();
+  });
+
   it('hands every request record to the recorder it is given', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const recordRequest = jest.fn();

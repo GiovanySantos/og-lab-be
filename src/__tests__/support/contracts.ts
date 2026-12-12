@@ -7,8 +7,28 @@ import accessUnavailable from '../../../contracts/access/v1/unavailable.json';
 import dataAvailabilityDefault from '../../../contracts/data/v1/availability.default.json';
 import dataAvailabilityEmpty from '../../../contracts/data/v1/availability.empty.json';
 import dataForbidden from '../../../contracts/data/v1/forbidden.json';
+import dataInsightsCommunityDefault from '../../../contracts/data/v1/insights-community.default.json';
+import dataInsightsCommunityEmpty from '../../../contracts/data/v1/insights-community.empty.json';
+import dataInsightsJourneyDefault from '../../../contracts/data/v1/insights-journey.default.json';
+import dataInsightsJourneyHidden from '../../../contracts/data/v1/insights-journey.hidden.json';
+import dataInsightsDiariesDefault from '../../../contracts/data/v1/insights-diaries.default.json';
+import dataInsightsDiariesEmpty from '../../../contracts/data/v1/insights-diaries.empty.json';
+import dataInsightsAcademyDefault from '../../../contracts/data/v1/insights-academy.default.json';
+import dataInsightsAcademyEmpty from '../../../contracts/data/v1/insights-academy.empty.json';
+import dataInsightsModerationDefault from '../../../contracts/data/v1/insights-moderation.default.json';
+import dataInsightsModerationEmpty from '../../../contracts/data/v1/insights-moderation.empty.json';
 import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
 import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
+import dataClientErrorsDefault from '../../../contracts/data/v1/client-errors.default.json';
+import dataClientErrorsEmpty from '../../../contracts/data/v1/client-errors.empty.json';
+import telemetryAccepted from '../../../contracts/telemetry/v1/accepted.json';
+import telemetryClientErrorRequest from '../../../contracts/telemetry/v1/client-error.request.json';
+import telemetryForbidden from '../../../contracts/telemetry/v1/forbidden.json';
+import telemetryInvalidInput from '../../../contracts/telemetry/v1/invalid-input.json';
+import telemetryRateLimited from '../../../contracts/telemetry/v1/rate-limited.json';
+import telemetryUnavailable from '../../../contracts/telemetry/v1/unavailable.json';
+import dataErrorsDefault from '../../../contracts/data/v1/errors.default.json';
+import dataErrorsEmpty from '../../../contracts/data/v1/errors.empty.json';
 import dataRoutesDefault from '../../../contracts/data/v1/routes.default.json';
 import dataRoutesEmpty from '../../../contracts/data/v1/routes.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
@@ -128,6 +148,12 @@ import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
 /** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
+  telemetryAccepted,
+  telemetryClientErrorRequest,
+  telemetryForbidden,
+  telemetryInvalidInput,
+  telemetryRateLimited,
+  telemetryUnavailable,
   accessForbidden,
   accessInvalidInput,
   accessMeDefault,
@@ -247,7 +273,21 @@ export const fixtures = {
   dataAvailabilityEmpty,
   dataForbidden,
   dataInvalidInput,
+  dataInsightsCommunityDefault,
+  dataInsightsCommunityEmpty,
+  dataInsightsJourneyDefault,
+  dataInsightsJourneyHidden,
+  dataInsightsDiariesDefault,
+  dataInsightsDiariesEmpty,
+  dataInsightsAcademyDefault,
+  dataInsightsAcademyEmpty,
+  dataInsightsModerationDefault,
+  dataInsightsModerationEmpty,
   dataRateLimited,
+  dataClientErrorsDefault,
+  dataClientErrorsEmpty,
+  dataErrorsDefault,
+  dataErrorsEmpty,
   dataRoutesDefault,
   dataRoutesEmpty,
   dataSummaryDefault,

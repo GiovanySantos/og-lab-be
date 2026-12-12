@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /telemetry/client-errors",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Telemetry is temporarily unavailable."
+  }
+}

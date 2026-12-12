@@ -302,3 +302,31 @@ marked technical are the implementer's. One pull request, with migration
 - **Turnstile is the third external service** (technical), after Supabase
   and Zoom: reached with plain `fetch` through `timedCall`, behind the
   domain's `CaptchaVerifier` port, with no package.
+
+## 2026-12-12: «Dados», phase 2: errors with their own frames, request id and version
+
+Decided by: owner (approved the plan's decision 1, «stack of our own code in logs»), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) and `contracts/data/v1/`.
+
+- **The request record gains three fields.** `frames`: where a failure was thrown in the app's own code, at most 5 frames of function, file and line, innermost first, never the message, a directory or a runtime or dependency frame. This is the owner's exception to the 2026-12-08 rule that logs hold no stack: only our own code's positions, which name nobody. `request_id`: Cloudflare's `cf-ray`, or a UUID, answered as `x-request-id`. `version`: the running Worker version, from a new `version_metadata` binding.
+- **Analytics Engine** keeps them as `blob6` to `blob8` of `oglab_requests`, so «Saúde» groups the 5xx answers by class, frames and route and lists the newest with their request id, which finds the full line in Workers Logs.
+- **`GET /admin/data/health/errors`** (data v1) serves them, with the same staff gate, read limit and no server cache as the other data routes.
+- Browser errors come in the next pull request of this phase.
+
+## 2026-12-12: «Dados», phase 2: browser errors
+
+Decided by: owner (approved the plan's decision 2, «browser error capture»), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) («Browser errors») and `contracts/telemetry/v1/`.
+
+- **`POST /telemetry/client-errors`** takes one error a signed-in member's browser met: its kind (`error` or `rejection`), class name, the app bundle's own frames and the page's route template, each in a fixed shape. No message, URL, query string, user agent or typed text: a field off its shape refuses the whole report. Members only (write guard, member gate), 20 per minute per account.
+- **Storage.** A new Analytics Engine dataset, `oglab_client_errors` (`CLIENT_ERRORS` binding), on the free plan's daily writes; the app sends at most 5 reports per page load and never the same twice.
+- **Read.** `GET /admin/data/health/client-errors` (data v1) groups them for «Saúde» › «Erros».
+- **No third party.** The reports go to og-lab-be alone, as the 2026-12-08 monitoring rule asks; web vitals are not collected.
+
+
+## 2026-12-12: «Dados», phase 3: «Insights» from the current tables
+
+Decided by: owner (approved the plan's decisions 4, `@apelido` in rankings, and 5, «genéticas levadas» as `diary_strains`), Tech Lead (how). Recorded in `contracts/data/v1/` («Insights»), [reference.md](reference.md) («Dados») and the migration `20261212130000_create_insights_functions.sql`.
+
+- **Five routes**, `GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy` and `/moderation` with `range` `7d`, `30d` or `90d`, behind the staff gate. Each calls one `insights_*` function: security definer, read-only, executable by the service role alone. They read the environment's own database, so they need no Cloudflare setting and still answer when «Saúde» cannot.
+- **Aggregates only.** Counts, shares and rankings; a ranking names people by `@apelido` alone; any breakdown of people into groups (pronoun, level, plan) answers `null` for a group of fewer than five active accounts, and the journey of fewer than five new accounts shows no steps. No message body, e-mail or name leaves the database.
+- **Live reads, no snapshots yet.** This replaces the phase 1 entry's plan of daily snapshots written by `oglab-monitor`. A snapshot saves no Worker request (each read still costs one), and at today's size every function runs over a few thousand rows. Snapshots stay the next step if a read grows slow, as a separate decision.
+- **What waits for phase 4.** Active days, retention, members at risk and the time of each live class join need new signals (`member_activity_days` and join timestamps); the journey's «came back in the second week» comes with them.

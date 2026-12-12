@@ -4,8 +4,18 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { AdminGate } from '../../domain/accounts.js';
+import {
+  JOURNEY_STEPS,
+  type AcademyInsights,
+  type CommunityInsights,
+  type DiaryInsights,
+  type JourneyInsights,
+  type ModerationInsights,
+} from '../../domain/insights.js';
 import type {
+  ClientErrorGroup,
   DailyUsage,
+  HealthErrors,
   HealthSummary,
   RouteHealth,
   TargetAvailability,
@@ -18,13 +28,17 @@ import {
   queryParameters,
   rangeQuery,
   scopedQuery,
+  INSIGHT_SECTIONS,
+  insightRangeQuery,
   type HealthUseCases,
+  type InsightUseCases,
 } from '../data-routes.js';
 
 const NOW: number = Date.parse('2026-12-12T15:00:00.000Z');
 const SUMMARY = fixtures.dataSummaryDefault.body.summary;
 const ROUTES = fixtures.dataRoutesDefault.body.routes;
 const AVAILABILITY = fixtures.dataAvailabilityDefault.body.availability;
+const ERRORS = fixtures.dataErrorsDefault.body.errors;
 const USAGE = fixtures.dataUsageDefault.body.usage;
 
 function summary(): HealthSummary {
@@ -46,6 +60,10 @@ function routes(): readonly RouteHealth[] {
     clientErrors: item.clientErrors,
     latencyMs: item.latencyMs,
   }));
+}
+
+function errors(): HealthErrors {
+  return { groups: ERRORS.groups, recent: ERRORS.recent };
 }
 
 function availability(): readonly TargetAvailability[] {
@@ -70,6 +88,10 @@ function doubles() {
     routes: jest.fn<Promise<readonly RouteHealth[]>, Parameters<HealthUseCases['routes']>>(() =>
       Promise.resolve(routes()),
     ),
+    errors: jest.fn<Promise<HealthErrors>, Parameters<HealthUseCases['errors']>>(() => Promise.resolve(errors())),
+    clientErrors: jest.fn<Promise<readonly ClientErrorGroup[]>, Parameters<HealthUseCases['clientErrors']>>(() =>
+      Promise.resolve(fixtures.dataClientErrorsDefault.body.clientErrors.groups),
+    ),
     availability: jest.fn<Promise<readonly TargetAvailability[]>, Parameters<HealthUseCases['availability']>>(() =>
       Promise.resolve(availability()),
     ),
@@ -83,7 +105,7 @@ function appWith(health: HealthUseCases | null): ReturnType<typeof createApp> {
       createDataRouter({
         clock: new ManualClock(NOW),
         deadlineMs: 15_000,
-        service: health === null ? null : { health },
+        service: health === null ? null : { health, insights: null },
       }),
     ],
   });
@@ -113,6 +135,8 @@ describe('the query readers', () => {
     expect(rangeQuery('/x?range=7d')).toBe('7d');
     expect(rangeQuery('/x?range=')).toBeNull();
     expect(rangeQuery('/x')).toBeNull();
+    expect(insightRangeQuery('/x?range=90d')).toBe('90d');
+    expect(insightRangeQuery('/x?range=24h')).toBeNull();
     expect(emptyQuery('/x')).toBe(true);
     expect(emptyQuery('/x?range=7d')).toBeNull();
   });
@@ -174,6 +198,36 @@ describe('the data routes (data v1)', () => {
     const empty = await read(app, '/admin/data/health/routes?env=beta&range=1h');
 
     expect(empty.body).toEqual(fixtures.dataRoutesEmpty.body);
+  });
+
+  it('answers errors.default.json and errors.empty.json', async () => {
+    const full = await read(app, '/admin/data/health/errors?env=prod&range=24h');
+
+    expect(full.status).toBe(200);
+    expect(full.headers['cache-control']).toBe('no-store');
+    expect(full.body).toEqual(fixtures.dataErrorsDefault.body);
+    expect(use.errors).toHaveBeenCalledWith('prod', '24h', expect.anything());
+
+    use.errors.mockResolvedValue({ groups: [], recent: [] });
+
+    const empty = await read(app, '/admin/data/health/errors?env=beta&range=1h');
+
+    expect(empty.body).toEqual(fixtures.dataErrorsEmpty.body);
+    expect((await read(app, '/admin/data/health/errors?range=1h')).status).toBe(400);
+  });
+
+  it('answers client-errors.default.json and client-errors.empty.json', async () => {
+    const full = await read(app, '/admin/data/health/client-errors?env=prod&range=24h');
+
+    expect(full.status).toBe(200);
+    expect(full.body).toEqual(fixtures.dataClientErrorsDefault.body);
+    expect(use.clientErrors).toHaveBeenCalledWith('prod', '24h', expect.anything());
+
+    use.clientErrors.mockResolvedValue([]);
+
+    const empty = await read(app, '/admin/data/health/client-errors?env=beta&range=1h');
+
+    expect(empty.body).toEqual(fixtures.dataClientErrorsEmpty.body);
   });
 
   it('answers availability.default.json and availability.empty.json, in buckets of at least 5 minutes', async () => {
@@ -274,5 +328,165 @@ describe('the data routes (data v1)', () => {
       rateLimited: fixtures.dataRateLimited.body,
       unavailable: fixtures.dataUnavailable.body,
     });
+  });
+});
+
+function community(body: CommunityInsights): CommunityInsights {
+  return {
+    members: body.members,
+    signIns: body.signIns,
+    profiles: body.profiles,
+    levels: body.levels,
+    plans: body.plans,
+    rules: body.rules,
+  };
+}
+
+function journey(
+  body: Omit<JourneyInsights, 'steps'> & { readonly steps: readonly { readonly id: string; readonly accounts: number }[] },
+): JourneyInsights {
+  return {
+    accounts: body.accounts,
+    steps: body.steps.map((step) => ({
+      id: JOURNEY_STEPS.find((known) => known === step.id) ?? 'signed-in',
+      accounts: step.accounts,
+    })),
+    medianHoursToFirstSignIn: body.medianHoursToFirstSignIn,
+  };
+}
+
+function diaries(body: DiaryInsights): DiaryInsights {
+  return {
+    diaries: body.diaries,
+    messages: body.messages,
+    perDay: body.perDay,
+    heatmap: body.heatmap,
+    strains: body.strains,
+    topWriters: body.topWriters,
+    mostRead: body.mostRead,
+  };
+}
+
+function academy(body: AcademyInsights): AcademyInsights {
+  return { upcoming: body.upcoming, classes: body.classes };
+}
+
+function moderation(body: ModerationInsights): ModerationInsights {
+  return {
+    reports: body.reports,
+    reportedMessages: body.reportedMessages,
+    messages: body.messages,
+    open: body.open,
+    medianHoursToResolve: body.medianHoursToResolve,
+    outcomes: body.outcomes,
+    repeatAuthors: body.repeatAuthors,
+    staffActions: body.staffActions,
+    notices: body.notices,
+  };
+}
+
+function insightDoubles() {
+  return {
+    admit: jest.fn<Promise<AdminGate>, Parameters<InsightUseCases['admit']>>(() =>
+      Promise.resolve({ kind: 'admitted', actor: STUDENT }),
+    ),
+    community: jest.fn<Promise<CommunityInsights>, Parameters<InsightUseCases['community']>>(() =>
+      Promise.resolve(community(fixtures.dataInsightsCommunityDefault.body.community)),
+    ),
+    journey: jest.fn<Promise<JourneyInsights>, Parameters<InsightUseCases['journey']>>(() =>
+      Promise.resolve(journey(fixtures.dataInsightsJourneyDefault.body.journey)),
+    ),
+    diaries: jest.fn<Promise<DiaryInsights>, Parameters<InsightUseCases['diaries']>>(() =>
+      Promise.resolve(diaries(fixtures.dataInsightsDiariesDefault.body.diaries)),
+    ),
+    academy: jest.fn<Promise<AcademyInsights>, Parameters<InsightUseCases['academy']>>(() =>
+      Promise.resolve(academy(fixtures.dataInsightsAcademyDefault.body.academy)),
+    ),
+    moderation: jest.fn<Promise<ModerationInsights>, Parameters<InsightUseCases['moderation']>>(() =>
+      Promise.resolve(moderation(fixtures.dataInsightsModerationDefault.body.moderation)),
+    ),
+  };
+}
+
+function appWithInsights(insights: InsightUseCases | null, health: HealthUseCases | null = null): ReturnType<typeof createApp> {
+  return createApp({
+    routers: [createDataRouter({ clock: new ManualClock(NOW), deadlineMs: 15_000, service: { health, insights } })],
+  });
+}
+
+describe('the insights routes (data v1)', () => {
+  it.each([
+    ['community', fixtures.dataInsightsCommunityDefault],
+    ['journey', fixtures.dataInsightsJourneyDefault],
+    ['diaries', fixtures.dataInsightsDiariesDefault],
+    ['academy', fixtures.dataInsightsAcademyDefault],
+    ['moderation', fixtures.dataInsightsModerationDefault],
+  ] as const)('answers insights-%s.default.json for an admin, no-store', async (section, fixture) => {
+    const use = insightDoubles();
+    const response = await read(appWithInsights(use), `/admin/data/insights/${section}?range=30d`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual(fixture.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', expect.anything());
+    expect(use[section]).toHaveBeenCalledWith('30d', expect.anything());
+  });
+
+  it('answers the quiet fixtures over 7 days', async () => {
+    const use = insightDoubles();
+    const app = appWithInsights(use);
+
+    use.community.mockResolvedValueOnce(community(fixtures.dataInsightsCommunityEmpty.body.community));
+    use.journey.mockResolvedValueOnce(journey(fixtures.dataInsightsJourneyHidden.body.journey));
+    use.diaries.mockResolvedValueOnce(diaries(fixtures.dataInsightsDiariesEmpty.body.diaries));
+    use.academy.mockResolvedValueOnce(academy(fixtures.dataInsightsAcademyEmpty.body.academy));
+    use.moderation.mockResolvedValueOnce(moderation(fixtures.dataInsightsModerationEmpty.body.moderation));
+
+    for (const [section, fixture] of [
+      ['community', fixtures.dataInsightsCommunityEmpty],
+      ['journey', fixtures.dataInsightsJourneyHidden],
+      ['diaries', fixtures.dataInsightsDiariesEmpty],
+      ['academy', fixtures.dataInsightsAcademyEmpty],
+      ['moderation', fixtures.dataInsightsModerationEmpty],
+    ] as const) {
+      expect((await read(app, `/admin/data/insights/${section}?range=7d`)).body).toEqual(fixture.body);
+    }
+  });
+
+  it('serves the five sections', () => {
+    expect(INSIGHT_SECTIONS).toEqual(['community', 'journey', 'diaries', 'academy', 'moderation']);
+  });
+
+  it('refuses a period off the list, and a refused gate before the query', async () => {
+    const use = insightDoubles();
+    const app = appWithInsights(use);
+
+    expectErrorFixture(await read(app, '/admin/data/insights/community?range=24h'), fixtures.dataInvalidInput);
+    expectErrorFixture(await read(app, '/admin/data/insights/community?range=7d&env=prod'), fixtures.dataInvalidInput);
+    use.admit.mockResolvedValueOnce({ kind: 'forbidden' });
+    expectErrorFixture(await read(app, '/admin/data/insights/community?range=bad'), fixtures.dataForbidden);
+    expect(use.community).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable.json when the database fails', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const use = insightDoubles();
+
+    use.diaries.mockRejectedValueOnce(new Error('down'));
+    expectErrorFixture(await read(appWithInsights(use), '/admin/data/insights/diaries?range=90d'), fixtures.dataUnavailable);
+    error.mockRestore();
+  });
+
+  it('answers unavailable.json for the tab that is not composed, and serves the other', async () => {
+    const health = doubles();
+    const withoutInsights = appWithInsights(null, health);
+
+    expectErrorFixture(await read(withoutInsights, '/admin/data/insights/community?range=7d'), fixtures.dataUnavailable);
+    expect((await read(withoutInsights, '/admin/data/health/usage')).status).toBe(200);
+
+    const withoutHealth = appWithInsights(insightDoubles());
+
+    expectErrorFixture(await read(withoutHealth, '/admin/data/health/usage'), fixtures.dataUnavailable);
+    expect((await read(withoutHealth, '/admin/data/insights/academy?range=7d')).status).toBe(200);
   });
 });

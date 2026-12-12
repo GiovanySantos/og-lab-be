@@ -36,12 +36,20 @@ export type WorkerBindings = {
   readonly JOIN_LIMITER: ObjectNamespace<DurableObjectId, JoinLimiterRpc>;
   /** The request metrics dataset, `oglab_requests`; absent, nothing is written. */
   readonly METRICS?: AnalyticsEngineDataset;
+  /** The browser errors dataset, `oglab_client_errors`; absent, nothing is written. */
+  readonly CLIENT_ERRORS?: AnalyticsEngineDataset;
+  /** The deployed version's id, so a «Dados» error names the deploy it came from. */
+  readonly CF_VERSION_METADATA?: VersionMetadata;
   readonly [variable: string]:
     | string
     | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc>
     | AnalyticsEngineDataset
+    | VersionMetadata
     | undefined;
 };
+
+/** The `version_metadata` binding: the id of the Worker version that runs. */
+export type VersionMetadata = { readonly id: string };
 
 /**
  * The process environment the composition reads on Workers: the Worker's

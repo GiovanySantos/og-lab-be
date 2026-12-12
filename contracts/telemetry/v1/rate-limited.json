@@ -1,0 +1,11 @@
+{
+  "endpoint": "POST /telemetry/client-errors",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many reports for this account."
+  }
+}

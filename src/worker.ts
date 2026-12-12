@@ -1,7 +1,7 @@
 import { httpServerHandler } from 'cloudflare:node';
 import { env, waitUntil } from 'cloudflare:workers';
 import blocklistText from '../data/password-blocklist.txt';
-import { writeRequestMetric } from './clients/analytics-engine.js';
+import { writeClientError, writeRequestMetric } from './clients/analytics-engine.js';
 import { durableObjectLimiters } from './clients/durable-object-limiters.js';
 import { systemClock } from './clients/system-clock.js';
 import { composeApplication } from './composition.js';
@@ -35,10 +35,21 @@ composeApplication(processEnvironmentOf(env), {
   // An object, not a string: Workers Logs indexes its fields; and one
   // Analytics Engine data point (docs/monitoring.md).
   recordRequest: (record) => {
-    console.info({ type: 'request', ...record });
+    const version: string = env.CF_VERSION_METADATA?.id ?? '';
+
+    console.info({ type: 'request', ...record, version });
 
     if (env.METRICS !== undefined) {
-      writeRequestMetric(env.METRICS, record);
+      writeRequestMetric(env.METRICS, record, version);
+    }
+  },
+  // A member's browser error (telemetry v1): logged as an object, and one
+  // data point when the dataset is bound.
+  recordClientError: (environment, report) => {
+    console.info({ type: 'client-error', env: environment, ...report });
+
+    if (env.CLIENT_ERRORS !== undefined) {
+      writeClientError(env.CLIENT_ERRORS, environment, report);
     }
   },
 }).listen(WORKER_PORT);

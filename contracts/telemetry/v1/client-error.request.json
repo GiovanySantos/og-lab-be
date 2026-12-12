@@ -1,0 +1,12 @@
+{
+  "endpoint": "POST /telemetry/client-errors",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "kind": "error",
+    "errorClass": "TypeError",
+    "frames": "renderFeed@index-B3k9x2.js:1 < DiaryFeed@index-B3k9x2.js:1",
+    "page": "/diarios/:id"
+  }
+}

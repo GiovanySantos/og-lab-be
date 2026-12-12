@@ -25,7 +25,14 @@
   },
   // One data point per request (docs/monitoring.md, «Metrics store»); the
   // dataset is created on the first write. Workers Free: 100,000 written a day.
-  "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "oglab_requests" }],
+  // Browser errors members report (telemetry v1), at most 20 per minute per account.
+  "analytics_engine_datasets": [
+    { "binding": "METRICS", "dataset": "oglab_requests" },
+    { "binding": "CLIENT_ERRORS", "dataset": "oglab_client_errors" }
+  ],
+  // The running version's id, written with each request's metrics so a
+  // «Dados» error names its deploy (docs/monitoring.md).
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // SQLite-backed classes, the only kind the free plan allows.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] }],
   // Console logs only (security audit L-4). An invocation log records the full

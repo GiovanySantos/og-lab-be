@@ -88,9 +88,7 @@ export function createAcademyRouter(dependencies: AcademyRouteDependencies): Rou
         })),
       });
     } catch (error) {
-      const name: string = error instanceof Error ? error.constructor.name : 'NonError';
-
-      recordFailure(response, name);
+      const name: string = recordFailure(response, error instanceof Error ? error : null);
       console.error(`[live] list failed: ${name}`);
       response.status(503).json(LIVE_CLASSES_UNAVAILABLE_BODY);
     } finally {
