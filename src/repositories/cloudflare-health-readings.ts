@@ -2,6 +2,7 @@ import { asArray, asObject, type JsonObject, type JsonValue } from '../clients/j
 import {
   RANGE_MINUTES,
   type AvailabilityBucket,
+  type ClientErrorGroup,
   type DailyUsage,
   type ErrorGroup,
   type ErrorOccurrence,
@@ -112,6 +113,18 @@ export function errorQueries(environment: HealthEnvironment, range: HealthRange)
       `blob7 AS request_id, blob8 AS version FROM ${REQUESTS_DATASET} ${where} ` +
       `ORDER BY timestamp DESC LIMIT ${String(RECENT_ERROR_LIMIT)}`,
   };
+}
+
+export const CLIENT_ERRORS_DATASET = 'oglab_client_errors';
+
+/** The browser errors of one environment, grouped by kind, class, frames and page. */
+export function clientErrorsQuery(environment: HealthEnvironment, range: HealthRange): string {
+  return (
+    `SELECT blob3 AS kind, blob4 AS error_class, blob5 AS frames, blob2 AS page, ` +
+    `sum(_sample_interval) AS occurrences, max(timestamp) AS last_seen FROM ${CLIENT_ERRORS_DATASET} ` +
+    `WHERE blob1 = '${environment}' AND ${sinceClause(RANGE_MINUTES[range].total)} ` +
+    `GROUP BY kind, error_class, frames, page ORDER BY occurrences DESC LIMIT ${String(ERROR_GROUP_LIMIT)}`
+  );
 }
 
 export function availabilityQueries(range: HealthRange): { buckets: string; lastDown: string } {
@@ -277,6 +290,25 @@ export class CloudflareHealthReadings implements HealthReadings {
         }),
       ),
     };
+  }
+
+  public async clientErrors(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    deadline: Deadline,
+  ): Promise<readonly ClientErrorGroup[]> {
+    const rows: readonly JsonObject[] = await this.rows(clientErrorsQuery(environment, range), deadline);
+
+    return rows.map(
+      (row): ClientErrorGroup => ({
+        kind: text(row, 'kind'),
+        errorClass: text(row, 'error_class'),
+        frames: text(row, 'frames'),
+        page: text(row, 'page'),
+        count: count(row, 'occurrences'),
+        lastSeenAt: instant(row, 'last_seen'),
+      }),
+    );
   }
 
   public async availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]> {

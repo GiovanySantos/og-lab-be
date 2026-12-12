@@ -34,8 +34,10 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            ├─ POST /session/password-recovery ─▶ Turnstile siteverify
                                            │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
-                                           └─ Durable Objects RateLimiterObject, JoinLimiterObject
-                                              (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+                                           ├─ Durable Objects RateLimiterObject, JoinLimiterObject
+                                           │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+                                           └─ Analytics Engine datasets oglab_requests (METRICS)
+                                              and oglab_client_errors (CLIENT_ERRORS)
 
 Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)

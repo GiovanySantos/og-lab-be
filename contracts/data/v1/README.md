@@ -15,6 +15,7 @@ Every route is a `GET` with no body and needs `Authorization: Bearer <access tok
 | `GET /admin/data/health/summary` | `env` (`prod`, `beta`), `range` (`1h`, `24h`, `7d`, `30d`) | `summary.default.json`, `summary.empty.json` |
 | `GET /admin/data/health/routes` | `env`, `range` | `routes.default.json`, `routes.empty.json` |
 | `GET /admin/data/health/errors` | `env`, `range` | `errors.default.json`, `errors.empty.json` |
+| `GET /admin/data/health/client-errors` | `env`, `range` | `client-errors.default.json`, `client-errors.empty.json` |
 | `GET /admin/data/health/availability` | `range` | `availability.default.json`, `availability.empty.json` |
 | `GET /admin/data/health/usage` | none | `usage.default.json` |
 
@@ -28,6 +29,7 @@ Errors: auth v1's `unauthorized.json` (401) and `password-change-required.json` 
 - **`latencyMs`**: `p50`, `p95` and `p99` in whole milliseconds, from the first middleware to the response's end; all `null` when the range had no request.
 - **`routes.items`**: one per method and route template, most requests first, at most 100. A route is a template (`/diaries/:id/messages`), a folder group (`/admin/*`) or `unmatched`, never a raw path.
 - **`errors`**: the answers with status 500 or more. `groups` puts together those of one `errorClass`, `frames`, `method` and `route`, most first, at most 50, with their `count` and `lastSeenAt`; `recent` lists the 20 newest, each with its `status`, `requestId` (the backend's `x-request-id`, Cloudflare's ray id or a UUID, which finds the request's line in Workers Logs) and `version` (the Worker version that answered). `errorClass` is the failure's class name and `frames` where it was thrown in the backend's own code (at most 5 frames, `function@file:line`, innermost first, joined by ` < `); both are empty for a 5xx answered without a failure, such as a dependency's refusal. No message, path or stack beyond those frames is ever sent.
+- **`clientErrors.groups`**: the errors members' browsers reported (`contracts/telemetry/v1/`), grouped by `kind` (`error` or `rejection`), `errorClass`, `frames` (the app bundle's own positions, or empty) and `page` (a route template), most first, at most 50, with their `count` and `lastSeenAt`.
 - **`availability.targets`**: one per probe target that ran in the range (`api-health`, `site-prod`, `site-beta`). `up` of `probes` answered 2xx within 10 s; `lastDownAt` is the newest failed probe in the range, or `null`.
 - **`usage`**: today, from `dayStart` (00:00 UTC, when the free plan's allowances reset) to `generatedAt`; `resetsAt` is the next reset. `workerRequests.used` sums every Worker of the account; `scripts` splits it by Worker with their errors, most requests first. `failures` counts invocations that ended before the app could answer (`exceededResources`, mostly CPU; `scriptThrewException`; `internalError`). `analyticsEngineWrites.used` counts the data points written today to `oglab_requests` and `oglab_probes`. Each `limit` is the Workers Free daily allowance.
 

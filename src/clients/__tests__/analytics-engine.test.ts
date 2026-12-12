@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../../app.js';
-import { statusClassOf, writeRequestMetric, type AnalyticsEngineDataset } from '../analytics-engine.js';
+import { statusClassOf, writeClientError, writeRequestMetric, type AnalyticsEngineDataset } from '../analytics-engine.js';
 
 type DataPoint = Parameters<AnalyticsEngineDataset['writeDataPoint']>[0];
 
@@ -48,6 +48,19 @@ describe('writeRequestMetric', () => {
         blobs: ['beta', '/session', 'POST', '5xx', 'DeadlineExceededError', 'login@worker.js:120 < handle@worker.js:88', 'b', 'v-9'],
         doubles: [503, 15_000],
       },
+    ]);
+  });
+});
+
+describe('writeClientError', () => {
+  it('writes a browser error as one data point', () => {
+    const points: DataPoint[] = [];
+    const dataset: AnalyticsEngineDataset = { writeDataPoint: (point) => points.push(point) };
+
+    writeClientError(dataset, 'prod', { kind: 'rejection', errorClass: 'NonError', frames: 'a@index.js:1', page: '/diarios/:id' });
+
+    expect(points).toEqual([
+      { indexes: ['prod'], blobs: ['prod', '/diarios/:id', 'rejection', 'NonError', 'a@index.js:1'], doubles: [1] },
     ]);
   });
 });

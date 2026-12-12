@@ -36,6 +36,7 @@ function readings(): FakeReadings {
     ),
     routes: jest.fn(() => Promise.resolve([])),
     errors: jest.fn(() => Promise.resolve({ groups: [], recent: [] })),
+    clientErrors: jest.fn(() => Promise.resolve([])),
     availability: jest.fn(() => Promise.resolve([])),
     usage: jest.fn(() => Promise.resolve(USAGE)),
   };
@@ -98,6 +99,8 @@ describe('HealthService', () => {
     expect(source.routes).toHaveBeenCalledWith('beta', '7d', deadline);
     await expect(service.errors('prod', '1h', deadline)).resolves.toEqual({ groups: [], recent: [] });
     expect(source.errors).toHaveBeenCalledWith('prod', '1h', deadline);
+    await expect(service.clientErrors('beta', '30d', deadline)).resolves.toEqual([]);
+    expect(source.clientErrors).toHaveBeenCalledWith('beta', '30d', deadline);
     expect(source.availability).toHaveBeenCalledWith('30d', deadline);
     expect(source.usage).toHaveBeenCalledWith(new Date('2026-12-12T00:00:00.000Z'), now, deadline);
   });

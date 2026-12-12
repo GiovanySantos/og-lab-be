@@ -7,6 +7,7 @@ import {
   REQUESTS_DATASET,
   USAGE_QUERY,
   availabilityQueries,
+  clientErrorsQuery,
   errorQueries,
   readInstant,
   readNumber,
@@ -252,6 +253,28 @@ describe('CloudflareHealthReadings', () => {
         },
       ],
     });
+  });
+
+  it('groups the browser errors by kind, class, frames and page', async () => {
+    expect(clientErrorsQuery('beta', '1h')).toBe(
+      'SELECT blob3 AS kind, blob4 AS error_class, blob5 AS frames, blob2 AS page, ' +
+        'sum(_sample_interval) AS occurrences, max(timestamp) AS last_seen FROM oglab_client_errors ' +
+        "WHERE blob1 = 'beta' AND timestamp > NOW() - INTERVAL '60' MINUTE " +
+        'GROUP BY kind, error_class, frames, page ORDER BY occurrences DESC LIMIT 50',
+    );
+
+    const source = api([
+      [
+        'FROM oglab_client_errors',
+        table([
+          { kind: 'error', error_class: 'TypeError', frames: '', page: '/', occurrences: 2, last_seen: '2026-12-12 08:15:00' },
+        ]),
+      ],
+    ]);
+
+    await expect(readingsOver(source).clientErrors('beta', '1h', fixedDeadline())).resolves.toEqual([
+      { kind: 'error', errorClass: 'TypeError', frames: '', page: '/', count: 2, lastSeenAt: '2026-12-12T08:15:00.000Z' },
+    ]);
   });
 
   it('reads the availability per target, with its newest failure', async () => {

@@ -94,6 +94,16 @@ export type HealthErrors = {
   readonly recent: readonly ErrorOccurrence[];
 };
 
+/** The browser errors of one kind, class, place and page over the period (telemetry v1). */
+export type ClientErrorGroup = {
+  readonly kind: string;
+  readonly errorClass: string;
+  readonly frames: string;
+  readonly page: string;
+  readonly count: number;
+  readonly lastSeenAt: string;
+};
+
 export type AvailabilityBucket = {
   readonly start: string;
   readonly probes: number;
@@ -137,6 +147,8 @@ export interface HealthReadings {
   routes(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<readonly RouteHealth[]>;
   /** The 5xx answers, grouped by failure and place, and the newest ones. */
   errors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthErrors>;
+  /** The errors members' browsers reported, grouped. */
+  clientErrors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<readonly ClientErrorGroup[]>;
   availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]>;
   /** Today's usage, from 00:00 UTC (when the free plan's allowances reset) to `now`. */
   usage(dayStart: Date, now: Date, deadline: Deadline): Promise<DailyUsage>;
@@ -186,6 +198,14 @@ export class HealthService {
 
   public errors(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthErrors> {
     return this.dependencies.readings.errors(environment, range, deadline);
+  }
+
+  public clientErrors(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    deadline: Deadline,
+  ): Promise<readonly ClientErrorGroup[]> {
+    return this.dependencies.readings.clientErrors(environment, range, deadline);
   }
 
   public availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]> {

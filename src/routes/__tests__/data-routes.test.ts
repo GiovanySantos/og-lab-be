@@ -5,6 +5,7 @@ import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { AdminGate } from '../../domain/accounts.js';
 import type {
+  ClientErrorGroup,
   DailyUsage,
   HealthErrors,
   HealthSummary,
@@ -77,6 +78,9 @@ function doubles() {
       Promise.resolve(routes()),
     ),
     errors: jest.fn<Promise<HealthErrors>, Parameters<HealthUseCases['errors']>>(() => Promise.resolve(errors())),
+    clientErrors: jest.fn<Promise<readonly ClientErrorGroup[]>, Parameters<HealthUseCases['clientErrors']>>(() =>
+      Promise.resolve(fixtures.dataClientErrorsDefault.body.clientErrors.groups),
+    ),
     availability: jest.fn<Promise<readonly TargetAvailability[]>, Parameters<HealthUseCases['availability']>>(() =>
       Promise.resolve(availability()),
     ),
@@ -197,6 +201,20 @@ describe('the data routes (data v1)', () => {
 
     expect(empty.body).toEqual(fixtures.dataErrorsEmpty.body);
     expect((await read(app, '/admin/data/health/errors?range=1h')).status).toBe(400);
+  });
+
+  it('answers client-errors.default.json and client-errors.empty.json', async () => {
+    const full = await read(app, '/admin/data/health/client-errors?env=prod&range=24h');
+
+    expect(full.status).toBe(200);
+    expect(full.body).toEqual(fixtures.dataClientErrorsDefault.body);
+    expect(use.clientErrors).toHaveBeenCalledWith('prod', '24h', expect.anything());
+
+    use.clientErrors.mockResolvedValue([]);
+
+    const empty = await read(app, '/admin/data/health/client-errors?env=beta&range=1h');
+
+    expect(empty.body).toEqual(fixtures.dataClientErrorsEmpty.body);
   });
 
   it('answers availability.default.json and availability.empty.json, in buckets of at least 5 minutes', async () => {

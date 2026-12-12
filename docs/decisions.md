@@ -283,3 +283,12 @@ Decided by: owner (approved the plan's decision 1, «stack of our own code in lo
 - **`GET /admin/data/health/errors`** (data v1) serves them, with the same staff gate, read limit and no server cache as the other data routes.
 - Browser errors come in the next pull request of this phase.
 
+## 2026-12-12: «Dados», phase 2: browser errors
+
+Decided by: owner (approved the plan's decision 2, «browser error capture»), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) («Browser errors») and `contracts/telemetry/v1/`.
+
+- **`POST /telemetry/client-errors`** takes one error a signed-in member's browser met: its kind (`error` or `rejection`), class name, the app bundle's own frames and the page's route template, each in a fixed shape. No message, URL, query string, user agent or typed text: a field off its shape refuses the whole report. Members only (write guard, member gate), 20 per minute per account.
+- **Storage.** A new Analytics Engine dataset, `oglab_client_errors` (`CLIENT_ERRORS` binding), on the free plan's daily writes; the app sends at most 5 reports per page load and never the same twice.
+- **Read.** `GET /admin/data/health/client-errors` (data v1) groups them for «Saúde» › «Erros».
+- **No third party.** The reports go to og-lab-be alone, as the 2026-12-08 monitoring rule asks; web vitals are not collected.
+

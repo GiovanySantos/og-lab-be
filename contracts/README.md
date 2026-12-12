@@ -65,6 +65,11 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   checks the catalogue and the seeded rules against these fixtures. Every
   file of `access/v1/` matches `2f8591a` byte for byte (`cmp`).
 
+- `data/v1/` (the «Dados» routes) and `telemetry/v1/` (the browser error
+  reports): written here and in og-lab-fe in paired pull requests
+  (og-lab-be #34, #35 and the browser errors pull request; og-lab-fe #46,
+  #47 and its pair), byte for byte the same in both (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 
