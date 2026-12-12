@@ -190,7 +190,8 @@ select lives_ok(
   'publishing a published course again is accepted'
 );
 select is(
-  (select count(*)::integer from public.access_audit_log where action = 'course_published'),
+  (select count(*)::integer from public.access_audit_log
+    where action = 'course_published' and details ->> 'courseId' = pg_temp.id('A')::text),
   1,
   'and writes no second audit row'
 );

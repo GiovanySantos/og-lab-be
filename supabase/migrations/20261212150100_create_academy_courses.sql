@@ -134,11 +134,14 @@ begin
 end;
 $$;
 
--- The lesson of a published course, or OGA02 (not-found).
+-- The lesson of a published course, or OGA02 (not-found). Every caller writes
+-- the member's progress in it, so the row is held until they commit: a lesson
+-- deleted or given another video at that moment is seen as it ends up, never
+-- as a foreign key's failure or progress in the old video.
 create function public.academy_find_published_lesson(p_lesson uuid)
 returns public.academy_lessons
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -149,7 +152,8 @@ begin
   from public.academy_lessons l
   join public.academy_courses c on c.id = l.course_id
   where l.id = p_lesson
-    and c.status = 'published';
+    and c.status = 'published'
+  for share of l;
 
   if not found then
     raise exception 'no such lesson'

@@ -193,7 +193,7 @@ insert into expected_functions values
   ('public.insights_activity(integer)', true, 's'),
   ('public.insights_retention(integer)', true, 's'),
   ('public.academy_require_view(uuid)', false, 's'),
-  ('public.academy_find_published_lesson(uuid)', false, 's'),
+  ('public.academy_find_published_lesson(uuid)', false, 'v'),
   ('public.academy_course_summary_json(public.academy_courses,uuid)', false, 's'),
   ('public.academy_continue_json(uuid)', false, 's'),
   ('public.academy_cover_json(uuid)', false, 's'),
