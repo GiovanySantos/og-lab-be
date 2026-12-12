@@ -4,6 +4,7 @@ import {
   isDiaryId,
   parseDiaryTitle,
   parseDuration,
+  parseFeedVersion,
   parseInstant,
   parseMessageText,
   parseQuery,
@@ -19,6 +20,7 @@ import {
   type DiaryScope,
   type DiaryService,
   type DiarySettings,
+  type FeedChanges,
   type Message,
   type Page,
   type PublicDiary,
@@ -62,6 +64,7 @@ export type DiaryUseCases = Pick<
   | 'setPin'
   | 'markRead'
   | 'messages'
+  | 'changes'
   | 'postMessage'
   | 'editMessage'
   | 'deleteMessage'
@@ -73,7 +76,7 @@ export type DiaryUseCases = Pick<
 >;
 
 /** The public use cases the routes call. */
-export type PublicDiaryUseCases = Pick<PublicDiaryService, 'admit' | 'list' | 'get' | 'messages'>;
+export type PublicDiaryUseCases = Pick<PublicDiaryService, 'admit' | 'list' | 'get' | 'messages' | 'changes'>;
 
 export type DiaryRouteDependencies = {
   readonly clock: Clock;
@@ -305,6 +308,22 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
   );
 
   router.get(
+    '/diaries/public/:id/changes',
+    publicRoute(['since'], async (request, query, response, deadline) => {
+      const id: string = String(request.params['id']);
+      const since: string | null | undefined = sinceOf(query['since']);
+      const changes: FeedChanges<PublicMessage> | null =
+        isDiaryId(id) && since !== undefined ? await publicDiaries.changes(id, since, deadline) : null;
+
+      return changes === null
+        ? null
+        : () => {
+            response.status(200).json(changesBody(changes, publicMessageBody));
+          };
+    }),
+  );
+
+  router.get(
     '/diaries/:id',
     route('read', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
@@ -408,6 +427,24 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
       return () => {
         answer(response, result, 200, (page) => ({ messages: page.items.map(messageBody), nextBefore: page.next }));
+      };
+    }),
+  );
+
+  router.get(
+    '/diaries/:id/changes',
+    route('read', ['since'], async (member, request, query, response, deadline) => {
+      const id: string | null = idParam(request, 'id');
+      const since: string | null | undefined = sinceOf(query['since']);
+
+      if (id === null || since === undefined || !noBody(request.body)) {
+        return null;
+      }
+
+      const result = await diaries.changes(member, id, since, deadline);
+
+      return () => {
+        answer(response, result, 200, (changes) => changesBody(changes, messageBody));
       };
     }),
   );
@@ -601,6 +638,11 @@ function cursorOf(value: string | undefined): Cursor | null | undefined {
   return value === undefined ? null : (decodeCursor(value) ?? undefined);
 }
 
+/** No `since` (`null`), a `feedVersion`, or `undefined` for anything else. */
+function sinceOf(value: string | undefined): string | null | undefined {
+  return value === undefined ? null : (parseFeedVersion(value) ?? undefined);
+}
+
 /** A body-less route takes no body, or an empty object. */
 function noBody(body: BodyValue): boolean {
   return body === undefined || exactObject(body, []) !== null;
@@ -725,6 +767,15 @@ function messageBody(message: Message): object {
     canEdit: message.canEdit,
     canDelete: message.canDelete,
     canReport: message.canReport,
+  };
+}
+
+function changesBody<T>(changes: FeedChanges<T>, body: (message: T) => object): object {
+  return {
+    feedVersion: changes.feedVersion,
+    reset: changes.reset,
+    messages: changes.messages.map(body),
+    deletedIds: changes.deletedIds,
   };
 }
 

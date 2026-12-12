@@ -282,18 +282,34 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   `access_audit_log` row.
 - Public, with no token: `GET /diaries/public`, `GET /diaries/public/{id}`
   and `GET /diaries/public/{id}/messages`, read-only and showing authors by
-  `@apelido` alone. A private, unknown or malformed id, a body, a known
+  `@apelido` alone, and `GET /diaries/public/{id}/changes`. A private,
+  unknown or malformed id, a body, a known
   crawler's `User-Agent` and any refused input answer the same 404. No
   cookie and no CORS header are sent; 60 requests per minute per address,
   then 429 with `Retry-After`.
+- Feed changes (2026-12-12, reading 15): `GET /diaries/{id}/changes?since=`
+  and its public twin answer `{feedVersion, reset, messages, deletedIds}`:
+  the messages posted or edited and the ids deleted after the opaque
+  `feedVersion` the app holds (with no `since`, the version alone). Past 100
+  changes, or a `since` older than the 30 days of deletions kept, the answer
+  is `reset: true` and the app reads the feed again. `since` is 1 to 18
+  digits with no leading zero; anything else answers `invalid-input.json`
+  (the public route's 404). The member route counts as a read and decides
+  `view` again on every call. Triggers on `diary_messages` stamp each post
+  and edit with the diary's next version (`diary_feed_heads`, one row per
+  diary, locked last) and log each deletion in `diary_feed_deletions`
+  (`20261212120000`). og-lab-fe asks only while the page is visible, every 5
+  to 60 s depending on how recently the feed changed.
 - Every response under `/diaries` carries `Cache-Control: no-store` and
   `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
 - Limits per account: 120 reads and 60 writes per minute, plus 10 new diaries
   per hour, 30 messages per minute and 30 reports per hour.
 - The tables are `diaries`, `diary_strains`, `diary_messages`, `diary_pins`,
   `diary_reads`, `diary_reports` and `diary_report_resolutions`
-  (`20261211120100`), with row level security on and no grant beyond the
-  service role's `select`; every write goes through a `diary_*` function.
+  (`20261211120100`), plus `diary_feed_heads` and `diary_feed_deletions`
+  (`20261212120000`), with row level security on and no grant beyond the
+  service role's `select`; every write goes through a `diary_*` function or
+  its triggers.
 
 ### Dados (data v1)
 

@@ -8,6 +8,7 @@ import {
   encodeCursor,
   type Diary,
   type DiaryResult,
+  type FeedChanges,
   type Message,
   type Page,
   type PublicDiary,
@@ -88,6 +89,13 @@ function reportOf(fixture: FixtureReport): ReportEntry {
   };
 }
 
+function changesOf<T>(
+  body: { feedVersion: string; reset: boolean; deletedIds: readonly string[] },
+  messages: readonly T[],
+): FeedChanges<T> {
+  return { feedVersion: body.feedVersion, reset: body.reset, messages, deletedIds: body.deletedIds };
+}
+
 function done<T>(value: T): Promise<DiaryResult<T>> {
   return Promise.resolve({ kind: 'done', value });
 }
@@ -119,6 +127,14 @@ function memberDoubles() {
     markRead: jest.fn<ReturnType<DiaryUseCases['markRead']>, Parameters<DiaryUseCases['markRead']>>(() => done(null)),
     messages: jest.fn<ReturnType<DiaryUseCases['messages']>, Parameters<DiaryUseCases['messages']>>(() =>
       done<Page<Message>>({ items: fixtures.diariesMessagesDefault.body.messages.map(messageOf), next: null }),
+    ),
+    changes: jest.fn<ReturnType<DiaryUseCases['changes']>, Parameters<DiaryUseCases['changes']>>(() =>
+      done(
+        changesOf(
+          fixtures.diariesChangesDefault.body,
+          fixtures.diariesChangesDefault.body.messages.map(messageOf),
+        ),
+      ),
     ),
     postMessage: jest.fn<ReturnType<DiaryUseCases['postMessage']>, Parameters<DiaryUseCases['postMessage']>>(() =>
       done(messageOf(fixtures.diariesMessageCreated.body.message)),
@@ -162,6 +178,14 @@ function publicDoubles() {
         items: fixtures.diariesPublicMessagesDefault.body.messages.map(publicMessageOf),
         next: null,
       }),
+    ),
+    changes: jest.fn<ReturnType<PublicDiaryUseCases['changes']>, Parameters<PublicDiaryUseCases['changes']>>(() =>
+      Promise.resolve<FeedChanges<PublicMessage> | null>(
+        changesOf(
+          fixtures.diariesPublicChangesDefault.body,
+          fixtures.diariesPublicChangesDefault.body.messages.map(publicMessageOf),
+        ),
+      ),
     ),
   };
 }
@@ -473,6 +497,52 @@ describe('the diary routes (diaries v1)', () => {
       );
     });
 
+    it('GET /diaries/{id}/changes answers changes.default.json, with the version alone when since is absent', async () => {
+      expectSuccess(await read(app, `/diaries/${ID}/changes?since=41`), fixtures.diariesChangesDefault);
+      expect(members.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+      expect(members.changes).toHaveBeenCalledWith(STUDENT, ID, '41', expect.anything());
+
+      await read(app, `/diaries/${ID}/changes`);
+      expect(members.changes).toHaveBeenLastCalledWith(STUDENT, ID, null, expect.anything());
+    });
+
+    it.each([
+      ['changes.none.json', fixtures.diariesChangesNone],
+      ['changes.reset.json', fixtures.diariesChangesReset],
+    ])('GET /diaries/{id}/changes answers %s', async (_name, fixture) => {
+      members.changes.mockImplementation(() =>
+        done(changesOf(fixture.body, fixture.body.messages.map(messageOf))),
+      );
+
+      expectSuccess(await read(app, `/diaries/${ID}/changes?since=42`), fixture);
+    });
+
+    it.each([
+      `/diaries/${ID}/changes?since=x`,
+      `/diaries/${ID}/changes?since=042`,
+      `/diaries/${ID}/changes?since=${'9'.repeat(19)}`,
+      `/diaries/${ID}/changes?since=-1`,
+      `/diaries/${ID}/changes?before=${CURSOR}`,
+      '/diaries/x/changes',
+    ])('GET %s answers invalid-input.json before any store call', async (path) => {
+      expectErrorFixture(await read(app, path), fixtures.diariesInvalidInput);
+      expect(members.changes).not.toHaveBeenCalled();
+    });
+
+    it('GET /diaries/{id}/changes refuses a body', async () => {
+      expectErrorFixture(
+        await read(app, `/diaries/${ID}/changes`).set('Content-Type', 'application/json').send({ a: 1 }),
+        fixtures.diariesInvalidInput,
+      );
+      expect(members.changes).not.toHaveBeenCalled();
+    });
+
+    it('GET /diaries/{id}/changes answers not-found.json for a diary the member cannot read', async () => {
+      members.changes.mockResolvedValue({ kind: 'refused', refusal: 'not-found' });
+
+      expectErrorFixture(await read(app, `/diaries/${ID}/changes?since=41`), fixtures.diariesNotFound);
+    });
+
     it('POST /diaries/{id}/messages answers message.created.json (201), counting the message limit', async () => {
       const response = await write(app, 'post', `/diaries/${ID}/messages`).send({ text: ' Hoje fiz a primeira poda apical. ' });
 
@@ -751,10 +821,20 @@ describe('the diary routes (diaries v1)', () => {
       });
     });
 
+    it('GET /diaries/public/{id}/changes answers public-changes.default.json', async () => {
+      expectSuccess(await visit(app, `/diaries/public/${ID}/changes?since=41`), fixtures.diariesPublicChangesDefault);
+      expect(visitors.changes).toHaveBeenCalledWith(ID, '41', expect.anything());
+
+      await visit(app, `/diaries/public/${ID}/changes`);
+      expect(visitors.changes).toHaveBeenLastCalledWith(ID, null, expect.anything());
+    });
+
     it('answers the same public-not-found.json for a private or unknown diary', async () => {
       visitors.get.mockResolvedValue(null);
       visitors.messages.mockResolvedValue(null);
+      visitors.changes.mockResolvedValue(null);
 
+      expectErrorFixture(await visit(app, `/diaries/public/${ID}/changes`), fixtures.diariesPublicNotFound);
       expectErrorFixture(await visit(app, `/diaries/public/${ID}`), fixtures.diariesPublicNotFound);
       expectErrorFixture(await visit(app, `/diaries/public/${ID}/messages`), fixtures.diariesPublicNotFound);
     });
@@ -764,6 +844,10 @@ describe('the diary routes (diaries v1)', () => {
       `/diaries/public/${ID.toUpperCase()}`,
       '/diaries/public/abc/messages',
       `/diaries/public/${ID}/messages?before=x`,
+      '/diaries/public/abc/changes',
+      `/diaries/public/${ID}/changes?since=042`,
+      `/diaries/public/${ID}/changes?since=x`,
+      `/diaries/public/${ID}/changes?before=${CURSOR}`,
       `/diaries/public/${ID}?x=1`,
       '/diaries/public?scope=mine',
       '/diaries/public?cursor=p20',
@@ -773,6 +857,7 @@ describe('the diary routes (diaries v1)', () => {
       expectErrorFixture(await visit(app, path), fixtures.diariesPublicNotFound);
       expect(visitors.get).not.toHaveBeenCalled();
       expect(visitors.messages).not.toHaveBeenCalled();
+      expect(visitors.changes).not.toHaveBeenCalled();
       expect(visitors.list).not.toHaveBeenCalled();
     });
 
