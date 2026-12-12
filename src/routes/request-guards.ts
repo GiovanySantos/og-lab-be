@@ -86,9 +86,7 @@ export function apiErrorHandler(
       return;
     }
 
-    const name: string = error instanceof Error ? error.constructor.name : 'NonError';
-
-    recordFailure(response, name);
+    const name: string = recordFailure(response, error instanceof Error ? error : null);
     console.error(`${tag} request failed: ${name}`);
     response.status(503).json(bodies.unavailable);
   };

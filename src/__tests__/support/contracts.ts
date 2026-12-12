@@ -9,6 +9,8 @@ import dataAvailabilityEmpty from '../../../contracts/data/v1/availability.empty
 import dataForbidden from '../../../contracts/data/v1/forbidden.json';
 import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
 import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
+import dataErrorsDefault from '../../../contracts/data/v1/errors.default.json';
+import dataErrorsEmpty from '../../../contracts/data/v1/errors.empty.json';
 import dataRoutesDefault from '../../../contracts/data/v1/routes.default.json';
 import dataRoutesEmpty from '../../../contracts/data/v1/routes.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
@@ -248,6 +250,8 @@ export const fixtures = {
   dataForbidden,
   dataInvalidInput,
   dataRateLimited,
+  dataErrorsDefault,
+  dataErrorsEmpty,
   dataRoutesDefault,
   dataRoutesEmpty,
   dataSummaryDefault,

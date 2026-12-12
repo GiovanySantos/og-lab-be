@@ -66,7 +66,8 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   the only way to keep it out. The app's own request lines, below, already
   hold the path alone.
 - Every request yields one structured record (environment, method, route
-  template, status, `duration_ms`, error class; `-` when no environment was
+  template, status, `duration_ms`, error class, the app's own frames of the
+  failure, the request id and, on Workers, the version; `-` when no environment was
   selected, so an unknown header value is never logged), which the Worker logs
   as an object for Workers Logs to index; see [monitoring.md](monitoring.md).
   The session and staff use cases prefix their own lines with the environment
