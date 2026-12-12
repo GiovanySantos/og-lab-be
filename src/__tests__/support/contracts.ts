@@ -39,6 +39,34 @@ import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json'
 import dataSummaryEmpty from '../../../contracts/data/v1/summary.empty.json';
 import dataUnavailable from '../../../contracts/data/v1/unavailable.json';
 import dataUsageDefault from '../../../contracts/data/v1/usage.default.json';
+import academyAdminCourseCreated from '../../../contracts/academy/v1/admin-course.created.json';
+import academyAdminCourseDefault from '../../../contracts/academy/v1/admin-course.default.json';
+import academyAdminCoursesDefault from '../../../contracts/academy/v1/admin-courses.default.json';
+import academyAdminCoursesNotSetUp from '../../../contracts/academy/v1/admin-courses.not-set-up.json';
+import academyCourseEmpty from '../../../contracts/academy/v1/course-empty.json';
+import academyCourseDefault from '../../../contracts/academy/v1/course.default.json';
+import academyCoursesDefault from '../../../contracts/academy/v1/courses.default.json';
+import academyCoursesEmpty from '../../../contracts/academy/v1/courses.empty.json';
+import academyCoursesError from '../../../contracts/academy/v1/courses.error.json';
+import academyCoverInvalid from '../../../contracts/academy/v1/cover-invalid.json';
+import academyCoverDefault from '../../../contracts/academy/v1/cover.default.json';
+import academyForbidden from '../../../contracts/academy/v1/forbidden.json';
+import academyInvalidInput from '../../../contracts/academy/v1/invalid-input.json';
+import academyLastLesson from '../../../contracts/academy/v1/last-lesson.json';
+import academyNoContent from '../../../contracts/academy/v1/no-content.json';
+import academyNotFound from '../../../contracts/academy/v1/not-found.json';
+import academyPlaybackDefault from '../../../contracts/academy/v1/playback.default.json';
+import academyProgressCompleted from '../../../contracts/academy/v1/progress.completed.json';
+import academyProgressDefault from '../../../contracts/academy/v1/progress.default.json';
+import academyRateLimited from '../../../contracts/academy/v1/rate-limited.json';
+import academyStale from '../../../contracts/academy/v1/stale.json';
+import academyVideoCheckDefault from '../../../contracts/academy/v1/video-check.default.json';
+import academyVideoNotPlayable from '../../../contracts/academy/v1/video-not-playable.json';
+import academyVideoNotReady from '../../../contracts/academy/v1/video-not-ready.json';
+import academyVideoNotShared from '../../../contracts/academy/v1/video-not-shared.json';
+import academyVideoPublic from '../../../contracts/academy/v1/video-public.json';
+import academyVideoUnavailable from '../../../contracts/academy/v1/video-unavailable.json';
+import academyVideoPiece from '../../../contracts/academy/v1/video.piece.json';
 import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
@@ -150,7 +178,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a, academy v1's courses as of d108a34; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   telemetryAccepted,
   telemetryClientErrorRequest,
@@ -163,6 +191,34 @@ export const fixtures = {
   accessMeDefault,
   accessRateLimited,
   accessUnavailable,
+  academyAdminCourseCreated,
+  academyAdminCourseDefault,
+  academyAdminCoursesDefault,
+  academyAdminCoursesNotSetUp,
+  academyCourseEmpty,
+  academyCourseDefault,
+  academyCoursesDefault,
+  academyCoursesEmpty,
+  academyCoursesError,
+  academyCoverInvalid,
+  academyCoverDefault,
+  academyForbidden,
+  academyInvalidInput,
+  academyLastLesson,
+  academyNoContent,
+  academyNotFound,
+  academyPlaybackDefault,
+  academyProgressCompleted,
+  academyProgressDefault,
+  academyRateLimited,
+  academyStale,
+  academyVideoCheckDefault,
+  academyVideoNotPlayable,
+  academyVideoNotReady,
+  academyVideoNotShared,
+  academyVideoPublic,
+  academyVideoUnavailable,
+  academyVideoPiece,
   liveClassesDefault,
   liveClassesEmpty,
   liveClassesError,
