@@ -1,0 +1,166 @@
+{
+  "endpoint": "GET /admin/data/insights/activity?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "activity": {
+      "range": "30d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "today": 63,
+      "lastSevenDays": 118,
+      "lastThirtyDays": 161,
+      "perDay": [
+        {
+          "day": "2026-11-13",
+          "members": 41
+        },
+        {
+          "day": "2026-11-14",
+          "members": 38
+        },
+        {
+          "day": "2026-11-15",
+          "members": 44
+        },
+        {
+          "day": "2026-11-16",
+          "members": 39
+        },
+        {
+          "day": "2026-11-17",
+          "members": 52
+        },
+        {
+          "day": "2026-11-18",
+          "members": 47
+        },
+        {
+          "day": "2026-11-19",
+          "members": 35
+        },
+        {
+          "day": "2026-11-20",
+          "members": 40
+        },
+        {
+          "day": "2026-11-21",
+          "members": 43
+        },
+        {
+          "day": "2026-11-22",
+          "members": 46
+        },
+        {
+          "day": "2026-11-23",
+          "members": 49
+        },
+        {
+          "day": "2026-11-24",
+          "members": 51
+        },
+        {
+          "day": "2026-11-25",
+          "members": 38
+        },
+        {
+          "day": "2026-11-26",
+          "members": 36
+        },
+        {
+          "day": "2026-11-27",
+          "members": 45
+        },
+        {
+          "day": "2026-11-28",
+          "members": 48
+        },
+        {
+          "day": "2026-11-29",
+          "members": 50
+        },
+        {
+          "day": "2026-11-30",
+          "members": 53
+        },
+        {
+          "day": "2026-12-01",
+          "members": 41
+        },
+        {
+          "day": "2026-12-02",
+          "members": 39
+        },
+        {
+          "day": "2026-12-03",
+          "members": 47
+        },
+        {
+          "day": "2026-12-04",
+          "members": 52
+        },
+        {
+          "day": "2026-12-05",
+          "members": 55
+        },
+        {
+          "day": "2026-12-06",
+          "members": 49
+        },
+        {
+          "day": "2026-12-07",
+          "members": 44
+        },
+        {
+          "day": "2026-12-08",
+          "members": 46
+        },
+        {
+          "day": "2026-12-09",
+          "members": 58
+        },
+        {
+          "day": "2026-12-10",
+          "members": 61
+        },
+        {
+          "day": "2026-12-11",
+          "members": 57
+        },
+        {
+          "day": "2026-12-12",
+          "members": 63
+        }
+      ],
+      "atRisk": 17,
+      "views": [
+        {
+          "kind": "diary",
+          "views": 2140,
+          "members": 132
+        },
+        {
+          "kind": "live_class",
+          "views": 86,
+          "members": 54
+        },
+        {
+          "kind": "lesson",
+          "views": 0,
+          "members": null
+        },
+        {
+          "kind": "pdf",
+          "views": 0,
+          "members": null
+        },
+        {
+          "kind": "post",
+          "views": 0,
+          "members": null
+        }
+      ]
+    }
+  }
+}

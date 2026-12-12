@@ -28,6 +28,28 @@
           "eligible": 18,
           "joined": 12
         }
+      ],
+      "joinTiming": [
+        {
+          "window": "before",
+          "joins": 9
+        },
+        {
+          "window": "first-5",
+          "joins": 38
+        },
+        {
+          "window": "to-15",
+          "joins": 21
+        },
+        {
+          "window": "to-30",
+          "joins": 11
+        },
+        {
+          "window": "later",
+          "joins": 7
+        }
       ]
     }
   }

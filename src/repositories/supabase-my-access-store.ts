@@ -9,12 +9,16 @@ const CATALOGUE_ID = /^(?=.{1,80}$)[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-
 
 const ACTIONS: ReadonlySet<string> = new Set(ACCESS_ACTIONS);
 
-/** `access_my_access` of `20261208140300`, called under the service role. */
+/**
+ * `access_my_access_today` of `20261212140000`, called under the service
+ * role: it marks today as an active day for the account (the «Dados» plan's
+ * decision 3), then answers what `access_my_access` of `20261208140300` does.
+ */
 export class SupabaseMyAccessStore implements MyAccessStore {
   public constructor(private readonly functions: AccessFunctions) {}
 
   public async readMyAccess(userId: string, deadline: Deadline): Promise<MyAccess> {
-    return myAccessOf(await this.functions.rpc('access_my_access', { p_user: userId }, deadline));
+    return myAccessOf(await this.functions.rpc('access_my_access_today', { p_user: userId }, deadline));
   }
 }
 

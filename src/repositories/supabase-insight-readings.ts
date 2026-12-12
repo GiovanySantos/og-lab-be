@@ -1,7 +1,10 @@
 import { asArray, type JsonObject, type JsonValue } from '../clients/json.js';
+import { CONTENT_KINDS, type ContentKind } from '../domain/content-views.js';
 import {
+  JOIN_WINDOWS,
   JOURNEY_STEPS,
   type AcademyInsights,
+  type ActivityInsights,
   type CommunityInsights,
   type DiaryInsights,
   type InsightReadings,
@@ -9,6 +12,7 @@ import {
   type JourneyStep,
   type ModerationInsights,
   type NamedGroup,
+  type RetentionInsights,
 } from '../domain/insights.js';
 import type { Deadline } from '../domain/time.js';
 import { objectOf, type AccessFunctions } from './supabase-access-store.js';
@@ -18,7 +22,7 @@ import { SupabaseResponseError } from './supabase-rest-port.js';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * The `insights_*` functions of `20261212130000`, called under the service
+ * The `insights_*` functions of `20261212130000` and `20261212140000`, called under the service
  * role. Each answer is read field by field; anything off its shape fails the
  * read, so the route answers 503 rather than a half-read body.
  */
@@ -133,6 +137,9 @@ export class SupabaseInsightReadings implements InsightReadings {
         eligible: item.count('eligible'),
         joined: item.count('joined'),
       })),
+      joinTiming: answer
+        .list('joinTiming')
+        .map((item) => ({ window: oneOf(JOIN_WINDOWS, item.text('window')), joins: item.count('joins') })),
     };
   }
 
@@ -157,6 +164,35 @@ export class SupabaseInsightReadings implements InsightReadings {
     };
   }
 
+  public async activity(days: number, deadline: Deadline): Promise<ActivityInsights> {
+    const answer = new Fields(await this.read('insights_activity', days, deadline));
+
+    return {
+      today: answer.count('today'),
+      lastSevenDays: answer.count('lastSevenDays'),
+      lastThirtyDays: answer.count('lastThirtyDays'),
+      perDay: answer.list('perDay').map((day) => ({ day: day.day('day'), members: day.count('members') })),
+      atRisk: answer.countOrNull('atRisk'),
+      views: answer.list('views').map((item) => ({
+        kind: oneOf<ContentKind>(CONTENT_KINDS, item.text('kind')),
+        views: item.count('views'),
+        members: item.countOrNull('members'),
+      })),
+    };
+  }
+
+  public async retention(days: number, deadline: Deadline): Promise<RetentionInsights> {
+    const answer = new Fields(await this.read('insights_retention', days, deadline));
+
+    return {
+      cohorts: answer.list('cohorts').map((cohort) => ({
+        week: cohort.day('week'),
+        accounts: cohort.countOrNull('accounts'),
+        weeks: cohort.percentages('weeks'),
+      })),
+    };
+  }
+
   private async read(fn: string, days: number, deadline: Deadline): Promise<JsonObject> {
     return objectOf(await this.functions.rpc(fn, { p_days: days }, deadline));
   }
@@ -167,13 +203,18 @@ function namedGroup(group: Fields): NamedGroup {
 }
 
 function journeyStep(id: string): JourneyStep {
-  const step: JourneyStep | undefined = JOURNEY_STEPS.find((known) => known === id);
+  return oneOf<JourneyStep>(JOURNEY_STEPS, id);
+}
 
-  if (step === undefined) {
+/** One of the known values, or the read fails. */
+function oneOf<T extends string>(known: readonly T[], value: string): T {
+  const found: T | undefined = known.find((item) => item === value);
+
+  if (found === undefined) {
     throw new SupabaseResponseError();
   }
 
-  return step;
+  return found;
 }
 
 /** Reads one object's fields; each reader fails the read on a value off its shape. */
@@ -265,6 +306,11 @@ class Fields {
     }
 
     return value;
+  }
+
+  /** A list of whole percentages, 0 to 100. */
+  public percentages(key: string): number[] {
+    return arrayOf(this.value(key)).map((value) => new Fields({ value }).between('value', 0, 100));
   }
 
   /** An object of counts, as its entries. */

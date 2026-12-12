@@ -4,13 +4,17 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { AdminGate } from '../../domain/accounts.js';
+import { CONTENT_KINDS } from '../../domain/content-views.js';
 import {
+  JOIN_WINDOWS,
   JOURNEY_STEPS,
   type AcademyInsights,
+  type ActivityInsights,
   type CommunityInsights,
   type DiaryInsights,
   type JourneyInsights,
   type ModerationInsights,
+  type RetentionInsights,
 } from '../../domain/insights.js';
 import type {
   ClientErrorGroup,
@@ -367,8 +371,42 @@ function diaries(body: DiaryInsights): DiaryInsights {
   };
 }
 
-function academy(body: AcademyInsights): AcademyInsights {
-  return { upcoming: body.upcoming, classes: body.classes };
+function academy(
+  body: Omit<AcademyInsights, 'joinTiming'> & {
+    readonly joinTiming: readonly { readonly window: string; readonly joins: number }[];
+  },
+): AcademyInsights {
+  return {
+    upcoming: body.upcoming,
+    classes: body.classes,
+    joinTiming: body.joinTiming.map((item) => ({
+      window: JOIN_WINDOWS.find((known) => known === item.window) ?? 'before',
+      joins: item.joins,
+    })),
+  };
+}
+
+function activity(
+  body: Omit<ActivityInsights, 'views'> & {
+    readonly views: readonly { readonly kind: string; readonly views: number; readonly members: number | null }[];
+  },
+): ActivityInsights {
+  return {
+    today: body.today,
+    lastSevenDays: body.lastSevenDays,
+    lastThirtyDays: body.lastThirtyDays,
+    perDay: body.perDay,
+    atRisk: body.atRisk,
+    views: body.views.map((item) => ({
+      kind: CONTENT_KINDS.find((known) => known === item.kind) ?? 'diary',
+      views: item.views,
+      members: item.members,
+    })),
+  };
+}
+
+function retention(body: RetentionInsights): RetentionInsights {
+  return { cohorts: body.cohorts };
 }
 
 function moderation(body: ModerationInsights): ModerationInsights {
@@ -405,6 +443,12 @@ function insightDoubles() {
     moderation: jest.fn<Promise<ModerationInsights>, Parameters<InsightUseCases['moderation']>>(() =>
       Promise.resolve(moderation(fixtures.dataInsightsModerationDefault.body.moderation)),
     ),
+    activity: jest.fn<Promise<ActivityInsights>, Parameters<InsightUseCases['activity']>>(() =>
+      Promise.resolve(activity(fixtures.dataInsightsActivityDefault.body.activity)),
+    ),
+    retention: jest.fn<Promise<RetentionInsights>, Parameters<InsightUseCases['retention']>>(() =>
+      Promise.resolve(retention(fixtures.dataInsightsRetentionDefault.body.retention)),
+    ),
   };
 }
 
@@ -421,6 +465,8 @@ describe('the insights routes (data v1)', () => {
     ['diaries', fixtures.dataInsightsDiariesDefault],
     ['academy', fixtures.dataInsightsAcademyDefault],
     ['moderation', fixtures.dataInsightsModerationDefault],
+    ['activity', fixtures.dataInsightsActivityDefault],
+    ['retention', fixtures.dataInsightsRetentionDefault],
   ] as const)('answers insights-%s.default.json for an admin, no-store', async (section, fixture) => {
     const use = insightDoubles();
     const response = await read(appWithInsights(use), `/admin/data/insights/${section}?range=30d`);
@@ -441,6 +487,8 @@ describe('the insights routes (data v1)', () => {
     use.diaries.mockResolvedValueOnce(diaries(fixtures.dataInsightsDiariesEmpty.body.diaries));
     use.academy.mockResolvedValueOnce(academy(fixtures.dataInsightsAcademyEmpty.body.academy));
     use.moderation.mockResolvedValueOnce(moderation(fixtures.dataInsightsModerationEmpty.body.moderation));
+    use.activity.mockResolvedValueOnce(activity(fixtures.dataInsightsActivityEmpty.body.activity));
+    use.retention.mockResolvedValueOnce(retention(fixtures.dataInsightsRetentionEmpty.body.retention));
 
     for (const [section, fixture] of [
       ['community', fixtures.dataInsightsCommunityEmpty],
@@ -448,13 +496,15 @@ describe('the insights routes (data v1)', () => {
       ['diaries', fixtures.dataInsightsDiariesEmpty],
       ['academy', fixtures.dataInsightsAcademyEmpty],
       ['moderation', fixtures.dataInsightsModerationEmpty],
+      ['activity', fixtures.dataInsightsActivityEmpty],
+      ['retention', fixtures.dataInsightsRetentionEmpty],
     ] as const) {
       expect((await read(app, `/admin/data/insights/${section}?range=7d`)).body).toEqual(fixture.body);
     }
   });
 
-  it('serves the five sections', () => {
-    expect(INSIGHT_SECTIONS).toEqual(['community', 'journey', 'diaries', 'academy', 'moderation']);
+  it('serves the seven sections', () => {
+    expect(INSIGHT_SECTIONS).toEqual(['community', 'journey', 'diaries', 'academy', 'moderation', 'activity', 'retention']);
   });
 
   it('refuses a period off the list, and a refused gate before the query', async () => {

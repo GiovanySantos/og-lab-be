@@ -191,7 +191,9 @@ suspended or banned account as a deactivated one, and suspending or banning
 ends every session of the account, the backend's and GoTrue's. Deleting a
 role removes it from every rule, and a rule left allowing no one is removed,
 so its page follows its area again. `GET /access/me` (2026-12-11) answers the signed-in account's own access
-from `access_my_access`: `isAdmin`, its level and plan, and every page it may
+from `access_my_access` (since 2026-12-12 through `access_my_access_today`,
+which first marks the day as active for the account, the date alone, for
+«Dados» › «Insights»): `isAdmin`, its level and plan, and every page it may
 open with the actions it may take there, decided on each request and never
 cached. It is a `signed-in` route: an active account in standing `ok` with no
 pending change (401, or the auth contract's 403), then 120 reads per minute
@@ -323,14 +325,19 @@ and its read limit, read the Analytics Engine datasets `oglab_requests` and
 through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
 «Dados».
 
-«Insights» reads the environment's own database through five more:
-`GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy` and
-`/moderation`, each with `range` `7d`, `30d` or `90d`. Each calls one
-`insights_*` function of `20261212130000` (security definer, executable by the
-service role alone, read-only), which answers aggregates only: rankings name
+«Insights» reads the environment's own database through seven more:
+`GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy`,
+`/moderation`, `/activity` and `/retention`, each with `range` `7d`, `30d` or
+`90d`. Each calls one `insights_*` function of `20261212130000` or
+`20261212140000` (security definer, executable by the service role alone,
+read-only), which answers aggregates only: rankings name
 people by @apelido, a breakdown of people answers `null` for any group of fewer
 than five accounts, and the journey of fewer than five new accounts has no
-steps. They need no Cloudflare setting.
+steps. They need no Cloudflare setting. Active members and retention read
+`member_activity_days`, one row per account per day it opened the app (the
+date alone, written by `GET /access/me`); the views of content read
+`content_views`, one row per account, item and day, written when a diary is
+marked read and when an account joins a live class.
 
 ### Browser errors (telemetry v1)
 

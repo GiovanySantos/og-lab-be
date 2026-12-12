@@ -330,3 +330,14 @@ Decided by: owner (approved the plan's decisions 4, `@apelido` in rankings, and 
 - **Aggregates only.** Counts, shares and rankings; a ranking names people by `@apelido` alone; any breakdown of people into groups (pronoun, level, plan) answers `null` for a group of fewer than five active accounts, and the journey of fewer than five new accounts shows no steps. No message body, e-mail or name leaves the database.
 - **Live reads, no snapshots yet.** This replaces the phase 1 entry's plan of daily snapshots written by `oglab-monitor`. A snapshot saves no Worker request (each read still costs one), and at today's size every function runs over a few thousand rows. Snapshots stay the next step if a read grows slow, as a separate decision.
 - **What waits for phase 4.** Active days, retention, members at risk and the time of each live class join need new signals (`member_activity_days` and join timestamps); the journey's «came back in the second week» comes with them.
+
+
+## 2026-12-12: «Dados», phase 4: active days, content views and retention
+
+Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (how). Recorded in `contracts/data/v1/` («Insights»), [reference.md](reference.md) («Dados») and the migration `20261212140000_create_activity_signals.sql`.
+
+- **Active days.** `member_activity_days` keeps one row per account per day (America/Sao_Paulo) the account opened the app: the date alone, never the hour, the route or what was done. `GET /access/me` now calls `access_my_access_today`, which marks the day and then answers what `access_my_access` answers; the first read of the day writes, the others change nothing. `access_my_access` stays as it was for the Worker version before this one (expand/contract).
+- **Content views.** `content_views (user_id, kind, item_id, day, first_at, last_at, progress)` keeps one row per account, item and day, for the kinds `diary`, `live_class`, `lesson`, `pdf` and `post`: the taxonomy the plan set for features still to come. A diary is recorded when it is marked read (`diary_mark_read`), a live class when the backend lets the account in (`content_view_record`, best effort: a join is never refused because the view could not be written). Milestones only: no clicks, no routes. Deleting an account deletes its rows.
+- **Two more routes.** `GET /admin/data/insights/activity` (active today, in 7 and 30 days, each day of the period, members at risk, views by kind) and `/retention` (each week of entry's share active in its weeks 0 to 8). The journey ends with «came back in the second week» (`returned-week-two`) and the academy adds `joinTiming`, when accounts first came into each class against its start. Groups of fewer than five accounts read `null` as before.
+- **The numbers start now.** Neither table is backfilled: active days, retention and members at risk count from the deploy on, and the second-week step reads 0 for accounts whose second week came before it.
+

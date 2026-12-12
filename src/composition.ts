@@ -58,6 +58,7 @@ import { SupabaseInsightReadings } from './repositories/supabase-insight-reading
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
+import { SupabaseContentViews } from './repositories/supabase-content-views.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
 import {
   PASSWORD_RECOVERY_ACTION,
@@ -248,6 +249,7 @@ export function composeLiveClassServices(
       joinDeadlineMs: REQUEST_DEADLINE_MS,
     }),
     queue: new InMemoryJoinQueue(clock),
+    views: new SupabaseContentViews(postgrest),
     signer: new ZoomSdkSigner({
       clientId: zoom.sdkClientId,
       clientSecret: zoom.sdkClientSecret,

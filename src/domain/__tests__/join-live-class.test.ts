@@ -16,6 +16,7 @@ import {
   type MeetingServices,
   type Registration,
 } from '../join-live-class.js';
+import type { ContentKind } from '../content-views.js';
 import type { LiveClass } from '../live-classes.js';
 import type { Deadline } from '../time.js';
 
@@ -26,6 +27,7 @@ type Doubles = {
   ensureRegistered: jest.Mock<Promise<Registration>>;
   sign: jest.Mock<Promise<string>, [string]>;
   openMeetingServices: jest.Mock<MeetingServices, [Deadline]>;
+  record: jest.Mock<Promise<void>, [string, ContentKind, string, number | null, Deadline]>;
 };
 
 function doubles(liveClass: LiveClass | null): Doubles {
@@ -42,6 +44,9 @@ function doubles(liveClass: LiveClass | null): Doubles {
     }),
   );
   const sign = jest.fn<Promise<string>, [string]>(() => Promise.resolve('signed.join.token'));
+  const record = jest.fn<Promise<void>, [string, ContentKind, string, number | null, Deadline]>(() =>
+    Promise.resolve(),
+  );
   const openMeetingServices = jest.fn<MeetingServices, [Deadline]>(() => ({
     gate: { check },
     registrar: { ensureRegistered },
@@ -52,6 +57,7 @@ function doubles(liveClass: LiveClass | null): Doubles {
       catalog: { findById, listNotEndedAt: jest.fn() },
       clock: new ManualClock(DURING_LIVE_CLASS),
       signer: { sign },
+      views: { record },
       openMeetingServices,
     },
     findById,
@@ -59,6 +65,7 @@ function doubles(liveClass: LiveClass | null): Doubles {
     ensureRegistered,
     sign,
     openMeetingServices,
+    record,
   };
 }
 
@@ -90,6 +97,16 @@ describe('joinLiveClass', () => {
       displayName: 'Ana Souza',
     });
     expect(subject.sign).toHaveBeenCalledWith(LIVE_CLASS.meetingNumber);
+    expect(subject.record).toHaveBeenCalledWith(STUDENT.id, 'live_class', LIVE_CLASS.id, null, deadline);
+  });
+
+  it('joins even when the view cannot be recorded', async () => {
+    const subject = doubles(LIVE_CLASS);
+    subject.record.mockRejectedValue(new Error('database down'));
+
+    await expect(
+      joinLiveClass(subject.dependencies, LIVE_CLASS.id, STUDENT, fixedDeadline()),
+    ).resolves.toMatchObject({ kind: 'joined' });
   });
 
   it.each([
@@ -104,6 +121,7 @@ describe('joinLiveClass', () => {
     ).resolves.toEqual({ kind });
     expect(subject.openMeetingServices).not.toHaveBeenCalled();
     expect(subject.sign).not.toHaveBeenCalled();
+    expect(subject.record).not.toHaveBeenCalled();
   });
 
   it.each([

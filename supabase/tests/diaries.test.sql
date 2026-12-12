@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(72);
+select plan(73);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -193,6 +193,15 @@ select is(
   'the owner has news from someone else'
 );
 select is(public.diary_mark_read('d1000000-0000-4000-8000-000000000002', (select id from created)), 1, 'the owner reads it');
+select is(
+  (
+    select count(*)::integer
+    from public.content_views
+    where user_id = 'd1000000-0000-4000-8000-000000000002' and kind = 'diary' and item_id = (select id from created)::text
+  ),
+  1,
+  'and the read is recorded as a view of the diary (20261212140000)'
+);
 select is(
   (public.diary_get('d1000000-0000-4000-8000-000000000002', (select id from created)) -> 'hasNew')::boolean,
   false,

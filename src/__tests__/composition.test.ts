@@ -154,7 +154,9 @@ async function answerSupabase(
   } else if (path === '/rest/v1/rpc/access_context') {
     sendJson(response, 200, context());
   } else if (path === '/rest/v1/rpc/insights_academy') {
-    sendJson(response, 200, { upcoming: 1, classes: [] });
+    sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
+  } else if (path === '/rest/v1/rpc/content_view_record') {
+    response.writeHead(204).end();
   } else if (path === '/rest/v1/live_classes') {
     const id = eqValue(params, 'id');
 
@@ -518,6 +520,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       'POST /rest/v1/live_class_registrants',
       `POST /v2/meetings/${MEETING}/registrants`,
       'PATCH /rest/v1/live_class_registrants',
+      'POST /rest/v1/rpc/content_view_record',
     ]);
 
     const registration = zoom.requests.find(
@@ -577,6 +580,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       `POST /v2/meetings/${MEETING}/registrants`,
       `GET /v2/meetings/${MEETING}/registrants`,
       'PATCH /rest/v1/live_class_registrants',
+      'POST /rest/v1/rpc/content_view_record',
     ]);
     expect(zoom.requests.filter(({ method }) => method === 'POST')).toHaveLength(2);
     expect(registrants.get(`lvc_4h7q1r/${SUB}`)).toMatchObject({
@@ -1011,7 +1015,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
       expect(insights.status).toBe(200);
       expect(insights.body).toEqual({
-        academy: { range: '7d', generatedAt: new Date(NOW).toISOString(), upcoming: 1, classes: [] },
+        academy: { range: '7d', generatedAt: new Date(NOW).toISOString(), upcoming: 1, classes: [], joinTiming: [] },
       });
       expect(vendorCalls()).toContain('POST /rest/v1/rpc/insights_academy');
     } finally {

@@ -172,7 +172,8 @@ select is(
     {"id": "pinned-diary", "accounts": 1},
     {"id": "wrote-message", "accounts": 2},
     {"id": "created-diary", "accounts": 2},
-    {"id": "joined-live-class", "accounts": 1}
+    {"id": "joined-live-class", "accounts": 1},
+    {"id": "returned-week-two", "accounts": 0}
   ]}'::jsonb,
   'the journey counts each milestone of the accounts that joined in the period'
 );

@@ -41,6 +41,10 @@
         {
           "id": "joined-live-class",
           "accounts": 3
+        },
+        {
+          "id": "returned-week-two",
+          "accounts": 3
         }
       ],
       "medianHoursToFirstSignIn": 5.5

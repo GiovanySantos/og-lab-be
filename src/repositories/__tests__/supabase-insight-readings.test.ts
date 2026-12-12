@@ -5,13 +5,15 @@ import type { Deadline } from '../../domain/time.js';
 import { SupabaseInsightReadings } from '../supabase-insight-readings.js';
 import { SupabaseResponseError, SupabaseRestError } from '../supabase-rest-port.js';
 
-type Section = 'community' | 'journey' | 'diaries' | 'academy' | 'moderation';
+type Section = 'community' | 'journey' | 'diaries' | 'academy' | 'moderation' | 'activity' | 'retention';
 
 const COMMUNITY = fixtures.dataInsightsCommunityDefault.body.community;
 const JOURNEY = fixtures.dataInsightsJourneyDefault.body.journey;
 const DIARIES = fixtures.dataInsightsDiariesDefault.body.diaries;
 const ACADEMY = fixtures.dataInsightsAcademyDefault.body.academy;
 const MODERATION = fixtures.dataInsightsModerationDefault.body.moderation;
+const ACTIVITY = fixtures.dataInsightsActivityDefault.body.activity;
+const RETENTION = fixtures.dataInsightsRetentionDefault.body.retention;
 
 /** A timestamp as Postgres writes it into jsonb. */
 function postgresTime(iso: string): string {
@@ -81,6 +83,11 @@ describe('SupabaseInsightReadings', () => {
     ['diaries', fixtures.dataInsightsDiariesEmpty.body.diaries],
     ['moderation', MODERATION],
     ['moderation', fixtures.dataInsightsModerationEmpty.body.moderation],
+    ['academy', fixtures.dataInsightsAcademyEmpty.body.academy],
+    ['activity', ACTIVITY],
+    ['activity', fixtures.dataInsightsActivityEmpty.body.activity],
+    ['retention', RETENTION],
+    ['retention', fixtures.dataInsightsRetentionEmpty.body.retention],
   ] as const)('reads insights_%s as it answers', async (section, body) => {
     const { readings, rpc } = readingsAnswering(answer(body));
 
@@ -102,6 +109,8 @@ describe('SupabaseInsightReadings', () => {
   const diaries = answer(DIARIES);
   const academy = answer(ACADEMY);
   const moderation = answer(MODERATION);
+  const activity = answer(ACTIVITY);
+  const retention = answer(RETENTION);
 
   const offShape: [Section, JsonValue][] = [
     ['community', null],
@@ -126,6 +135,14 @@ describe('SupabaseInsightReadings', () => {
     ['diaries', { ...diaries, topWriters: [{ nickname: 3, messages: 1 }] }],
     ['academy', { ...academy, classes: [{ title: 'Aula', startsAt: null, eligible: 1, joined: 0 }] }],
     ['moderation', { ...moderation, outcomes: null }],
+    ['academy', { ...academy, joinTiming: [{ window: 'during', joins: 1 }] }],
+    ['academy', without(academy, 'joinTiming')],
+    ['activity', { ...activity, views: [{ kind: 'video', views: 1, members: null }] }],
+    ['activity', { ...activity, atRisk: -1 }],
+    ['activity', { ...activity, perDay: [{ day: 'hoje', members: 1 }] }],
+    ['retention', { cohorts: [{ week: '2026-12-07', accounts: 8, weeks: [101] }] }],
+    ['retention', { ...retention, cohorts: [{ week: '2026-12-07', accounts: 8, weeks: {} }] }],
+    ['retention', { cohorts: [{ week: '2026-12-07', accounts: 8, weeks: ['88'] }] }],
   ];
 
   it.each(offShape)('fails insights_%s off its shape: %p', async (section, value) => {
