@@ -18,8 +18,12 @@ export const MP4_MAX_READS = 16;
 /** A box: its type and where what it holds starts and ends. */
 type Box = { readonly type: string; readonly start: number; readonly end: number };
 
-/** H.264 and AAC, as the sample descriptions name them. */
+/** H.264, as the sample descriptions name it, and the profiles the browsers play: Baseline, Main and High. */
 const VIDEO_FORMATS: ReadonlySet<string> = new Set(['avc1', 'avc3']);
+const VIDEO_PROFILES: ReadonlySet<number> = new Set([66, 77, 100]);
+/** A picture's fixed fields, before the boxes of its description. */
+const PICTURE_FIELDS_BYTES = 78;
+/** AAC by its name alone: the rare MP3 under the same name plays too. */
 const AUDIO_FORMATS: ReadonlySet<string> = new Set(['mp4a']);
 
 /** The file is off its form, or too spread out to be read within `MP4_MAX_READS`. */
@@ -30,9 +34,10 @@ class UnreadableVideoError extends Error {
 }
 
 /**
- * At least one H.264 track, and every sound track AAC. A lesson with no
- * sound is played too; other tracks (a timecode, say) are ignored, as the
- * browsers do. A failure of `read` itself is thrown.
+ * At least one H.264 track, each in a profile the browsers play (a camera's
+ * 10 bits or 4:2:2 would show no picture), and every sound track AAC. A
+ * lesson with no sound is played too; other tracks (a timecode, say) are
+ * ignored, as the browsers do. A failure of `read` itself is thrown.
  */
 export async function isPlayableMp4(file: VideoBytes): Promise<boolean> {
   const reader = new WindowedReader(file);
@@ -70,9 +75,15 @@ async function hasPlayableTracks(reader: WindowedReader, movie: Box): Promise<bo
       continue;
     }
 
-    const { handler, format } = await describe(reader, track);
+    const media: Box = await child(reader, track, 'mdia');
+    const handlerBox: Box = await child(reader, media, 'hdlr');
+    // After the version, the flags and a reserved number.
+    const handler: string = await reader.text(handlerBox.start + 8);
 
-    if ((handler === 'vide' && !VIDEO_FORMATS.has(format)) || (handler === 'soun' && !AUDIO_FORMATS.has(format))) {
+    if (
+      (handler === 'vide' && !(await isPlayablePicture(reader, media))) ||
+      (handler === 'soun' && !AUDIO_FORMATS.has((await description(reader, media)).type))
+    ) {
       return false;
     }
 
@@ -82,18 +93,29 @@ async function hasPlayableTracks(reader: WindowedReader, movie: Box): Promise<bo
   return video;
 }
 
-/** A track's handler (`vide`, `soun`…) and the format of its first sample description. */
-async function describe(reader: WindowedReader, track: Box): Promise<{ handler: string; format: string }> {
-  const media: Box = await child(reader, track, 'mdia');
-  const handler: Box = await child(reader, media, 'hdlr');
+async function isPlayablePicture(reader: WindowedReader, media: Box): Promise<boolean> {
+  const picture: Box = await description(reader, media);
+
+  if (!VIDEO_FORMATS.has(picture.type)) {
+    return false;
+  }
+
+  const settings: Box = await child(reader, { ...picture, start: picture.start + PICTURE_FIELDS_BYTES }, 'avcC');
+
+  // After the version, one byte each.
+  return VIDEO_PROFILES.has(((await reader.uint32(settings.start)) >>> 16) & 0xff);
+}
+
+/** The first sample description of a track, its type the format. */
+async function description(reader: WindowedReader, media: Box): Promise<Box> {
   const samples: Box = await child(reader, await child(reader, await child(reader, media, 'minf'), 'stbl'), 'stsd');
 
-  return {
-    // After the version, the flags and a reserved number.
-    handler: await reader.text(handler.start + 8),
-    // After the version, the flags, the count and the first description's length.
-    format: await reader.text(samples.start + 12),
-  };
+  // After the version, the flags and the count.
+  for await (const box of boxes(reader, samples.start + 8, samples.end)) {
+    return box;
+  }
+
+  throw new UnreadableVideoError();
 }
 
 async function child(reader: WindowedReader, parent: Box, type: string): Promise<Box> {

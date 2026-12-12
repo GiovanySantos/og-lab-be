@@ -64,6 +64,11 @@ describe('isPlayableMp4', () => {
       movie(box('trak', box('mdia', box('hdlr', Buffer.alloc(8), Buffer.from('vide'), Buffer.alloc(12)), box('minf', box('stbl', box('stsd', Buffer.alloc(8), box('avc1', Buffer.alloc(78)))))))),
       false,
     ],
+    [
+      'a picture that describes nothing',
+      movie(box('trak', box('mdia', box('hdlr', Buffer.alloc(8), Buffer.from('vide'), Buffer.alloc(12)), box('minf', box('stbl', box('stsd', Buffer.alloc(8))))))),
+      false,
+    ],
     ['HEVC', movie(track('vide', 'hvc1'), track('soun', 'mp4a')), false],
     ['AV1', movie(track('vide', 'av01')), false],
     ['H.264 with AC-3', movie(track('vide', 'avc1'), track('soun', 'ac-3')), false],
