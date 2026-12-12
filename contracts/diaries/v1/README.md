@@ -1,6 +1,6 @@
 # Diaries contract v1
 
-> **Status: not yet implemented by og-lab-be.** Written ahead of either side's code, from [`docs/specs/diaries.md`](../../../docs/specs/diaries.md). The app calls every route, with runtime validators (`src/features/diarios/api/diariesContract.ts`, `src/features/diarios/public/publicDiariesContract.ts`, `src/features/gestao/reports/reportsContract.ts`) and the MSW mocks (`src/mocks/diariesHandlers.ts`, `src/mocks/publicDiariesHandlers.ts`). Amended on 2026-12-11: the report entry's `author` gained `isAdmin`, and `suspend` takes `deleteMessage`. Until og-lab-be copies this folder, `cmp` against its copy is not expected to pass.
+> **Status: implemented by og-lab-be (PR #30, 2026-12-11), except the feed changes routes added on 2026-12-12.** Written ahead of either side's code, from [`docs/specs/diaries.md`](../../../docs/specs/diaries.md). The app calls every route, with runtime validators (`src/features/diarios/api/diariesContract.ts`, `src/features/diarios/public/publicDiariesContract.ts`, `src/features/gestao/reports/reportsContract.ts`) and the MSW mocks (`src/mocks/diariesHandlers.ts`, `src/mocks/publicDiariesHandlers.ts`). Amended on 2026-12-11: the report entry's `author` gained `isAdmin`, and `suspend` takes `deleteMessage`. Amended on 2026-12-12: `GET /diaries/{id}/changes` and `GET /diaries/public/{id}/changes` (readings chosen 15), so an open feed refreshes itself. og-lab-be copies this folder byte for byte.
 
 The contract between the app and og-lab-be for grow diaries: the members' list, a diary and its feed, the one pinned diary, reports, the admins' report queue, and the public read-only API. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
@@ -13,6 +13,7 @@ The admin v1 conventions apply: one fixture per response and scenario, camelCase
 - **Diary.** `{ "id", "title", "strains", "visibility", "owner", "createdAt", "lastActivityAt", "updatedAt", "isOwner", "canDelete", "pinned", "hasNew" }`. `updatedAt` is the last settings change. `visibility` is `members` or `public`. `owner` is `{ "nickname" }`. `lastActivityAt` is the newest message's `createdAt`, else `createdAt`. `isOwner`, `canDelete`, `pinned` and `hasNew` are about the signed-in reader; `canDelete` is true for the owner and for an admin; at most one diary is `pinned` for a reader; `hasNew` is true when the diary has a message by someone else newer than the reader's last `POST /diaries/{id}/read`.
 - **Message.** `{ "id", "author", "text", "createdAt", "editedAt", "canEdit", "canDelete", "canReport" }`. `author` is `{ "nickname" }`; `editedAt` is `null` until the first edit. The three flags are about the reader: `canEdit` for the author; `canDelete` for the author and the diary's owner; `canReport` for anyone else holding `participate`.
 - **Public diary.** The diary without `visibility`, `updatedAt`, `isOwner`, `canDelete`, `pinned` and `hasNew`: `{ "id", "title", "strains", "owner", "createdAt", "lastActivityAt" }`. **Public message.** `{ "id", "author", "text", "createdAt", "editedAt" }`. Nothing about an account other than its nickname is ever in a diaries body, except `author.accountId` in the admins' report queue.
+- **Feed changes.** `{ "feedVersion", "reset", "messages", "deletedIds" }`. `feedVersion` is an opaque string naming the feed's state; `reset` is a boolean; `messages` lists messages in the shape of the route's feed (the member or the public message), oldest first by `createdAt`, then `id`; `deletedIds` lists message ids. See readings chosen 15.
 - **Report entry.** `{ "messageId", "diary", "author", "text", "sentAt", "firstReportedAt", "lastReportedAt", "reporters" }`. `diary` is `{ "id", "title" }`; `author` is `{ "accountId", "nickname", "isAdmin" }`, the account id for the suspension and whether the author holds the `admin` role now (read on each request), so the app offers no suspension it would refuse (readings chosen 7); `reporters` lists nicknames.
 
 ## Requests
@@ -30,6 +31,7 @@ Member routes need `Authorization: Bearer <access token>` of an active account i
 | `PUT /diaries/{id}/pin` | `{ "pinned" }` | `view` |
 | `POST /diaries/{id}/read` | none | `view` |
 | `GET /diaries/{id}/messages?before=` | none | `view` |
+| `GET /diaries/{id}/changes?since=` | none | `view` |
 | `POST /diaries/{id}/messages` | `{ "text" }` | `participate` |
 | `PUT /diaries/{id}/messages/{messageId}` | `{ "text" }` | author |
 | `DELETE /diaries/{id}/messages/{messageId}` | none | author or diary owner |
@@ -41,10 +43,11 @@ Member routes need `Authorization: Bearer <access token>` of an active account i
 | `GET /diaries/public?q=&cursor=` | none | anyone |
 | `GET /diaries/public/{id}` | none | anyone |
 | `GET /diaries/public/{id}/messages?before=` | none | anyone |
+| `GET /diaries/public/{id}/changes?since=` | none | anyone |
 
 Inputs, checked before any store call; anything else gets `invalid-input.json` (`public-not-found.json` on a public route):
 
-- `{id}`, `{messageId}`: a UUID. `scope`: `all` (the default when absent) or `mine`. `q`: 0 to 80 characters after NFC and trimming. `cursor`, `before`: an opaque string from a previous response, at most 200 characters. Each query key at most once; no other key.
+- `{id}`, `{messageId}`: a UUID. `scope`: `all` (the default when absent) or `mine`. `q`: 0 to 80 characters after NFC and trimming. `cursor`, `before`: an opaque string from a previous response, at most 200 characters. `since`: a `feedVersion` from a previous response, 1 to 18 decimal digits with no leading zero (`0` alone allowed). Each query key at most once; no other key.
 - `title`: NFC, trimmed, 1 to 80 characters. `strains`: 1 to 10 distinct (case-insensitively) strings, each NFC, trimmed, 1 to 60 characters. `visibility`: `members` or `public`. A diary has no free-text field.
 - `text`: NFC, 1 to 4000 characters after trimming, line breaks allowed. `pinned`: a boolean. `expectedUpdatedAt`: the instant the reader last saw, as `toISOString()` writes it.
 - `duration`: `7d`, `30d` or `none`. `reason`: NFC, trimmed, 1 to 500 characters. `deleteMessage`: a boolean.
@@ -60,6 +63,7 @@ Inputs, checked before any store call; anything else gets `invalid-input.json` (
 | `GET /diaries/pinned` | `pinned.default.json`, `pinned.none.json` (200) | |
 | `PUT /diaries/{id}` | `diary.default.json` (200) | `stale.json` (409) |
 | `GET /diaries/{id}/messages` | `messages.default.json` (200) | |
+| `GET /diaries/{id}/changes` | `changes.default.json`, `changes.none.json`, `changes.reset.json` (200) | |
 | `POST /diaries/{id}/messages` | `message.created.json` (201) | |
 | `PUT /diaries/{id}/messages/{messageId}` | `message.default.json` (200) | |
 | `DELETE` routes, `POST .../read`, `POST .../reports`, the three `POST /admin/reports/...` | `no-content.json` (204) | suspend: `contracts/access/v1/self.json`, `contracts/access/v1/target-is-admin.json` (409), reused with no copy here |
@@ -67,6 +71,7 @@ Inputs, checked before any store call; anything else gets `invalid-input.json` (
 | `GET /diaries/public` | `public-diaries.default.json` (200) | |
 | `GET /diaries/public/{id}` | `public-diary.default.json` (200) | |
 | `GET /diaries/public/{id}/messages` | `public-messages.default.json` (200) | |
+| `GET /diaries/public/{id}/changes` | `public-changes.default.json` (200) | |
 
 Shared by every member and admin route:
 
@@ -98,3 +103,4 @@ Shared by the public routes: `public-not-found.json` (404) for an unknown, priva
 12. **Exact keys.** Each body has exactly the keys above; a missing or extra key or a wrong type makes it off-contract in the app's validator.
 13. **The same people as admin v1.** Ana Souza is `@aninha` and owns «Northern Lights no armário»; `@cobalo` and `@zion` are fictitious members.
 14. **The proxies.** `/diaries` and `/profile` are new backend prefixes: the change that first calls them adds them to the dev proxy and the hosting Worker, and no app route may start with them. The app's own pages are `/diarios` and `/public/diaries`; `/public` is not a backend prefix.
+15. **Feed changes (2026-12-12).** An open feed asks `GET .../changes?since=` with the last `feedVersion` it holds, so it learns what changed without reading its pages again. Without `since`, the answer names the current `feedVersion`, with `reset: false` and both lists empty; the app asks for it before it reads the newest page, so a change between the two is seen twice rather than missed. With `since`, `messages` holds every message of the diary posted or edited after that version, in its current state, and `deletedIds` every message deleted after it; both empty mean nothing changed (`changes.none.json`). A message posted and then deleted after `since` may be in `deletedIds` alone, and an id in `deletedIds` the app never held is ignored. `reset: true`, with both lists empty, means the changes cannot be listed (`since` is older than og-lab-be keeps, newer than the feed, or more than 100 messages changed): the app reads the feed again from its newest page. Versions only grow while the diary exists; the app compares them for equality alone. The member route decides `view` again on every call, and the flags of each message are about the reader, as in the feed; a diary that is deleted, that the reader may no longer view or, on the public route, that is no longer public answers `not-found.json` or `public-not-found.json`, and the app stops asking. The routes share the read limits of the other `GET` routes. og-lab-be fixes how long it keeps deletions (at least 7 days).

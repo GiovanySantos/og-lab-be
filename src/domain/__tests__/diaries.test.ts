@@ -10,9 +10,11 @@ import {
   encodeCursor,
   foldForSearch,
   isDiaryId,
+  MAX_FEED_CHANGES,
   MESSAGE_PAGE_SIZE,
   parseDiaryTitle,
   parseDuration,
+  parseFeedVersion,
   parseInstant,
   parseMessageText,
   parseQuery,
@@ -90,6 +92,9 @@ function storeDouble(): MockOf<DiaryStore> {
     setPin: jest.fn<ReturnType<DiaryStore['setPin']>, Parameters<DiaryStore['setPin']>>(() => Promise.resolve(one)),
     markRead: jest.fn<ReturnType<DiaryStore['markRead']>, Parameters<DiaryStore['markRead']>>(() => Promise.resolve()),
     messages: jest.fn<ReturnType<DiaryStore['messages']>, Parameters<DiaryStore['messages']>>(() => Promise.resolve([sent])),
+    changes: jest.fn<ReturnType<DiaryStore['changes']>, Parameters<DiaryStore['changes']>>(() =>
+      Promise.resolve({ feedVersion: '7', reset: false, messages: [sent], deletedIds: [] }),
+    ),
     postMessage: jest.fn<ReturnType<DiaryStore['postMessage']>, Parameters<DiaryStore['postMessage']>>(() => Promise.resolve(sent)),
     editMessage: jest.fn<ReturnType<DiaryStore['editMessage']>, Parameters<DiaryStore['editMessage']>>(() => Promise.resolve(sent)),
     deleteMessage: jest.fn<ReturnType<DiaryStore['deleteMessage']>, Parameters<DiaryStore['deleteMessage']>>(() => Promise.resolve()),
@@ -183,6 +188,15 @@ describe('the diaries inputs (diaries v1, «Requests»)', () => {
     expect(parseInstant('2026-11-21T08:00:00Z')).toBeNull();
     expect(parseInstant('2026-11-21T05:00:00.000-03:00')).toBeNull();
     expect(parseInstant('ontem')).toBeNull();
+  });
+
+  it('takes a feed version as og-lab-be writes it, and nothing else (reading 15)', () => {
+    expect(parseFeedVersion('0')).toBe('0');
+    expect(parseFeedVersion('42')).toBe('42');
+    expect(parseFeedVersion('9'.repeat(18))).toBe('9'.repeat(18));
+    for (const value of ['', '042', '-1', '1.0', ' 1', '1e3', '9'.repeat(19), '٣']) {
+      expect(parseFeedVersion(value)).toBeNull();
+    }
   });
 });
 
@@ -323,6 +337,19 @@ describe('DiaryService', () => {
       expect(store.messages).toHaveBeenCalledWith(STUDENT.id, ID, null, MESSAGE_PAGE_SIZE + 1, DEADLINE);
     });
 
+    it('asks the store for the feed changes, capped, and turns a refusal into the result (reading 15)', async () => {
+      const { service, store } = setup();
+
+      await expect(service.changes(STUDENT, ID, '3', DEADLINE)).resolves.toEqual({
+        kind: 'done',
+        value: { feedVersion: '7', reset: false, messages: [message(1)], deletedIds: [] },
+      });
+      expect(store.changes).toHaveBeenCalledWith(STUDENT.id, ID, '3', MAX_FEED_CHANGES, DEADLINE);
+
+      store.changes.mockRejectedValue(new DiaryRefusedError('not-found'));
+      await expect(service.changes(STUDENT, ID, null, DEADLINE)).resolves.toEqual({ kind: 'refused', refusal: 'not-found' });
+    });
+
     it('answers an empty feed with no cursor', async () => {
       const { service, store } = setup();
 
@@ -420,6 +447,9 @@ describe('PublicDiaryService', () => {
       messages: jest.fn<ReturnType<PublicDiaryStore['messages']>, Parameters<PublicDiaryStore['messages']>>(() =>
         Promise.resolve([SAID]),
       ),
+      changes: jest.fn<ReturnType<PublicDiaryStore['changes']>, Parameters<PublicDiaryStore['changes']>>(() =>
+        Promise.resolve({ feedVersion: '2', reset: false, messages: [SAID], deletedIds: [MESSAGE_ID] }),
+      ),
     };
     const addresses = limiter();
 
@@ -447,6 +477,13 @@ describe('PublicDiaryService', () => {
     await expect(service.get(ID, DEADLINE)).resolves.toEqual(PUBLIC);
     await expect(service.messages(ID, before, DEADLINE)).resolves.toEqual({ items: [SAID], next: null });
     expect(store.messages).toHaveBeenCalledWith(ID, before, MESSAGE_PAGE_SIZE + 1, DEADLINE);
+    await expect(service.changes(ID, '1', DEADLINE)).resolves.toEqual({
+      feedVersion: '2',
+      reset: false,
+      messages: [SAID],
+      deletedIds: [MESSAGE_ID],
+    });
+    expect(store.changes).toHaveBeenCalledWith(ID, '1', MAX_FEED_CHANGES, DEADLINE);
   });
 
   it('answers null for a diary the public may not read', async () => {
@@ -454,9 +491,11 @@ describe('PublicDiaryService', () => {
 
     store.get.mockRejectedValue(new DiaryRefusedError('not-found'));
     store.messages.mockRejectedValue(new DiaryRefusedError('not-found'));
+    store.changes.mockRejectedValue(new DiaryRefusedError('not-found'));
 
     await expect(service.get(ID, DEADLINE)).resolves.toBeNull();
     await expect(service.messages(ID, null, DEADLINE)).resolves.toBeNull();
+    await expect(service.changes(ID, null, DEADLINE)).resolves.toBeNull();
   });
 
   it('throws any other failure, a refusal of another kind included', async () => {

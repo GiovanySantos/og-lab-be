@@ -47,9 +47,13 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
 
 - `diaries/v1/`: the whole folder, its `README.md` included, for the
   `/diaries` routes, the public ones and `/admin/reports` included, from
-  og-lab-fe `fa3765d` (which adds `isAdmin` to a report's author and
-  `deleteMessage` to the suspension). Every file of `diaries/v1/` matches
-  `fa3765d` byte for byte (`cmp`).
+  og-lab-fe `73981ac` (og-lab-fe PR #45, which adds the feed changes:
+  `GET /diaries/{id}/changes` and `GET /diaries/public/{id}/changes`, reading
+  15, and the fixtures `changes.default.json`, `changes.none.json`,
+  `changes.reset.json` and `public-changes.default.json`, on top of
+  `fa3765d`, which added `isAdmin` to a report's author and `deleteMessage`
+  to the suspension). Every file of `diaries/v1/` matches `73981ac` byte for
+  byte (`cmp`).
 
 - `access/v1/`: the whole folder, its `README.md` included, from og-lab-fe
   `2f8591a` ("Add create-space to Diários in the access contract and gate

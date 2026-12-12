@@ -7,6 +7,35 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-12: The feed changes of a diary
+
+Decided by: owner (messages must show up without a reload, on the free
+plans; «Etapa 1: versão do feed + polling» chosen over a push channel for
+now), Tech Lead (the design), in og-lab-fe PR #45 (`73981ac`), whose
+`contracts/diaries/v1/` this repository copies byte for byte. This change
+serves `GET /diaries/{id}/changes?since=` and `GET
+/diaries/public/{id}/changes?since=` from two new database functions,
+`diary_feed_changes` (which decides `view` again first, as every member
+function does) and `diary_public_feed_changes`, in the additive migration
+`20261212120000`:
+
+- Each diary has one `diary_feed_heads` row holding its last version. A post
+  or an edit stamps the message's new `feed_version` column with the next
+  one; a deletion logs the message id under the next one in
+  `diary_feed_deletions`. The head row is locked last in every write, so the
+  versions of one diary follow commit order without a new lock-order
+  conflict against the `diaries` row; a whole diary's deletion logs nothing.
+- Deletions are kept 30 days; older entries are pruned on the next deletion
+  and raise the diary's floor, and a `since` under the floor answers
+  `reset: true`, as does one more than 100 changes behind.
+- Messages that predate the migration keep version 0, older than any
+  `since` an app can hold.
+- No push channel (WebSocket, Server-Sent Events, Supabase Realtime): the
+  browser keeps talking only to this backend, and each message it sees comes
+  through a function that decides the reader's access again. A Durable
+  Object push channel stays the next step if polling's share of the free
+  quotas grows.
+
 ## 2026-12-11: GET /access/me
 
 Decided by: owner (2026-12-11, after «Novo diário» did not show in beta),
