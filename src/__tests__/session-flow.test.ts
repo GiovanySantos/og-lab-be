@@ -1050,6 +1050,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:homeReads:120/60000:refuse',
       'local:homeWrites:60/60000:refuse',
       'local:accessReads:120/60000:refuse',
+      'local:clientErrors:20/60000:refuse',
     ]);
   });
 

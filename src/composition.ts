@@ -28,6 +28,7 @@ import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, PublicDiaryService } from './domain/diaries.js';
 import { HealthService } from './domain/health.js';
 import { HomeService } from './domain/home.js';
+import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
 import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
@@ -76,6 +77,7 @@ import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-r
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
+import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -103,6 +105,12 @@ export type Infrastructure = {
    * console when absent (Node). The Worker logs it as an object.
    */
   readonly recordRequest?: (record: RequestRecord) => void;
+  /**
+   * Receives each browser error a member reports (telemetry v1); one JSON
+   * line on the console when absent (Node). The Worker writes it to
+   * Analytics Engine.
+   */
+  readonly recordClientError?: (environment: string, report: ClientErrorReport) => void;
   /** The CSPRNG of the reset's unseen passwords; `crypto.randomInt` when absent. */
   readonly randomInt?: (max: number) => number;
   /**
@@ -533,6 +541,43 @@ export function composeAccessServices(
   };
 }
 
+/** A browser error as one JSON line, where no Analytics Engine dataset is bound (Node). */
+export function logClientError(environment: string, report: ClientErrorReport): void {
+  console.info(JSON.stringify({ type: 'client-error', env: environment, ...report }));
+}
+
+/**
+ * `POST /telemetry/client-errors` needs what the session BFF needs; without
+ * it it answers 503. 20 reports per minute per account.
+ */
+export function composeTelemetryServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): TelemetryRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const record = infrastructure.recordClientError ?? logClientError;
+
+  return {
+    appOrigin: configuration.appOrigin,
+    clientErrors: new ClientErrorService({
+      authentication: shared.authentication,
+      limiter: scope.limiters.attempts('clientErrors', {
+        limit: 20,
+        windowMs: MINUTE,
+        maxKeys: MAX_LIMITER_KEYS,
+        atCap: 'refuse',
+      }),
+      sink: { record },
+      environment: scope.id,
+    }),
+  };
+}
+
 /**
  * Diários' routes need what the session BFF needs; without it they answer
  * 503. Per account: reads 120 and writes 60 per minute, as the staff routes;
@@ -629,6 +674,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeAccessServices(session, infrastructure, shared, scope),
+    }),
+    createTelemetryRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeTelemetryServices(session, infrastructure, shared, scope),
     }),
   );
 

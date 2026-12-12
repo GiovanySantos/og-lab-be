@@ -1,0 +1,7 @@
+{
+  "endpoint": "POST /telemetry/client-errors",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

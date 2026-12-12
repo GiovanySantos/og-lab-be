@@ -3,7 +3,7 @@ import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject } from '../clients/json.js';
-import { composeApplication, composeLiveClassServices, detached } from '../composition.js';
+import { composeApplication, composeLiveClassServices, detached, logClientError } from '../composition.js';
 import { readLiveConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
@@ -1080,6 +1080,17 @@ describe('composeApplication without configuration', () => {
     await request(composed).get('/health').expect(200, { status: 'ok' });
     expect((await request(composed).get('/academy/live-classes')).status).toBe(404);
   });
+  it('logs a browser error as one JSON line where no dataset is bound', () => {
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    logClientError('beta', { kind: 'rejection', errorClass: 'NonError', frames: '', page: '/' });
+
+    expect(log.mock.calls).toEqual([
+      ['{"type":"client-error","env":"beta","kind":"rejection","errorClass":"NonError","frames":"","page":"/"}'],
+    ]);
+    log.mockRestore();
+  });
+
   it('hands every request record to the recorder it is given', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const recordRequest = jest.fn();

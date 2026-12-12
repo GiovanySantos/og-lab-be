@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /telemetry/client-errors",
+  "status": 400,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The report is invalid."
+  }
+}

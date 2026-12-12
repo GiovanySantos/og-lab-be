@@ -1,3 +1,4 @@
+import type { ClientErrorReport } from '../domain/client-errors.js';
 import type { RequestRecord } from '../routes/request-telemetry.js';
 
 /**
@@ -40,5 +41,18 @@ export function writeRequestMetric(dataset: AnalyticsEngineDataset, record: Requ
       version,
     ],
     doubles: [record.status, record.duration_ms],
+  });
+}
+
+/**
+ * One data point per browser error in the dataset `oglab_client_errors`:
+ * `index1` and `blob1` the environment, `blob2` the page template, `blob3`
+ * the kind, `blob4` the error class, `blob5` the frames; `double1` 1.
+ */
+export function writeClientError(dataset: AnalyticsEngineDataset, environment: string, report: ClientErrorReport): void {
+  dataset.writeDataPoint({
+    indexes: [environment],
+    blobs: [environment, report.page, report.kind, report.errorClass, report.frames],
+    doubles: [1],
   });
 }

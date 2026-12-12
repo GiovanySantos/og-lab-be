@@ -192,12 +192,13 @@ Observability**, filtered on `type = probe` and `up = false`.
 
 «Dados» (og-lab-fe `/dados`, admins only, plan approved by the owner on
 2026-12-12) shows this page's signals without the Cloudflare dashboard. Its
-«Saúde» tab reads them through five routes (data v1, `contracts/data/v1/`):
+«Saúde» tab reads them through six routes (data v1, `contracts/data/v1/`):
 
 | Route | Reads |
 |---|---|
 | `GET /admin/data/health/summary?env=&range=` | `oglab_requests`: requests, 5xx and 4xx, p50/p95/p99 and the traffic per bucket |
 | `GET /admin/data/health/routes?env=&range=` | `oglab_requests` by method and route template |
+| `GET /admin/data/health/client-errors?env=&range=` | `oglab_client_errors`: the errors members' browsers reported, grouped by kind, class, frames and page (count and last seen, at most 50) |
 | `GET /admin/data/health/errors?env=&range=` | `oglab_requests` with status 500 or more: grouped by error class, frames, method and route (count and last seen, at most 50), and the 20 newest with their request id and version, to look up in Workers Logs (`request_id = …`) |
 | `GET /admin/data/health/availability?range=` | `oglab_probes` per target, per bucket, and the newest failure |
 | `GET /admin/data/health/usage` | GraphQL `workersInvocationsAdaptive` for every Worker of the account since 00:00 UTC (requests, errors, and the invocations that ended before the app answered: `exceededResources`, `scriptThrewException`, `internalError`), and today's writes to both datasets |
@@ -219,6 +220,26 @@ Observability**, filtered on `type = probe` and `up = false`.
   request, which is what the free plan counts, so the backend reads
   Cloudflare on every request; the app keeps each answer for 60 seconds and
   refreshes only on opening, a new period or «Atualizar» (data v1, «Freshness»).
+
+## Browser errors
+
+The app reports the errors a signed-in member's browser meets
+(`POST /telemetry/client-errors`, telemetry v1, owner, 2026-12-12): a thrown
+error or an unhandled rejection, by class name, the app bundle's own frames
+(`function@file:line`, the file a hashed asset name) and the page's route
+template. No message, URL, query string, user agent or typed text is ever
+sent or accepted: a field off its fixed shape refuses the whole report.
+
+- **Where.** `src/routes/telemetry-routes.ts` → `ClientErrorService`
+  (`src/domain/client-errors.ts`, port `ClientErrorSink`) → the entry's
+  `recordClientError`: on Workers a logged object and one data point in
+  **`oglab_client_errors`** (`CLIENT_ERRORS` binding: `index1` and `blob1`
+  the environment, `blob2` the page, `blob3` the kind, `blob4` the class,
+  `blob5` the frames, `double1` 1); on Node one JSON line.
+- **Limits.** The write guard, the member gate and 20 reports per minute per
+  account; the app sends at most 5 per page load and never the same twice.
+- **Read.** «Dados» › «Saúde» › «Erros» groups them
+  (`GET /admin/data/health/client-errors`).
 
 ## Alerts
 

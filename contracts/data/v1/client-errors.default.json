@@ -1,0 +1,32 @@
+{
+  "endpoint": "GET /admin/data/health/client-errors?env=prod&range=24h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "clientErrors": {
+      "env": "prod",
+      "range": "24h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "groups": [
+        {
+          "kind": "error",
+          "errorClass": "TypeError",
+          "frames": "renderFeed@index-B3k9x2.js:1 < DiaryFeed@index-B3k9x2.js:1",
+          "page": "/diarios/:id",
+          "count": 4,
+          "lastSeenAt": "2026-12-12T13:40:00.000Z"
+        },
+        {
+          "kind": "rejection",
+          "errorClass": "NonError",
+          "frames": "",
+          "page": "/",
+          "count": 1,
+          "lastSeenAt": "2026-12-12T08:15:00.000Z"
+        }
+      ]
+    }
+  }
+}

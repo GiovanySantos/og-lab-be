@@ -138,4 +138,23 @@ describe('the Worker entry', () => {
     expect(log).toHaveBeenCalledTimes(1);
     log.mockRestore();
   });
+
+  it('logs each browser error and writes it to CLIENT_ERRORS when it is bound', () => {
+    const writeDataPoint = jest.fn();
+    const report = { kind: 'error' as const, errorClass: 'TypeError', frames: '', page: '/' };
+    const log = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    loadWorker();
+    composeApplication.mock.calls[0]?.[1].recordClientError?.('prod', report);
+    expect(log.mock.calls).toEqual([[{ type: 'client-error', env: 'prod', ...report }]]);
+
+    bindings = { ...baseBindings, CLIENT_ERRORS: { writeDataPoint } };
+    loadWorker();
+    bindings = baseBindings;
+    composeApplication.mock.calls.at(-1)?.[1].recordClientError?.('beta', report);
+    expect(writeDataPoint.mock.calls).toEqual([
+      [{ indexes: ['beta'], blobs: ['beta', '/', 'error', 'TypeError', ''], doubles: [1] }],
+    ]);
+    log.mockRestore();
+  });
 });
