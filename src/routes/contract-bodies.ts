@@ -214,3 +214,55 @@ export const DIARY_BODIES: Readonly<Record<DiaryBodyName, ErrorBody>> = {
   /** unavailable.json */
   unavailable: { error: 'Diaries are temporarily unavailable.' },
 };
+
+export type CourseBodyName =
+  | 'courseEmpty'
+  | 'coverInvalid'
+  | 'forbidden'
+  | 'invalidInput'
+  | 'lastLesson'
+  | 'notFound'
+  | 'rateLimited'
+  | 'stale'
+  | 'unavailable'
+  | 'videoNotPlayable'
+  | 'videoNotReady'
+  | 'videoNotShared'
+  | 'videoPublic'
+  | 'videoUnavailable';
+
+/**
+ * The fixed error bodies of the recorded courses in contracts/academy/v1. A
+ * `/admin` route answers an account that is not an admin with admin v1's
+ * `forbidden`.
+ */
+export const COURSE_BODIES: Readonly<Record<CourseBodyName, ErrorBody>> = {
+  /** course-empty.json */
+  courseEmpty: { error: 'A published course needs at least one lesson.' },
+  /** cover-invalid.json */
+  coverInvalid: { error: 'The cover is not a JPEG that can be cleaned.' },
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the academy.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid academy request.' },
+  /** last-lesson.json */
+  lastLesson: { error: 'The last lesson of a published course cannot be deleted.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many academy requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The lessons changed since they were read.' },
+  /** courses.error.json */
+  unavailable: { error: 'Course catalog is temporarily unavailable.' },
+  /** video-not-playable.json */
+  videoNotPlayable: { error: 'The video file is not an MP4 with H.264 and AAC.' },
+  /** video-not-ready.json */
+  videoNotReady: { error: 'Drive has not processed the video file yet.' },
+  /** video-not-shared.json */
+  videoNotShared: { error: 'The video file is not shared with OG Lab.' },
+  /** video-public.json */
+  videoPublic: { error: 'The video file is open to anyone with the link.' },
+  /** video-unavailable.json */
+  videoUnavailable: { error: 'The video is temporarily unavailable.' },
+};

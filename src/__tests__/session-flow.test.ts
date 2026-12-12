@@ -982,7 +982,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
           ),
         ),
       );
-      expect(logged.join('\n')).not.toMatch(/_PROD is missing/);
+      // The pilot of the lessons' videos sets its keys in beta alone.
+      expect(logged.join('\n')).not.toMatch(/(?<!GOOGLE_DRIVE_KEY|PLAYBACK_COOKIE_KEY)_PROD is missing/);
     });
   });
 
@@ -1030,6 +1031,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     expect(built).toEqual([
       'local:staffReads:120/60000:refuse',
       'local:staffWrites:60/60000:refuse',
+      'local:courseReads:120/60000:refuse',
+      'local:courseWrites:60/60000:refuse',
+      'local:courseAdminReads:120/60000:refuse',
+      'local:courseAdminWrites:60/60000:refuse',
       'local:signInPerAddress:20/300000:evict',
       'local:signInFailures:5/900000:evict',
       'local:signInFailuresPerEmail:50/3600000:evict',

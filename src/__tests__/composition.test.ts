@@ -1053,9 +1053,13 @@ describe('composeApplication without configuration', () => {
         'APP_ORIGIN_PROD',
         'TURNSTILE_SECRET_KEY',
         'TRUST_PROXY',
+        'GOOGLE_DRIVE_KEY_PROD',
+        'PLAYBACK_COOKIE_KEY_PROD',
         'SUPABASE_URL_BETA',
         'SUPABASE_SERVICE_ROLE_KEY_BETA',
         'APP_ORIGIN_BETA',
+        'GOOGLE_DRIVE_KEY_BETA',
+        'PLAYBACK_COOKIE_KEY_BETA',
         'CF_ACCOUNT_ID',
         'CF_ANALYTICS_TOKEN',
       ].map((name) => [

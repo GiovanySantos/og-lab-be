@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import { CircuitBreaker } from './clients/circuit-breaker.js';
+import { GoogleDriveClient } from './clients/google-drive-client.js';
 import { CloudflareAnalyticsClient } from './clients/cloudflare-analytics-client.js';
 import type { HttpFetch } from './clients/http.js';
 import { DEFAULT_ACCOUNT_LIMITER_OPTIONS } from './clients/in-memory-account-limiter.js';
@@ -23,8 +24,10 @@ import {
   type LiveConfiguration,
   type SessionConfiguration,
   type SupabaseSettings,
+  type VideoSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
+import { CourseManagement, CourseService, type CourseLimiters, type LessonVideos } from './domain/courses.js';
 import { DiaryService, PublicDiaryService } from './domain/diaries.js';
 import { HealthService } from './domain/health.js';
 import { InsightsService } from './domain/insights.js';
@@ -48,10 +51,13 @@ import {
   FilePasswordBlocklist,
   passwordBlocklistPath,
 } from './repositories/file-password-blocklist.js';
+import { GoogleDriveVideos } from './repositories/google-drive-videos.js';
+import { HmacPlaybackTickets } from './repositories/hmac-playback-tickets.js';
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
 import { CloudflareHealthReadings } from './repositories/cloudflare-health-readings.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
+import { SupabaseCourseStore } from './repositories/supabase-course-store.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
 import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
@@ -75,12 +81,15 @@ import {
   type RequestJoin,
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
+import { createCourseAdminRouter, type CourseAdminRouteDependencies } from './routes/course-admin-routes.js';
+import { createCourseRouter, type CourseRouteDependencies } from './routes/course-routes.js';
 import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
+import { playbackCookieFor } from './routes/playback-cookie.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -91,6 +100,8 @@ export type Infrastructure = {
   readonly clock: Clock;
   /** Where Zoom's API and OAuth endpoints live; Zoom's own when absent. */
   readonly zoomUrls?: { readonly apiBaseUrl: string; readonly oauthTokenUrl: string };
+  /** Where Google's token and Drive endpoints live; Google's own when absent. */
+  readonly googleUrls?: { readonly apiBaseUrl: string; readonly tokenUrl: string };
   /** The password blocklist file; the versioned one when absent. */
   readonly blocklistPath?: string;
   /**
@@ -104,7 +115,7 @@ export type Infrastructure = {
    */
   readonly limiters?: (environment: string) => LimiterFactory;
   /**
-   * Receives the record of every finished request; one JSON line on the
+   * Receives the record of every request once its answer ends or is cut; one JSON line on the
    * console when absent (Node). The Worker logs it as an object.
    */
   readonly recordRequest?: (record: RequestRecord) => void;
@@ -633,6 +644,82 @@ export function composeDiaryServices(
   };
 }
 
+export type CourseServices = {
+  readonly member: CourseRouteDependencies['service'];
+  readonly admin: CourseAdminRouteDependencies['service'];
+};
+
+/**
+ * The recorded courses need what the session BFF needs; without it their
+ * routes answer 503. Without the video settings the courses still open and
+ * are managed, and only what reads a video answers 503. Per account: reads
+ * 120 and writes 60 per minute, for members and for admins apart.
+ *
+ * A piece of video is counted in this process's memory on Workers too
+ * (docs/decisions.md, 2026-12-12): a lesson takes hundreds of pieces, each
+ * would be one more Durable Object request of the free plan, and the limit
+ * only holds back a runaway player. 240 pieces a minute are 480 MiB.
+ */
+export function composeCourseServices(
+  configuration: SessionConfiguration,
+  videos: VideoSettings | null,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): CourseServices {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return { member: null, admin: null };
+  }
+
+  const { appOrigin } = configuration;
+  const { authentication } = shared;
+  const store = new SupabaseCourseStore(shared.postgrest);
+  const lessonVideos: LessonVideos | null = videos === null ? null : composeLessonVideos(videos, infrastructure, scope);
+  const limiter = (limiters: LimiterFactory, name: string, limit: number): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const limits = (folder: string): CourseLimiters => ({
+    reads: limiter(scope.limiters, `${folder}Reads`, 120),
+    writes: limiter(scope.limiters, `${folder}Writes`, 60),
+  });
+
+  return {
+    member: {
+      appOrigin,
+      courses: new CourseService({
+        authentication,
+        store,
+        limiters: {
+          ...limits('course'),
+          pieces: limiter(inProcessLimiters(infrastructure.clock), 'lessonPieces', 240),
+        },
+        videos: lessonVideos,
+      }),
+    },
+    admin: {
+      appOrigin,
+      management: new CourseManagement({
+        authentication,
+        store,
+        limiters: limits('courseAdmin'),
+        source: lessonVideos?.source ?? null,
+      }),
+    },
+  };
+}
+
+function composeLessonVideos(
+  { clientEmail, privateKey, playbackKey }: VideoSettings,
+  { fetch, clock, googleUrls }: Infrastructure,
+  scope: EnvironmentScope,
+): LessonVideos {
+  return {
+    source: new GoogleDriveVideos(
+      new GoogleDriveClient({ fetch, clock, credentials: { clientEmail, privateKey }, ...googleUrls }),
+    ),
+    tickets: new HmacPlaybackTickets({ key: playbackKey, environment: scope.id, clock }),
+  };
+}
+
 /** One environment's routers, built from its own configuration and Supabase project. */
 export function composeEnvironment(
   configuration: EnvironmentConfiguration,
@@ -644,6 +731,7 @@ export function composeEnvironment(
   const shared: SupabaseServices | null =
     live.supabase === null ? null : composeSupabase(live.supabase, infrastructure);
   const admin: AdminRouteDependencies['service'] = composeAdminServices(session, infrastructure, shared, scope);
+  const courses: CourseServices = composeCourseServices(session, configuration.videos, infrastructure, shared, scope);
   const router = Router();
 
   router.use(
@@ -651,6 +739,12 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       ...composeLiveClassServices(live, infrastructure, shared ?? undefined, scope),
+    }),
+    createCourseRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      cookie: playbackCookieFor(session.development),
+      service: courses.member,
     }),
     createSessionRouter({
       clock: infrastructure.clock,
@@ -669,6 +763,12 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeDataServices(admin, analytics, infrastructure, shared),
+    }),
+    // Before the staff router, so /admin/courses answers with its own bodies.
+    createCourseAdminRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: courses.admin,
     }),
     createAdminRouter({
       clock: infrastructure.clock,
