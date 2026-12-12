@@ -19,6 +19,12 @@ export const DRIVE_CALL_TIMEOUT_MS = 8_000;
 /** How long before its expiry an access token stops being used. */
 export const TOKEN_MARGIN_MS = 60_000;
 /** How long Google lets the signed assertion, and the token it buys, last. */
+/**
+ * 256 KiB, filled before each block is handed over. On Workers every block
+ * costs processor time, and a plain read hands over what the network brought,
+ * a few KiB: a whole piece then spent more than the free plan's 10 ms.
+ */
+export const READ_BLOCK_BYTES = 262_144;
 const ASSERTION_SECONDS = 3_600;
 
 export type DriveCredentials = {

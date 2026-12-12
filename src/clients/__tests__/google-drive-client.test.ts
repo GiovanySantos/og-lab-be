@@ -11,6 +11,7 @@ import {
   DRIVE_SCOPE,
   GOOGLE_TOKEN_URL,
   GoogleDriveClient,
+  READ_BLOCK_BYTES,
   TOKEN_MARGIN_MS,
 } from '../google-drive-client.js';
 import type { HttpFetch } from '../http.js';
@@ -165,6 +166,41 @@ describe('GoogleDriveClient', () => {
     await expect((await get(client)).json()).resolves.toBeNull();
   });
 
+  it('hands the bytes over in large blocks, however small they arrive', async () => {
+    const network = 4_096;
+    const size = 2 * READ_BLOCK_BYTES + 10;
+    const video = Buffer.from(Array.from({ length: size }, (_, at) => at % 251));
+    let sent = 0;
+    const { client } = setup({
+      drive: () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              type: 'bytes',
+              pull: (controller) => {
+                if (sent < size) {
+                  controller.enqueue(Uint8Array.from(video.subarray(sent, sent + network)));
+                  sent += network;
+                } else {
+                  controller.close();
+                  controller.byobRequest?.respond(0);
+                }
+              },
+            }),
+            { status: 206 },
+          ),
+        ),
+    });
+    const blocks: Uint8Array[] = [];
+
+    for await (const block of (await get(client)).bytes()) {
+      blocks.push(block);
+    }
+
+    expect(blocks.map(({ byteLength }) => byteLength)).toEqual([READ_BLOCK_BYTES, READ_BLOCK_BYTES, 10]);
+    expect(Buffer.concat(blocks).equals(video)).toBe(true);
+  });
+
   it('gives the rest of the bytes up when the reader stops, or never starts', async () => {
     const cancel = jest.fn<Promise<void>, []>(() => Promise.reject(new Error('already gone')));
     const { client } = setup({
@@ -172,8 +208,9 @@ describe('GoogleDriveClient', () => {
         Promise.resolve(
           new Response(
             new ReadableStream({
+              type: 'bytes',
               pull: (controller) => {
-                controller.enqueue(Buffer.from('abc'));
+                controller.enqueue(new Uint8Array(READ_BLOCK_BYTES));
               },
               cancel,
             }),
@@ -182,8 +219,8 @@ describe('GoogleDriveClient', () => {
         ),
     });
 
-    for await (const chunk of (await get(client)).bytes()) {
-      expect(Buffer.from(chunk).toString()).toBe('abc');
+    for await (const block of (await get(client)).bytes()) {
+      expect(block.byteLength).toBe(READ_BLOCK_BYTES);
       break;
     }
 
