@@ -7,6 +7,16 @@ import accessUnavailable from '../../../contracts/access/v1/unavailable.json';
 import dataAvailabilityDefault from '../../../contracts/data/v1/availability.default.json';
 import dataAvailabilityEmpty from '../../../contracts/data/v1/availability.empty.json';
 import dataForbidden from '../../../contracts/data/v1/forbidden.json';
+import dataInsightsCommunityDefault from '../../../contracts/data/v1/insights-community.default.json';
+import dataInsightsCommunityEmpty from '../../../contracts/data/v1/insights-community.empty.json';
+import dataInsightsJourneyDefault from '../../../contracts/data/v1/insights-journey.default.json';
+import dataInsightsJourneyHidden from '../../../contracts/data/v1/insights-journey.hidden.json';
+import dataInsightsDiariesDefault from '../../../contracts/data/v1/insights-diaries.default.json';
+import dataInsightsDiariesEmpty from '../../../contracts/data/v1/insights-diaries.empty.json';
+import dataInsightsAcademyDefault from '../../../contracts/data/v1/insights-academy.default.json';
+import dataInsightsAcademyEmpty from '../../../contracts/data/v1/insights-academy.empty.json';
+import dataInsightsModerationDefault from '../../../contracts/data/v1/insights-moderation.default.json';
+import dataInsightsModerationEmpty from '../../../contracts/data/v1/insights-moderation.empty.json';
 import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
 import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
 import dataClientErrorsDefault from '../../../contracts/data/v1/client-errors.default.json';
@@ -263,6 +273,16 @@ export const fixtures = {
   dataAvailabilityEmpty,
   dataForbidden,
   dataInvalidInput,
+  dataInsightsCommunityDefault,
+  dataInsightsCommunityEmpty,
+  dataInsightsJourneyDefault,
+  dataInsightsJourneyHidden,
+  dataInsightsDiariesDefault,
+  dataInsightsDiariesEmpty,
+  dataInsightsAcademyDefault,
+  dataInsightsAcademyEmpty,
+  dataInsightsModerationDefault,
+  dataInsightsModerationEmpty,
   dataRateLimited,
   dataClientErrorsDefault,
   dataClientErrorsEmpty,

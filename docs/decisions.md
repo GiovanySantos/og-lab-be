@@ -321,3 +321,12 @@ Decided by: owner (approved the plan's decision 2, «browser error capture»), T
 - **Read.** `GET /admin/data/health/client-errors` (data v1) groups them for «Saúde» › «Erros».
 - **No third party.** The reports go to og-lab-be alone, as the 2026-12-08 monitoring rule asks; web vitals are not collected.
 
+
+## 2026-12-12: «Dados», phase 3: «Insights» from the current tables
+
+Decided by: owner (approved the plan's decisions 4, `@apelido` in rankings, and 5, «genéticas levadas» as `diary_strains`), Tech Lead (how). Recorded in `contracts/data/v1/` («Insights»), [reference.md](reference.md) («Dados») and the migration `20261212130000_create_insights_functions.sql`.
+
+- **Five routes**, `GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy` and `/moderation` with `range` `7d`, `30d` or `90d`, behind the staff gate. Each calls one `insights_*` function: security definer, read-only, executable by the service role alone. They read the environment's own database, so they need no Cloudflare setting and still answer when «Saúde» cannot.
+- **Aggregates only.** Counts, shares and rankings; a ranking names people by `@apelido` alone; any breakdown of people into groups (pronoun, level, plan) answers `null` for a group of fewer than five active accounts, and the journey of fewer than five new accounts shows no steps. No message body, e-mail or name leaves the database.
+- **Live reads, no snapshots yet.** This replaces the phase 1 entry's plan of daily snapshots written by `oglab-monitor`. A snapshot saves no Worker request (each read still costs one), and at today's size every function runs over a few thousand rows. Snapshots stay the next step if a read grows slow, as a separate decision.
+- **What waits for phase 4.** Active days, retention, members at risk and the time of each live class join need new signals (`member_activity_days` and join timestamps); the journey's «came back in the second week» comes with them.

@@ -1,0 +1,26 @@
+{
+  "endpoint": "GET /admin/data/insights/moderation?range=7d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "moderation": {
+      "range": "7d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "reports": 0,
+      "reportedMessages": 0,
+      "messages": 0,
+      "open": 0,
+      "medianHoursToResolve": null,
+      "outcomes": {
+        "ignored": 0,
+        "messageDeleted": 0,
+        "authorSuspended": 0
+      },
+      "repeatAuthors": 0,
+      "staffActions": [],
+      "notices": 0
+    }
+  }
+}

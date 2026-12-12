@@ -1,0 +1,49 @@
+{
+  "endpoint": "GET /admin/data/insights/journey?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "journey": {
+      "range": "30d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "accounts": 14,
+      "steps": [
+        {
+          "id": "signed-in",
+          "accounts": 13
+        },
+        {
+          "id": "accepted-rules",
+          "accounts": 12
+        },
+        {
+          "id": "nickname",
+          "accounts": 11
+        },
+        {
+          "id": "read-diary",
+          "accounts": 10
+        },
+        {
+          "id": "pinned-diary",
+          "accounts": 6
+        },
+        {
+          "id": "wrote-message",
+          "accounts": 5
+        },
+        {
+          "id": "created-diary",
+          "accounts": 4
+        },
+        {
+          "id": "joined-live-class",
+          "accounts": 3
+        }
+      ],
+      "medianHoursToFirstSignIn": 5.5
+    }
+  }
+}
