@@ -30,12 +30,15 @@ export type AppOptions = {
    */
   readonly trustProxy?: TrustProxy | false;
   /**
-   * Receives the record of every finished request. One JSON line on the
+   * Receives the record of every request once its answer ends or is cut. One JSON line on the
    * console when absent (Node); the Worker logs the record as an object,
    * which Workers Logs indexes field by field.
    */
   readonly recordRequest?: (record: RequestRecord) => void;
 };
+
+/** nginx's code for a request whose client left before any answer; recorded, never sent. */
+const CLIENT_LEFT_STATUS = 499;
 
 function logRequestLine(record: RequestRecord): void {
   console.info(requestLogLine(record));
@@ -63,9 +66,22 @@ export function createApp(options: AppOptions = {}): Express {
       const path: string = request.path;
       const requestId: string = requestIdOf(request);
 
+      const record = (status: number): void => {
+        recordRequest(requestRecordOf(request, response, path, Date.now() - startedAt, requestId, status));
+      };
+      let finished = false;
+
       response.setHeader('x-request-id', requestId);
       response.on('finish', () => {
-        recordRequest(requestRecordOf(request, response, path, Date.now() - startedAt, requestId));
+        finished = true;
+        record(response.statusCode);
+      });
+      // An answer cut before its end never finishes: a player that jumps
+      // ahead drops the piece it was reading, and that request counts too.
+      response.on('close', () => {
+        if (!finished) {
+          record(response.headersSent ? response.statusCode : CLIENT_LEFT_STATUS);
+        }
       });
 
       next();

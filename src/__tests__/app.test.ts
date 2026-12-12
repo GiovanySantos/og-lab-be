@@ -1,6 +1,8 @@
 import { Router, type Express, type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
+import type { AddressInfo } from 'node:net';
 import { createApp } from '../app.js';
+import type { RequestRecord } from '../routes/request-telemetry.js';
 import { fixtures } from './support/contracts.js';
 import { settle } from './support/manual-clock.js';
 
@@ -25,6 +27,64 @@ describe('createApp', () => {
     expect(log.mock.calls).toEqual([
       [expect.stringMatching(/^\{"type":"request","env":"-","method":"GET","route":"\/health","status":200,"duration_ms":\d+,"error":null,"frames":null,"request_id":"[0-9a-f-]{36}"\}$/)],
     ]);
+  });
+
+  describe('an answer cut before its end', () => {
+    /** Starts the request, leaves as soon as the route runs, and gives back what was recorded. */
+    async function leaving(route: (response: Response) => void): Promise<readonly RequestRecord[]> {
+      const records: RequestRecord[] = [];
+      const client = new AbortController();
+      const router = Router();
+      router.get('/slow/:id', (_request: Request, response: Response) => {
+        route(response);
+        setImmediate(() => {
+          client.abort();
+        });
+      });
+      const server = createApp({ routers: [router], recordRequest: (record) => records.push(record) }).listen(0, '127.0.0.1');
+
+      try {
+        await new Promise<void>((resolve) => {
+          server.once('listening', resolve);
+        });
+        const address: string | AddressInfo | null = server.address();
+        const port: number = typeof address === 'object' && address !== null ? address.port : 0;
+
+        await fetch(`http://127.0.0.1:${String(port)}/slow/1`, { signal: client.signal })
+          .then((response) => response.text())
+          .catch(() => 'cut');
+
+        for (let round = 0; round < 50 && records.length === 0; round += 1) {
+          await settle();
+        }
+      } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      }
+
+      return records;
+    }
+
+    it('is recorded once as 499 when the client left before any answer', async () => {
+      const records = await leaving(() => undefined);
+
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ route: '/slow/:id', status: 499, error: null });
+    });
+
+    it('is recorded once with its own status when the headers were already sent', async () => {
+      const records = await leaving((response) => {
+        response.writeHead(206, { 'Content-Length': '1000' });
+        response.write('partial');
+      });
+
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ route: '/slow/:id', status: 206, error: null });
+    });
   });
 
   it('logs the folder group, never the raw path, when no route matched', async () => {
