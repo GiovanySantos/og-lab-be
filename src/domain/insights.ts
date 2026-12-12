@@ -1,9 +1,10 @@
 import type { AdminGate } from './accounts.js';
+import type { ContentKind } from './content-views.js';
 import type { Deadline } from './time.js';
 
 /**
  * The «Dados» screen's «Insights» tab (data v1, owner, 2026-12-12: the plan's
- * phase 3): what the community does, read from the environment's own
+ * phases 3 and 4): what the community does, read from the environment's own
  * database as aggregates only. A ranking names people by @apelido alone; a
  * group of fewer than five accounts reads `null`, and the journey of fewer
  * than five accounts has no steps.
@@ -51,6 +52,8 @@ export const JOURNEY_STEPS = [
   'wrote-message',
   'created-diary',
   'joined-live-class',
+  /** Opened the app on days 7 to 13 after the account was created (phase 4). */
+  'returned-week-two',
 ] as const;
 
 export type JourneyStep = (typeof JOURNEY_STEPS)[number];
@@ -91,6 +94,11 @@ export type DiaryInsights = {
   readonly mostRead: readonly { readonly title: string; readonly ownerNickname: string | null; readonly readers: number }[];
 };
 
+/** When an account first came into a class, against its start: before it, in its first 5 minutes, by 15, by 30, or later. */
+export const JOIN_WINDOWS = ['before', 'first-5', 'to-15', 'to-30', 'later'] as const;
+
+export type JoinWindow = (typeof JOIN_WINDOWS)[number];
+
 export type AcademyInsights = {
   readonly upcoming: number;
   /** The classes that started in the period, newest first, at most 20. */
@@ -100,6 +108,8 @@ export type AcademyInsights = {
     readonly eligible: number;
     readonly joined: number;
   }[];
+  /** Each account's first entry into each class of the period, every window listed in order. */
+  readonly joinTiming: readonly { readonly window: JoinWindow; readonly joins: number }[];
 };
 
 export type ModerationInsights = {
@@ -114,6 +124,33 @@ export type ModerationInsights = {
   readonly notices: number;
 };
 
+/**
+ * Active members (phase 4): one active day per account per day it opened the
+ * app, in America/Sao_Paulo, counted since the signal started.
+ */
+export type ActivityInsights = {
+  readonly today: number;
+  readonly lastSevenDays: number;
+  readonly lastThirtyDays: number;
+  /** Every day of the period, oldest first, the days with nobody included. */
+  readonly perDay: readonly { readonly day: string; readonly members: number }[];
+  /** Active accounts that came in the 30 days before the last 14, and not since. */
+  readonly atRisk: GroupCount;
+  /** The views of each kind of content in the period, every kind listed. */
+  readonly views: readonly { readonly kind: ContentKind; readonly views: number; readonly members: GroupCount }[];
+};
+
+/** Retention by week of entry (phase 4). */
+export type RetentionInsights = {
+  /** The weeks (from Monday, `YYYY-MM-DD`) accounts were created in during the period, oldest first. */
+  readonly cohorts: readonly {
+    readonly week: string;
+    readonly accounts: GroupCount;
+    /** The percentage of the week's accounts active in their week 0, 1, … up to 8; empty below five accounts. */
+    readonly weeks: readonly number[];
+  }[];
+};
+
 /** Where the readings come from: the `insights_*` functions of the environment's database. */
 export interface InsightReadings {
   community(days: number, deadline: Deadline): Promise<CommunityInsights>;
@@ -121,6 +158,8 @@ export interface InsightReadings {
   diaries(days: number, deadline: Deadline): Promise<DiaryInsights>;
   academy(days: number, deadline: Deadline): Promise<AcademyInsights>;
   moderation(days: number, deadline: Deadline): Promise<ModerationInsights>;
+  activity(days: number, deadline: Deadline): Promise<ActivityInsights>;
+  retention(days: number, deadline: Deadline): Promise<RetentionInsights>;
 }
 
 export type InsightsDependencies = {
@@ -159,5 +198,13 @@ export class InsightsService {
 
   public moderation(range: InsightRange, deadline: Deadline): Promise<ModerationInsights> {
     return this.dependencies.readings.moderation(RANGE_DAYS[range], deadline);
+  }
+
+  public activity(range: InsightRange, deadline: Deadline): Promise<ActivityInsights> {
+    return this.dependencies.readings.activity(RANGE_DAYS[range], deadline);
+  }
+
+  public retention(range: InsightRange, deadline: Deadline): Promise<RetentionInsights> {
+    return this.dependencies.readings.retention(RANGE_DAYS[range], deadline);
   }
 }

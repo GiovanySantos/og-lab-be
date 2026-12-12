@@ -17,6 +17,10 @@ import dataInsightsAcademyDefault from '../../../contracts/data/v1/insights-acad
 import dataInsightsAcademyEmpty from '../../../contracts/data/v1/insights-academy.empty.json';
 import dataInsightsModerationDefault from '../../../contracts/data/v1/insights-moderation.default.json';
 import dataInsightsModerationEmpty from '../../../contracts/data/v1/insights-moderation.empty.json';
+import dataInsightsActivityDefault from '../../../contracts/data/v1/insights-activity.default.json';
+import dataInsightsActivityEmpty from '../../../contracts/data/v1/insights-activity.empty.json';
+import dataInsightsRetentionDefault from '../../../contracts/data/v1/insights-retention.default.json';
+import dataInsightsRetentionEmpty from '../../../contracts/data/v1/insights-retention.empty.json';
 import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
 import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
 import dataClientErrorsDefault from '../../../contracts/data/v1/client-errors.default.json';
@@ -283,6 +287,10 @@ export const fixtures = {
   dataInsightsAcademyEmpty,
   dataInsightsModerationDefault,
   dataInsightsModerationEmpty,
+  dataInsightsActivityDefault,
+  dataInsightsActivityEmpty,
+  dataInsightsRetentionDefault,
+  dataInsightsRetentionEmpty,
   dataRateLimited,
   dataClientErrorsDefault,
   dataClientErrorsEmpty,

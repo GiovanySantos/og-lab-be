@@ -1,3 +1,4 @@
+import type { ContentViews } from './content-views.js';
 import {
   liveClassStatus,
   type LiveClass,
@@ -73,6 +74,8 @@ export type JoinLiveClassDependencies = {
   readonly catalog: LiveClassCatalog;
   readonly clock: Clock;
   readonly signer: JoinSigner;
+  /** Where each join is recorded as a view of the class, for «Dados» › «Insights». */
+  readonly views: ContentViews;
   openMeetingServices(deadline: Deadline): MeetingServices;
 };
 
@@ -137,6 +140,13 @@ export async function joinLiveClass(
   }
 
   const signature: string = await dependencies.signer.sign(liveClass.meetingNumber);
+
+  try {
+    await dependencies.views.record(student.id, 'live_class', liveClass.id, null, deadline);
+  } catch {
+    // The view only feeds «Insights»: a class the account may join is never
+    // refused because it could not be counted.
+  }
 
   return {
     kind: 'joined',

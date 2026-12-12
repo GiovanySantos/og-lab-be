@@ -45,6 +45,7 @@ function doubles(): Doubles {
       catalog: { findById, listNotEndedAt: jest.fn() },
       clock,
       signer: { sign: () => Promise.resolve('signed.join.token') },
+      views: { record: () => Promise.resolve() },
       openMeetingServices: () => ({
         gate: { check: () => Promise.resolve({ passcode: 'k3P9wz' }) },
         registrar: {

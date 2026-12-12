@@ -1,0 +1,74 @@
+{
+  "endpoint": "GET /admin/data/insights/activity?range=7d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "activity": {
+      "range": "7d",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "today": 0,
+      "lastSevenDays": 0,
+      "lastThirtyDays": 0,
+      "perDay": [
+        {
+          "day": "2026-12-06",
+          "members": 0
+        },
+        {
+          "day": "2026-12-07",
+          "members": 0
+        },
+        {
+          "day": "2026-12-08",
+          "members": 0
+        },
+        {
+          "day": "2026-12-09",
+          "members": 0
+        },
+        {
+          "day": "2026-12-10",
+          "members": 0
+        },
+        {
+          "day": "2026-12-11",
+          "members": 0
+        },
+        {
+          "day": "2026-12-12",
+          "members": 0
+        }
+      ],
+      "atRisk": null,
+      "views": [
+        {
+          "kind": "diary",
+          "views": 0,
+          "members": null
+        },
+        {
+          "kind": "live_class",
+          "views": 0,
+          "members": null
+        },
+        {
+          "kind": "lesson",
+          "views": 0,
+          "members": null
+        },
+        {
+          "kind": "pdf",
+          "views": 0,
+          "members": null
+        },
+        {
+          "kind": "post",
+          "views": 0,
+          "members": null
+        }
+      ]
+    }
+  }
+}

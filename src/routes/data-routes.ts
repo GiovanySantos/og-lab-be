@@ -42,7 +42,10 @@ export type HealthUseCases = Pick<
 >;
 
 /** The «Insights» use cases the routes call. */
-export type InsightUseCases = Pick<InsightsService, 'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'moderation'>;
+export type InsightUseCases = Pick<
+  InsightsService,
+  'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'moderation' | 'activity' | 'retention'
+>;
 
 export type DataRouteDependencies = {
   readonly clock: Clock;
@@ -175,7 +178,15 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
 }
 
 /** The «Insights» routes, one per section, each named as its body's key. */
-export const INSIGHT_SECTIONS = ['community', 'journey', 'diaries', 'academy', 'moderation'] as const;
+export const INSIGHT_SECTIONS = [
+  'community',
+  'journey',
+  'diaries',
+  'academy',
+  'moderation',
+  'activity',
+  'retention',
+] as const;
 
 type InsightSection = (typeof INSIGHT_SECTIONS)[number];
 

@@ -1,7 +1,7 @@
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import type { AdminGate } from '../accounts.js';
-import { INSIGHT_RANGES, InsightsService, JOURNEY_STEPS, RANGE_DAYS, parseInsightRange, type InsightReadings } from '../insights.js';
+import { INSIGHT_RANGES, JOIN_WINDOWS, InsightsService, JOURNEY_STEPS, RANGE_DAYS, parseInsightRange, type InsightReadings } from '../insights.js';
 
 type FakeReadings = Record<keyof InsightReadings, jest.Mock>;
 
@@ -12,6 +12,8 @@ function readings(): FakeReadings {
     diaries: jest.fn(() => Promise.resolve('diaries')),
     academy: jest.fn(() => Promise.resolve('academy')),
     moderation: jest.fn(() => Promise.resolve('moderation')),
+    activity: jest.fn(() => Promise.resolve('activity')),
+    retention: jest.fn(() => Promise.resolve('retention')),
   };
 }
 
@@ -27,7 +29,11 @@ describe('the insights periods', () => {
 
   it('name the journey’s milestones in order', () => {
     expect(JOURNEY_STEPS[0]).toBe('signed-in');
-    expect(JOURNEY_STEPS.at(-1)).toBe('joined-live-class');
+    expect(JOURNEY_STEPS.at(-1)).toBe('returned-week-two');
+  });
+
+  it('name the windows of a live class entry in order', () => {
+    expect(JOIN_WINDOWS).toEqual(['before', 'first-5', 'to-15', 'to-30', 'later']);
   });
 });
 
@@ -48,6 +54,8 @@ describe('InsightsService', () => {
     ['diaries', '90d', 90],
     ['academy', '7d', 7],
     ['moderation', '30d', 30],
+    ['activity', '90d', 90],
+    ['retention', '30d', 30],
   ] as const)('reads %s over the period in days', async (section, range, days) => {
     const fake = readings();
     const service = new InsightsService({ admission: { admit: jest.fn() }, readings: fake });

@@ -9,7 +9,29 @@
       "range": "7d",
       "generatedAt": "2026-12-12T15:00:00.000Z",
       "upcoming": 0,
-      "classes": []
+      "classes": [],
+      "joinTiming": [
+        {
+          "window": "before",
+          "joins": 0
+        },
+        {
+          "window": "first-5",
+          "joins": 0
+        },
+        {
+          "window": "to-15",
+          "joins": 0
+        },
+        {
+          "window": "to-30",
+          "joins": 0
+        },
+        {
+          "window": "later",
+          "joins": 0
+        }
+      ]
     }
   }
 }

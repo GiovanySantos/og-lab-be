@@ -19,7 +19,7 @@ export type MyAccess = {
   readonly pages: readonly PageAccess[];
 };
 
-/** `access_my_access` of `20261208140300`, under the service role. */
+/** `access_my_access_today` of `20261212140000` (it marks the active day, then reads `access_my_access`), under the service role. */
 export interface MyAccessStore {
   readMyAccess(userId: string, deadline: Deadline): Promise<MyAccess>;
 }

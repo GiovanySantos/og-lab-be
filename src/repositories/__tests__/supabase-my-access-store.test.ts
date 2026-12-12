@@ -25,11 +25,11 @@ function storeAnswering(value: JsonValue | null | Error) {
 }
 
 describe('SupabaseMyAccessStore', () => {
-  it('reads access_my_access for the account', async () => {
+  it('reads access_my_access_today for the account, which marks its active day', async () => {
     const { store, rpc } = storeAnswering(MINE);
 
     await expect(store.readMyAccess(USER, fixedDeadline())).resolves.toEqual(MINE);
-    expect(rpc).toHaveBeenCalledWith('access_my_access', { p_user: USER }, expect.anything());
+    expect(rpc).toHaveBeenCalledWith('access_my_access_today', { p_user: USER }, expect.anything());
   });
 
   it('reads an admin with no page', async () => {

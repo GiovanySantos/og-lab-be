@@ -135,6 +135,7 @@ describe('migration privileges', () => {
       '20261211120100_create_diaries.sql',
       '20261212120000_create_diary_feed_changes.sql',
       '20261212130000_create_insights_functions.sql',
+      '20261212140000_create_activity_signals.sql',
     ]);
   });
 
@@ -403,6 +404,7 @@ describe('migration privileges', () => {
     '20261211120100_create_diaries.sql',
     '20261212120000_create_diary_feed_changes.sql',
     '20261212130000_create_insights_functions.sql',
+    '20261212140000_create_activity_signals.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -836,6 +838,39 @@ describe('the insights migration (2026-12-12)', () => {
     expect(body).not.toMatch(/create table|insert into|update public|delete from/i);
     expect(body).not.toMatch(/'(email|body|displayName)'/);
     expect(body).toContain("when p_count >= 5 then p_count::integer else null end");
+  });
+});
+
+describe('the activity signals migration (2026-12-12)', () => {
+  const SIGNALS = '20261212140000_create_activity_signals.sql';
+  const BACKEND = [
+    'content_view_record(uuid, text, text, smallint)',
+    'access_my_access_today(uuid)',
+    'insights_activity(integer)',
+    'insights_retention(integer)',
+  ];
+
+  it('lets the service role read the two tables, and execute the functions the backend calls alone', () => {
+    expect(privilegeLines(SIGNALS)).toEqual([
+      revokeTable('member_activity_days'),
+      grantSelect('member_activity_days'),
+      revokeTable('content_views'),
+      grantSelect('content_views'),
+      ...['insights_today()', ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('keeps the date alone for an active day, and only milestones for a view', () => {
+    const body: string = migration(SIGNALS);
+
+    expect(body).toMatch(/create table public\.member_activity_days \(\s+user_id uuid not null references auth\.users \(id\) on delete cascade,\s+day date not null,\s+primary key \(user_id, day\)\s+\);/);
+    expect(body).toContain("check (kind in ('diary', 'live_class', 'lesson', 'pdf', 'post'))");
+    expect(body).not.toMatch(/'(email|body|displayName|route|path)'/);
+  });
+
+  it('leaves access_my_access as it was, for the Worker version before this one', () => {
+    expect(migration(SIGNALS)).not.toMatch(/function public\.access_my_access\(/);
   });
 });
 

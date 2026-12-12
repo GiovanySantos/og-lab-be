@@ -38,7 +38,9 @@ insert into expected_tables values
   ('public.diary_report_resolutions'),
   ('public.diary_reports'),
   ('public.diary_feed_heads'),
-  ('public.diary_feed_deletions');
+  ('public.diary_feed_deletions'),
+  ('public.member_activity_days'),
+  ('public.content_views');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -180,7 +182,12 @@ insert into expected_functions values
   ('public.insights_journey(integer)', true, 's'),
   ('public.insights_diaries(integer)', true, 's'),
   ('public.insights_academy(integer)', true, 's'),
-  ('public.insights_moderation(integer)', true, 's');
+  ('public.insights_moderation(integer)', true, 's'),
+  ('public.insights_today()', false, 's'),
+  ('public.content_view_record(uuid,text,text,smallint)', true, 'v'),
+  ('public.access_my_access_today(uuid)', true, 'v'),
+  ('public.insights_activity(integer)', true, 's'),
+  ('public.insights_retention(integer)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
