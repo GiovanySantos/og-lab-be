@@ -133,6 +133,7 @@ describe('migration privileges', () => {
       '20261210120200_create_home_notices_and_rules.sql',
       '20261211120000_open_diaries_access_and_audit.sql',
       '20261211120100_create_diaries.sql',
+      '20261212120000_create_diary_feed_changes.sql',
     ]);
   });
 
@@ -399,6 +400,7 @@ describe('migration privileges', () => {
     '20261210120100_create_profiles.sql',
     '20261210120200_create_home_notices_and_rules.sql',
     '20261211120100_create_diaries.sql',
+    '20261212120000_create_diary_feed_changes.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -407,7 +409,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
@@ -702,6 +704,71 @@ describe('the diaries migrations (2026-12-11)', () => {
     expect(functionBody('diary_public_find')).toContain("where id = p_diary and visibility = 'public'");
     expect(functionBody('diary_public_get')).toContain('public.diary_public_find(p_diary)');
     expect(functionBody('diary_public_messages')).toContain('perform public.diary_public_find(p_diary);');
+  });
+});
+
+describe('the diary feed changes migration (2026-12-12)', () => {
+  const FEED = '20261212120000_create_diary_feed_changes.sql';
+  const TABLES = ['diary_feed_heads', 'diary_feed_deletions'];
+  const BACKEND = [
+    'diary_feed_changes(uuid, uuid, bigint, integer)',
+    'diary_public_feed_changes(uuid, bigint, integer)',
+  ];
+  const HELPERS = [
+    'diary_feed_next(uuid)',
+    'diary_feed_stamp()',
+    'diary_feed_forget()',
+    'diary_feed_body(bigint, boolean, jsonb, uuid[])',
+    'diary_feed_state(uuid)',
+    'diary_feed_overflows(uuid, bigint, integer)',
+    'diary_feed_deleted_ids(uuid, bigint)',
+  ];
+
+  /** The migration without its comments. */
+  function code(): string {
+    return migration(FEED)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code();
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('reads the new tables to the service role alone and lets it execute only the two feed functions', () => {
+    expect(privilegeLines(FEED)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(code()).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('only adds: it replaces, drops or renames nothing', () => {
+    const sql: string = code();
+
+    expect(sql).not.toMatch(/create or replace|drop |rename /);
+    expect(sql).toContain('alter table public.diary_messages\n  add column feed_version bigint not null default 0');
+  });
+
+  it('decides the access to diarios again before anything else in the member function', () => {
+    const body: string = functionBody('diary_feed_changes');
+
+    expect(body.slice(body.indexOf('begin'))).toMatch(/^begin\n  perform public\.diary_require\(p_user, 'view'\);/);
+  });
+
+  it('reads only public diaries on the public route', () => {
+    expect(functionBody('diary_public_feed_changes')).toContain('public.diary_public_find(p_diary)');
   });
 });
 

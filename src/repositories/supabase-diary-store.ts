@@ -7,6 +7,7 @@ import {
   type DiaryListQuery,
   type DiaryRefusal,
   type DiaryStore,
+  type FeedChanges,
   type Message,
   type PublicDiary,
   type PublicDiaryStore,
@@ -123,6 +124,19 @@ export class SupabaseDiaryStore implements DiaryStore {
     return listOf(value, 'messages').map(messageOf);
   }
 
+  public async changes(
+    reader: string,
+    id: string,
+    since: string | null,
+    limit: number,
+    deadline: Deadline,
+  ): Promise<FeedChanges<Message>> {
+    return changesOf(
+      await this.call('diary_feed_changes', { p_user: reader, p_diary: id, p_since: since, p_limit: limit }, deadline),
+      messageOf,
+    );
+  }
+
   public async postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<Message> {
     return messageOf(await this.call('diary_post_message', { p_user: reader, p_diary: id, p_text: text }, deadline));
   }
@@ -224,6 +238,18 @@ export class SupabasePublicDiaryStore implements PublicDiaryStore {
     );
 
     return listOf(value, 'messages').map(publicMessageOf);
+  }
+
+  public async changes(
+    id: string,
+    since: string | null,
+    limit: number,
+    deadline: Deadline,
+  ): Promise<FeedChanges<PublicMessage>> {
+    return changesOf(
+      await this.call('diary_public_feed_changes', { p_diary: id, p_since: since, p_limit: limit }, deadline),
+      publicMessageOf,
+    );
   }
 
   private call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
@@ -394,6 +420,23 @@ function messageOf(value: JsonValue | null): Message {
     canEdit: flagOf(object, 'canEdit'),
     canDelete: flagOf(object, 'canDelete'),
     canReport: flagOf(object, 'canReport'),
+  };
+}
+
+/** A changes body as `diary_feed_body` writes it, its messages read by `messageOf`, or the read fails. */
+function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonValue | null) => T): FeedChanges<T> {
+  const object: JsonObject = objectOf(value);
+  const feedVersion: string | null = readString(object, 'feedVersion');
+
+  if (feedVersion === null || !/^(0|[1-9][0-9]{0,17})$/.test(feedVersion)) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    feedVersion,
+    reset: flagOf(object, 'reset'),
+    messages: listOf(object, 'messages').map(messageOf),
+    deletedIds: listOf(object, 'deletedIds').map((item) => idOf({ id: item }, 'id')),
   };
 }
 
