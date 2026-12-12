@@ -162,15 +162,22 @@ async function named<T>(call: () => Promise<T>): Promise<T> {
 }
 
 async function* bytesOf(response: HttpResponse): AsyncGenerator<Uint8Array> {
-  const reader = response.body?.getReader();
+  const reader = response.body?.getReader({ mode: 'byob' });
 
   if (reader === undefined) {
     return;
   }
 
   try {
-    for (let read = await reader.read(); !read.done; read = await reader.read()) {
-      yield read.value;
+    for (let done = false; !done; ) {
+      const read = await reader.read(new Uint8Array(READ_BLOCK_BYTES), { min: READ_BLOCK_BYTES });
+
+      done = read.done;
+
+      // The last block, not full, may come with the end itself.
+      if (read.value !== undefined && read.value.byteLength > 0) {
+        yield read.value;
+      }
     }
   } finally {
     // A reader that stopped early leaves the rest at Google; one whose call
