@@ -273,3 +273,13 @@ marked technical are the implementer's. One pull request, with migration
 - **Turnstile is the third external service** (technical), after Supabase
   and Zoom: reached with plain `fetch` through `timedCall`, behind the
   domain's `CaptchaVerifier` port, with no package.
+
+## 2026-12-12: «Dados», phase 2: errors with their own frames, request id and version
+
+Decided by: owner (approved the plan's decision 1, «stack of our own code in logs»), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) and `contracts/data/v1/`.
+
+- **The request record gains three fields.** `frames`: where a failure was thrown in the app's own code, at most 5 frames of function, file and line, innermost first, never the message, a directory or a runtime or dependency frame. This is the owner's exception to the 2026-12-08 rule that logs hold no stack: only our own code's positions, which name nobody. `request_id`: Cloudflare's `cf-ray`, or a UUID, answered as `x-request-id`. `version`: the running Worker version, from a new `version_metadata` binding.
+- **Analytics Engine** keeps them as `blob6` to `blob8` of `oglab_requests`, so «Saúde» groups the 5xx answers by class, frames and route and lists the newest with their request id, which finds the full line in Workers Logs.
+- **`GET /admin/data/health/errors`** (data v1) serves them, with the same staff gate, read limit and no server cache as the other data routes.
+- Browser errors come in the next pull request of this phase.
+

@@ -6,6 +6,7 @@ import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { AdminGate } from '../../domain/accounts.js';
 import type {
   DailyUsage,
+  HealthErrors,
   HealthSummary,
   RouteHealth,
   TargetAvailability,
@@ -25,6 +26,7 @@ const NOW: number = Date.parse('2026-12-12T15:00:00.000Z');
 const SUMMARY = fixtures.dataSummaryDefault.body.summary;
 const ROUTES = fixtures.dataRoutesDefault.body.routes;
 const AVAILABILITY = fixtures.dataAvailabilityDefault.body.availability;
+const ERRORS = fixtures.dataErrorsDefault.body.errors;
 const USAGE = fixtures.dataUsageDefault.body.usage;
 
 function summary(): HealthSummary {
@@ -46,6 +48,10 @@ function routes(): readonly RouteHealth[] {
     clientErrors: item.clientErrors,
     latencyMs: item.latencyMs,
   }));
+}
+
+function errors(): HealthErrors {
+  return { groups: ERRORS.groups, recent: ERRORS.recent };
 }
 
 function availability(): readonly TargetAvailability[] {
@@ -70,6 +76,7 @@ function doubles() {
     routes: jest.fn<Promise<readonly RouteHealth[]>, Parameters<HealthUseCases['routes']>>(() =>
       Promise.resolve(routes()),
     ),
+    errors: jest.fn<Promise<HealthErrors>, Parameters<HealthUseCases['errors']>>(() => Promise.resolve(errors())),
     availability: jest.fn<Promise<readonly TargetAvailability[]>, Parameters<HealthUseCases['availability']>>(() =>
       Promise.resolve(availability()),
     ),
@@ -174,6 +181,22 @@ describe('the data routes (data v1)', () => {
     const empty = await read(app, '/admin/data/health/routes?env=beta&range=1h');
 
     expect(empty.body).toEqual(fixtures.dataRoutesEmpty.body);
+  });
+
+  it('answers errors.default.json and errors.empty.json', async () => {
+    const full = await read(app, '/admin/data/health/errors?env=prod&range=24h');
+
+    expect(full.status).toBe(200);
+    expect(full.headers['cache-control']).toBe('no-store');
+    expect(full.body).toEqual(fixtures.dataErrorsDefault.body);
+    expect(use.errors).toHaveBeenCalledWith('prod', '24h', expect.anything());
+
+    use.errors.mockResolvedValue({ groups: [], recent: [] });
+
+    const empty = await read(app, '/admin/data/health/errors?env=beta&range=1h');
+
+    expect(empty.body).toEqual(fixtures.dataErrorsEmpty.body);
+    expect((await read(app, '/admin/data/health/errors?range=1h')).status).toBe(400);
   });
 
   it('answers availability.default.json and availability.empty.json, in buckets of at least 5 minutes', async () => {
