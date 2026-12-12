@@ -363,7 +363,8 @@ and take 8 kB bodies.
   isolate ([decisions.md](decisions.md), 2026-12-12).
 - The tables are `academy_courses`, `academy_course_covers`, `academy_lessons`
   and `academy_lesson_progress` (`20261212150100`), with row level security on
-  and no grant at all: the functions alone read and write them.
+  and no grant beyond the service role's `select`; every read and write of the
+  backend goes through an `academy_*` function.
 
 ### Dados (data v1)
 
