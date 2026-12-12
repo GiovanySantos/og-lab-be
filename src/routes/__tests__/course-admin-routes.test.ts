@@ -155,6 +155,16 @@ describe('the course management routes (academy v1)', () => {
     );
   });
 
+  it('reads a cover only for an admin, and refuses one that is too large or not JSON', async () => {
+    const tooLarge = { ...text, coverJpegBase64: 'A'.repeat(700_000) };
+
+    expectErrorFixture(await write('post', '/admin/courses').send(tooLarge), fixtures.academyInvalidInput);
+    expectErrorFixture(await write('patch', course).send('{'), fixtures.academyInvalidInput);
+    use.admit.mockResolvedValue({ kind: 'unauthorized' });
+    expectErrorFixture(await write('post', '/admin/courses').send('{'), fixtures.unauthorized);
+    expectErrorFixture(await write('patch', course).send('{'), fixtures.unauthorized);
+  });
+
   it.each([
     {},
     text,

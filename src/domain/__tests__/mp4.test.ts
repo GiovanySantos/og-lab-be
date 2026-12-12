@@ -1,4 +1,4 @@
-import { box, FILE_TYPE, PLAYABLE_MP4, track } from '../../__tests__/support/mp4.js';
+import { box, description, FILE_TYPE, HIGH, HIGH_422, PLAYABLE_MP4, track } from '../../__tests__/support/mp4.js';
 import { isPlayableMp4, MP4_MAX_READS, MP4_WINDOW_BYTES, type VideoBytes } from '../mp4.js';
 
 const HEAD = box('mvhd', Buffer.alloc(100));
@@ -56,6 +56,14 @@ describe('isPlayableMp4', () => {
     ['H.264 with no sound', movie(track('vide', 'avc1')), true],
     ['H.264 with its parameters in the samples', movie(track('vide', 'avc3'), track('soun', 'mp4a')), true],
     ['a timecode track beside them', movie(track('tmcd', 'tmcd'), track('vide', 'avc1'), track('soun', 'mp4a')), true],
+    ['H.264 in its simplest profile', movie(track('vide', 'avc1', 66)), true],
+    ['H.264 of 10 bits', movie(track('vide', 'avc1', 110)), false],
+    ['H.264 of a camera, 4:2:2', movie(track('vide', 'avc1', HIGH_422), track('soun', 'mp4a')), false],
+    [
+      'H.264 without its settings',
+      movie(box('trak', box('mdia', box('hdlr', Buffer.alloc(8), Buffer.from('vide'), Buffer.alloc(12)), box('minf', box('stbl', box('stsd', Buffer.alloc(8), box('avc1', Buffer.alloc(78)))))))),
+      false,
+    ],
     ['HEVC', movie(track('vide', 'hvc1'), track('soun', 'mp4a')), false],
     ['AV1', movie(track('vide', 'av01')), false],
     ['H.264 with AC-3', movie(track('vide', 'avc1'), track('soun', 'ac-3')), false],
@@ -103,7 +111,7 @@ describe('isPlayableMp4', () => {
       box(
         'mdia',
         box('hdlr', Buffer.alloc(8), Buffer.from('vide'), Buffer.alloc(12)),
-        box('minf', box('stbl', box('stsd', Buffer.alloc(8), box('avc1', Buffer.alloc(16))), box('stsz', Buffer.alloc(500_000)))),
+        box('minf', box('stbl', box('stsd', Buffer.alloc(8), description('avc1', HIGH)), box('stsz', Buffer.alloc(500_000)))),
       ),
     );
     const video = file(movie(long, track('soun', 'mp4a')));

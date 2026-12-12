@@ -210,7 +210,7 @@ describe('the recorded courses against Supabase and Google stand-ins', () => {
     }
   });
 
-  it('holds an account to 240 pieces a minute', async () => {
+  it('holds an account to 90 pieces a minute', async () => {
     const app = compose();
     const token = await signIn(app, 'ana.souza@example.com');
     const opened = await write(app, `/academy/lessons/${LESSON}/playback`, token);
@@ -219,7 +219,7 @@ describe('the recorded courses against Supabase and Google stand-ins', () => {
 
     academy.mockImplementation(() => ({ outcome: 'not-found' }));
 
-    for (let count = 0; count < 240; count += 1) {
+    for (let count = 0; count < 90; count += 1) {
       expect((await read()).status).toBe(404);
     }
 

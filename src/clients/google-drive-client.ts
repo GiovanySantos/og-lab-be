@@ -18,13 +18,15 @@ export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 export const DRIVE_CALL_TIMEOUT_MS = 8_000;
 /** How long before its expiry an access token stops being used. */
 export const TOKEN_MARGIN_MS = 60_000;
-/** How long Google lets the signed assertion, and the token it buys, last. */
+/** How long one block of bytes may take to arrive; the time the reader takes does not count. */
+export const DRIVE_BLOCK_TIMEOUT_MS = 15_000;
 /**
  * 256 KiB, filled before each block is handed over. On Workers every block
  * costs processor time, and a plain read hands over what the network brought,
  * a few KiB: a whole piece then spent more than the free plan's 10 ms.
  */
 export const READ_BLOCK_BYTES = 262_144;
+/** How long Google lets the signed assertion, and the token it buys, last. */
 const ASSERTION_SECONDS = 3_600;
 
 export type DriveCredentials = {

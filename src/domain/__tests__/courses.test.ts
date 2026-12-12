@@ -131,7 +131,7 @@ describe('CourseService', () => {
         Promise.resolve(PROGRESS),
       ),
     };
-    const limiters = { reads: limiter(), writes: limiter(), pieces: limiter() };
+    const limiters = { reads: limiter(), writes: limiter(), pieces: limiter(), piecesPerHour: limiter() };
     const doubles = videos();
     const service = new CourseService({
       authentication: acceptingAuthentication(context),
@@ -227,10 +227,10 @@ describe('CourseService', () => {
     expect(store.videoAccess).not.toHaveBeenCalled();
   });
 
-  it('holds back a runaway player', async () => {
+  it.each(['pieces', 'piecesPerHour'] as const)('holds back a runaway player by its %s', async (limit) => {
     const { service, store, limiters } = setup();
 
-    limiters.pieces.take.mockResolvedValue(refusedFor(9_000));
+    limiters[limit].take.mockResolvedValue(refusedFor(9_000));
     await expect(service.piece('ticket', LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toEqual({
       kind: 'rate-limited',
       retryAfterSeconds: 9,

@@ -12,6 +12,7 @@ import {
   VideoRefusedError,
   type VideoPiece,
 } from '../../domain/lesson-videos.js';
+import { DriveNetworkError } from '../../repositories/google-drive-port.js';
 import { createCourseRouter, type CourseUseCases } from '../course-routes.js';
 import { playbackCookieFor } from '../playback-cookie.js';
 import type { RequestRecord } from '../request-telemetry.js';
@@ -369,6 +370,14 @@ describe('the course routes (academy v1)', () => {
       expect(use.piece).not.toHaveBeenCalled();
     });
 
+    it('refuses HEAD, which would read a piece to send none of it', async () => {
+      const response = await request(app).head(VIDEO);
+
+      expect(response.status).toBe(405);
+      expect(response.get('Allow')).toBe('GET');
+      expect(use.piece).not.toHaveBeenCalled();
+    });
+
     it('answers 503 and records the class of the source failure, a file taken back included', async () => {
       use.piece.mockRejectedValueOnce(new VideoQuotaError());
       expectErrorFixture(await request(app).get(VIDEO), fixtures.academyVideoUnavailable);
@@ -420,8 +429,29 @@ describe('the course routes (academy v1)', () => {
       use.piece.mockResolvedValue(pieceOf({ [Symbol.asyncIterator]: () => ({ next }) }));
 
       await expect(readVideo(new AbortController().signal)).resolves.toBe('cut');
-      expect(records).toEqual([expect.objectContaining({ status: 206, error: name })]);
+      // «Dados» counts the answers of 500 and over: the 206 already sent would hide the failure.
+      expect(records).toEqual([expect.objectContaining({ status: 502, error: name })]);
       expect(errors.mock.calls).toEqual([[`[courses] video cut: ${name}`]]);
+    });
+
+    it('blames nobody when the reader leaves before the source answers', async () => {
+      const reader = new AbortController();
+
+      use.piece.mockImplementation(
+        (_ticket, _lesson, _range, _deadline, signal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new DriveNetworkError());
+            });
+            setImmediate(() => {
+              reader.abort();
+            });
+          }),
+      );
+
+      await expect(readVideo(reader.signal)).resolves.toBe('cut');
+      expect(records).toEqual([expect.objectContaining({ status: 499, error: null })]);
+      expect(errors).not.toHaveBeenCalled();
     });
 
     it('stops the source, and records no failure, once the reader leaves', async () => {

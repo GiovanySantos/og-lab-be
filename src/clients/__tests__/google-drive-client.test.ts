@@ -1,5 +1,6 @@
 import { exportPKCS8, generateKeyPair, jwtVerify, type CryptoKey } from 'jose';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
+import { DeadlineExceededError } from '../../domain/time.js';
 import {
   DriveAuthError,
   DriveNetworkError,
@@ -7,6 +8,7 @@ import {
 } from '../../repositories/google-drive-port.js';
 import {
   DRIVE_API_BASE_URL,
+  DRIVE_BLOCK_TIMEOUT_MS,
   DRIVE_CALL_TIMEOUT_MS,
   DRIVE_SCOPE,
   GOOGLE_TOKEN_URL,
@@ -199,6 +201,49 @@ describe('GoogleDriveClient', () => {
 
     expect(blocks.map(({ byteLength }) => byteLength)).toEqual([READ_BLOCK_BYTES, READ_BLOCK_BYTES, 10]);
     expect(Buffer.concat(blocks).equals(video)).toBe(true);
+  });
+
+  describe('when the bytes stop midway', () => {
+    /** Reads an answer whose body does what `pull` says, up to its failure. */
+    async function reading(pull: (controller: ReadableByteStreamController) => void) {
+      const { client, clock } = setup({
+        drive: () => Promise.resolve(new Response(new ReadableStream({ type: 'bytes', pull }), { status: 206 })),
+      });
+      const reply = await get(client);
+      const read = async (): Promise<void> => {
+        for await (const block of reply.bytes()) {
+          expect(block.byteLength).toBeGreaterThan(0);
+        }
+      };
+
+      return { clock, read };
+    }
+
+    it('names a connection that drops', async () => {
+      const { read, clock } = await reading((controller) => {
+        controller.error(new TypeError('terminated'));
+      });
+
+      await expect(read()).rejects.toBeInstanceOf(DriveNetworkError);
+      expect(clock.pendingTimers()).toBe(0);
+    });
+
+    it('names the request\'s deadline a timeout', async () => {
+      const { read } = await reading((controller) => {
+        controller.error(new DeadlineExceededError());
+      });
+
+      await expect(read()).rejects.toBeInstanceOf(DriveTimeoutError);
+    });
+
+    it('gives up on a block that does not arrive', async () => {
+      const { read, clock } = await reading(() => undefined);
+      const outcome = expect(read()).rejects.toBeInstanceOf(DriveTimeoutError);
+
+      await clock.advance(DRIVE_BLOCK_TIMEOUT_MS);
+      await outcome;
+      expect(clock.pendingTimers()).toBe(0);
+    });
   });
 
   it('gives the rest of the bytes up when the reader stops, or never starts', async () => {
