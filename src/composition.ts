@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import { CircuitBreaker } from './clients/circuit-breaker.js';
+import { CloudflareAnalyticsClient } from './clients/cloudflare-analytics-client.js';
 import type { HttpFetch } from './clients/http.js';
 import { DEFAULT_ACCOUNT_LIMITER_OPTIONS } from './clients/in-memory-account-limiter.js';
 import { InMemoryJoinQueue } from './clients/in-memory-join-queue.js';
@@ -15,6 +16,7 @@ import {
   ENVIRONMENT_IDS,
   LOCAL_ENVIRONMENT,
   readApplicationConfiguration,
+  type AnalyticsSettings,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
   type EnvironmentKey,
@@ -24,6 +26,7 @@ import {
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, PublicDiaryService } from './domain/diaries.js';
+import { HealthService } from './domain/health.js';
 import { HomeService } from './domain/home.js';
 import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
@@ -44,6 +47,7 @@ import {
   passwordBlocklistPath,
 } from './repositories/file-password-blocklist.js';
 import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudonym.js';
+import { CloudflareHealthReadings } from './repositories/cloudflare-health-readings.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
@@ -67,6 +71,7 @@ import {
   type RequestJoin,
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
+import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
@@ -107,6 +112,8 @@ export type Infrastructure = {
   readonly defer?: (work: () => Promise<void>) => void;
   /** Where Turnstile's siteverify lives; Cloudflare's own when absent. */
   readonly turnstileUrl?: string;
+  /** Where Cloudflare's API lives, for the «Dados» readings; Cloudflare's own when absent. */
+  readonly cloudflareApiUrl?: string;
   /** The floor of a failed sign-in's answer time; `FAILED_SIGN_IN_FLOOR_MS` when absent (L-4). */
   readonly failedSignInFloorMs?: number;
 };
@@ -401,6 +408,36 @@ export function composeAdminServices(
 }
 
 /**
+ * The «Dados» routes need the staff gate and the Cloudflare settings;
+ * without either they answer 503. They share the staff routes' gate, and so
+ * their read limit (120 per minute per account).
+ */
+export function composeDataServices(
+  admin: AdminRouteDependencies['service'],
+  analytics: AnalyticsSettings | null,
+  infrastructure: Infrastructure,
+): DataRouteDependencies['service'] {
+  if (admin === null || analytics === null) {
+    return null;
+  }
+
+  const api = new CloudflareAnalyticsClient({
+    fetch: infrastructure.fetch,
+    clock: infrastructure.clock,
+    accountId: analytics.accountId,
+    apiToken: analytics.apiToken,
+    baseUrl: infrastructure.cloudflareApiUrl,
+  });
+
+  return {
+    health: new HealthService({
+      admission: admin.admin,
+      readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
+    }),
+  };
+}
+
+/**
  * The profile routes need what the session BFF needs; without it they
  * answer 503. Reads 120 and writes 60 per minute per account, as the staff
  * routes; the password change also 5 per 15 min per account, as the forced
@@ -540,11 +577,13 @@ export function composeDiaryServices(
 export function composeEnvironment(
   configuration: EnvironmentConfiguration,
   infrastructure: Infrastructure,
+  analytics: AnalyticsSettings | null = null,
 ): Router {
   const { live, session } = configuration;
   const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);
   const shared: SupabaseServices | null =
     live.supabase === null ? null : composeSupabase(live.supabase, infrastructure);
+  const admin: AdminRouteDependencies['service'] = composeAdminServices(session, infrastructure, shared, scope);
   const router = Router();
 
   router.use(
@@ -565,10 +604,16 @@ export function composeEnvironment(
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeDiaryServices(session, infrastructure, shared, scope),
     }),
+    // Before the staff router, so /admin/data answers with its own bodies.
+    createDataRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeDataServices(admin, analytics, infrastructure),
+    }),
     createAdminRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeAdminServices(session, infrastructure, shared, scope),
+      service: admin,
     }),
     createProfileRouter({
       clock: infrastructure.clock,
@@ -610,7 +655,7 @@ export function composeApplication(
   const environments: Partial<Record<EnvironmentKey, Router>> = {};
 
   for (const entry of configuration.environments) {
-    environments[entry.id] = composeEnvironment(entry, infrastructure);
+    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics);
   }
 
   const local: Router | undefined = environments[LOCAL_ENVIRONMENT];

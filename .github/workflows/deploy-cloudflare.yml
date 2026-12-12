@@ -154,6 +154,10 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY_BETA: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_BETA }}
           # The Turnstile widget's secret, one for both environments (docs/infra.md, «Turnstile»).
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          # «Dados»: a read-only Account Analytics token (docs/monitoring.md,
+          # «Dados»). Optional: without it only /admin/data answers 503, so the
+          # deploy uploads it, with the account id, only when it is set.
+          CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -174,7 +178,10 @@ jobs:
             SUPABASE_SERVICE_ROLE_KEY_BETA: env.SUPABASE_SERVICE_ROLE_KEY_BETA,
             APP_ORIGIN_BETA: env.APP_ORIGIN_BETA,
             TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY
-          }' > "$secrets")
+          } + (if (env.CF_ANALYTICS_TOKEN // "") != "" then {
+            CF_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
+            CF_ANALYTICS_TOKEN: env.CF_ANALYTICS_TOKEN
+          } else {} end)' > "$secrets")
           npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
             | tee "$RUNNER_TEMP/deploy.log"
           grep -oE 'Current Version ID: [0-9a-f-]+' "$RUNNER_TEMP/deploy.log" | awk '{ print $4 }' \

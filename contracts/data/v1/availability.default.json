@@ -1,0 +1,52 @@
+{
+  "endpoint": "GET /admin/data/health/availability?range=24h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "availability": {
+      "range": "24h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "bucketMinutes": 60,
+      "targets": [
+        {
+          "target": "api-health",
+          "probes": 288,
+          "up": 286,
+          "lastDownAt": "2026-12-12T02:10:00.000Z",
+          "series": [
+            {
+              "start": "2026-12-12T01:00:00.000Z",
+              "probes": 12,
+              "up": 12
+            },
+            {
+              "start": "2026-12-12T02:00:00.000Z",
+              "probes": 12,
+              "up": 10
+            }
+          ]
+        },
+        {
+          "target": "site-prod",
+          "probes": 288,
+          "up": 288,
+          "lastDownAt": null,
+          "series": [
+            {
+              "start": "2026-12-12T01:00:00.000Z",
+              "probes": 12,
+              "up": 12
+            },
+            {
+              "start": "2026-12-12T02:00:00.000Z",
+              "probes": 12,
+              "up": 12
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

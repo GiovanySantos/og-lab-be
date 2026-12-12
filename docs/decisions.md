@@ -7,6 +7,32 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-12: «Dados», phase 1: the «Saúde» routes
+
+Decided by: owner (2026-12-12, approved the «Dados» plan and its
+recommendations: our own code's stack in error logs, browser errors, active
+days, `@apelido` in rankings, and «genéticas levadas» read as the strains of
+the diaries), Tech Lead (how). The staff screen «Dados» ships in four phases,
+one pull request each. Phase 1 serves its «Saúde» tab: `GET
+/admin/data/health/summary`, `/routes`, `/availability` and `/usage` (data
+v1, written here and copied byte for byte to og-lab-fe), which read the
+metrics the Worker and `oglab-monitor` already write, through the Analytics
+Engine SQL API and the GraphQL API, with a read-only token
+(`CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`; optional, without them only
+`/admin/data` answers 503). They share the staff gate and read limit. The
+page catalogue (`access_pages`) gets no row: like «Gestão», «Dados» is open
+to the `admin` role alone, which `GET /access/me`'s `isAdmin` already tells
+the app.
+
+**Cache.** The owner asked for good cache layers rather than a live screen
+refreshed every 5 minutes. The free plan counts Worker requests, and a cache
+inside the Worker answers only after the Worker runs, so it saves none; the
+backend therefore keeps no cache and reads Cloudflare on every request, and
+the app keeps each answer for 60 seconds (data v1, «Freshness»), with no
+automatic refresh. The «Insights» phase will read pre-computed daily
+snapshots, written by `oglab-monitor`'s cron, so its cost stays flat as the
+tables grow; that is a separate decision when it ships.
+
 ## 2026-12-12: The feed changes of a diary
 
 Decided by: owner (messages must show up without a reload, on the free

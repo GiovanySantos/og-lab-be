@@ -5,6 +5,7 @@ import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject } from '../clients/json.js';
 import { composeApplication, composeLiveClassServices, detached } from '../composition.js';
 import { readLiveConfiguration } from '../config.js';
+import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
 import { expectErrorFixture, expectJoinFixture, fixtures } from './support/contracts.js';
@@ -956,6 +957,55 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     await request(composed).get('/health').expect(200);
     expect(vendorCalls()).toEqual([]);
   });
+
+  it('serves «Dados» to an admin from Cloudflare\'s APIs, sharing the staff gate, and 503 without its settings', async () => {
+    const cloudflare: StandInServer = await StandInServer.start();
+
+    try {
+      cloudflare.handle((recorded, response) => {
+        if (recorded.url.endsWith('/graphql')) {
+          sendJson(response, 200, { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } } });
+          return;
+        }
+
+        sendJson(response, 200, { meta: [], data: [{ points: '7' }], rows: 1 });
+      });
+      context = openContext({ roleIds: [ADMIN_ROLE_ID] });
+
+      const composed = composeApplication(
+        {
+          NODE_ENV: 'development',
+          SUPABASE_URL: supabase.origin,
+          APP_ORIGIN: 'http://127.0.0.1:5173',
+          ...SECRETS,
+          CF_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+          CF_ANALYTICS_TOKEN: 'analytics-read-token-0001',
+        },
+        { fetch, clock: new ManualClock(NOW), cloudflareApiUrl: `${cloudflare.origin}/client/v4` },
+      );
+      const response = await request(composed)
+        .get('/admin/data/health/usage')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ usage: { analyticsEngineWrites: { used: 14, limit: 100_000 } } });
+      expect(cloudflare.requests.map((recorded) => recorded.url)).toEqual(
+        expect.arrayContaining([
+          '/client/v4/graphql',
+          '/client/v4/accounts/0123456789abcdef0123456789abcdef/analytics_engine/sql',
+        ]),
+      );
+      expect(cloudflare.requests[0]?.headers.authorization).toBe('Bearer analytics-read-token-0001');
+
+      const closed = await request(app())
+        .get('/admin/data/health/usage')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expectErrorFixture(closed, fixtures.dataUnavailable);
+    } finally {
+      await cloudflare.stop();
+    }
+  });
 });
 
 describe('composeApplication without configuration', () => {
@@ -990,6 +1040,8 @@ describe('composeApplication without configuration', () => {
         'SUPABASE_URL_BETA',
         'SUPABASE_SERVICE_ROLE_KEY_BETA',
         'APP_ORIGIN_BETA',
+        'CF_ACCOUNT_ID',
+        'CF_ANALYTICS_TOKEN',
       ].map((name) => [
         `[config] ${name} is missing or invalid; the routes that need it answer 503.`,
       ]),

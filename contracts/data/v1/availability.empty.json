@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /admin/data/health/availability?range=1h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "availability": {
+      "range": "1h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "bucketMinutes": 5,
+      "targets": []
+    }
+  }
+}

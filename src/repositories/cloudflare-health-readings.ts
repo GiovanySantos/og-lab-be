@@ -1,0 +1,353 @@
+import { asArray, asObject, type JsonObject, type JsonValue } from '../clients/json.js';
+import {
+  RANGE_MINUTES,
+  type AvailabilityBucket,
+  type DailyUsage,
+  type HealthEnvironment,
+  type HealthRange,
+  type HealthReadings,
+  type HealthSummary,
+  type InvocationFailures,
+  type Latency,
+  type RouteHealth,
+  type ScriptUsage,
+  type TargetAvailability,
+  type TrafficBucket,
+} from '../domain/health.js';
+import type { Deadline } from '../domain/time.js';
+
+/** What a Cloudflare API answered: its status and its parsed JSON body, or `null`. */
+export type AnalyticsReply = { readonly status: number; readonly body: JsonValue | null };
+
+/** The two read-only Cloudflare APIs the readings call; implemented by `CloudflareAnalyticsClient`. */
+export interface AnalyticsApi {
+  sql(query: string, deadline: Deadline): Promise<AnalyticsReply>;
+  graphql(query: string, variables: Readonly<Record<string, string>>, deadline: Deadline): Promise<AnalyticsReply>;
+}
+
+/** Cloudflare answered with an error or a body the readings cannot read; fixed text only. */
+export class AnalyticsSourceError extends Error {
+  public constructor() {
+    super('The analytics source failed or answered an unexpected body.');
+  }
+}
+
+/** The datasets of docs/monitoring.md. */
+export const REQUESTS_DATASET = 'oglab_requests';
+export const PROBES_DATASET = 'oglab_probes';
+/** The probes run every 5 minutes, so their buckets are never smaller. */
+const PROBE_MINUTES = 5;
+/** At most this many method and route pairs: route templates are a small, fixed set. */
+const ROUTE_LIMIT = 100;
+
+/** Every count is weighted by `_sample_interval`, as Analytics Engine samples at volume. */
+const COUNTS = [
+  'sum(_sample_interval) AS requests',
+  "sumIf(_sample_interval, blob4 = '5xx') AS server_errors",
+  "sumIf(_sample_interval, blob4 = '4xx') AS client_errors",
+  'quantileExactWeighted(0.5)(double2, _sample_interval) AS p50',
+  'quantileExactWeighted(0.95)(double2, _sample_interval) AS p95',
+  'quantileExactWeighted(0.99)(double2, _sample_interval) AS p99',
+].join(', ');
+
+/** Today's Worker invocations of the account, by Worker and by how each ended. */
+export const USAGE_QUERY = `query Usage($accountTag: string!, $start: Time!, $end: Time!) {
+  viewer {
+    accounts(filter: { accountTag: $accountTag }) {
+      workersInvocationsAdaptive(limit: 1000, filter: { datetime_geq: $start, datetime_leq: $end }) {
+        sum { requests errors }
+        dimensions { scriptName status }
+      }
+    }
+  }
+}`;
+
+/**
+ * The SQL filter of a range. Only values from the domain's fixed lists ever
+ * reach a query, so no input of a request is written into it.
+ */
+export function sinceClause(minutes: number): string {
+  return `timestamp > NOW() - INTERVAL '${String(minutes)}' MINUTE`;
+}
+
+export function summaryQueries(environment: HealthEnvironment, range: HealthRange): { totals: string; series: string } {
+  const { total, bucket } = RANGE_MINUTES[range];
+  const where = `WHERE blob1 = '${environment}' AND ${sinceClause(total)}`;
+
+  return {
+    totals: `SELECT ${COUNTS} FROM ${REQUESTS_DATASET} ${where}`,
+    series:
+      `SELECT toStartOfInterval(timestamp, INTERVAL '${String(bucket)}' MINUTE) AS bucket, ` +
+      "sum(_sample_interval) AS requests, sumIf(_sample_interval, blob4 = '5xx') AS server_errors " +
+      `FROM ${REQUESTS_DATASET} ${where} GROUP BY bucket ORDER BY bucket`,
+  };
+}
+
+export function routesQuery(environment: HealthEnvironment, range: HealthRange): string {
+  return (
+    `SELECT blob3 AS method, blob2 AS route, ${COUNTS} FROM ${REQUESTS_DATASET} ` +
+    `WHERE blob1 = '${environment}' AND ${sinceClause(RANGE_MINUTES[range].total)} ` +
+    `GROUP BY method, route ORDER BY requests DESC LIMIT ${String(ROUTE_LIMIT)}`
+  );
+}
+
+export function availabilityQueries(range: HealthRange): { buckets: string; lastDown: string } {
+  const { total, bucket } = RANGE_MINUTES[range];
+  const since = sinceClause(total);
+
+  return {
+    buckets:
+      `SELECT blob1 AS target, toStartOfInterval(timestamp, INTERVAL '${String(Math.max(bucket, PROBE_MINUTES))}' MINUTE) AS bucket, ` +
+      `sum(_sample_interval) AS probes, sum(_sample_interval * double1) AS up FROM ${PROBES_DATASET} ` +
+      `WHERE ${since} GROUP BY target, bucket ORDER BY target, bucket`,
+    lastDown:
+      `SELECT blob1 AS target, max(timestamp) AS last_down FROM ${PROBES_DATASET} ` +
+      `WHERE double1 = 0 AND ${since} GROUP BY target`,
+  };
+}
+
+export function writesQuery(dataset: string, minutes: number): string {
+  return `SELECT sum(_sample_interval) AS points FROM ${dataset} WHERE ${sinceClause(minutes)}`;
+}
+
+/** A count or a measure: Analytics Engine's JSON quotes 64-bit integers, so a numeric string counts too. */
+export function readNumber(value: JsonValue | undefined): number | null {
+  const number: number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+
+  return Number.isFinite(number) ? number : null;
+}
+
+/** Analytics Engine's `YYYY-MM-DD hh:mm:ss` in UTC, as ISO 8601. */
+export function readInstant(value: JsonValue | undefined): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const instant = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? `${value.replace(' ', 'T')}Z` : value);
+
+  return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
+}
+
+function count(row: JsonObject, key: string): number {
+  const value: number | null = readNumber(row[key]);
+
+  if (value === null) {
+    throw new AnalyticsSourceError();
+  }
+
+  return Math.round(value);
+}
+
+function latencyOf(row: JsonObject, requests: number): Latency {
+  if (requests === 0) {
+    return { p50: null, p95: null, p99: null };
+  }
+
+  const read = (key: string): number | null => {
+    const value: number | null = readNumber(row[key]);
+
+    return value === null ? null : Math.round(value);
+  };
+
+  return { p50: read('p50'), p95: read('p95'), p99: read('p99') };
+}
+
+function text(row: JsonObject, key: string): string {
+  const value: JsonValue | undefined = row[key];
+
+  if (typeof value !== 'string') {
+    throw new AnalyticsSourceError();
+  }
+
+  return value;
+}
+
+function instant(row: JsonObject, key: string): string {
+  const value: string | null = readInstant(row[key]);
+
+  if (value === null) {
+    throw new AnalyticsSourceError();
+  }
+
+  return value;
+}
+
+/**
+ * The «Saúde» readings over Cloudflare's APIs: the request and probe
+ * datasets through the Analytics Engine SQL API, and the account's Worker
+ * invocations through GraphQL. A failed call, an error answer or a body of
+ * the wrong shape is an `AnalyticsSourceError`; nothing from Cloudflare's
+ * answer reaches the error.
+ */
+export class CloudflareHealthReadings implements HealthReadings {
+  public constructor(private readonly options: { readonly api: AnalyticsApi; readonly accountId: string }) {}
+
+  public async summary(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthSummary> {
+    const queries = summaryQueries(environment, range);
+    const [totals, series] = await Promise.all([
+      this.rows(queries.totals, deadline),
+      this.rows(queries.series, deadline),
+    ]);
+    const [row] = totals;
+    const requests: number = row === undefined ? 0 : count(row, 'requests');
+
+    return {
+      requests,
+      serverErrors: row === undefined ? 0 : count(row, 'server_errors'),
+      clientErrors: row === undefined ? 0 : count(row, 'client_errors'),
+      latencyMs: row === undefined ? latencyOf({}, 0) : latencyOf(row, requests),
+      series: series.map(
+        (bucket): TrafficBucket => ({
+          start: instant(bucket, 'bucket'),
+          requests: count(bucket, 'requests'),
+          serverErrors: count(bucket, 'server_errors'),
+        }),
+      ),
+    };
+  }
+
+  public async routes(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    deadline: Deadline,
+  ): Promise<readonly RouteHealth[]> {
+    const rows: readonly JsonObject[] = await this.rows(routesQuery(environment, range), deadline);
+
+    return rows.map((row): RouteHealth => {
+      const requests: number = count(row, 'requests');
+
+      return {
+        method: text(row, 'method'),
+        route: text(row, 'route'),
+        requests,
+        serverErrors: count(row, 'server_errors'),
+        clientErrors: count(row, 'client_errors'),
+        latencyMs: latencyOf(row, requests),
+      };
+    });
+  }
+
+  public async availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]> {
+    const queries = availabilityQueries(range);
+    const [buckets, downs] = await Promise.all([
+      this.rows(queries.buckets, deadline),
+      this.rows(queries.lastDown, deadline),
+    ]);
+    const lastDown = new Map<string, string>(downs.map((row) => [text(row, 'target'), instant(row, 'last_down')]));
+    const targets = new Map<string, AvailabilityBucket[]>();
+
+    for (const row of buckets) {
+      const target: string = text(row, 'target');
+      const series: AvailabilityBucket[] = targets.get(target) ?? [];
+
+      series.push({ start: instant(row, 'bucket'), probes: count(row, 'probes'), up: count(row, 'up') });
+      targets.set(target, series);
+    }
+
+    return [...targets].map(
+      ([target, series]): TargetAvailability => ({
+        target,
+        probes: series.reduce((sum, bucket) => sum + bucket.probes, 0),
+        up: series.reduce((sum, bucket) => sum + bucket.up, 0),
+        lastDownAt: lastDown.get(target) ?? null,
+        series,
+      }),
+    );
+  }
+
+  public async usage(dayStart: Date, now: Date, deadline: Deadline): Promise<DailyUsage> {
+    const minutes: number = Math.max(1, Math.ceil((now.getTime() - dayStart.getTime()) / 60_000));
+    const [invocations, requestPoints, probePoints] = await Promise.all([
+      this.invocations(dayStart, now, deadline),
+      this.rows(writesQuery(REQUESTS_DATASET, minutes), deadline),
+      this.rows(writesQuery(PROBES_DATASET, minutes), deadline),
+    ]);
+    const written = (rows: readonly JsonObject[]): number => {
+      const [row] = rows;
+
+      return row === undefined ? 0 : count(row, 'points');
+    };
+    const scripts = new Map<string, { requests: number; errors: number }>();
+    const failures: Record<keyof InvocationFailures, number> = {
+      exceededResources: 0,
+      scriptThrewException: 0,
+      internalError: 0,
+    };
+
+    for (const entry of invocations) {
+      const sum: JsonObject | null = asObject(entry['sum']);
+      const dimensions: JsonObject | null = asObject(entry['dimensions']);
+
+      if (sum === null || dimensions === null) {
+        throw new AnalyticsSourceError();
+      }
+
+      const script: string = text(dimensions, 'scriptName');
+      const status: string = text(dimensions, 'status');
+      const requests: number = count(sum, 'requests');
+      const current = scripts.get(script) ?? { requests: 0, errors: 0 };
+
+      scripts.set(script, { requests: current.requests + requests, errors: current.errors + count(sum, 'errors') });
+
+      if (status === 'exceededResources' || status === 'scriptThrewException' || status === 'internalError') {
+        failures[status] += requests;
+      }
+    }
+
+    const list: ScriptUsage[] = [...scripts]
+      .map(([script, totals]) => ({ script, ...totals }))
+      .sort((left, right) => right.requests - left.requests || left.script.localeCompare(right.script));
+
+    return {
+      workerRequests: list.reduce((sum, script) => sum + script.requests, 0),
+      scripts: list,
+      failures,
+      analyticsEngineWrites: written(requestPoints) + written(probePoints),
+    };
+  }
+
+  private async rows(query: string, deadline: Deadline): Promise<readonly JsonObject[]> {
+    const reply: AnalyticsReply = await this.options.api.sql(query, deadline);
+    const data: JsonValue[] | null = reply.status === 200 ? asArray(asObject(reply.body ?? undefined)?.['data']) : null;
+
+    if (data === null) {
+      throw new AnalyticsSourceError();
+    }
+
+    return data.map((row) => {
+      const object: JsonObject | null = asObject(row);
+
+      if (object === null) {
+        throw new AnalyticsSourceError();
+      }
+
+      return object;
+    });
+  }
+
+  private async invocations(start: Date, end: Date, deadline: Deadline): Promise<readonly JsonObject[]> {
+    const reply: AnalyticsReply = await this.options.api.graphql(
+      USAGE_QUERY,
+      { accountTag: this.options.accountId, start: start.toISOString(), end: end.toISOString() },
+      deadline,
+    );
+    const body: JsonObject | null = reply.status === 200 ? asObject(reply.body ?? undefined) : null;
+    const errors: JsonValue[] | null = asArray(body?.['errors']);
+    const [account] = asArray(asObject(asObject(body?.['data'])?.['viewer'])?.['accounts']) ?? [];
+    const entries: JsonValue[] | null = asArray(asObject(account)?.['workersInvocationsAdaptive']);
+
+    if (body === null || (errors !== null && errors.length > 0) || entries === null) {
+      throw new AnalyticsSourceError();
+    }
+
+    return entries.map((entry) => {
+      const object: JsonObject | null = asObject(entry);
+
+      if (object === null) {
+        throw new AnalyticsSourceError();
+      }
+
+      return object;
+    });
+  }
+}

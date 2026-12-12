@@ -1,0 +1,41 @@
+{
+  "endpoint": "GET /admin/data/health/summary?env=prod&range=24h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "summary": {
+      "env": "prod",
+      "range": "24h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "bucketMinutes": 60,
+      "requests": 2880,
+      "perMinute": 2,
+      "serverErrors": 5,
+      "clientErrors": 40,
+      "latencyMs": {
+        "p50": 42,
+        "p95": 210,
+        "p99": 640
+      },
+      "series": [
+        {
+          "start": "2026-12-11T15:00:00.000Z",
+          "requests": 96,
+          "serverErrors": 0
+        },
+        {
+          "start": "2026-12-11T16:00:00.000Z",
+          "requests": 130,
+          "serverErrors": 2
+        },
+        {
+          "start": "2026-12-12T14:00:00.000Z",
+          "requests": 210,
+          "serverErrors": 3
+        }
+      ]
+    }
+  }
+}

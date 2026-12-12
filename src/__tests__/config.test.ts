@@ -1,6 +1,8 @@
 import {
   LIVE_CLASS_VARIABLES,
   readLiveConfiguration,
+  readAnalyticsConfiguration,
+  readApplicationConfiguration,
   readSessionConfiguration,
   SESSION_VARIABLES,
 } from '../config.js';
@@ -327,5 +329,39 @@ describe('readSessionConfiguration', () => {
       turnstileSecretKey: null,
       invalid: ['APP_ORIGIN', 'TURNSTILE_SECRET_KEY', 'TRUST_PROXY'],
     });
+  });
+});
+
+describe('readAnalyticsConfiguration', () => {
+  const VALID = { CF_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', CF_ANALYTICS_TOKEN: 'analytics-read-token-0001' };
+
+  it('reads the account id and the read-only token', () => {
+    expect(readAnalyticsConfiguration({ ...VALID, CF_ANALYTICS_TOKEN: ' analytics-read-token-0001\n' })).toEqual({
+      settings: { accountId: VALID.CF_ACCOUNT_ID, apiToken: VALID.CF_ANALYTICS_TOKEN },
+      invalid: [],
+    });
+  });
+
+  it.each([
+    [{ CF_ANALYTICS_TOKEN: VALID.CF_ANALYTICS_TOKEN }, ['CF_ACCOUNT_ID']],
+    [{ ...VALID, CF_ACCOUNT_ID: '0123456789ABCDEF0123456789ABCDEF' }, ['CF_ACCOUNT_ID']],
+    [{ ...VALID, CF_ANALYTICS_TOKEN: 'short' }, ['CF_ANALYTICS_TOKEN']],
+    [{ ...VALID, CF_ANALYTICS_TOKEN: 'has a space in it, so no' }, ['CF_ANALYTICS_TOKEN']],
+    [{}, ['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN']],
+  ])('names a missing or invalid variable, never its value, and keeps no settings', (environment, invalid) => {
+    const configuration = readAnalyticsConfiguration(environment);
+
+    expect(configuration).toEqual({ settings: null, invalid });
+  });
+
+  it('is part of the application configuration, in development and outside it', () => {
+    expect(readApplicationConfiguration({ NODE_ENV: 'development', ...VALID }).analytics).toEqual({
+      accountId: VALID.CF_ACCOUNT_ID,
+      apiToken: VALID.CF_ANALYTICS_TOKEN,
+    });
+    expect(readApplicationConfiguration({ NODE_ENV: 'development' }).invalid).toEqual(
+      expect.arrayContaining(['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN']),
+    );
+    expect(readApplicationConfiguration({ NODE_ENV: 'production' }).analytics).toBeNull();
   });
 });

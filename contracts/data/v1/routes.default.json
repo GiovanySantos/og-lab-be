@@ -1,0 +1,55 @@
+{
+  "endpoint": "GET /admin/data/health/routes?env=prod&range=24h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "routes": {
+      "env": "prod",
+      "range": "24h",
+      "generatedAt": "2026-12-12T15:00:00.000Z",
+      "items": [
+        {
+          "method": "GET",
+          "route": "/access/me",
+          "requests": 1020,
+          "perMinute": 0.71,
+          "serverErrors": 0,
+          "clientErrors": 12,
+          "latencyMs": {
+            "p50": 24,
+            "p95": 70,
+            "p99": 150
+          }
+        },
+        {
+          "method": "POST",
+          "route": "/diaries/:id/messages",
+          "requests": 446,
+          "perMinute": 0.31,
+          "serverErrors": 2,
+          "clientErrors": 3,
+          "latencyMs": {
+            "p50": 88,
+            "p95": 240,
+            "p99": 610
+          }
+        },
+        {
+          "method": "GET",
+          "route": "/admin/*",
+          "requests": 3,
+          "perMinute": 0,
+          "serverErrors": 0,
+          "clientErrors": 3,
+          "latencyMs": {
+            "p50": 5,
+            "p95": 9,
+            "p99": 9
+          }
+        }
+      ]
+    }
+  }
+}

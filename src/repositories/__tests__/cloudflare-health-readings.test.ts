@@ -1,0 +1,349 @@
+import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
+import type { JsonValue } from '../../clients/json.js';
+import {
+  AnalyticsSourceError,
+  CloudflareHealthReadings,
+  PROBES_DATASET,
+  REQUESTS_DATASET,
+  USAGE_QUERY,
+  availabilityQueries,
+  readInstant,
+  readNumber,
+  routesQuery,
+  sinceClause,
+  summaryQueries,
+  writesQuery,
+  type AnalyticsApi,
+  type AnalyticsReply,
+} from '../cloudflare-health-readings.js';
+
+const ACCOUNT = '0123456789abcdef0123456789abcdef';
+
+function table(data: JsonValue[]): AnalyticsReply {
+  return { status: 200, body: { meta: [], data, rows: data.length } };
+}
+
+/** Answers each SQL query by the first matcher it contains. */
+type FakeApi = Record<keyof AnalyticsApi, jest.Mock>;
+
+function api(sql: [string, AnalyticsReply][], graphql: AnalyticsReply = table([])): FakeApi {
+  return {
+    sql: jest.fn((query: string) => {
+      const match = sql.find(([part]) => query.includes(part));
+
+      return Promise.resolve(match === undefined ? table([]) : match[1]);
+    }),
+    graphql: jest.fn(() => Promise.resolve(graphql)),
+  };
+}
+
+function readingsOver(source: AnalyticsApi): CloudflareHealthReadings {
+  return new CloudflareHealthReadings({ api: source, accountId: ACCOUNT });
+}
+
+describe('the queries', () => {
+  it('write only fixed values: the environment, the range and the bucket', () => {
+    expect(sinceClause(60)).toBe("timestamp > NOW() - INTERVAL '60' MINUTE");
+
+    const { totals, series } = summaryQueries('prod', '24h');
+
+    expect(totals).toBe(
+      'SELECT sum(_sample_interval) AS requests, ' +
+        "sumIf(_sample_interval, blob4 = '5xx') AS server_errors, " +
+        "sumIf(_sample_interval, blob4 = '4xx') AS client_errors, " +
+        'quantileExactWeighted(0.5)(double2, _sample_interval) AS p50, ' +
+        'quantileExactWeighted(0.95)(double2, _sample_interval) AS p95, ' +
+        'quantileExactWeighted(0.99)(double2, _sample_interval) AS p99 ' +
+        "FROM oglab_requests WHERE blob1 = 'prod' AND timestamp > NOW() - INTERVAL '1440' MINUTE",
+    );
+    expect(series).toBe(
+      "SELECT toStartOfInterval(timestamp, INTERVAL '60' MINUTE) AS bucket, " +
+        "sum(_sample_interval) AS requests, sumIf(_sample_interval, blob4 = '5xx') AS server_errors " +
+        "FROM oglab_requests WHERE blob1 = 'prod' AND timestamp > NOW() - INTERVAL '1440' MINUTE " +
+        'GROUP BY bucket ORDER BY bucket',
+    );
+    expect(routesQuery('beta', '1h')).toMatch(
+      /^SELECT blob3 AS method, blob2 AS route, .* FROM oglab_requests WHERE blob1 = 'beta' AND timestamp > NOW\(\) - INTERVAL '60' MINUTE GROUP BY method, route ORDER BY requests DESC LIMIT 100$/,
+    );
+  });
+
+  it('read the probes in buckets of at least 5 minutes, and count today\'s writes', () => {
+    expect(availabilityQueries('1h')).toEqual({
+      buckets:
+        "SELECT blob1 AS target, toStartOfInterval(timestamp, INTERVAL '5' MINUTE) AS bucket, " +
+        'sum(_sample_interval) AS probes, sum(_sample_interval * double1) AS up FROM oglab_probes ' +
+        "WHERE timestamp > NOW() - INTERVAL '60' MINUTE GROUP BY target, bucket ORDER BY target, bucket",
+      lastDown:
+        'SELECT blob1 AS target, max(timestamp) AS last_down FROM oglab_probes ' +
+        "WHERE double1 = 0 AND timestamp > NOW() - INTERVAL '60' MINUTE GROUP BY target",
+    });
+    expect(availabilityQueries('30d').buckets).toContain("INTERVAL '1440' MINUTE) AS bucket");
+    expect(writesQuery(PROBES_DATASET, 900)).toBe(
+      "SELECT sum(_sample_interval) AS points FROM oglab_probes WHERE timestamp > NOW() - INTERVAL '900' MINUTE",
+    );
+    expect(REQUESTS_DATASET).toBe('oglab_requests');
+    expect(USAGE_QUERY).toContain('workersInvocationsAdaptive');
+  });
+});
+
+describe('the value readers', () => {
+  it('read numbers and the numeric strings of 64-bit counts', () => {
+    expect(readNumber(3)).toBe(3);
+    expect(readNumber('2880')).toBe(2880);
+    expect(readNumber('41.5')).toBe(41.5);
+    expect(readNumber(' ')).toBeNull();
+    expect(readNumber('nan')).toBeNull();
+    expect(readNumber(null)).toBeNull();
+    expect(readNumber(undefined)).toBeNull();
+    expect(readNumber(Number.POSITIVE_INFINITY)).toBeNull();
+  });
+
+  it('read Analytics Engine\'s UTC times and ISO times as ISO 8601', () => {
+    expect(readInstant('2026-12-12 14:00:00')).toBe('2026-12-12T14:00:00.000Z');
+    expect(readInstant('2026-12-12T14:00:00Z')).toBe('2026-12-12T14:00:00.000Z');
+    expect(readInstant('yesterday')).toBeNull();
+    expect(readInstant(5)).toBeNull();
+  });
+});
+
+describe('CloudflareHealthReadings', () => {
+  it('reads the summary: weighted counts, rounded latencies and the buckets', async () => {
+    const source = api([
+      [
+        'AS p99 FROM',
+        table([{ requests: '2880', server_errors: '5', client_errors: 40, p50: 41.6, p95: '210', p99: 640.2 }]),
+      ],
+      [
+        'AS bucket',
+        table([
+          { bucket: '2026-12-12 13:00:00', requests: '96', server_errors: '0' },
+          { bucket: '2026-12-12 14:00:00', requests: 130, server_errors: 2 },
+        ]),
+      ],
+    ]);
+    const deadline = fixedDeadline();
+
+    await expect(readingsOver(source).summary('prod', '24h', deadline)).resolves.toEqual({
+      requests: 2880,
+      serverErrors: 5,
+      clientErrors: 40,
+      latencyMs: { p50: 42, p95: 210, p99: 640 },
+      series: [
+        { start: '2026-12-12T13:00:00.000Z', requests: 96, serverErrors: 0 },
+        { start: '2026-12-12T14:00:00.000Z', requests: 130, serverErrors: 2 },
+      ],
+    });
+    expect(source.sql).toHaveBeenCalledTimes(2);
+    expect(source.sql).toHaveBeenCalledWith(summaryQueries('prod', '24h').totals, deadline);
+  });
+
+  it('reads an empty range as zero, with no latency', async () => {
+    const zero = api([['AS p99 FROM', table([{ requests: 0, server_errors: 0, client_errors: 0, p50: 'nan', p95: 0, p99: 0 }])]]);
+
+    await expect(readingsOver(zero).summary('beta', '1h', fixedDeadline())).resolves.toEqual({
+      requests: 0,
+      serverErrors: 0,
+      clientErrors: 0,
+      latencyMs: { p50: null, p95: null, p99: null },
+      series: [],
+    });
+
+    const none = api([]);
+
+    await expect(readingsOver(none).summary('beta', '1h', fixedDeadline())).resolves.toEqual({
+      requests: 0,
+      serverErrors: 0,
+      clientErrors: 0,
+      latencyMs: { p50: null, p95: null, p99: null },
+      series: [],
+    });
+  });
+
+  it('keeps a latency it cannot read as null', async () => {
+    const source = api([['AS p99 FROM', table([{ requests: 3, server_errors: 0, client_errors: 0, p50: 'nan', p95: 9, p99: null }])]]);
+    const summary = await readingsOver(source).summary('prod', '1h', fixedDeadline());
+
+    expect(summary.latencyMs).toEqual({ p50: null, p95: 9, p99: null });
+  });
+
+  it('reads the routes', async () => {
+    const source = api([
+      [
+        'GROUP BY method, route',
+        table([
+          { method: 'GET', route: '/access/me', requests: '1020', server_errors: '0', client_errors: '12', p50: 24, p95: 70, p99: 150 },
+          { method: 'POST', route: '/session', requests: '0', server_errors: '0', client_errors: '0', p50: 0, p95: 0, p99: 0 },
+        ]),
+      ],
+    ]);
+
+    await expect(readingsOver(source).routes('prod', '24h', fixedDeadline())).resolves.toEqual([
+      {
+        method: 'GET',
+        route: '/access/me',
+        requests: 1020,
+        serverErrors: 0,
+        clientErrors: 12,
+        latencyMs: { p50: 24, p95: 70, p99: 150 },
+      },
+      {
+        method: 'POST',
+        route: '/session',
+        requests: 0,
+        serverErrors: 0,
+        clientErrors: 0,
+        latencyMs: { p50: null, p95: null, p99: null },
+      },
+    ]);
+  });
+
+  it('reads the availability per target, with its newest failure', async () => {
+    const source = api([
+      [
+        'AS up FROM',
+        table([
+          { target: 'api-health', bucket: '2026-12-12 01:00:00', probes: '12', up: '12' },
+          { target: 'api-health', bucket: '2026-12-12 02:00:00', probes: '12', up: '10' },
+          { target: 'site-prod', bucket: '2026-12-12 01:00:00', probes: 12, up: 12 },
+        ]),
+      ],
+      ['AS last_down', table([{ target: 'api-health', last_down: '2026-12-12 02:10:00' }])],
+    ]);
+
+    await expect(readingsOver(source).availability('24h', fixedDeadline())).resolves.toEqual([
+      {
+        target: 'api-health',
+        probes: 24,
+        up: 22,
+        lastDownAt: '2026-12-12T02:10:00.000Z',
+        series: [
+          { start: '2026-12-12T01:00:00.000Z', probes: 12, up: 12 },
+          { start: '2026-12-12T02:00:00.000Z', probes: 12, up: 10 },
+        ],
+      },
+      {
+        target: 'site-prod',
+        probes: 12,
+        up: 12,
+        lastDownAt: null,
+        series: [{ start: '2026-12-12T01:00:00.000Z', probes: 12, up: 12 }],
+      },
+    ]);
+  });
+
+  it('reads today\'s usage: Workers by script and status, and both datasets\' writes', async () => {
+    const graphql: AnalyticsReply = {
+      status: 200,
+      body: {
+        data: {
+          viewer: {
+            accounts: [
+              {
+                workersInvocationsAdaptive: [
+                  { sum: { requests: 1400, errors: 0 }, dimensions: { scriptName: 'oglab-api', status: 'success' } },
+                  { sum: { requests: 2, errors: 2 }, dimensions: { scriptName: 'oglab-api', status: 'scriptThrewException' } },
+                  { sum: { requests: 1, errors: 1 }, dimensions: { scriptName: 'oglab-api', status: 'exceededResources' } },
+                  { sum: { requests: 1500, errors: 0 }, dimensions: { scriptName: 'oglab-app-prod', status: 'success' } },
+                  { sum: { requests: 3, errors: 0 }, dimensions: { scriptName: 'oglab-monitor', status: 'clientDisconnected' } },
+                  { sum: { requests: 177, errors: 1 }, dimensions: { scriptName: 'oglab-monitor', status: 'internalError' } },
+                  { sum: { requests: 3, errors: 0 }, dimensions: { scriptName: 'zeta', status: 'success' } },
+                  { sum: { requests: 3, errors: 0 }, dimensions: { scriptName: 'alpha', status: 'success' } },
+                ],
+              },
+            ],
+          },
+        },
+        errors: null,
+      },
+    };
+    const source = api(
+      [
+        ['FROM oglab_requests', table([{ points: '2300' }])],
+        ['FROM oglab_probes', table([{ points: 100 }])],
+      ],
+      graphql,
+    );
+    const dayStart = new Date('2026-12-12T00:00:00.000Z');
+    const now = new Date('2026-12-12T15:00:30.000Z');
+    const deadline = fixedDeadline();
+
+    await expect(readingsOver(source).usage(dayStart, now, deadline)).resolves.toEqual({
+      workerRequests: 3089,
+      scripts: [
+        { script: 'oglab-app-prod', requests: 1500, errors: 0 },
+        { script: 'oglab-api', requests: 1403, errors: 3 },
+        { script: 'oglab-monitor', requests: 180, errors: 1 },
+        { script: 'alpha', requests: 3, errors: 0 },
+        { script: 'zeta', requests: 3, errors: 0 },
+      ],
+      failures: { exceededResources: 1, scriptThrewException: 2, internalError: 177 },
+      analyticsEngineWrites: 2400,
+    });
+    expect(source.graphql).toHaveBeenCalledWith(
+      USAGE_QUERY,
+      { accountTag: ACCOUNT, start: '2026-12-12T00:00:00.000Z', end: '2026-12-12T15:00:30.000Z' },
+      deadline,
+    );
+    expect(source.sql).toHaveBeenCalledWith(writesQuery(REQUESTS_DATASET, 901), deadline);
+  });
+
+  it('reads a fresh day as at least one minute, and no rows as no writes', async () => {
+    const source = api([], { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } } } });
+    const day = new Date('2026-12-12T00:00:00.000Z');
+
+    await expect(readingsOver(source).usage(day, day, fixedDeadline())).resolves.toEqual({
+      workerRequests: 0,
+      scripts: [],
+      failures: { exceededResources: 0, scriptThrewException: 0, internalError: 0 },
+      analyticsEngineWrites: 0,
+    });
+    expect(source.sql).toHaveBeenCalledWith(writesQuery(PROBES_DATASET, 1), expect.anything());
+  });
+
+  it.each<[string, AnalyticsReply]>([
+    ['an error status', { status: 401, body: { data: [] } }],
+    ['no body', { status: 200, body: null }],
+    ['no data', { status: 200, body: { rows: 0 } }],
+    ['a row that is not an object', table([3])],
+    ['a count that is not a number', table([{ requests: 'many', server_errors: 0, client_errors: 0 }])],
+  ])('fails the summary as an AnalyticsSourceError on %s', async (_name, reply) => {
+    const source: AnalyticsApi = { sql: () => Promise.resolve(reply), graphql: jest.fn() };
+
+    await expect(readingsOver(source).summary('prod', '24h', fixedDeadline())).rejects.toBeInstanceOf(AnalyticsSourceError);
+  });
+
+  it('fails on a route, a target or a time of the wrong form', async () => {
+    const route = api([['GROUP BY method, route', table([{ method: 7, route: '/x', requests: 1, server_errors: 0, client_errors: 0 }])]]);
+    const bucket = api([['AS up FROM', table([{ target: 'site-prod', bucket: 'never', probes: 1, up: 1 }])]]);
+
+    await expect(readingsOver(route).routes('prod', '24h', fixedDeadline())).rejects.toThrow(
+      /^The analytics source failed or answered an unexpected body\.$/,
+    );
+    await expect(readingsOver(bucket).availability('24h', fixedDeadline())).rejects.toBeInstanceOf(AnalyticsSourceError);
+  });
+
+  it.each<[string, AnalyticsReply]>([
+    ['an error status', { status: 403, body: null }],
+    ['GraphQL errors', { status: 200, body: { data: null, errors: [{ message: 'not authorized' }] } }],
+    ['no account', { status: 200, body: { data: { viewer: { accounts: [] } } } }],
+    ['no data', { status: 200, body: { data: null } }],
+    ['no body', { status: 200, body: null }],
+    ['an entry that is not an object', { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [1] }] } } } }],
+    [
+      'an entry without its sum',
+      { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [{ dimensions: {} }] }] } } } },
+    ],
+  ])('fails the usage as an AnalyticsSourceError on %s', async (_name, reply) => {
+    const source = api([], reply);
+    const day = new Date('2026-12-12T00:00:00.000Z');
+
+    await expect(readingsOver(source).usage(day, day, fixedDeadline())).rejects.toBeInstanceOf(AnalyticsSourceError);
+  });
+
+  it('accepts an empty GraphQL errors list', async () => {
+    const source = api([], { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } }, errors: [] } });
+    const day = new Date('2026-12-12T00:00:00.000Z');
+
+    await expect(readingsOver(source).usage(day, day, fixedDeadline())).resolves.toMatchObject({ workerRequests: 0 });
+  });
+});
