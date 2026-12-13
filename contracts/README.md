@@ -81,8 +81,9 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   and names the start in five refusals, and then from `8075b5d` ("A running
   live class is ended from the schedule", 2026-12-13), which adds
   `live-class-schedule.not-started.json` and names the end in three answers.
-  Every file of `access/v1/` and `live/v1/` matches `192700c`, and every file
-  of `academy/v1/` `8075b5d`, byte for byte (`cmp`), and this replaces what
+  Its `README.md` came once more from `6a1f2c6`, which says that the schedule
+  answers every class in Brasília's time. Every file of `access/v1/` and
+  `live/v1/` matches `192700c`, and every file of `academy/v1/` `6a1f2c6`, byte for byte (`cmp`), and this replaces what
   the entries above say of them.
 
 - `data/v1/` (the «Dados» routes) and `telemetry/v1/` (the browser error
