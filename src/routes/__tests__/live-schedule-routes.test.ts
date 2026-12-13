@@ -68,6 +68,9 @@ function doubles(): MockOf<LiveScheduleUseCases> {
     cancel: jest.fn<ReturnType<Use['cancel']>, Parameters<Use['cancel']>>(() =>
       Promise.resolve({ kind: 'done', value: null }),
     ),
+    start: jest.fn<ReturnType<Use['start']>, Parameters<Use['start']>>(() =>
+      Promise.resolve({ kind: 'done', value: fixtures.liveScheduleStart.body.start }),
+    ),
   };
 }
 
@@ -227,6 +230,56 @@ describe("the live classes' schedule routes (academy v1)", () => {
     expect(use.cancel).not.toHaveBeenCalled();
   });
 
+  it('POST …/start answers start.json, by the limit of the starts', async () => {
+    expectSuccess(await write('post', `${PATH}/${CLASS_ID}/start`), fixtures.liveScheduleStart);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'start', expect.anything());
+    expect(use.start).toHaveBeenCalledWith(ADMIN, CLASS_ID, expect.anything());
+  });
+
+  it('POST …/start sends no more than the contract names', async () => {
+    const value = { ...fixtures.liveScheduleStart.body.start, hostId: 'zoom-user', zoomEmail: 'ana@example.com' };
+
+    use.start.mockResolvedValue({ kind: 'done', value });
+
+    expectSuccess(await write('post', `${PATH}/${CLASS_ID}/start`), fixtures.liveScheduleStart);
+  });
+
+  it('POST …/start refuses a malformed id, a body and a query', async () => {
+    expectErrorFixture(await write('post', `${PATH}/a%20b/start`), fixtures.academyInvalidInput);
+    expectErrorFixture(
+      await write('post', `${PATH}/${CLASS_ID}/start`).send({ zoomEmail: 'ana@example.com' }),
+      fixtures.academyInvalidInput,
+    );
+    expectErrorFixture(await write('post', `${PATH}/${CLASS_ID}/start?force=1`), fixtures.academyInvalidInput);
+    expect(use.start).not.toHaveBeenCalled();
+  });
+
+  it.each<[ScheduleRefusal, Parameters<typeof expectErrorFixture>[1]]>([
+    ['forbidden', fixtures.academyForbidden],
+    ['not-found', fixtures.academyNotFound],
+    ['not-startable', fixtures.liveScheduleNotStartable],
+    ['busy', fixtures.liveScheduleBusy],
+    ['host-unknown', fixtures.liveScheduleHostUnknown],
+    ['host-unfit', fixtures.liveScheduleHostUnfit],
+    ['meeting-missing', fixtures.liveScheduleMeetingMissing],
+    ['zoom-not-set-up', fixtures.liveScheduleZoomUnavailable],
+  ])('POST …/start answers the refusal %s by its fixture', async (refusal, fixture) => {
+    use.start.mockResolvedValue({ kind: 'refused', refusal });
+
+    expectErrorFixture(await write('post', `${PATH}/${CLASS_ID}/start`), fixture);
+  });
+
+  it('POST …/start tells Zoom’s failure from the store’s', async () => {
+    use.start.mockRejectedValue(new ZoomTimeoutError());
+    expectErrorFixture(await write('post', `${PATH}/${CLASS_ID}/start`), fixtures.liveScheduleZoomUnavailable);
+    use.start.mockRejectedValue(new TypeError('host-key'));
+    expectErrorFixture(await write('post', `${PATH}/${CLASS_ID}/start`), fixtures.liveScheduleError);
+    expect(errors.mock.calls).toEqual([
+      ['[live schedule] Zoom failed: ZoomTimeoutError'],
+      ['[live schedule] request failed: TypeError'],
+    ]);
+  });
+
   it('takes no query string on any route', async () => {
     expectErrorFixture(await read(`${PATH}?all=1`), fixtures.academyInvalidInput);
     expectErrorFixture(await write('post', `${PATH}?x`).send(BY_ADMIN), fixtures.academyInvalidInput);
@@ -290,6 +343,10 @@ describe("the live classes' schedule routes (academy v1)", () => {
       );
     }
 
+    expectErrorFixture(
+      await write('post', `${PATH}/${CLASS_ID}/start`).set('Origin', 'https://evil.example.com'),
+      fixtures.academyForbidden,
+    );
     expect(use.admit).not.toHaveBeenCalled();
   });
 

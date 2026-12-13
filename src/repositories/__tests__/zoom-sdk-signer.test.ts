@@ -1,6 +1,6 @@
 import { decodeProtectedHeader, jwtVerify } from 'jose';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
-import { ZoomSdkSigner } from '../zoom-sdk-signer.js';
+import { ZoomSdkHostSigner, ZoomSdkSigner } from '../zoom-sdk-signer.js';
 
 const SECRET = 'test-meeting-sdk-client-secret';
 const NOW_SECONDS = Math.floor(Date.UTC(2026, 10, 12, 22, 30, 0) / 1_000);
@@ -31,6 +31,24 @@ describe('ZoomSdkSigner', () => {
       video_webrtc_mode: 1,
     });
     expect((payload.exp ?? 0) - (payload.iat ?? 0)).toBe(1_950);
+  });
+
+  it('signs the host apart, with role 1 and everything else the same', async () => {
+    const options = { clientId: 'id', clientSecret: SECRET, clock: new ManualClock(NOW_SECONDS * 1_000) };
+    const read = async (signature: string) =>
+      (
+        await jwtVerify(signature, new TextEncoder().encode(SECRET), {
+          algorithms: ['HS256'],
+          currentDate: new Date(NOW_SECONDS * 1_000),
+        })
+      ).payload;
+    const member = await read(await new ZoomSdkSigner(options).sign('84512379061'));
+
+    expect(member['role']).toBe(0);
+    await expect(new ZoomSdkHostSigner(options).signHost('84512379061').then(read)).resolves.toEqual({
+      ...member,
+      role: 1,
+    });
   });
 
   it('cannot be verified with another secret', async () => {

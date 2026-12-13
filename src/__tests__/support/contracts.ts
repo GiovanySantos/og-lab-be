@@ -77,6 +77,8 @@ import liveScheduleHostUnfit from '../../../contracts/academy/v1/live-class-sche
 import liveScheduleHostUnknown from '../../../contracts/academy/v1/live-class-schedule.host-unknown.json';
 import liveScheduleMeetingMissing from '../../../contracts/academy/v1/live-class-schedule.meeting-missing.json';
 import liveScheduleNotSetUp from '../../../contracts/academy/v1/live-class-schedule.not-set-up.json';
+import liveScheduleNotStartable from '../../../contracts/academy/v1/live-class-schedule.not-startable.json';
+import liveScheduleStart from '../../../contracts/academy/v1/live-class-schedule.start.json';
 import liveScheduleStale from '../../../contracts/academy/v1/live-class-schedule.stale.json';
 import liveScheduleStarted from '../../../contracts/academy/v1/live-class-schedule.started.json';
 import liveScheduleTeacher from '../../../contracts/academy/v1/live-class-schedule.teacher.json';
@@ -194,7 +196,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a, academy v1's courses as of d108a34 and its live classes' schedule as of 192700c; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a, academy v1's courses as of d108a34 and its live classes' schedule as of 02cf253; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   telemetryAccepted,
   telemetryClientErrorRequest,
@@ -245,6 +247,8 @@ export const fixtures = {
   liveScheduleHostUnknown,
   liveScheduleMeetingMissing,
   liveScheduleNotSetUp,
+  liveScheduleNotStartable,
+  liveScheduleStart,
   liveScheduleStale,
   liveScheduleStarted,
   liveScheduleTeacher,

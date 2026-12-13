@@ -47,6 +47,7 @@ function setup(...replies: (ZoomReply | Error)[]) {
     get: jest.fn<Promise<ZoomReply>, [string]>(next),
     post: jest.fn<Promise<ZoomReply>, [string, JsonObject, number?]>(next),
     patch: jest.fn<Promise<ZoomReply>, [string, JsonObject]>(next),
+    put: jest.fn<Promise<ZoomReply>, [string, JsonObject]>(next),
     delete: jest.fn<Promise<ZoomReply>, [string]>(next),
   };
   const openSession = jest.fn(() => api);
@@ -216,6 +217,22 @@ describe('ZoomMeetingScheduler.update', () => {
 
     await expect(scheduler.update(MEETING, DETAILS, deadline)).rejects.toBeInstanceOf(ZoomResponseError);
     expect(api.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('ZoomMeetingScheduler.end', () => {
+  it.each([204, 404])('ends the running meeting, gone already or not: %p', async (status) => {
+    const { scheduler, api } = setup({ status, body: null });
+
+    await expect(scheduler.end(MEETING, deadline)).resolves.toBeUndefined();
+    expect(api.put.mock.calls).toEqual([[`/meetings/${MEETING}/status`, { action: 'end' }]]);
+  });
+
+  it('fails any other answer, logging only the code', async () => {
+    const { scheduler, log } = setup(refusal(400, 3000));
+
+    await expect(scheduler.end(MEETING, deadline)).rejects.toBeInstanceOf(ZoomResponseError);
+    expect(log.mock.calls).toEqual([['[live schedule] Zoom refused the end: 400, code 3000']]);
   });
 });
 

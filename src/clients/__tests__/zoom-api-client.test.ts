@@ -327,6 +327,20 @@ describe('ZoomApiClient retries', () => {
     expect(remove?.body).toBeUndefined();
   });
 
+  it('sends a PUT with its body, once more when the outcome stays unknown', async () => {
+    const subject = setup(inTurn({ status: 502 }, { status: 204 }));
+
+    await expect(
+      subject.client.openSession(fixedDeadline()).put('/meetings/1/status', { action: 'end' }),
+    ).resolves.toEqual({ status: 204, body: null });
+    expect(subject.apiCalls()).toHaveLength(2);
+    expect(subject.apiCalls()[1]).toMatchObject({
+      url: `${API}/meetings/1/status`,
+      method: 'PUT',
+      body: '{"action":"end"}',
+    });
+  });
+
   it.each<{ label: string; failure: FakeReply }>([
     { label: 'a 5xx', failure: { status: 502 } },
     { label: 'a network error', failure: 'network-error' },

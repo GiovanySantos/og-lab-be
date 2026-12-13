@@ -163,14 +163,43 @@ describe('SupabaseLiveScheduleStore', () => {
     },
   );
 
-  it('cancels a class and answers its meeting', async () => {
-    const { store, rpc } = storeAnswering({ meetingNumber: '84567890123' });
+  it('cancels a class and answers its meeting, and whether it was opened', async () => {
+    const { store, rpc } = storeAnswering({ meetingNumber: '84567890123', started: true });
 
-    await expect(store.cancel(ACTOR, PLANNED_CLASS.id, deadline)).resolves.toBe('84567890123');
+    await expect(store.cancel(ACTOR, PLANNED_CLASS.id, deadline)).resolves.toEqual({
+      meetingNumber: '84567890123',
+      started: true,
+    });
     expect(rpc).toHaveBeenCalledWith(
       'live_schedule_cancel',
       { p_actor: ACTOR, p_class: PLANNED_CLASS.id },
       deadline,
+    );
+    await expect(
+      storeAnswering({ meetingNumber: '84567890123' }).store.cancel(ACTOR, PLANNED_CLASS.id, deadline),
+    ).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('opens a class and answers what Zoom is asked with', async () => {
+    const opened = { meetingNumber: '84567890123', zoomEmail: 'ana@example.com', userName: 'Ana Souza' };
+    const { store, rpc } = storeAnswering(opened);
+
+    await expect(store.start(ACTOR, PLANNED_CLASS.id, deadline)).resolves.toEqual(opened);
+    expect(rpc).toHaveBeenCalledWith(
+      'live_schedule_start',
+      { p_actor: ACTOR, p_class: PLANNED_CLASS.id },
+      deadline,
+    );
+  });
+
+  it.each([
+    { meetingNumber: '12-34', zoomEmail: 'ana@example.com', userName: 'Ana' },
+    { meetingNumber: '84567890123', zoomEmail: '', userName: 'Ana' },
+    { meetingNumber: '84567890123', zoomEmail: 'ana@example.com', userName: ' ' },
+    {},
+  ])('fails an opened class off its shape: %j', async (value) => {
+    await expect(storeAnswering(value).store.start(ACTOR, PLANNED_CLASS.id, deadline)).rejects.toBeInstanceOf(
+      SupabaseResponseError,
     );
   });
 
@@ -184,6 +213,7 @@ describe('SupabaseLiveScheduleStore', () => {
     ['OGL03', 'busy'],
     ['OGL04', 'zoom-email-taken'],
     ['OGL05', 'zoom-email-in-use'],
+    ['OGL06', 'not-startable'],
   ])('turns %s into the refusal %s', async (code, refusal) => {
     const { store } = storeAnswering(new SupabaseRestError(400, code));
 

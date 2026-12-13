@@ -173,7 +173,13 @@ async function answerSupabase(
   } else if (path === '/rest/v1/rpc/live_schedule_abandon') {
     sendJson(response, 200, { outcome: 'abandoned', liveClass: null });
   } else if (path === '/rest/v1/rpc/live_schedule_cancel') {
-    sendJson(response, 200, { meetingNumber: PLANNED_CLASS.meetingNumber });
+    sendJson(response, 200, { meetingNumber: PLANNED_CLASS.meetingNumber, started: false });
+  } else if (path === '/rest/v1/rpc/live_schedule_start') {
+    sendJson(response, 200, {
+      meetingNumber: PLANNED_CLASS.meetingNumber,
+      zoomEmail: 'ana.zoom@example.com',
+      userName: 'Ana Souza',
+    });
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
   } else if (path === '/rest/v1/rpc/content_view_record') {
@@ -1049,6 +1055,86 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       ]);
     });
 
+    const HOST_KEY = 'fictitious-host-key-0001';
+
+    async function start(composed: ReturnType<typeof app>): Promise<request.Response> {
+      return request(composed)
+        .post(`/academy/live-class-schedule/${PLANNED_CLASS.id}/start`)
+        .set('Authorization', `Bearer ${await token()}`)
+        .set('Origin', 'http://127.0.0.1:5173')
+        .set('Content-Type', 'application/json');
+    }
+
+    /** The teacher's meeting and key answer with `status`; creations always fail. */
+    function starting(status: number): ZoomOverride {
+      const creations: ZoomOverride = scheduling(500);
+
+      return (recorded, response) => {
+        if (recorded.method === 'GET' && recorded.url === `/v2/meetings/${String(CREATED_MEETING)}`) {
+          sendJson(response, status, { ...MEETING_BODY, host_id: 'zoom-user-0001', host_email: TEACHER_EMAIL });
+          return true;
+        }
+
+        if (recorded.url === '/v2/users/zoom-user-0001/token?type=zak&ttl=300') {
+          sendJson(response, status, { token: HOST_KEY });
+          return true;
+        }
+
+        return creations(recorded, response);
+      };
+    }
+
+    it('starts the class as its host, with a key from Zoom, and logs nothing secret', async () => {
+      zoomOverride = starting(200);
+
+      const response = await start(app());
+      const answer = asObject(asObject(await parseJson(response.text))?.['start']) ?? {};
+      const signature: string = readString(answer, 'signature') ?? '';
+      const claims = await parseJson(Buffer.from(signature.split('.')[1] ?? '', 'base64url').toString());
+
+      expect(response.status).toBe(200);
+      expect(answer).toEqual({
+        meetingNumber: PLANNED_CLASS.meetingNumber,
+        passcode: PASSCODE,
+        signature,
+        userName: 'Ana Souza',
+        zak: HOST_KEY,
+      });
+      expect(claims).toMatchObject({ mn: PLANNED_CLASS.meetingNumber, role: 1 });
+      expect(vendorCalls()).toEqual([
+        'POST /rest/v1/rpc/access_context',
+        'POST /rest/v1/rpc/live_schedule_start',
+        'POST /oauth/token',
+        `GET /v2/meetings/${String(CREATED_MEETING)}`,
+        'GET /v2/users/zoom-user-0001/token',
+      ]);
+      expectNothingSecretLogged(await token(), [TEACHER_EMAIL, HOST_KEY, signature]);
+    });
+
+    it('keeps the start and the join open when creations fail, and the join when starts do', async () => {
+      const composed = app();
+
+      zoomOverride = starting(200);
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        expectErrorFixture(await schedule(composed), fixtures.liveScheduleZoomUnavailable);
+      }
+
+      expect((await start(composed)).status).toBe(200);
+      zoomOverride = starting(500);
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        expectErrorFixture(await start(composed), fixtures.liveScheduleZoomUnavailable);
+      }
+
+      const join = await request(composed)
+        .post('/academy/live-classes/lvc_4h7q1r/join')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expectJoinFixture(join);
+      expectNothingSecretLogged(await token(), [TEACHER_EMAIL, HOST_KEY, ZOOM_DETAIL]);
+    });
+
     it('answers its own 503 without APP_ORIGIN, and creates nothing without the Zoom settings', async () => {
       const list = await request(app({ APP_ORIGIN: '' }))
         .get('/academy/live-class-schedule')
@@ -1056,7 +1142,9 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
       expectErrorFixture(list, fixtures.liveScheduleError);
       expectErrorFixture(await schedule(app({ ZOOM_S2S_CLIENT_SECRET: '' })), fixtures.liveScheduleZoomUnavailable);
+      expectErrorFixture(await start(app({ ZOOM_S2S_CLIENT_SECRET: '' })), fixtures.liveScheduleZoomUnavailable);
       expect(vendorCalls()).not.toContain('POST /rest/v1/rpc/live_schedule_begin_creation');
+      expect(vendorCalls()).not.toContain('POST /rest/v1/rpc/live_schedule_start');
     });
   });
 
