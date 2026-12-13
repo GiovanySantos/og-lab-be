@@ -168,6 +168,19 @@ describe('GoogleDriveClient', () => {
     await expect((await get(client)).json()).resolves.toBeNull();
   });
 
+  it('gives the body\'s own stream, for a server that passes it on as it is', async () => {
+    const answer = new Response('abcdef', { status: 206 });
+    const { client } = setup({ drive: () => Promise.resolve(answer) });
+
+    expect((await get(client)).stream).toBe(answer.body);
+  });
+
+  it('has no stream of an answer without a body', async () => {
+    const { client } = setup({ drive: () => Promise.resolve({ status: 206, headers: new Headers(), json: () => Promise.resolve(null) }) });
+
+    expect((await get(client)).stream).toBeNull();
+  });
+
   it('hands the bytes over in large blocks, however small they arrive', async () => {
     const network = 4_096;
     const size = 2 * READ_BLOCK_BYTES + 10;

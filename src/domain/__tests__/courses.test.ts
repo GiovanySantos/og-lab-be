@@ -21,7 +21,7 @@ import {
   VideoRefusedError,
   type LessonVideoSource,
   type PlaybackTickets,
-  type VideoPiece,
+  type VideoStream,
 } from '../lesson-videos.js';
 import { ADMITTED, refusedFor, type AttemptLimiter } from '../limits.js';
 import { ADMIN_ROLE_ID, type AccessContext } from '../students.js';
@@ -34,6 +34,7 @@ const PROGRESS = fixtures.academyProgressDefault.body.progress;
 const MANAGED: ManagedCourse = { ...fixtures.academyAdminCourseCreated.body.course, status: 'draft', lessons: [] };
 const LESSON = '1a000001-1111-4111-8111-000000000001';
 const FILE_ID = '1OgLabExampleFile1001';
+const RANGE = { start: 0, end: 2 };
 const VIDEO = { name: 'aula.mp4', durationSeconds: 915 };
 const TEXT = { title: 'Solo vivo', description: '' };
 const JPEG: Uint8Array = Buffer.from(COVER.jpegBase64, 'base64');
@@ -49,8 +50,16 @@ function limiter(): MockOf<AttemptLimiter> {
   };
 }
 
-function pieceOf(text: string): VideoPiece {
-  return { start: 0, end: text.length - 1, size: 100, body: (async function* () { yield await Promise.resolve(Buffer.from(text)); })() };
+function videoOf(text: string): VideoStream {
+  return {
+    start: 0,
+    end: text.length - 1,
+    size: 100,
+    stream: null,
+    bytes: async function* () {
+      yield await Promise.resolve(Buffer.from(text));
+    },
+  };
 }
 
 function videos() {
@@ -59,8 +68,8 @@ function videos() {
     inspect: jest.fn<ReturnType<LessonVideoSource['inspect']>, Parameters<LessonVideoSource['inspect']>>(() =>
       Promise.resolve(VIDEO),
     ),
-    piece: jest.fn<ReturnType<LessonVideoSource['piece']>, Parameters<LessonVideoSource['piece']>>(() =>
-      Promise.resolve(pieceOf('abc')),
+    open: jest.fn<ReturnType<LessonVideoSource['open']>, Parameters<LessonVideoSource['open']>>(() =>
+      Promise.resolve(videoOf('abc')),
     ),
   };
   const tickets: MockOf<PlaybackTickets> = {
@@ -131,7 +140,7 @@ describe('CourseService', () => {
         Promise.resolve(PROGRESS),
       ),
     };
-    const limiters = { reads: limiter(), writes: limiter(), pieces: limiter(), piecesPerHour: limiter() };
+    const limiters = { reads: limiter(), writes: limiter(), videos: limiter(), videosPerHour: limiter() };
     const doubles = videos();
     const service = new CourseService({
       authentication: acceptingAuthentication(context),
@@ -194,44 +203,44 @@ describe('CourseService', () => {
     const { service, store } = setup(false);
 
     await expect(service.play(STUDENT, LESSON, deadline)).resolves.toEqual({ kind: 'refused', refusal: 'not-set-up' });
-    await expect(service.piece('ticket', LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toEqual({
+    await expect(service.video('ticket', LESSON, RANGE, deadline, left)).resolves.toEqual({
       kind: 'not-set-up',
     });
     expect(store.openLesson).not.toHaveBeenCalled();
     await expect(service.list(STUDENT, deadline)).resolves.toMatchObject({ kind: 'done' });
   });
 
-  it('reads a piece of the file the database opens', async () => {
+  it('opens the file the database names', async () => {
     const { service, store, source, limiters } = setup();
 
-    await expect(service.piece('ticket', LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toMatchObject({
-      kind: 'piece',
-      piece: { start: 0, end: 2, size: 100 },
+    await expect(service.video('ticket', LESSON, RANGE, deadline, left)).resolves.toMatchObject({
+      kind: 'video',
+      video: { start: 0, end: 2, size: 100 },
     });
-    expect(limiters.pieces.take).toHaveBeenCalledWith(STUDENT.id);
+    expect(limiters.videos.take).toHaveBeenCalledWith(STUDENT.id);
     expect(store.videoAccess).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, LESSON, deadline);
-    expect(source.piece).toHaveBeenCalledWith(FILE_ID, 0, 3, deadline, left);
+    expect(source.open).toHaveBeenCalledWith(FILE_ID, RANGE, deadline, left);
   });
 
   it('answers 401 without a ticket, or with one that does not hold, before any read', async () => {
     const { service, store, tickets, limiters } = setup();
 
-    await expect(service.piece(null, LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toEqual({
+    await expect(service.video(null, LESSON, RANGE, deadline, left)).resolves.toEqual({
       kind: 'unauthorized',
     });
     tickets.read.mockReturnValue(null);
-    await expect(service.piece('forged', LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toEqual({
+    await expect(service.video('forged', LESSON, RANGE, deadline, left)).resolves.toEqual({
       kind: 'unauthorized',
     });
-    expect(limiters.pieces.take).not.toHaveBeenCalled();
+    expect(limiters.videos.take).not.toHaveBeenCalled();
     expect(store.videoAccess).not.toHaveBeenCalled();
   });
 
-  it.each(['pieces', 'piecesPerHour'] as const)('holds back a runaway player by its %s', async (limit) => {
+  it.each(['videos', 'videosPerHour'] as const)('holds back a runaway player by its %s', async (limit) => {
     const { service, store, limiters } = setup();
 
     limiters[limit].take.mockResolvedValue(refusedFor(9_000));
-    await expect(service.piece('ticket', LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toEqual({
+    await expect(service.video('ticket', LESSON, RANGE, deadline, left)).resolves.toEqual({
       kind: 'rate-limited',
       retryAfterSeconds: 9,
     });
@@ -239,21 +248,21 @@ describe('CourseService', () => {
   });
 
   it.each(['unauthorized', 'password-change-required', 'forbidden', 'not-found'] as const)(
-    'stops at the next piece once the database answers %s',
+    'opens nothing once the database answers %s',
     async (kind) => {
       const { service, store, source } = setup();
 
       store.videoAccess.mockResolvedValue({ kind });
-      await expect(service.piece('ticket', LESSON, { start: 0, length: 3 }, deadline, left)).resolves.toEqual({ kind });
-      expect(source.piece).not.toHaveBeenCalled();
+      await expect(service.video('ticket', LESSON, RANGE, deadline, left)).resolves.toEqual({ kind });
+      expect(source.open).not.toHaveBeenCalled();
     },
   );
 
-  it('says when the piece starts past the end of the file', async () => {
+  it('says when the range starts past the end of the file', async () => {
     const { service, source } = setup();
 
-    source.piece.mockResolvedValue(null);
-    await expect(service.piece('ticket', LESSON, { start: 999, length: 3 }, deadline, left)).resolves.toEqual({
+    source.open.mockResolvedValue(null);
+    await expect(service.video('ticket', LESSON, { start: 999, end: null }, deadline, left)).resolves.toEqual({
       kind: 'past-the-end',
     });
   });

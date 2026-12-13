@@ -3,7 +3,7 @@ import type { Infrastructure } from '../composition.js';
 import type { Admission } from '../domain/limits.js';
 import type { WorkerBindings } from '../worker-environment.js';
 
-const handler = { fetch: jest.fn() };
+const handler = { fetch: jest.fn<Promise<Response>, [Request, object, object]>() };
 const httpServerHandler = jest.fn(() => handler);
 const rateStub = {
   take: jest.fn<Promise<Admission>, []>(() => Promise.resolve({ admitted: true })),
@@ -67,7 +67,6 @@ describe('the Worker entry', () => {
     expect(Math.abs((infrastructure?.clock.now() ?? 0) - Date.now())).toBeLessThan(1_000);
     expect(listen).toHaveBeenCalledWith(8080);
     expect(httpServerHandler).toHaveBeenCalledWith({ port: 8080 });
-    expect(worker.default).toBe(handler);
     expect(typeof worker.RateLimiterObject).toBe('function');
     expect(typeof worker.JoinLimiterObject).toBe('function');
 
@@ -81,6 +80,24 @@ describe('the Worker entry', () => {
     await expect(limiter?.take('203.0.113.7')).resolves.toEqual({ admitted: true });
     expect(names).toEqual([expect.stringMatching(/^prod:signInPerAddress:[0-7]$/)]);
     expect(rateStub.take).toHaveBeenCalledWith(expect.objectContaining({ limit: 20 }), expect.stringMatching(/^[0-9a-f]{64}$/));
+  });
+
+  it('answers with the app, putting in the body the app handed over', async () => {
+    const worker = loadWorker();
+    const infrastructure = composeApplication.mock.calls[0]?.[1];
+    const asked = new Request('https://oglab.example.com/academy/lessons/1/video');
+    const context = {};
+    const body = new Response('video').body ?? new ReadableStream<Uint8Array>();
+
+    handler.fetch.mockImplementation(() =>
+      Promise.resolve(new Response(null, { status: 206, headers: infrastructure?.handOver?.(body, 5) ?? {} })),
+    );
+    const answer = await worker.default.fetch(asked, bindings, context);
+
+    expect(handler.fetch).toHaveBeenCalledWith(asked, bindings, context);
+    expect(answer.status).toBe(206);
+    expect(answer.headers.get('Content-Length')).toBe('5');
+    await expect(answer.text()).resolves.toBe('video');
   });
 
   it('runs deferred work under waitUntil, so the isolate outlives the answer', async () => {

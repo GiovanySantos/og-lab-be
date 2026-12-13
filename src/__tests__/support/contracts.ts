@@ -66,7 +66,7 @@ import academyVideoNotReady from '../../../contracts/academy/v1/video-not-ready.
 import academyVideoNotShared from '../../../contracts/academy/v1/video-not-shared.json';
 import academyVideoPublic from '../../../contracts/academy/v1/video-public.json';
 import academyVideoUnavailable from '../../../contracts/academy/v1/video-unavailable.json';
-import academyVideoPiece from '../../../contracts/academy/v1/video.piece.json';
+import academyVideoStream from '../../../contracts/academy/v1/video.stream.json';
 import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
@@ -218,7 +218,7 @@ export const fixtures = {
   academyVideoNotShared,
   academyVideoPublic,
   academyVideoUnavailable,
-  academyVideoPiece,
+  academyVideoStream,
   liveClassesDefault,
   liveClassesEmpty,
   liveClassesError,

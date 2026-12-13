@@ -1,25 +1,25 @@
-import { MAX_PIECE_BYTES, parsePieceRange, parseVideoLink, videoLink } from '../lesson-videos.js';
+import { parseVideoLink, parseVideoRange, videoLink } from '../lesson-videos.js';
 
 const ID = '1OgLabExampleFile1001';
 
-describe('parsePieceRange', () => {
+describe('parseVideoRange', () => {
   it.each([
-    [undefined, 0, MAX_PIECE_BYTES],
-    ['bytes=0-', 0, MAX_PIECE_BYTES],
-    ['bytes=0-1', 0, 2],
-    ['bytes=5-5', 5, 1],
-    ['bytes=4194304-', 4_194_304, MAX_PIECE_BYTES],
-    ['bytes=100-99999999', 100, MAX_PIECE_BYTES],
-    [`bytes=0-${String(MAX_PIECE_BYTES)}`, 0, MAX_PIECE_BYTES],
-    // Not one range from a first byte: the first piece, which Content-Range names.
-    ['bytes=9-3', 0, MAX_PIECE_BYTES],
-    ['bytes=-500', 0, MAX_PIECE_BYTES],
-    ['bytes=0-1,5-9', 0, MAX_PIECE_BYTES],
-    ['items=0-1', 0, MAX_PIECE_BYTES],
-    ['bytes=1234567890123456-', 0, MAX_PIECE_BYTES],
-  ])('reads %p as the piece from %i of %i bytes', (header, start, length) => {
-    expect(parsePieceRange(header)).toEqual({ start, length });
+    ['bytes=0-', 0, null],
+    ['bytes=0-1', 0, 1],
+    ['bytes=5-5', 5, 5],
+    ['bytes=4194304-', 4_194_304, null],
+    // Never cut: a player stops at an answer shorter than the range it asked for.
+    ['bytes=100-99999999', 100, 99_999_999],
+  ])('reads %p as the bytes from %i to %p', (header, start, end) => {
+    expect(parseVideoRange(header)).toEqual({ start, end });
   });
+
+  it.each([[undefined], ['bytes=9-3'], ['bytes=-500'], ['bytes=0-1,5-9'], ['items=0-1'], ['bytes=1234567890123456-']])(
+    'reads %p as the whole file',
+    (header) => {
+      expect(parseVideoRange(header)).toBeNull();
+    },
+  );
 });
 
 describe('parseVideoLink', () => {

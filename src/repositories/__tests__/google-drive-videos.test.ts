@@ -14,6 +14,7 @@ import {
 import { GoogleDriveVideos } from '../google-drive-videos.js';
 
 const FILE_ID = '1OgLabExampleFile1001';
+const STREAM = new ReadableStream<Uint8Array>();
 const DETAILS: JsonObject = {
   name: 'aula-gravada.mp4',
   mimeType: 'video/mp4',
@@ -42,14 +43,15 @@ function replyOf({ status, json = null, bytes = Buffer.alloc(0), headers = {} }:
     headers: { get: (name) => headers[name.toLowerCase()] ?? null },
     json: () => Promise.resolve(json),
     bytes: () => chunksOf(bytes),
+    stream: STREAM,
     discard,
   };
 }
 
 function rangeOf(file: Uint8Array, header: string): Reply {
-  const [, from = '', to = ''] = /^bytes=(\d+)-(\d+)$/.exec(header) ?? [];
+  const [, from = '', to = ''] = /^bytes=(\d+)-(\d*)$/.exec(header) ?? [];
   const start = Number(from);
-  const end: number = Math.min(Number(to), file.length - 1);
+  const end: number = Math.min(to === '' ? Infinity : Number(to), file.length - 1);
 
   return start >= file.length
     ? { status: 416 }
@@ -77,7 +79,7 @@ function driveWith(details: JsonObject, file: Uint8Array = PLAYABLE_MP4) {
   return driveAnswering({ status: 200, json: details }, file);
 }
 
-function pieceDrive(reply: Reply) {
+function videoDrive(reply: Reply) {
   const get = jest.fn<Promise<DriveReply>, [string, Readonly<Record<string, string>>, Deadline, AbortSignal]>(() =>
     Promise.resolve(replyOf(reply)),
   );
@@ -186,17 +188,17 @@ describe('GoogleDriveVideos.inspect', () => {
   });
 });
 
-describe('GoogleDriveVideos.piece', () => {
+describe('GoogleDriveVideos.open', () => {
   it('asks for exactly the bytes it was told to and passes them on', async () => {
     const { videos, get } = driveWith(DETAILS);
-    const piece = await videos.piece(FILE_ID, 10, 1_500, deadline, left);
+    const video = await videos.open(FILE_ID, { start: 10, end: 1_509 }, deadline, left);
     const chunks: Uint8Array[] = [];
 
-    for await (const chunk of piece?.body ?? []) {
+    for await (const chunk of video?.bytes() ?? []) {
       chunks.push(chunk);
     }
 
-    expect(piece).toMatchObject({ start: 10, end: 1_509, size: PLAYABLE_MP4.length });
+    expect(video).toMatchObject({ start: 10, end: 1_509, size: PLAYABLE_MP4.length });
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(PLAYABLE_MP4.subarray(10, 1_510)));
     expect(get).toHaveBeenCalledWith(
       `/files/${FILE_ID}?alt=media&supportsAllDrives=true`,
@@ -206,12 +208,24 @@ describe('GoogleDriveVideos.piece', () => {
     );
   });
 
+  it('asks for everything up to the end when the range has none, and hands on the source\'s own stream', async () => {
+    const { videos, get } = driveWith(DETAILS);
+
+    await expect(videos.open(FILE_ID, { start: 10, end: null }, deadline, left)).resolves.toMatchObject({
+      start: 10,
+      end: PLAYABLE_MP4.length - 1,
+      size: PLAYABLE_MP4.length,
+      stream: STREAM,
+    });
+    expect(get.mock.calls[0]?.[1]).toEqual({ Range: 'bytes=10-' });
+  });
+
   it('ends at the end of the file, and answers null past it', async () => {
     const { videos } = driveWith(DETAILS);
     const last: number = PLAYABLE_MP4.length - 1;
 
-    await expect(videos.piece(FILE_ID, last, 500, deadline, left)).resolves.toMatchObject({ start: last, end: last });
-    await expect(videos.piece(FILE_ID, last + 1, 500, deadline, left)).resolves.toBeNull();
+    await expect(videos.open(FILE_ID, { start: last, end: last + 500 }, deadline, left)).resolves.toMatchObject({ start: last, end: last });
+    await expect(videos.open(FILE_ID, { start: last + 1, end: null }, deadline, left)).resolves.toBeNull();
     expect(discard).toHaveBeenCalledTimes(1);
   });
 
@@ -222,16 +236,16 @@ describe('GoogleDriveVideos.piece', () => {
     'bytes 0-10/100',
     'bytes 0-9/9',
   ])('gives up an answer whose Content-Range is %p', async (range) => {
-    const { videos } = pieceDrive({ status: 206, headers: range === undefined ? {} : { 'content-range': range } });
+    const { videos } = videoDrive({ status: 206, headers: range === undefined ? {} : { 'content-range': range } });
 
-    await expect(videos.piece(FILE_ID, 0, 10, deadline, left)).rejects.toBeInstanceOf(DriveResponseError);
+    await expect(videos.open(FILE_ID, { start: 0, end: 9 }, deadline, left)).rejects.toBeInstanceOf(DriveResponseError);
     expect(discard).toHaveBeenCalledTimes(1);
   });
 
   it('gives up a whole file it did not ask for', async () => {
-    const { videos } = pieceDrive({ status: 200 });
+    const { videos } = videoDrive({ status: 200 });
 
-    await expect(videos.piece(FILE_ID, 0, 10, deadline, left)).rejects.toBeInstanceOf(DriveResponseError);
+    await expect(videos.open(FILE_ID, { start: 0, end: 9 }, deadline, left)).rejects.toBeInstanceOf(DriveResponseError);
     expect(discard).toHaveBeenCalledTimes(1);
   });
 });

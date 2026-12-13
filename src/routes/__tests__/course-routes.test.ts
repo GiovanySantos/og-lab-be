@@ -5,15 +5,14 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock, settle } from '../../__tests__/support/manual-clock.js';
 import type { MockOf } from '../../__tests__/support/mocks.js';
-import type { CourseProgress, PieceResult } from '../../domain/courses.js';
+import type { CourseProgress, VideoResult } from '../../domain/courses.js';
 import {
-  MAX_PIECE_BYTES,
   VideoQuotaError,
   VideoRefusedError,
-  type VideoPiece,
+  type VideoStream,
 } from '../../domain/lesson-videos.js';
 import { DriveNetworkError } from '../../repositories/google-drive-port.js';
-import { createCourseRouter, type CourseUseCases } from '../course-routes.js';
+import { createCourseRouter, type CourseUseCases, type HandOver } from '../course-routes.js';
 import { playbackCookieFor } from '../playback-cookie.js';
 import type { RequestRecord } from '../request-telemetry.js';
 
@@ -28,8 +27,11 @@ function statusOf(value: string): CourseProgress['status'] {
   return value === 'completed' || value === 'inProgress' ? value : 'notStarted';
 }
 
-function pieceOf(body: VideoPiece['body'], end = 5): PieceResult {
-  return { kind: 'piece', piece: { start: 0, end, size: 4_000_000, body } };
+function videoOf(
+  body: AsyncIterable<Uint8Array>,
+  { size = 4_000_000, stream = null }: Partial<Pick<VideoStream, 'size' | 'stream'>> = {},
+): VideoResult {
+  return { kind: 'video', video: { start: 0, end: 5, size, stream, bytes: () => body } };
 }
 
 async function* bytes(...chunks: readonly string[]): AsyncGenerator<Uint8Array> {
@@ -64,8 +66,8 @@ function doubles(): MockOf<CourseUseCases> {
     play: jest.fn<ReturnType<CourseUseCases['play']>, Parameters<CourseUseCases['play']>>(() =>
       Promise.resolve({ kind: 'done', value: 'signed.ticket' }),
     ),
-    piece: jest.fn<ReturnType<CourseUseCases['piece']>, Parameters<CourseUseCases['piece']>>(() =>
-      Promise.resolve(pieceOf(bytes('abc', 'def'))),
+    video: jest.fn<ReturnType<CourseUseCases['video']>, Parameters<CourseUseCases['video']>>(() =>
+      Promise.resolve(videoOf(bytes('abc', 'def'))),
     ),
     report: jest.fn<ReturnType<CourseUseCases['report']>, Parameters<CourseUseCases['report']>>(() =>
       Promise.resolve({ kind: 'done', value: fixtures.academyProgressDefault.body.progress }),
@@ -84,7 +86,7 @@ describe('the course routes (academy v1)', () => {
   let records: RequestRecord[];
   let errors: jest.SpyInstance;
 
-  function appWith(courses: CourseUseCases | null): App {
+  function appWith(courses: CourseUseCases | null, handOver?: HandOver): App {
     return createApp({
       recordRequest: (record) => records.push(record),
       routers: [
@@ -93,6 +95,7 @@ describe('the course routes (academy v1)', () => {
           deadlineMs: 15_000,
           cookie: playbackCookieFor(false),
           service: courses === null ? null : { courses, appOrigin: ORIGIN },
+          handOver,
         }),
       ],
     });
@@ -305,14 +308,14 @@ describe('the course routes (academy v1)', () => {
   });
 
   describe('GET /academy/lessons/{id}/video', () => {
-    it('streams a piece with its own headers alone, by the cookie and with no token', async () => {
+    it('streams the range with its own headers alone, by the cookie and with no token', async () => {
       const response = await request(app)
         .get(VIDEO)
         .set('Cookie', '__Secure-oglab-playback=signed.ticket')
         .set('Range', 'bytes=0-5')
         .buffer(true);
 
-      expect(response.status).toBe(fixtures.academyVideoPiece.status);
+      expect(response.status).toBe(fixtures.academyVideoStream.status);
       expect(response.headers).toMatchObject({
         'cache-control': 'no-store',
         'content-type': 'video/mp4',
@@ -321,10 +324,10 @@ describe('the course routes (academy v1)', () => {
         'content-range': 'bytes 0-5/4000000',
       });
       expect(response.get('Set-Cookie')).toBeUndefined();
-      expect(use.piece).toHaveBeenCalledWith(
+      expect(use.video).toHaveBeenCalledWith(
         'signed.ticket',
         LESSON,
-        { start: 0, length: 6 },
+        { start: 0, end: 5 },
         expect.anything(),
         expect.any(AbortSignal),
       );
@@ -332,19 +335,58 @@ describe('the course routes (academy v1)', () => {
       expect(records).toEqual([expect.objectContaining({ route: '/academy/lessons/:id/video', status: 206, error: null })]);
     });
 
-    it('asks for the first piece when there is no range, and hands on no ticket when there is none', async () => {
-      await request(app).get(VIDEO);
+    it('answers 200 with the whole file when there is no range, and hands on no ticket when there is none', async () => {
+      use.video.mockResolvedValue(videoOf(bytes('abc', 'def'), { size: 6 }));
+      const response = await request(app).get(VIDEO).buffer(true);
 
-      expect(use.piece).toHaveBeenCalledWith(
+      expect(response.status).toBe(200);
+      expect(response.headers).toMatchObject({ 'accept-ranges': 'bytes', 'content-length': '6' });
+      expect(response.get('Content-Range')).toBeUndefined();
+      expect(use.video).toHaveBeenCalledWith(
         null,
         LESSON,
-        { start: 0, length: MAX_PIECE_BYTES },
+        { start: 0, end: null },
         expect.anything(),
         expect.any(AbortSignal),
       );
     });
 
-    it.each<[PieceResult, Parameters<typeof expectErrorFixture>[1]]>([
+    it('names the range of an answer that is not the whole file, even when none was asked for', async () => {
+      const response = await request(app).get(VIDEO).buffer(true);
+
+      expect(response.status).toBe(206);
+      expect(response.get('Content-Range')).toBe('bytes 0-5/4000000');
+    });
+
+    it('hands the source\'s own stream to the Worker\'s entry, and leaves the call to the source open', async () => {
+      const stream = new ReadableStream<Uint8Array>();
+      const handOver = jest.fn<ReturnType<HandOver>, Parameters<HandOver>>(() => ({ 'x-handed': 'id-1' }));
+      let left: AbortSignal | undefined;
+
+      use.video.mockImplementation((_ticket, _lesson, _range, _deadline, signal) => {
+        left = signal;
+        return Promise.resolve(videoOf(bytes('abc', 'def'), { stream }));
+      });
+      app = appWith(use, handOver);
+      const response = await request(app).get(VIDEO).set('Range', 'bytes=0-').buffer(true);
+
+      expect(response.status).toBe(206);
+      expect(response.headers).toMatchObject({ 'x-handed': 'id-1', 'content-range': 'bytes 0-5/4000000', 'content-type': 'video/mp4' });
+      expect(handOver).toHaveBeenCalledWith(stream, 6);
+      expect(left?.aborted).toBe(false);
+    });
+
+    it('sends the bytes itself, on the Worker too, when the source gave no stream', async () => {
+      const handOver = jest.fn<ReturnType<HandOver>, Parameters<HandOver>>(() => ({}));
+
+      app = appWith(use, handOver);
+      const response = await request(app).get(VIDEO).set('Range', 'bytes=0-').buffer(true);
+
+      expect(response.get('Content-Length')).toBe('6');
+      expect(handOver).not.toHaveBeenCalled();
+    });
+
+    it.each<[VideoResult, Parameters<typeof expectErrorFixture>[1]]>([
       [{ kind: 'unauthorized' }, fixtures.unauthorized],
       [{ kind: 'password-change-required' }, fixtures.passwordChangeRequired],
       [{ kind: 'forbidden' }, fixtures.academyForbidden],
@@ -352,12 +394,12 @@ describe('the course routes (academy v1)', () => {
       [{ kind: 'not-set-up' }, fixtures.academyVideoUnavailable],
       [{ kind: 'rate-limited', retryAfterSeconds: 3 }, fixtures.academyRateLimited],
     ])('answers %j', async (result, fixture) => {
-      use.piece.mockResolvedValue(result);
+      use.video.mockResolvedValue(result);
       expectErrorFixture(await request(app).get(VIDEO), fixture);
     });
 
     it('answers 416 with no body past the end', async () => {
-      use.piece.mockResolvedValue({ kind: 'past-the-end' });
+      use.video.mockResolvedValue({ kind: 'past-the-end' });
       const response = await request(app).get(VIDEO).set('Range', 'bytes=9999999-');
 
       expect(response.status).toBe(416);
@@ -367,23 +409,23 @@ describe('the course routes (academy v1)', () => {
     it('refuses an id off its form and any query', async () => {
       expectErrorFixture(await request(app).get('/academy/lessons/x/video'), fixtures.academyInvalidInput);
       expectErrorFixture(await request(app).get(`${VIDEO}?t=1`), fixtures.academyInvalidInput);
-      expect(use.piece).not.toHaveBeenCalled();
+      expect(use.video).not.toHaveBeenCalled();
     });
 
-    it('refuses HEAD, which would read a piece to send none of it', async () => {
+    it('refuses HEAD, which would open the video to send none of it', async () => {
       const response = await request(app).head(VIDEO);
 
       expect(response.status).toBe(405);
       expect(response.get('Allow')).toBe('GET');
-      expect(use.piece).not.toHaveBeenCalled();
+      expect(use.video).not.toHaveBeenCalled();
     });
 
     it('answers 503 and records the class of the source failure, a file taken back included', async () => {
-      use.piece.mockRejectedValueOnce(new VideoQuotaError());
+      use.video.mockRejectedValueOnce(new VideoQuotaError());
       expectErrorFixture(await request(app).get(VIDEO), fixtures.academyVideoUnavailable);
-      use.piece.mockRejectedValueOnce(new VideoRefusedError('not-shared'));
+      use.video.mockRejectedValueOnce(new VideoRefusedError('not-shared'));
       expectErrorFixture(await request(app).get(VIDEO), fixtures.academyVideoUnavailable);
-      use.piece.mockRejectedValueOnce(new Error('the database is down'));
+      use.video.mockRejectedValueOnce(new Error('the database is down'));
       expectErrorFixture(await request(app).get(VIDEO), fixtures.academyCoursesError);
       expect(records.map(({ error }) => error)).toEqual(['VideoQuotaError', 'VideoRefusedError', 'Error']);
     });
@@ -426,7 +468,7 @@ describe('the course routes (academy v1)', () => {
         .mockResolvedValueOnce({ done: false, value: Buffer.from('abc') })
         .mockRejectedValueOnce(failure);
 
-      use.piece.mockResolvedValue(pieceOf({ [Symbol.asyncIterator]: () => ({ next }) }));
+      use.video.mockResolvedValue(videoOf({ [Symbol.asyncIterator]: () => ({ next }) }));
 
       await expect(readVideo(new AbortController().signal)).resolves.toBe('cut');
       // «Dados» counts the answers of 500 and over: the 206 already sent would hide the failure.
@@ -437,7 +479,7 @@ describe('the course routes (academy v1)', () => {
     it('blames nobody when the reader leaves before the source answers', async () => {
       const reader = new AbortController();
 
-      use.piece.mockImplementation(
+      use.video.mockImplementation(
         (_ticket, _lesson, _range, _deadline, signal) =>
           new Promise((_resolve, reject) => {
             signal.addEventListener('abort', () => {
@@ -458,11 +500,11 @@ describe('the course routes (academy v1)', () => {
       const reader = new AbortController();
       let left: AbortSignal | undefined;
 
-      use.piece.mockImplementation((_ticket, _lesson, _range, _deadline, signal) => {
+      use.video.mockImplementation((_ticket, _lesson, _range, _deadline, signal) => {
         left = signal;
 
         return Promise.resolve(
-          pieceOf(
+          videoOf(
             (async function* () {
               yield Buffer.from('abc');
               setImmediate(() => {

@@ -5,7 +5,7 @@
     "Cache-Control": "no-store",
     "Content-Type": "video/mp4",
     "Accept-Ranges": "bytes",
-    "Content-Range": "bytes 0-2097151/<size>",
-    "Content-Length": "2097152"
+    "Content-Range": "bytes 0-<size - 1>/<size>",
+    "Content-Length": "<size>"
   }
 }

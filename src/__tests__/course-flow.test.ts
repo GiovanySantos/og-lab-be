@@ -37,7 +37,7 @@ function google({ url, headers }: RecordedRequest, response: ServerResponse): vo
     return;
   }
 
-  const range = /^bytes=(\d+)-(\d+)$/.exec(headers.range ?? '');
+  const range = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '');
 
   if (range === null) {
     sendJson(response, 200, {
@@ -51,7 +51,7 @@ function google({ url, headers }: RecordedRequest, response: ServerResponse): vo
   }
 
   const start = Number(range[1]);
-  const end: number = Math.min(Number(range[2]), PLAYABLE_MP4.length - 1);
+  const end: number = Math.min(Number(range[2] === '' ? Infinity : range[2]), PLAYABLE_MP4.length - 1);
 
   response
     .writeHead(206, { 'Content-Range': `bytes ${String(start)}-${String(end)}/${String(PLAYABLE_MP4.length)}` })
@@ -189,15 +189,23 @@ describe('the recorded courses against Supabase and Google stand-ins', () => {
     expect(cookie).toMatch(/^oglab-playback-dev=[\w.-]+; Path=\/academy\/lessons; HttpOnly; SameSite=Strict; Max-Age=14400$/);
 
     const [pair = ''] = cookie.split(';');
-    const piece = await request(app)
+    const video = await request(app)
       .get(`/academy/lessons/${LESSON}/video`)
       .set('Cookie', pair)
       .set('Range', 'bytes=0-99')
       .buffer(true);
 
-    expect(piece.status).toBe(206);
-    expect(piece.get('Content-Range')).toBe(`bytes 0-99/${String(PLAYABLE_MP4.length)}`);
-    expect(piece.get('Content-Length')).toBe('100');
+    expect(video.status).toBe(206);
+    expect(video.get('Content-Range')).toBe(`bytes 0-99/${String(PLAYABLE_MP4.length)}`);
+    expect(video.get('Content-Length')).toBe('100');
+
+    const rest = await request(app)
+      .get(`/academy/lessons/${LESSON}/video`)
+      .set('Cookie', pair)
+      .set('Range', 'bytes=100-')
+      .buffer(true);
+
+    expect(rest.get('Content-Length')).toBe(String(PLAYABLE_MP4.length - 100));
     expect(academy).toHaveBeenCalledWith(
       'academy_video_access',
       expect.objectContaining({ p_user: ANA, p_lesson: LESSON }),
@@ -210,7 +218,7 @@ describe('the recorded courses against Supabase and Google stand-ins', () => {
     }
   });
 
-  it('holds an account to 90 pieces a minute', async () => {
+  it('holds an account to 240 videos opened a minute', async () => {
     const app = compose();
     const token = await signIn(app, 'ana.souza@example.com');
     const opened = await write(app, `/academy/lessons/${LESSON}/playback`, token);
@@ -219,7 +227,7 @@ describe('the recorded courses against Supabase and Google stand-ins', () => {
 
     academy.mockImplementation(() => ({ outcome: 'not-found' }));
 
-    for (let count = 0; count < 90; count += 1) {
+    for (let count = 0; count < 240; count += 1) {
       expect((await read()).status).toBe(404);
     }
 
