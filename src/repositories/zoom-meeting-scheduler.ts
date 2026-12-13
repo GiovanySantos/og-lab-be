@@ -3,6 +3,7 @@ import type {
   ClassDetails,
   MeetingCreation,
   MeetingEdit,
+  MeetingEnd,
   MeetingScheduler,
   NewMeeting,
 } from '../domain/live-schedule.js';
@@ -89,7 +90,7 @@ export class ZoomMeetingScheduler implements MeetingScheduler {
         return { kind: 'edited' };
       }
 
-      if (reply.status === 404 && codeOf(reply) === MEETING_UNKNOWN) {
+      if (isGone(reply)) {
         return { kind: 'refused', refusal: 'meeting-missing' };
       }
 
@@ -105,14 +106,30 @@ export class ZoomMeetingScheduler implements MeetingScheduler {
     });
   }
 
-  public async end(meetingNumber: string, deadline: Deadline): Promise<void> {
-    const reply: ZoomReply = await this.options
-      .openSession(deadline)
-      .put(`/meetings/${meetingNumber}/status`, { action: 'end' });
+  /**
+   * Zoom's code for a meeting that is not running is not documented either.
+   * Only an explicit `waiting` counts: a read that fails proves nothing, and
+   * people may still be in.
+   */
+  public end(meetingNumber: string, deadline: Deadline): Promise<MeetingEnd> {
+    return limited(async () => {
+      const session: ZoomMeetingsApi = this.options.openSession(deadline);
+      const reply: ZoomReply = await session.put(`/meetings/${meetingNumber}/status`, { action: 'end' });
 
-    if (reply.status !== 204 && reply.status !== 404) {
+      if (reply.status === 204 || isGone(reply)) {
+        return { kind: 'ended' };
+      }
+
+      if (reply.status === 400) {
+        const current: ZoomReply = await session.get(`/meetings/${meetingNumber}`);
+
+        if (isGone(current) || (current.status === 200 && asObject(current.body)?.['status'] === 'waiting')) {
+          return { kind: 'ended' };
+        }
+      }
+
       throw this.unexpected('end', reply);
-    }
+    });
   }
 
   /** Zoom warns nobody: members only know the class, and the teacher cancelled it here. */
@@ -142,6 +159,11 @@ export function randomPasscode(randomInt: (max: number) => number): string {
   return Array.from({ length: PASSCODE_LENGTH }, () =>
     characters.splice(randomInt(characters.length), 1).join(''),
   ).join('');
+}
+
+/** The meeting no longer exists at Zoom. */
+function isGone(reply: ZoomReply): boolean {
+  return reply.status === 404 && codeOf(reply) === MEETING_UNKNOWN;
 }
 
 function meetingFields(details: ClassDetails): JsonObject {

@@ -306,11 +306,12 @@ function zoomApiClient(zoom: ZoomSettings, { fetch, clock, zoomUrls }: Infrastru
 /**
  * The live classes' schedule needs what the session BFF needs; without it
  * its routes answer 503. Without the Zoom settings the schedule still opens
- * and cancels, and creating, editing or starting a class answers 503. The
- * schedule and the teacher's start each have a Zoom client and breaker of
- * their own, so a failed creation never closes a start nor the members'
- * join. Per account: reads 120 per minute, writes 20 and starts 30 per hour;
- * per teacher, 40 creations and edits in 24 hours, under Zoom's 100 a day.
+ * and cancels, and creating, editing, starting or ending a class answers
+ * 503. The schedule, the teacher's start and the end each have a Zoom client
+ * and breaker of their own, so a failed creation never closes a start, an end
+ * nor the members' join. Per account: reads 120 per minute, writes 20, starts
+ * 30 and ends 30 per hour; per teacher, 40 creations and edits in 24 hours,
+ * under Zoom's 100 a day.
  */
 export function composeLiveScheduleServices(
   configuration: SessionConfiguration,
@@ -333,10 +334,12 @@ export function composeLiveScheduleServices(
       store: new SupabaseLiveScheduleStore(shared.postgrest),
       meetings: zoom === null ? null : composeMeetings(zoom, infrastructure, scope),
       hosting: zoom === null ? null : composeHosting(zoom, infrastructure, scope),
+      ending: zoom === null ? null : composeMeetings(zoom, infrastructure, scope),
       limiters: {
         reads: limiter('liveScheduleReads', 120, MINUTE),
         writes: limiter('liveScheduleWrites', 20, HOUR),
         starts: limiter('liveScheduleStarts', 30, HOUR),
+        ends: limiter('liveScheduleEnds', 30, HOUR),
         perHost: limiter('liveSchedulePerHost', 40, 24 * HOUR),
       },
       clock: infrastructure.clock,

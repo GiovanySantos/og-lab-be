@@ -105,6 +105,7 @@ export type LiveScheduleBodyName =
   | 'hostUnknown'
   | 'meetingMissing'
   | 'notStartable'
+  | 'notStarted'
   | 'stale'
   | 'started'
   | 'unavailable'
@@ -130,6 +131,8 @@ export const LIVE_SCHEDULE_BODIES: Readonly<Record<LiveScheduleBodyName, ErrorBo
   meetingMissing: { error: "The live class's meeting no longer exists at Zoom." },
   /** not-startable.json */
   notStartable: { error: 'The live class cannot start yet.' },
+  /** not-started.json */
+  notStarted: { error: 'The live class has not started yet.' },
   /** stale.json */
   stale: { error: 'The live class changed since it was read.' },
   /** started.json */

@@ -20,7 +20,7 @@ import type { Deadline } from '../domain/time.js';
 import { objectOf, type AccessFunctions } from './supabase-access-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the schedule's functions raise: the access functions' own, and OGL01 to OGL06. */
+/** The SQLSTATEs the schedule's functions raise: the access functions' own, and OGL01 to OGL07. */
 const REFUSALS: ReadonlyMap<string, StoreRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
@@ -32,12 +32,13 @@ const REFUSALS: ReadonlyMap<string, StoreRefusal> = new Map([
   ['OGL04', 'zoom-email-taken'],
   ['OGL05', 'zoom-email-in-use'],
   ['OGL06', 'not-startable'],
+  ['OGL07', 'not-started'],
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MEETING_NUMBER = /^[0-9]{9,}$/;
 
-/** The schedule's functions of `20261213150100` and `20261213150200`, called under the service role. */
+/** The schedule's functions of `20261213150100` to `20261213150300`, called under the service role. */
 export class SupabaseLiveScheduleStore implements LiveScheduleStore {
   public constructor(private readonly functions: AccessFunctions) {}
 
@@ -152,6 +153,18 @@ export class SupabaseLiveScheduleStore implements LiveScheduleStore {
       zoomEmail: filled(object, 'zoomEmail'),
       userName: matching(object, 'userName', /\S/),
     };
+  }
+
+  public async beginEnd(actor: string, liveClassId: string, deadline: Deadline): Promise<string> {
+    const object: JsonObject = objectOf(
+      await this.call('live_schedule_begin_end', { p_actor: actor, p_class: liveClassId }, deadline),
+    );
+
+    return matching(object, 'meetingNumber', MEETING_NUMBER);
+  }
+
+  public async finishEnd(actor: string, liveClassId: string, deadline: Deadline): Promise<void> {
+    await this.functions.rpc('live_schedule_finish_end', { p_actor: actor, p_class: liveClassId }, deadline);
   }
 
   /** Calls a function and turns its refusal SQLSTATE into the domain's refusal. */

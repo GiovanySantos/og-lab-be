@@ -61,7 +61,8 @@ export type StoreRefusal =
   | 'busy'
   | 'zoom-email-taken'
   | 'zoom-email-in-use'
-  | 'not-startable';
+  | 'not-startable'
+  | 'not-started';
 
 /** Why the meeting service refuses one. */
 export type MeetingRefusal = 'host-unknown' | 'host-unfit' | 'meeting-missing' | 'started';
@@ -106,9 +107,9 @@ export type OpenedClass = {
 export type CancelledClass = { readonly meetingNumber: string; readonly started: boolean };
 
 /**
- * The schedule's functions of `20261213150100` and `20261213150200`, under the service role. Each
- * one that takes an actor decides again in the database what it may do; a
- * refusal rejects with `ScheduleRefusedError`.
+ * The schedule's functions of `20261213150100` to `20261213150300`, under the service role. Each
+ * one that takes an actor, but for `finishEnd`, decides again in the database
+ * what it may do; a refusal rejects with `ScheduleRefusedError`.
  */
 export interface LiveScheduleStore {
   list(actor: string, deadline: Deadline): Promise<StoredSchedule>;
@@ -131,6 +132,10 @@ export interface LiveScheduleStore {
   cancel(actor: string, liveClassId: string, deadline: Deadline): Promise<CancelledClass>;
   /** Marks the class as opened by its own teacher, inside its window. Repeating it is fine. */
   start(actor: string, liveClassId: string, deadline: Deadline): Promise<OpenedClass>;
+  /** Records that the actor asked to end a running class, and answers its meeting. Changes no class. */
+  beginEnd(actor: string, liveClassId: string, deadline: Deadline): Promise<string>;
+  /** Ends the class `beginEnd` allowed. Repeating it is fine; never a refusal: any rejection is a failure. */
+  finishEnd(actor: string, liveClassId: string, deadline: Deadline): Promise<void>;
 }
 
 export type NewMeeting = ClassDetails & { readonly liveClassId: string; readonly zoomEmail: string };
@@ -149,14 +154,20 @@ export type MeetingEdit =
   | { readonly kind: 'refused'; readonly refusal: 'meeting-missing' | 'started' }
   | HostLimited;
 
-/** The meetings in OG Lab's Zoom account. Any other failure rejects with `MeetingServiceError`. */
-export interface MeetingScheduler {
-  create(meeting: NewMeeting, deadline: Deadline): Promise<MeetingCreation>;
-  update(meetingNumber: string, details: ClassDetails, deadline: Deadline): Promise<MeetingEdit>;
-  /** Puts everyone out of a running meeting. Resolves too when it no longer exists. */
-  end(meetingNumber: string, deadline: Deadline): Promise<void>;
+export type MeetingEnd = { readonly kind: 'ended' } | HostLimited;
+
+/** Takes meetings away. Any other failure rejects with `MeetingServiceError`. */
+export interface MeetingEnder {
+  /** Puts everyone out of a running meeting. `ended` only when none is known to run, one that is gone included. */
+  end(meetingNumber: string, deadline: Deadline): Promise<MeetingEnd>;
   /** Resolves too when the meeting no longer exists. */
   delete(meetingNumber: string, deadline: Deadline): Promise<void>;
+}
+
+/** The meetings in OG Lab's Zoom account. Any other failure rejects with `MeetingServiceError`. */
+export interface MeetingScheduler extends MeetingEnder {
+  create(meeting: NewMeeting, deadline: Deadline): Promise<MeetingCreation>;
+  update(meetingNumber: string, details: ClassDetails, deadline: Deadline): Promise<MeetingEdit>;
 }
 
 export type HostEntry =
@@ -189,7 +200,7 @@ export type ScheduleResult<T> =
   | { readonly kind: 'refused'; readonly refusal: ScheduleRefusal }
   | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
-export type ScheduleAccess = 'read' | 'write' | 'start';
+export type ScheduleAccess = 'read' | 'write' | 'start' | 'end';
 
 export type LiveScheduleDependencies = {
   readonly authentication: AuthenticationDependencies;
@@ -198,6 +209,8 @@ export type LiveScheduleDependencies = {
   readonly meetings: MeetingScheduler | null;
   /** `null` while Zoom is not set up in this environment. */
   readonly hosting: { readonly entrance: HostEntrance; readonly signer: HostSigner } | null;
+  /** Ends running classes, apart from `meetings` so that scheduling that fails never stops an end. `null` as above. */
+  readonly ending: MeetingEnder | null;
   readonly limiters: {
     /** 120 per minute per account. */
     readonly reads: AttemptLimiter;
@@ -205,6 +218,8 @@ export type LiveScheduleDependencies = {
     readonly writes: AttemptLimiter;
     /** 30 per hour per account: a teacher whose browser fails enters again. */
     readonly starts: AttemptLimiter;
+    /** 30 per hour per account: a class is ended even with the writes used up. */
+    readonly ends: AttemptLimiter;
     /** Meetings created and edited per teacher: 40 in 24 hours, under Zoom's 100 a day. */
     readonly perHost: AttemptLimiter;
   };
@@ -259,7 +274,12 @@ export class LiveScheduleService {
   public admit(accessToken: string | null, access: ScheduleAccess, deadline: Deadline): Promise<MemberGate> {
     const { authentication, limiters } = this.dependencies;
 
-    const limiter: AttemptLimiter = { read: limiters.reads, write: limiters.writes, start: limiters.starts }[access];
+    const limiter: AttemptLimiter = {
+      read: limiters.reads,
+      write: limiters.writes,
+      start: limiters.starts,
+      end: limiters.ends,
+    }[access];
 
     return admitMember({ authentication, limiter }, accessToken, false, deadline);
   }
@@ -326,9 +346,29 @@ export class LiveScheduleService {
     return refusable(async () => {
       const cancelled: CancelledClass = await this.dependencies.store.cancel(member.id, liveClassId, deadline);
 
-      this.dependencies.defer(() => this.removeMeeting(cancelled, liveClassId));
+      this.dependencies.defer(() => this.removeMeeting(this.dependencies.meetings, cancelled, liveClassId));
 
       return done(null);
+    });
+  }
+
+  /**
+   * The opposite of a cancellation: the meeting goes first, since a class
+   * taken out with people still in it could not be ended from here any more.
+   * Until Zoom says that the meeting is over the class stays, to be ended
+   * again.
+   */
+  public end(member: AccessContext, liveClassId: string, deadline: Deadline): Promise<ScheduleResult<null>> {
+    const { ending, store } = this.dependencies;
+
+    if (ending === null) {
+      return Promise.resolve({ kind: 'refused', refusal: 'zoom-not-set-up' });
+    }
+
+    return refusable(async () => {
+      const meetingNumber: string = await store.beginEnd(member.id, liveClassId, deadline);
+
+      return this.keep(() => this.endMeeting(ending, member.id, liveClassId, meetingNumber, deadline));
     });
   }
 
@@ -356,6 +396,32 @@ export class LiveScheduleService {
 
       return done({ meetingNumber, passcode: entry.passcode, signature, userName, zak: entry.zak });
     });
+  }
+
+  private async endMeeting(
+    ending: MeetingEnder,
+    actor: string,
+    liveClassId: string,
+    meetingNumber: string,
+    deadline: Deadline,
+  ): Promise<ScheduleResult<null>> {
+    try {
+      const end: MeetingEnd = await ending.end(meetingNumber, deadline);
+
+      if (end.kind !== 'ended') {
+        return end;
+      }
+
+      await this.settle((own) => this.dependencies.store.finishEnd(actor, liveClassId, own));
+    } catch (error) {
+      this.dependencies.log(`[live schedule] class not ended, class ${liveClassId}`);
+      throw error;
+    }
+
+    // Again: its teacher may have opened it between the two steps, with a key that still works.
+    this.dependencies.defer(() => this.removeMeeting(ending, { meetingNumber, started: true }, liveClassId));
+
+    return done(null);
   }
 
   private async createMeeting(
@@ -456,7 +522,9 @@ export class LiveScheduleService {
     const end: ReservationEnd | null = await this.abandon(reservation);
 
     if (end?.outcome === 'abandoned') {
-      this.dependencies.defer(() => this.removeMeeting({ meetingNumber, started: false }, reservation.liveClassId));
+      this.dependencies.defer(() =>
+        this.removeMeeting(this.dependencies.meetings, { meetingNumber, started: false }, reservation.liveClassId),
+      );
     }
 
     return end;
@@ -478,8 +546,12 @@ export class LiveScheduleService {
    * none. One that may be running is ended first, since deleting it would
    * not put anyone out.
    */
-  private async removeMeeting({ meetingNumber, started }: CancelledClass, liveClassId: string): Promise<void> {
-    const { clock, log, meetings } = this.dependencies;
+  private async removeMeeting(
+    meetings: MeetingEnder | null,
+    { meetingNumber, started }: CancelledClass,
+    liveClassId: string,
+  ): Promise<void> {
+    const { clock, log } = this.dependencies;
     const deadline: RunningDeadline = startDeadline(clock, CLEAN_UP_DEADLINE_MS);
 
     try {
@@ -488,9 +560,11 @@ export class LiveScheduleService {
       }
 
       if (started) {
-        await meetings.end(meetingNumber, deadline).catch(() => {
+        const end: MeetingEnd | null = await meetings.end(meetingNumber, deadline).catch(() => null);
+
+        if (end?.kind !== 'ended') {
           log(`[live schedule] meeting not ended at Zoom, class ${liveClassId}`);
-        });
+        }
       }
 
       await meetings.delete(meetingNumber, deadline);

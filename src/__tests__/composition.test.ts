@@ -1171,9 +1171,11 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       expect(response.status).toBe(204);
       expect(response.text).toBe('');
       expect(vendorCalls()).toContain('POST /rest/v1/rpc/live_schedule_finish_end');
-      await until(() => zoom.requests.length >= before + 4);
-      expect(zoom.requests.slice(before).map(({ method, url }) => `${method} ${url.split('?')[0] ?? ''}`)).toEqual([
-        'POST /oauth/token',
+      await until(() => zoom.requests.length >= before + 6);
+
+      const calls: string[] = zoom.requests.slice(before).map(({ method, url }) => `${method} ${url.split('?')[0] ?? ''}`);
+
+      expect(calls.filter((call) => call !== 'POST /oauth/token')).toEqual([
         `PUT /v2/meetings/${String(CREATED_MEETING)}/status`,
         `PUT /v2/meetings/${String(CREATED_MEETING)}/status`,
         `DELETE /v2/meetings/${String(CREATED_MEETING)}`,
