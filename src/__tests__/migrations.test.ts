@@ -1013,6 +1013,7 @@ describe('the live class schedule migrations (2026-12-13)', () => {
   const ACCESS = '20261213150000_open_live_class_scheduling_and_audit.sql';
   const SCHEDULE = '20261213150100_create_live_class_schedule.sql';
   const START = '20261213150200_start_live_classes.sql';
+  const END = '20261213150300_end_live_classes.sql';
   const TABLES = ['live_class_hosts', 'live_class_reservations'];
   const HELPERS = [
     'live_schedule_may(uuid)',
@@ -1155,6 +1156,42 @@ describe('the live class schedule migrations (2026-12-13)', () => {
 
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('ends a class with two new functions and two audit actions, and changes nothing else', () => {
+    const signatures: string[] = ['live_schedule_begin_end(uuid, text)', 'live_schedule_finish_end(uuid, text)'];
+
+    expect(actions(END)).toEqual([...actions(START), 'live_class_end_requested', 'live_class_ended']);
+    expect(privilegeLines(END)).toEqual([
+      ...signatures.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...signatures.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(code(END)).not.toMatch(
+      /create or replace|alter table public\.(?!access_audit_log)|drop (table|column|function)|rename |alter column/i,
+    );
+  });
+
+  it('asks for an end under the right and the lock, and leaves the class as it is', () => {
+    const body: string = bodyOf('live_schedule_begin_end(', END);
+    const order: number[] = [
+      'live_schedule_require(p_actor)',
+      'live_schedule_lock()',
+      'live_schedule_find(',
+      'live_schedule_refuse_reserved(',
+      'live_schedule_audit(',
+      'return jsonb_build_object',
+    ].map((step) => body.indexOf(step));
+
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(body).not.toMatch(/update |delete |insert /);
+  });
+
+  it('ends a class under the lock, only between its start and its end', () => {
+    const body: string = bodyOf('live_schedule_finish_end(', END);
+
+    expect(body).toMatch(/\nbegin\n {2}perform public\.live_schedule_lock\(\);\n/);
+    expect(body).toContain('and starts_at < clock_timestamp()\n    and ends_at > clock_timestamp()\n');
   });
 });
 
