@@ -2,12 +2,11 @@ import { isIP } from 'node:net';
 import { asObject, readString, type JsonObject, type JsonValue } from './clients/json.js';
 
 /**
- * The live class feature's server-only variables. None of them reaches the
- * frontend or the room; `.env.example` names them with empty values.
+ * Zoom's variables: the app that signs a join, the app that creates meetings
+ * and registers students, and the pseudonyms. Each environment has its own
+ * set (2026-12-13), so beta never reaches production's meetings.
  */
-export const LIVE_CLASS_VARIABLES = [
-  'SUPABASE_URL',
-  'SUPABASE_SERVICE_ROLE_KEY',
+export const ZOOM_VARIABLES = [
   'ZOOM_SDK_CLIENT_ID',
   'ZOOM_SDK_CLIENT_SECRET',
   'ZOOM_S2S_ACCOUNT_ID',
@@ -16,6 +15,12 @@ export const LIVE_CLASS_VARIABLES = [
   'ZOOM_REGISTRANT_ID_KEY',
   'ZOOM_REGISTRANT_EMAIL_DOMAIN',
 ] as const;
+
+/**
+ * The live class feature's server-only variables. None of them reaches the
+ * frontend or the room; `.env.example` names them with empty values.
+ */
+export const LIVE_CLASS_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', ...ZOOM_VARIABLES] as const;
 
 /**
  * The session and staff routes' own variables (auth layer spec, «Config»),
@@ -52,13 +57,14 @@ export const LOCAL_ENVIRONMENT = 'local' as const;
 /**
  * The variables each environment sets for itself, suffixed `_PROD` or
  * `_BETA` outside development (`SUPABASE_URL_PROD`, …). Every other
- * variable (`NODE_ENV`, `TRUST_PROXY`, the Zoom ones) is shared.
+ * variable (`NODE_ENV`, `TRUST_PROXY`, `TURNSTILE_SECRET_KEY`) is shared.
  */
 export const PER_ENVIRONMENT_VARIABLES = [
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
   'APP_ORIGIN',
   ...VIDEO_VARIABLES,
+  ...ZOOM_VARIABLES,
 ] as const;
 
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];

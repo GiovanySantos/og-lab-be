@@ -367,6 +367,24 @@ describe('readAnalyticsConfiguration', () => {
   });
 });
 
+describe('the Zoom settings of each environment', () => {
+  it('come from its own suffixed set alone, so beta never reaches the meetings of prod', () => {
+    const zoom = Object.entries(FULL).filter(([name]) => name.startsWith('ZOOM_'));
+    const configuration = readApplicationConfiguration({
+      NODE_ENV: 'production',
+      ...Object.fromEntries(zoom),
+      ...Object.fromEntries(zoom.map(([name, value]) => [`${name}_BETA`, value])),
+    });
+
+    expect(configuration.environments.map(({ id, live }) => [id, live.zoom?.sdkClientId ?? null])).toEqual([
+      ['prod', null],
+      ['beta', 'test-sdk-client-id'],
+    ]);
+    expect(configuration.invalid).toContain('ZOOM_SDK_CLIENT_ID_PROD');
+    expect(configuration.invalid).not.toContain('ZOOM_SDK_CLIENT_ID_BETA');
+  });
+});
+
 describe('readVideoConfiguration', () => {
   const PEM = '-----BEGIN PRIVATE KEY-----\nAAAA\nBBBB\n-----END PRIVATE KEY-----\n';
   const ACCOUNT = {

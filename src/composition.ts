@@ -25,6 +25,7 @@ import {
   type SessionConfiguration,
   type SupabaseSettings,
   type VideoSettings,
+  type ZoomSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
 import { CourseManagement, CourseService, type CourseLimiters, type LessonVideos } from './domain/courses.js';
@@ -36,6 +37,7 @@ import { ClientErrorService, type ClientErrorReport } from './domain/client-erro
 import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
 import { listLiveClasses } from './domain/live-classes.js';
+import { LiveScheduleService } from './domain/live-schedule.js';
 import {
   FAILED_SIGN_IN_FLOOR_MS,
   SessionService,
@@ -65,13 +67,16 @@ import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.j
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseContentViews } from './repositories/supabase-content-views.js';
+import { SupabaseLiveClassAccess } from './repositories/supabase-live-class-access.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
+import { SupabaseLiveScheduleStore } from './repositories/supabase-live-schedule-store.js';
 import {
   PASSWORD_RECOVERY_ACTION,
   TurnstileCaptchaVerifier,
 } from './repositories/turnstile-captcha-verifier.js';
 import { SupabaseRegistrantStore } from './repositories/supabase-registrant-store.js';
 import { ZoomMeetingGate } from './repositories/zoom-meeting-gate.js';
+import { ZoomMeetingScheduler } from './repositories/zoom-meeting-scheduler.js';
 import { ZoomRegistrar } from './repositories/zoom-registrar.js';
 import { ZoomSdkSigner } from './repositories/zoom-sdk-signer.js';
 import {
@@ -89,6 +94,7 @@ import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
+import { createLiveScheduleRouter, type LiveScheduleRouteDependencies } from './routes/live-schedule-routes.js';
 import { playbackCookieFor } from './routes/playback-cookie.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
@@ -237,8 +243,9 @@ export function composeLiveClassServices(
   const { clock } = infrastructure;
   const { postgrest, authentication } = shared ?? composeSupabase(supabase, infrastructure);
   const catalog = new SupabaseLiveClassCatalog(postgrest);
+  const access = new SupabaseLiveClassAccess(postgrest);
   const list: ListLiveClasses = (accessToken, deadline) =>
-    listLiveClasses({ authentication, catalog, clock }, accessToken, deadline);
+    listLiveClasses({ authentication, access, catalog, clock }, accessToken, deadline);
 
   if (zoom === null) {
     return { listLiveClasses: list, requestJoin: null };
@@ -246,19 +253,10 @@ export function composeLiveClassServices(
 
   const store = new SupabaseRegistrantStore(postgrest);
   const pseudonym = new HmacRegistrantPseudonym(zoom.registrantIdKey, zoom.registrantEmailDomain);
-  const zoomApi = new ZoomApiClient({
-    fetch: infrastructure.fetch,
-    clock,
-    breaker: new CircuitBreaker(clock),
-    credentials: {
-      accountId: zoom.s2sAccountId,
-      clientId: zoom.s2sClientId,
-      clientSecret: zoom.s2sClientSecret,
-    },
-    ...infrastructure.zoomUrls,
-  });
+  const zoomApi: ZoomApiClient = zoomApiClient(zoom, infrastructure);
   const dependencies: JoinRequestDependencies = {
     authentication,
+    access,
     catalog,
     clock,
     limiter: scope.limiters.joins({
@@ -287,6 +285,75 @@ export function composeLiveClassServices(
     requestJoin: (accessToken, classId, deadline) =>
       requestJoin(dependencies, accessToken, classId, deadline),
   };
+}
+
+/** A Zoom client with a circuit breaker of its own. */
+function zoomApiClient(zoom: ZoomSettings, { fetch, clock, zoomUrls }: Infrastructure): ZoomApiClient {
+  return new ZoomApiClient({
+    fetch,
+    clock,
+    breaker: new CircuitBreaker(clock),
+    credentials: {
+      accountId: zoom.s2sAccountId,
+      clientId: zoom.s2sClientId,
+      clientSecret: zoom.s2sClientSecret,
+    },
+    ...zoomUrls,
+  });
+}
+
+/**
+ * The live classes' schedule needs what the session BFF needs; without it
+ * its routes answer 503. Without the Zoom settings the schedule still opens
+ * and cancels, and creating or editing a class answers 503. Its Zoom client
+ * and breaker are its own, so a failed creation never closes the members'
+ * join. Per account: reads 120 per minute, writes 20 per hour; per teacher,
+ * 40 creations and edits in 24 hours, under Zoom's 100 a day.
+ */
+export function composeLiveScheduleServices(
+  configuration: SessionConfiguration,
+  zoom: ZoomSettings | null,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): LiveScheduleRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    schedule: new LiveScheduleService({
+      authentication: shared.authentication,
+      store: new SupabaseLiveScheduleStore(shared.postgrest),
+      meetings: zoom === null ? null : composeMeetings(zoom, infrastructure, scope),
+      limiters: {
+        reads: limiter('liveScheduleReads', 120, MINUTE),
+        writes: limiter('liveScheduleWrites', 20, HOUR),
+        perHost: limiter('liveSchedulePerHost', 40, 24 * HOUR),
+      },
+      clock: infrastructure.clock,
+      defer: infrastructure.defer ?? detached,
+      log: scope.log,
+    }),
+  };
+}
+
+function composeMeetings(
+  zoom: ZoomSettings,
+  infrastructure: Infrastructure,
+  scope: EnvironmentScope,
+): ZoomMeetingScheduler {
+  const api: ZoomApiClient = zoomApiClient(zoom, infrastructure);
+
+  return new ZoomMeetingScheduler({
+    openSession: (deadline) => api.openSession(deadline),
+    randomInt: infrastructure.randomInt ?? randomInt,
+    log: scope.log,
+  });
 }
 
 /**
@@ -749,6 +816,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       ...composeLiveClassServices(live, infrastructure, shared ?? undefined, scope),
+    }),
+    createLiveScheduleRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeLiveScheduleServices(session, live.zoom, infrastructure, shared, scope),
     }),
     createCourseRouter({
       clock: infrastructure.clock,

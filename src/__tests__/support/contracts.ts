@@ -67,7 +67,23 @@ import academyVideoNotShared from '../../../contracts/academy/v1/video-not-share
 import academyVideoPublic from '../../../contracts/academy/v1/video-public.json';
 import academyVideoUnavailable from '../../../contracts/academy/v1/video-unavailable.json';
 import academyVideoStream from '../../../contracts/academy/v1/video.stream.json';
-import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
+import liveScheduleBusy from '../../../contracts/academy/v1/live-class-schedule.busy.json';
+import liveScheduleCreated from '../../../contracts/academy/v1/live-class-schedule.created.json';
+import liveScheduleDefault from '../../../contracts/academy/v1/live-class-schedule.default.json';
+import liveScheduleEdited from '../../../contracts/academy/v1/live-class-schedule.edited.json';
+import liveScheduleError from '../../../contracts/academy/v1/live-class-schedule.error.json';
+import liveScheduleHostBusy from '../../../contracts/academy/v1/live-class-schedule.host-busy.json';
+import liveScheduleHostUnfit from '../../../contracts/academy/v1/live-class-schedule.host-unfit.json';
+import liveScheduleHostUnknown from '../../../contracts/academy/v1/live-class-schedule.host-unknown.json';
+import liveScheduleMeetingMissing from '../../../contracts/academy/v1/live-class-schedule.meeting-missing.json';
+import liveScheduleNotSetUp from '../../../contracts/academy/v1/live-class-schedule.not-set-up.json';
+import liveScheduleStale from '../../../contracts/academy/v1/live-class-schedule.stale.json';
+import liveScheduleStarted from '../../../contracts/academy/v1/live-class-schedule.started.json';
+import liveScheduleTeacher from '../../../contracts/academy/v1/live-class-schedule.teacher.json';
+import liveScheduleZoomEmailInUse from '../../../contracts/academy/v1/live-class-schedule.zoom-email-in-use.json';
+import liveScheduleZoomEmailTaken from '../../../contracts/academy/v1/live-class-schedule.zoom-email-taken.json';
+import liveScheduleZoomUnavailable from '../../../contracts/academy/v1/live-class-schedule.zoom-unavailable.json';
+import liveClassesDefault from'../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
 import adminAccountCreate from '../../../contracts/admin/v1/account-create.default.json';
@@ -178,7 +194,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a, academy v1's courses as of d108a34; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a, academy v1's courses as of d108a34 and its live classes' schedule as of 192700c; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   telemetryAccepted,
   telemetryClientErrorRequest,
@@ -219,6 +235,22 @@ export const fixtures = {
   academyVideoPublic,
   academyVideoUnavailable,
   academyVideoStream,
+  liveScheduleBusy,
+  liveScheduleCreated,
+  liveScheduleDefault,
+  liveScheduleEdited,
+  liveScheduleError,
+  liveScheduleHostBusy,
+  liveScheduleHostUnfit,
+  liveScheduleHostUnknown,
+  liveScheduleMeetingMissing,
+  liveScheduleNotSetUp,
+  liveScheduleStale,
+  liveScheduleStarted,
+  liveScheduleTeacher,
+  liveScheduleZoomEmailInUse,
+  liveScheduleZoomEmailTaken,
+  liveScheduleZoomUnavailable,
   liveClassesDefault,
   liveClassesEmpty,
   liveClassesError,

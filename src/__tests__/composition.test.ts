@@ -10,6 +10,7 @@ import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
 import { expectErrorFixture, expectJoinFixture, fixtures } from './support/contracts.js';
 import { fakeResponse } from './support/fake-fetch.js';
+import { PLANNED_CLASS } from './support/live-class-fixtures.js';
 import { ManualClock, settle } from './support/manual-clock.js';
 import {
   parseJson,
@@ -153,6 +154,26 @@ async function answerSupabase(
     sendJson(response, 200, { keys: [keys.publicJwk] });
   } else if (path === '/rest/v1/rpc/access_context') {
     sendJson(response, 200, context());
+  } else if (path === '/rest/v1/rpc/access_decide') {
+    sendJson(response, 200, { allowed: true, mustChangePassword: false, layer: 'role' });
+  } else if (path === '/rest/v1/rpc/live_schedule_begin_creation') {
+    sendJson(response, 200, {
+      reservationId: '8d000001-4444-4444-8444-000000000001',
+      liveClassId: PLANNED_CLASS.id,
+      hostId: SUB,
+      zoomEmail: 'ana.zoom@example.com',
+    });
+  } else if (path === '/rest/v1/rpc/live_schedule_finish') {
+    sendJson(response, 200, {
+      ...PLANNED_CLASS,
+      startsAt: new Date(PLANNED_CLASS.startsAt).toISOString(),
+      endsAt: new Date(PLANNED_CLASS.endsAt).toISOString(),
+      host: { id: SUB, name: 'Ana Souza' },
+    });
+  } else if (path === '/rest/v1/rpc/live_schedule_abandon') {
+    sendJson(response, 200, { outcome: 'abandoned', liveClass: null });
+  } else if (path === '/rest/v1/rpc/live_schedule_cancel') {
+    sendJson(response, 200, { meetingNumber: PLANNED_CLASS.meetingNumber });
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
   } else if (path === '/rest/v1/rpc/content_view_record') {
@@ -285,7 +306,7 @@ function slowFetch(clock: ManualClock, calls: string[]): HttpFetch {
     new Promise((resolve, reject) => {
       calls.push(`${init.method} ${new URL(url).pathname}`);
 
-      // The access context answers at once, so the join's own calls fill the deadline.
+      // The access context and the access rules answer at once, so the join's own calls fill the deadline.
       if (url.includes('/rest/v1/rpc/access_context')) {
         resolve(
           fakeResponse(
@@ -296,6 +317,11 @@ function slowFetch(clock: ManualClock, calls: string[]): HttpFetch {
             }),
           ),
         );
+        return;
+      }
+
+      if (url.includes('/rest/v1/rpc/access_decide')) {
+        resolve(fakeResponse(200, { allowed: true }));
         return;
       }
 
@@ -513,6 +539,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     });
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/access_decide',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
@@ -572,6 +599,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(response.body).toMatchObject({ join: { registrantToken: REGISTRANT_TOKEN } });
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/access_decide',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
@@ -704,6 +732,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expectErrorFixture(response, fixtures.joinForbidden);
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/access_decide',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
@@ -850,6 +879,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expectErrorFixture(response, fixtures.joinUnavailable);
     expect(calls).toEqual([
       'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/access_decide',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
@@ -923,6 +953,111 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     for (const secret of neverLogged) {
       expect(output).not.toContain(secret);
     }
+  });
+
+  describe("the live classes' schedule", () => {
+    const CREATED_MEETING = 84567890123;
+    const TEACHER_EMAIL = 'ana.zoom@example.com';
+
+    /** Zoom creates and deletes the teacher's meetings; `status` is the creation's answer. */
+    function scheduling(status: number): ZoomOverride {
+      return (recorded, response) => {
+        if (recorded.method === 'POST' && recorded.url === '/v2/users/ana.zoom%40example.com/meetings') {
+          sendJson(response, status, { ...MEETING_BODY, id: CREATED_MEETING, message: ZOOM_DETAIL });
+          return true;
+        }
+
+        if (recorded.method === 'DELETE') {
+          response.writeHead(204).end();
+          return true;
+        }
+
+        return false;
+      };
+    }
+
+    async function schedule(composed: ReturnType<typeof app>): Promise<request.Response> {
+      return request(composed)
+        .post('/academy/live-class-schedule')
+        .set('Authorization', `Bearer ${await token()}`)
+        .set('Origin', 'http://127.0.0.1:5173')
+        .send({ title: 'Leitura de laudos', startsAt: '2026-11-24T19:30:00-03:00', durationMinutes: 60 });
+    }
+
+    it('creates the meeting in the name of the teacher, finishes the class and logs nothing secret', async () => {
+      zoomOverride = scheduling(201);
+
+      const response = await schedule(app());
+      const { host, ...liveClass } = fixtures.liveScheduleCreated.body.liveClass;
+
+      expect(response.status).toBe(201);
+      expect(response.body).toEqual({ liveClass: { ...liveClass, host: { ...host, id: SUB }, isMine: true } });
+      expect(vendorCalls()).toEqual([
+        'POST /rest/v1/rpc/access_context',
+        'POST /rest/v1/rpc/live_schedule_begin_creation',
+        'POST /oauth/token',
+        'POST /v2/users/ana.zoom%40example.com/meetings',
+        'POST /rest/v1/rpc/live_schedule_finish',
+      ]);
+
+      const sent = zoom.requests.find(({ url }) => url.startsWith('/v2/users/'))?.body ?? '';
+      const passcode: string | null = readString(asObject(await parseJson(sent)) ?? {}, 'password');
+
+      expect(passcode).toMatch(/^[A-Za-z0-9]{10}$/);
+      expect(response.text).not.toContain(String(passcode));
+      expectNothingSecretLogged(await token(), [TEACHER_EMAIL, String(passcode), ZOOM_DETAIL]);
+    });
+
+    it('keeps the join open when creations fail: each has its own Zoom client and breaker', async () => {
+      zoomOverride = scheduling(500);
+
+      const composed = app();
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        expectErrorFixture(await schedule(composed), fixtures.liveScheduleZoomUnavailable);
+      }
+
+      // The fifth failure opened the schedule's breaker: the sixth creation never left.
+      expect(zoom.requests.filter(({ url }) => url.startsWith('/v2/users/'))).toHaveLength(5);
+      expect(vendorCalls()).toContain('POST /rest/v1/rpc/live_schedule_abandon');
+
+      const join = await request(composed)
+        .post('/academy/live-classes/lvc_4h7q1r/join')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expectJoinFixture(join);
+      expectNothingSecretLogged(await token(), [TEACHER_EMAIL, ZOOM_DETAIL]);
+    });
+
+    it('cancels without Zoom, and deletes the meeting after the answer when Zoom is set up', async () => {
+      zoomOverride = scheduling(201);
+
+      const cancel = async (composed: ReturnType<typeof app>): Promise<request.Response> =>
+        request(composed)
+          .delete(`/academy/live-class-schedule/${fixtures.liveScheduleCreated.body.liveClass.id}`)
+          .set('Authorization', `Bearer ${await token()}`)
+          .set('Origin', 'http://127.0.0.1:5173')
+          .set('Content-Type', 'application/json');
+
+      expect((await cancel(app({ ZOOM_S2S_CLIENT_SECRET: '' }))).status).toBe(204);
+      expect(zoom.requests).toEqual([]);
+      expect((await cancel(app())).status).toBe(204);
+      await until(() => zoom.requests.length > 1);
+      expect(zoom.requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+        'POST /oauth/token',
+        `DELETE /v2/meetings/${String(CREATED_MEETING)}?schedule_for_reminder=false&cancel_meeting_reminder=false`,
+      ]);
+    });
+
+    it('answers its own 503 without APP_ORIGIN, and creates nothing without the Zoom settings', async () => {
+      const list = await request(app({ APP_ORIGIN: '' }))
+        .get('/academy/live-class-schedule')
+        .set('Authorization', `Bearer ${await token()}`);
+
+      expectErrorFixture(list, fixtures.liveScheduleError);
+      expectErrorFixture(await schedule(app({ ZOOM_S2S_CLIENT_SECRET: '' })), fixtures.liveScheduleZoomUnavailable);
+      expect(vendorCalls()).not.toContain('POST /rest/v1/rpc/live_schedule_begin_creation');
+    });
   });
 
   it('answers the join 503 and logs only the name when ZOOM_REGISTRANT_ID_KEY is under 64 hex characters, and the list still serves', async () => {
@@ -1037,6 +1172,7 @@ describe('composeApplication without configuration', () => {
         // Ignored outside development: each environment reads its suffixed set.
         SUPABASE_URL: 'https://present-unsuffixed.supabase.example.com',
         ZOOM_SDK_CLIENT_SECRET: 'present-sdk-secret',
+        ZOOM_SDK_CLIENT_SECRET_PROD: 'present-prod-sdk-secret',
       },
       { fetch, clock: new ManualClock(NOW) },
     );
@@ -1044,12 +1180,12 @@ describe('composeApplication without configuration', () => {
     expect(warn.mock.calls).toEqual(
       [
         'SUPABASE_URL_PROD',
-        'ZOOM_SDK_CLIENT_ID',
-        'ZOOM_S2S_ACCOUNT_ID',
-        'ZOOM_S2S_CLIENT_ID',
-        'ZOOM_S2S_CLIENT_SECRET',
-        'ZOOM_REGISTRANT_ID_KEY',
-        'ZOOM_REGISTRANT_EMAIL_DOMAIN',
+        'ZOOM_SDK_CLIENT_ID_PROD',
+        'ZOOM_S2S_ACCOUNT_ID_PROD',
+        'ZOOM_S2S_CLIENT_ID_PROD',
+        'ZOOM_S2S_CLIENT_SECRET_PROD',
+        'ZOOM_REGISTRANT_ID_KEY_PROD',
+        'ZOOM_REGISTRANT_EMAIL_DOMAIN_PROD',
         'APP_ORIGIN_PROD',
         'TURNSTILE_SECRET_KEY',
         'TRUST_PROXY',
@@ -1057,6 +1193,13 @@ describe('composeApplication without configuration', () => {
         'PLAYBACK_COOKIE_KEY_PROD',
         'SUPABASE_URL_BETA',
         'SUPABASE_SERVICE_ROLE_KEY_BETA',
+        'ZOOM_SDK_CLIENT_ID_BETA',
+        'ZOOM_SDK_CLIENT_SECRET_BETA',
+        'ZOOM_S2S_ACCOUNT_ID_BETA',
+        'ZOOM_S2S_CLIENT_ID_BETA',
+        'ZOOM_S2S_CLIENT_SECRET_BETA',
+        'ZOOM_REGISTRANT_ID_KEY_BETA',
+        'ZOOM_REGISTRANT_EMAIL_DOMAIN_BETA',
         'APP_ORIGIN_BETA',
         'GOOGLE_DRIVE_KEY_BETA',
         'PLAYBACK_COOKIE_KEY_BETA',
@@ -1255,14 +1398,19 @@ describe('composeLiveClassServices', () => {
       }
     })();
 
-    await until(() => calls.length > 1);
+    await until(() => calls.length > 2);
 
-    expect(calls).toEqual(['POST /rest/v1/rpc/access_context', 'GET /rest/v1/live_classes']);
+    expect(calls).toEqual([
+      'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/access_decide',
+      'GET /rest/v1/live_classes',
+    ]);
 
     await clock.advance(14_999);
     expect(settled).toBe('pending');
     expect(calls).toEqual([
       'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/access_decide',
       'GET /rest/v1/live_classes',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
@@ -1278,9 +1426,9 @@ describe('composeLiveClassServices', () => {
     const second = join(accessToken, 'lvc_4h7q1r', startDeadline(clock, 15_000));
     const outcome = expect(second).rejects.toBeInstanceOf(DeadlineExceededError);
 
-    await until(() => calls.length > 6);
+    await until(() => calls.length > 8);
 
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(9);
     await clock.advance(15_000);
     await outcome;
   });

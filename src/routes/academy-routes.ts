@@ -3,6 +3,7 @@ import type { JoinRequestOutcome } from '../domain/join-request.js';
 import type { ListLiveClassesOutcome } from '../domain/live-classes.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import {
+  COURSE_BODIES,
   JOIN_FORBIDDEN_BODY,
   JOIN_NOT_FOUND_BODY,
   JOIN_NOT_LIVE_BODY,
@@ -76,6 +77,11 @@ export function createAcademyRouter(dependencies: AcademyRouteDependencies): Rou
 
       if (outcome.kind === 'password-change-required') {
         response.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
+        return;
+      }
+
+      if (outcome.kind === 'forbidden') {
+        response.status(403).json(COURSE_BODIES.forbidden);
         return;
       }
 

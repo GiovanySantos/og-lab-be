@@ -524,6 +524,9 @@ export class FakeSupabase {
     switch (fn) {
       case 'access_context':
         return { status: 200, body: this.accessContext(user, session) };
+      // The access rules let every account see the live classes' page here; their own tests decide.
+      case 'access_decide':
+        return { status: 200, body: { allowed: true } };
       case 'session_open': {
         const status: FakeStatus | undefined = this.status.get(user);
 

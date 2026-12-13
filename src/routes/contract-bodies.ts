@@ -98,6 +98,49 @@ export const LIVE_CLASSES_UNAVAILABLE_BODY: ErrorBody = {
   error: 'Live class schedule is temporarily unavailable.',
 };
 
+export type LiveScheduleBodyName =
+  | 'busy'
+  | 'hostBusy'
+  | 'hostUnfit'
+  | 'hostUnknown'
+  | 'meetingMissing'
+  | 'stale'
+  | 'started'
+  | 'unavailable'
+  | 'zoomEmailInUse'
+  | 'zoomEmailTaken'
+  | 'zoomUnavailable';
+
+/**
+ * The fixed error bodies of the live classes' schedule in
+ * contracts/academy/v1 (`live-class-schedule.*.json`); its other answers are
+ * `COURSE_BODIES`'.
+ */
+export const LIVE_SCHEDULE_BODIES: Readonly<Record<LiveScheduleBodyName, ErrorBody>> = {
+  /** busy.json */
+  busy: { error: 'The live class is being changed by someone else.' },
+  /** host-busy.json */
+  hostBusy: { error: 'The teacher already has a live class at that time.' },
+  /** host-unfit.json */
+  hostUnfit: { error: "The teacher's Zoom user cannot hold this live class." },
+  /** host-unknown.json */
+  hostUnknown: { error: 'The e-mail is not a user of the Zoom account.' },
+  /** meeting-missing.json */
+  meetingMissing: { error: "The live class's meeting no longer exists at Zoom." },
+  /** stale.json */
+  stale: { error: 'The live class changed since it was read.' },
+  /** started.json */
+  started: { error: 'The live class has started or is about to start.' },
+  /** error.json */
+  unavailable: { error: 'The live class schedule is temporarily unavailable.' },
+  /** zoom-email-in-use.json */
+  zoomEmailInUse: { error: 'The Zoom e-mail cannot change while the teacher has a live class that has not ended.' },
+  /** zoom-email-taken.json */
+  zoomEmailTaken: { error: 'The Zoom e-mail belongs to another teacher.' },
+  /** zoom-unavailable.json */
+  zoomUnavailable: { error: 'Zoom is temporarily unavailable.' },
+};
+
 /** contracts/live/v1/join.forbidden.json */
 export const JOIN_FORBIDDEN_BODY: ErrorBody = {
   error: 'This account cannot join this live class.',

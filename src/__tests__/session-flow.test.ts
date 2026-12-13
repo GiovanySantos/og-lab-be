@@ -982,8 +982,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
           ),
         ),
       );
-      // The pilot of the lessons' videos sets its keys in beta alone.
-      expect(logged.join('\n')).not.toMatch(/(?<!GOOGLE_DRIVE_KEY|PLAYBACK_COOKIE_KEY)_PROD is missing/);
+      // The pilots of the lessons' videos and of the live classes set their keys in beta alone.
+      expect(logged.join('\n')).not.toMatch(
+        /(?<!GOOGLE_DRIVE_KEY|PLAYBACK_COOKIE_KEY|ZOOM_[A-Z0-9_]+)_PROD is missing/,
+      );
     });
   });
 
@@ -1035,6 +1037,9 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:courseWrites:60/60000:refuse',
       'local:courseAdminReads:120/60000:refuse',
       'local:courseAdminWrites:60/60000:refuse',
+      'local:liveScheduleReads:120/60000:refuse',
+      'local:liveScheduleWrites:20/3600000:refuse',
+      'local:liveSchedulePerHost:40/86400000:refuse',
       'local:signInPerAddress:20/300000:evict',
       'local:signInFailures:5/900000:evict',
       'local:signInFailuresPerEmail:50/3600000:evict',
