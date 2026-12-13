@@ -295,14 +295,14 @@ metrics. The plan's daily quotas are shared with the frontend Workers and the
 monitor; when the rate limiters' Durable Objects cannot answer, the routes
 that use them answer 503 (fail closed).
 
-A recorded lesson is the heaviest use: each piece of at most 2 MiB costs one
+A recorded lesson moves the most bytes, but few requests: each answer runs to
+the end of the file, so a lesson watched straight through is usually one
 request of the frontend Worker, one of `oglab-api`, one database call and one
-call to Drive. A lesson of 300 MB is about 150 pieces, so about 300 requests of
-the daily 100 000. A whole piece also costs the most CPU of any request: about
-5.5 ms of the plan's 10 ms, measured on 2026-12-12 in a local `workerd` with a
-real file, and about 11 ms before the bytes were read in blocks of 256 KiB
-(`READ_BLOCK_BYTES`). A local figure is only an estimate: read it on beta, in
-the Worker's CPU metrics, before the pilot is opened to members.
+call to Drive, and each jump is as many again. Neither Worker reads the bytes:
+`oglab-api` hands Drive's stream to its answer (`src/handed-bodies.ts`) and the
+engine carries it, so its length should not weigh on the plan's 10 ms of CPU.
+That was tried only in a local `workerd` (2026-12-13): read it on beta, in the
+Worker's CPU metrics, before the pilot is opened to members.
 
 ### Defense in depth against floods
 

@@ -17,7 +17,7 @@ const TICKET = new RegExp(`^(${UUID})\\.(${UUID})\\.(\\d{10})\\.([\\w-]{43})$`);
 /**
  * The playback tickets: `<account>.<session>.<expiry>.<signature>`, signed
  * with HMAC-SHA256. It only says whose request it is: the database checks the
- * session, the account and the lesson again on every piece.
+ * session, the account and the lesson again on every request.
  */
 export class HmacPlaybackTickets implements PlaybackTickets {
   public constructor(private readonly options: HmacPlaybackTicketsOptions) {}

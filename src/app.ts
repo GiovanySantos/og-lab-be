@@ -77,7 +77,7 @@ export function createApp(options: AppOptions = {}): Express {
         record(response.statusCode);
       });
       // An answer cut before its end never finishes: a player that jumps
-      // ahead drops the piece it was reading, and that request counts too.
+      // ahead drops the video it was reading, and that request counts too.
       response.on('close', () => {
         if (!finished) {
           record(response.headersSent ? response.statusCode : CLIENT_LEFT_STATUS);

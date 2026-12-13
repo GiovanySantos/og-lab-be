@@ -18,7 +18,7 @@ One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with 
 | `GET /academy/courses/{id}` | `course.default.json` (200) | Yes |
 | `GET /academy/courses/{id}/cover` | `cover.default.json` (200) | Yes |
 | `POST /academy/lessons/{id}/playback` | `playback.default.json` (200) | Yes |
-| `GET /academy/lessons/{id}/video` | `video.piece.json` (206) | Yes |
+| `GET /academy/lessons/{id}/video` | `video.stream.json` (206) | Yes |
 | `PUT /academy/lessons/{id}/progress` | `progress.default.json`, `progress.completed.json` (200) | Yes |
 | `PUT /academy/lessons/{id}/completion` | `progress.default.json`, `progress.completed.json` (200) | Yes |
 | `GET /admin/courses` | `admin-courses.default.json`, `admin-courses.not-set-up.json` (200) | Yes |
@@ -96,7 +96,7 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 
 1. **A pending password change closes every academy route.** While the account must change its password, every `/academy` route, current or future, answers `password-change-required.json`, never its data. The 401 checks run first, so the 403 reaches only an account whose session is otherwise valid. The app tells this 403 apart by its exact `error` string and sends the person to `/trocar-senha`. `/admin` does the same, before its own admin-role 403 (`contracts/admin/v1/`).
 2. **The playback cookie** is set only by `POST /academy/lessons/{id}/playback`, opens the video of any lesson its account may watch, and lasts four hours. In development its name is `oglab-playback-dev`, without `Secure`, as the session's cookie. Nothing in the video's address is secret.
-3. **A piece, not the file.** The video route answers 206 with at most the server's piece, shorter than what `Range` asked for, and 206 from the first byte when there is no `Range`. A range past the end is 416 with no body.
+3. **One continuous answer.** The video route answers 206 from the first byte `Range` asks for to the last, or to the end of the file, never cut short. With no `Range`, or one that is not a single range from a first byte, it answers 200 with the whole file and no `Content-Range`. A range past the end is 416 with no body. The access is checked once for each request: an answer already running goes on to its end.
 4. **The server decides what counts.** It clamps, merges and limits the stretches, and completes the lesson at 90 %. The answer is the lesson's progress after the write. How it was completed is never sent.
 5. **Undoing a completion** forgets what was watched: the lesson starts over, its position kept.
 6. **A management write answers the whole course**, so the screen never recomposes it. Saving a lesson checks its link again, whatever was checked before, and takes the file's name and length from Drive.

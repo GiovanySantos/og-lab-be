@@ -333,12 +333,14 @@ and take 8 kB bodies.
   development): `HttpOnly`, `SameSite=Strict`, `Path=/academy/lessons`, four
   hours, the account, the session and the expiry signed with
   `PLAYBACK_COOKIE_KEY` over the environment.
-- `GET /academy/lessons/{id}/video` takes that cookie and nothing else. Each
-  answer is a 206 of at most 2 MiB, whatever range was asked for, and 416 past
-  the end. `academy_video_access` checks the session, the account, the access
-  and the course again for every piece, so a closed session stops the video at
-  the next one. The bytes stream from Drive with our own headers alone, and a
-  reader who leaves aborts the call to Google.
+- `GET /academy/lessons/{id}/video` takes that cookie and nothing else. One
+  answer carries the whole range asked for, up to the end of the file: 206, or
+  200 with the whole file when no single range was asked, and 416 past the
+  end. `academy_video_access` checks the session, the account, the access and
+  the course again for every request; an answer already running goes on to its
+  end. The bytes stream from Drive with our own headers alone, and a reader who
+  leaves aborts the call to Google. On Workers the entry sends Drive's stream
+  untouched (`src/handed-bodies.ts`).
 - `PUT …/progress` (the position and up to 50 stretches played) and `PUT
   …/completion`. The database clamps the stretches to the lesson's length,
   merges them, refuses more than twice the time since the last report plus 30
@@ -359,7 +361,7 @@ and take 8 kB bodies.
   High profile, and AAC (`src/domain/mp4.ts`). The file id and the link are never logged and never
   reach a member.
 - Limits per account: 120 reads and 60 writes per minute, for members and for
-  admins apart, and 90 pieces of video per minute and 2,400 per hour, counted
+  admins apart, and 240 requests for a video per minute and 2,400 per hour, counted
   in each process or isolate ([decisions.md](decisions.md), 2026-12-12).
 - The tables are `academy_courses`, `academy_course_covers`, `academy_lessons`
   and `academy_lesson_progress` (`20261212150100`), with row level security on
