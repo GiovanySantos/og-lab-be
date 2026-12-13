@@ -44,7 +44,9 @@ insert into expected_tables values
   ('public.academy_courses'),
   ('public.academy_course_covers'),
   ('public.academy_lessons'),
-  ('public.academy_lesson_progress');
+  ('public.academy_lesson_progress'),
+  ('public.live_class_hosts'),
+  ('public.live_class_reservations');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -220,7 +222,29 @@ insert into expected_functions values
   ('public.academy_admin_add_lesson(uuid,uuid,text,text,text,integer)', true, 'v'),
   ('public.academy_admin_update_lesson(uuid,uuid,text,text,text,integer)', true, 'v'),
   ('public.academy_admin_delete_lesson(uuid,uuid)', true, 'v'),
-  ('public.academy_admin_reorder_lessons(uuid,uuid,uuid[])', true, 'v');
+  ('public.academy_admin_reorder_lessons(uuid,uuid,uuid[])', true, 'v'),
+  ('public.live_schedule_may(uuid)', false, 's'),
+  ('public.live_schedule_require(uuid)', false, 's'),
+  ('public.live_schedule_lock()', false, 'v'),
+  ('public.live_schedule_account_name(uuid)', false, 's'),
+  ('public.live_schedule_zoom_email(uuid)', false, 's'),
+  ('public.live_schedule_class_json(public.live_classes)', false, 's'),
+  ('public.live_schedule_find(uuid,text)', false, 'v'),
+  ('public.live_schedule_refuse_reserved(text)', false, 's'),
+  ('public.live_schedule_check_title(text)', false, 'i'),
+  ('public.live_schedule_check_start(timestamptz)', false, 'v'),
+  ('public.live_schedule_is_length(integer)', false, 'i'),
+  ('public.live_schedule_minutes(timestamptz,timestamptz)', false, 'i'),
+  ('public.live_schedule_refuse_overlap(uuid,timestamptz,timestamptz,text)', false, 's'),
+  ('public.live_schedule_check_zoom_email(uuid,text)', false, 's'),
+  ('public.live_schedule_audit(uuid,text,public.live_classes)', false, 'v'),
+  ('public.live_schedule_teachers()', false, 's'),
+  ('public.live_schedule_list(uuid)', true, 's'),
+  ('public.live_schedule_begin_creation(uuid,text,timestamptz,integer,uuid,text)', true, 'v'),
+  ('public.live_schedule_begin_edit(uuid,text,text,timestamptz,integer,integer)', true, 'v'),
+  ('public.live_schedule_finish(uuid,text)', true, 'v'),
+  ('public.live_schedule_abandon(uuid,text)', true, 'v'),
+  ('public.live_schedule_cancel(uuid,text)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

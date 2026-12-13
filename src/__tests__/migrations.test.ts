@@ -138,6 +138,8 @@ describe('migration privileges', () => {
       '20261212140000_create_activity_signals.sql',
       '20261212150000_reserve_academy_content_and_extend_audit.sql',
       '20261212150100_create_academy_courses.sql',
+      '20261213150000_open_live_class_scheduling_and_audit.sql',
+      '20261213150100_create_live_class_schedule.sql',
     ]);
   });
 
@@ -408,6 +410,7 @@ describe('migration privileges', () => {
     '20261212130000_create_insights_functions.sql',
     '20261212140000_create_activity_signals.sql',
     '20261212150100_create_academy_courses.sql',
+    '20261213150100_create_live_class_schedule.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -416,7 +419,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212|1213)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
@@ -1001,6 +1004,111 @@ describe('the recorded courses migrations (2026-12-12)', () => {
     expect(migration(COURSES).match(/'fileId'/g)).toHaveLength(2);
     expect(bodyOf('academy_video_access(')).toContain("'fileId', v_file");
     expect(bodyOf('academy_admin_course_json(')).toContain("'fileId', l.drive_file_id");
+  });
+});
+
+describe('the live class schedule migrations (2026-12-13)', () => {
+  const ACCESS = '20261213150000_open_live_class_scheduling_and_audit.sql';
+  const SCHEDULE = '20261213150100_create_live_class_schedule.sql';
+  const TABLES = ['live_class_hosts', 'live_class_reservations'];
+  const HELPERS = [
+    'live_schedule_may(uuid)',
+    'live_schedule_require(uuid)',
+    'live_schedule_lock()',
+    'live_schedule_account_name(uuid)',
+    'live_schedule_zoom_email(uuid)',
+    'live_schedule_class_json(public.live_classes)',
+    'live_schedule_find(uuid, text)',
+    'live_schedule_refuse_reserved(text)',
+    'live_schedule_check_title(text)',
+    'live_schedule_check_start(timestamptz)',
+    'live_schedule_is_length(integer)',
+    'live_schedule_minutes(timestamptz, timestamptz)',
+    'live_schedule_refuse_overlap(uuid, timestamptz, timestamptz, text)',
+    'live_schedule_check_zoom_email(uuid, text)',
+    'live_schedule_audit(uuid, text, public.live_classes)',
+    'live_schedule_teachers()',
+  ];
+  /** The functions that decide who the actor is and what they may do. */
+  const DECIDING = [
+    'live_schedule_list(uuid)',
+    'live_schedule_begin_creation(uuid, text, timestamptz, integer, uuid, text)',
+    'live_schedule_begin_edit(uuid, text, text, timestamptz, integer, integer)',
+    'live_schedule_cancel(uuid, text)',
+  ];
+  const BACKEND = [
+    ...DECIDING.slice(0, 3),
+    'live_schedule_finish(uuid, text)',
+    'live_schedule_abandon(uuid, text)',
+    ...DECIDING.slice(3),
+  ];
+
+  const code = (name: string): string =>
+    migration(name).split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n');
+
+  function bodyOf(signature: string): string {
+    const sql: string = code(SCHEDULE);
+    const start: number = sql.indexOf(`create function public.${signature.slice(0, signature.indexOf('('))}(`);
+
+    expect(start).toBeGreaterThan(-1);
+    return sql.slice(start, sql.indexOf('\n$$;', start));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const actions = (name: string): string[] => {
+      const sql: string = migration(name);
+
+      return [...sql.slice(sql.indexOf('add constraint')).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    };
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(ACCESS)).toEqual([
+      ...actions('20261212150000_reserve_academy_content_and_extend_audit.sql'),
+      'live_class_scheduled',
+      'live_class_edited',
+      'live_class_cancelled',
+    ]);
+  });
+
+  it('opens the tables to the service role for select alone, and only the functions the backend calls', () => {
+    expect(privilegeLines(SCHEDULE)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+
+    for (const table of TABLES) {
+      expect(migration(SCHEDULE)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('only adds: it replaces, drops or renames nothing, and the new column of old rows has a default', () => {
+    expect(code(SCHEDULE)).not.toMatch(/create or replace|drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code(SCHEDULE)).toContain('add column version integer not null default 1');
+    expect(code(SCHEDULE)).toMatch(/add column host_id uuid\n/);
+  });
+
+  it('decides the right again in every function that takes an actor, before any write', () => {
+    for (const signature of DECIDING) {
+      expect(bodyOf(signature)).toMatch(/\nbegin\n {2}perform public\.live_schedule_require\(p_actor\);\n/);
+    }
+  });
+
+  it('takes the schedule\'s lock before reading what a write depends on', () => {
+    for (const name of ['live_schedule_begin_edit(', 'live_schedule_cancel(']) {
+      const body: string = bodyOf(name);
+
+      expect(body.indexOf('live_schedule_lock()')).toBeLessThan(body.indexOf('live_schedule_find('));
+    }
+
+    for (const name of ['live_schedule_lock(', 'live_schedule_finish(', 'live_schedule_abandon(']) {
+      expect(bodyOf(name)).toMatch(/\nbegin\n {2}perform pg_advisory_xact_lock\(1869048930, 2\);\n/);
+    }
+  });
+
+  it('never writes a Zoom e-mail to the audit log', () => {
+    expect(bodyOf('live_schedule_audit(')).not.toMatch(/mail/i);
+    expect(code(SCHEDULE).match(/insert into public\.access_audit_log/g)).toHaveLength(1);
   });
 });
 

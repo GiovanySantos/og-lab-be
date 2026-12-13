@@ -86,9 +86,10 @@ select is(
     {"targetId": "academia", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "diarios", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
-    {"targetId": "diarios", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}}
+    {"targetId": "diarios", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "academia.aula-ao-vivo", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000301"]}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, open Diários to every member (2026-12-11) and leave no content rule on the Academia OG (2026-12-12)'
+  'the seeded rules keep today''s access, open Diários to every member (2026-12-11), leave no content rule on the Academia OG (2026-12-12) and let Mestre schedule live classes (2026-12-13)'
 );
 
 select is(
