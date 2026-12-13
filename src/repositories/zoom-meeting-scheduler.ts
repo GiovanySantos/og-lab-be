@@ -1,32 +1,22 @@
 import { asObject, type JsonObject, type JsonValue } from '../clients/json.js';
 import type {
   ClassDetails,
-  HostLimited,
   MeetingCreation,
   MeetingEdit,
   MeetingScheduler,
   NewMeeting,
 } from '../domain/live-schedule.js';
-import { DeadlineExceededError, type Deadline } from '../domain/time.js';
-import {
-  ZoomResourceRateLimitError,
-  ZoomResponseError,
-  ZoomTimeoutError,
-  type ZoomReply,
-} from './zoom-api-port.js';
+import type { Deadline } from '../domain/time.js';
+import { codeOf, limited, MEETING_UNKNOWN, unexpectedAnswer, USER_UNKNOWN } from './zoom-answers.js';
+import { ZoomResponseError, type ZoomReply } from './zoom-api-port.js';
 import { passcodeOf, REQUIRED_SETTINGS, SCHEDULED_MEETING } from './zoom-meeting-gate.js';
 
 /** A creation is never repeated, so it waits longer than the other calls. */
 export const ZOOM_CREATE_TIMEOUT_MS = 8_000;
-/** Zoom's limit on one teacher does not reach this adapter with when it ends. */
-const HOST_RETRY_AFTER_SECONDS = 60;
 /** The zone Zoom shows the meeting in; the start itself is sent in UTC. */
 const TIME_ZONE = 'America/Sao_Paulo';
-/** Zoom's codes (`…/api/meetings/`; confirm): the user does not exist or is not in the account. */
-const USER_UNKNOWN = 1001;
-/** The user may not schedule, as without a license. */
+/** Zoom's codes (`…/api/meetings/`; confirm): the user may not schedule, as without a license. */
 const USER_UNFIT: readonly JsonValue[] = [3000, 3161];
-const MEETING_UNKNOWN = 3001;
 
 const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const LOWER = 'abcdefghijklmnopqrstuvwxyz';
@@ -38,6 +28,7 @@ export interface ZoomMeetingsApi {
   get(path: string): Promise<ZoomReply>;
   post(path: string, body: JsonObject, timeoutMs?: number): Promise<ZoomReply>;
   patch(path: string, body: JsonObject): Promise<ZoomReply>;
+  put(path: string, body: JsonObject): Promise<ZoomReply>;
   delete(path: string): Promise<ZoomReply>;
 }
 
@@ -114,6 +105,16 @@ export class ZoomMeetingScheduler implements MeetingScheduler {
     });
   }
 
+  public async end(meetingNumber: string, deadline: Deadline): Promise<void> {
+    const reply: ZoomReply = await this.options
+      .openSession(deadline)
+      .put(`/meetings/${meetingNumber}/status`, { action: 'end' });
+
+    if (reply.status !== 204 && reply.status !== 404) {
+      throw this.unexpected('end', reply);
+    }
+  }
+
   /** Zoom warns nobody: members only know the class, and the teacher cancelled it here. */
   public async delete(meetingNumber: string, deadline: Deadline): Promise<void> {
     const reply: ZoomReply = await this.options
@@ -126,13 +127,7 @@ export class ZoomMeetingScheduler implements MeetingScheduler {
   }
 
   private unexpected(call: string, reply: ZoomReply): ZoomResponseError {
-    const code: JsonValue = codeOf(reply);
-
-    this.options.log(
-      `[live schedule] Zoom refused the ${call}: ${String(reply.status)}, code ${typeof code === 'number' ? String(code) : 'unknown'}`,
-    );
-
-    return new ZoomResponseError();
+    return unexpectedAnswer(this.options.log, call, reply);
   }
 }
 
@@ -168,21 +163,4 @@ function createdMeeting(reply: ZoomReply): MeetingCreation {
   }
 
   return { kind: 'created', meetingNumber: String(id), fit: passcodeOf(meeting) !== null };
-}
-
-function codeOf(reply: ZoomReply): JsonValue {
-  return asObject(reply.body)?.['code'] ?? null;
-}
-
-/** The teacher's own limit is an outcome; a request out of time is Zoom not answering in time. */
-async function limited<Outcome>(call: () => Promise<Outcome>): Promise<Outcome | HostLimited> {
-  try {
-    return await call();
-  } catch (error) {
-    if (error instanceof ZoomResourceRateLimitError) {
-      return { kind: 'rate-limited', retryAfterSeconds: HOST_RETRY_AFTER_SECONDS };
-    }
-
-    throw error instanceof DeadlineExceededError ? new ZoomTimeoutError() : error;
-  }
 }

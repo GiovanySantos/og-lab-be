@@ -2,11 +2,13 @@ import { asArray, readString, type JsonObject, type JsonValue } from '../clients
 import { LIVE_CLASS_ID } from '../domain/live-classes.js';
 import {
   ScheduleRefusedError,
+  type CancelledClass,
   type ClassDetails,
   type CreationReservation,
   type EditReservation,
   type LiveScheduleStore,
   type NamedTeacher,
+  type OpenedClass,
   type Reservation,
   type ReservationEnd,
   type ScheduledClass,
@@ -18,7 +20,7 @@ import type { Deadline } from '../domain/time.js';
 import { objectOf, type AccessFunctions } from './supabase-access-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the schedule's functions raise: the access functions' own, and OGL01 to OGL05. */
+/** The SQLSTATEs the schedule's functions raise: the access functions' own, and OGL01 to OGL06. */
 const REFUSALS: ReadonlyMap<string, StoreRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
@@ -29,12 +31,13 @@ const REFUSALS: ReadonlyMap<string, StoreRefusal> = new Map([
   ['OGL03', 'busy'],
   ['OGL04', 'zoom-email-taken'],
   ['OGL05', 'zoom-email-in-use'],
+  ['OGL06', 'not-startable'],
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MEETING_NUMBER = /^[0-9]{9,}$/;
 
-/** The schedule's functions of `20261213150100`, called under the service role. */
+/** The schedule's functions of `20261213150100` and `20261213150200`, called under the service role. */
 export class SupabaseLiveScheduleStore implements LiveScheduleStore {
   public constructor(private readonly functions: AccessFunctions) {}
 
@@ -126,12 +129,29 @@ export class SupabaseLiveScheduleStore implements LiveScheduleStore {
     }
   }
 
-  public async cancel(actor: string, liveClassId: string, deadline: Deadline): Promise<string> {
-    return matching(
-      objectOf(await this.call('live_schedule_cancel', { p_actor: actor, p_class: liveClassId }, deadline)),
-      'meetingNumber',
-      MEETING_NUMBER,
+  public async cancel(actor: string, liveClassId: string, deadline: Deadline): Promise<CancelledClass> {
+    const object: JsonObject = objectOf(
+      await this.call('live_schedule_cancel', { p_actor: actor, p_class: liveClassId }, deadline),
     );
+    const started: JsonValue | undefined = object['started'];
+
+    if (typeof started !== 'boolean') {
+      throw new SupabaseResponseError();
+    }
+
+    return { meetingNumber: matching(object, 'meetingNumber', MEETING_NUMBER), started };
+  }
+
+  public async start(actor: string, liveClassId: string, deadline: Deadline): Promise<OpenedClass> {
+    const object: JsonObject = objectOf(
+      await this.call('live_schedule_start', { p_actor: actor, p_class: liveClassId }, deadline),
+    );
+
+    return {
+      meetingNumber: matching(object, 'meetingNumber', MEETING_NUMBER),
+      zoomEmail: filled(object, 'zoomEmail'),
+      userName: matching(object, 'userName', /\S/),
+    };
   }
 
   /** Calls a function and turns its refusal SQLSTATE into the domain's refusal. */

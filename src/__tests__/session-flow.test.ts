@@ -1039,6 +1039,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:courseAdminWrites:60/60000:refuse',
       'local:liveScheduleReads:120/60000:refuse',
       'local:liveScheduleWrites:20/3600000:refuse',
+      'local:liveScheduleStarts:30/3600000:refuse',
       'local:liveSchedulePerHost:40/86400000:refuse',
       'local:signInPerAddress:20/300000:evict',
       'local:signInFailures:5/900000:evict',

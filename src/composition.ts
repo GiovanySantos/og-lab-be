@@ -78,7 +78,8 @@ import { SupabaseRegistrantStore } from './repositories/supabase-registrant-stor
 import { ZoomMeetingGate } from './repositories/zoom-meeting-gate.js';
 import { ZoomMeetingScheduler } from './repositories/zoom-meeting-scheduler.js';
 import { ZoomRegistrar } from './repositories/zoom-registrar.js';
-import { ZoomSdkSigner } from './repositories/zoom-sdk-signer.js';
+import { ZoomHostEntrance } from './repositories/zoom-host-entrance.js';
+import { ZoomSdkHostSigner, ZoomSdkSigner } from './repositories/zoom-sdk-signer.js';
 import {
   createAcademyRouter,
   REQUEST_DEADLINE_MS,
@@ -305,10 +306,11 @@ function zoomApiClient(zoom: ZoomSettings, { fetch, clock, zoomUrls }: Infrastru
 /**
  * The live classes' schedule needs what the session BFF needs; without it
  * its routes answer 503. Without the Zoom settings the schedule still opens
- * and cancels, and creating or editing a class answers 503. Its Zoom client
- * and breaker are its own, so a failed creation never closes the members'
- * join. Per account: reads 120 per minute, writes 20 per hour; per teacher,
- * 40 creations and edits in 24 hours, under Zoom's 100 a day.
+ * and cancels, and creating, editing or starting a class answers 503. The
+ * schedule and the teacher's start each have a Zoom client and breaker of
+ * their own, so a failed creation never closes a start nor the members'
+ * join. Per account: reads 120 per minute, writes 20 and starts 30 per hour;
+ * per teacher, 40 creations and edits in 24 hours, under Zoom's 100 a day.
  */
 export function composeLiveScheduleServices(
   configuration: SessionConfiguration,
@@ -330,14 +332,33 @@ export function composeLiveScheduleServices(
       authentication: shared.authentication,
       store: new SupabaseLiveScheduleStore(shared.postgrest),
       meetings: zoom === null ? null : composeMeetings(zoom, infrastructure, scope),
+      hosting: zoom === null ? null : composeHosting(zoom, infrastructure, scope),
       limiters: {
         reads: limiter('liveScheduleReads', 120, MINUTE),
         writes: limiter('liveScheduleWrites', 20, HOUR),
+        starts: limiter('liveScheduleStarts', 30, HOUR),
         perHost: limiter('liveSchedulePerHost', 40, 24 * HOUR),
       },
       clock: infrastructure.clock,
       defer: infrastructure.defer ?? detached,
       log: scope.log,
+    }),
+  };
+}
+
+function composeHosting(
+  zoom: ZoomSettings,
+  infrastructure: Infrastructure,
+  scope: EnvironmentScope,
+): { readonly entrance: ZoomHostEntrance; readonly signer: ZoomSdkHostSigner } {
+  const api: ZoomApiClient = zoomApiClient(zoom, infrastructure);
+
+  return {
+    entrance: new ZoomHostEntrance({ openSession: (deadline) => api.openSession(deadline), log: scope.log }),
+    signer: new ZoomSdkHostSigner({
+      clientId: zoom.sdkClientId,
+      clientSecret: zoom.sdkClientSecret,
+      clock: infrastructure.clock,
     }),
   };
 }

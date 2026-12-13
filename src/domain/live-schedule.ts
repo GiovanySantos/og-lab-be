@@ -13,8 +13,8 @@ import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '
 export const CLASS_LENGTHS: readonly number[] = [30, 45, 60, 90, 120, 150, 180];
 /** What follows a call to Zoom has this long of its own, whatever the request has left. */
 export const SETTLE_DEADLINE_MS = 5_000;
-/** Deleting a meeting at Zoom, after the answer: a token and two attempts of 4 s. */
-export const CLEAN_UP_DEADLINE_MS = 12_000;
+/** Ending and deleting a meeting at Zoom, after the answer: a token and two attempts of 4 s of each. */
+export const CLEAN_UP_DEADLINE_MS = 20_000;
 
 export type ScheduledClass = {
   readonly id: string;
@@ -60,7 +60,8 @@ export type StoreRefusal =
   | 'started'
   | 'busy'
   | 'zoom-email-taken'
-  | 'zoom-email-in-use';
+  | 'zoom-email-in-use'
+  | 'not-startable';
 
 /** Why the meeting service refuses one. */
 export type MeetingRefusal = 'host-unknown' | 'host-unfit' | 'meeting-missing' | 'started';
@@ -94,8 +95,18 @@ export type ReservationEnd =
   | { readonly outcome: 'abandoned' }
   | { readonly outcome: 'finished'; readonly liveClass: ScheduledClass };
 
+/** A class its teacher may open now, with who hosts its meeting and the name shown in the room. */
+export type OpenedClass = {
+  readonly meetingNumber: string;
+  readonly zoomEmail: string;
+  readonly userName: string;
+};
+
+/** A class deleted, and whether its teacher had opened it: its meeting may then be running. */
+export type CancelledClass = { readonly meetingNumber: string; readonly started: boolean };
+
 /**
- * The schedule's functions of `20261213150100`, under the service role. Each
+ * The schedule's functions of `20261213150100` and `20261213150200`, under the service role. Each
  * one that takes an actor decides again in the database what it may do; a
  * refusal rejects with `ScheduleRefusedError`.
  */
@@ -117,8 +128,9 @@ export interface LiveScheduleStore {
   /** Writes what was reserved; `meetingNumber` is a new class's. Never a refusal: any rejection is a failure. */
   finish(reservationId: string, meetingNumber: string | null, deadline: Deadline): Promise<ScheduledClass>;
   abandon(reservation: Reservation, deadline: Deadline): Promise<ReservationEnd>;
-  /** Deletes the class and answers its meeting. */
-  cancel(actor: string, liveClassId: string, deadline: Deadline): Promise<string>;
+  cancel(actor: string, liveClassId: string, deadline: Deadline): Promise<CancelledClass>;
+  /** Marks the class as opened by its own teacher, inside its window. Repeating it is fine. */
+  start(actor: string, liveClassId: string, deadline: Deadline): Promise<OpenedClass>;
 }
 
 export type NewMeeting = ClassDetails & { readonly liveClassId: string; readonly zoomEmail: string };
@@ -141,27 +153,58 @@ export type MeetingEdit =
 export interface MeetingScheduler {
   create(meeting: NewMeeting, deadline: Deadline): Promise<MeetingCreation>;
   update(meetingNumber: string, details: ClassDetails, deadline: Deadline): Promise<MeetingEdit>;
+  /** Puts everyone out of a running meeting. Resolves too when it no longer exists. */
+  end(meetingNumber: string, deadline: Deadline): Promise<void>;
   /** Resolves too when the meeting no longer exists. */
   delete(meetingNumber: string, deadline: Deadline): Promise<void>;
 }
+
+export type HostEntry =
+  /** `zak` is Zoom's short-lived key of the meeting's host: whoever holds it is that Zoom user. */
+  | { readonly kind: 'ready'; readonly passcode: string; readonly zak: string }
+  | { readonly kind: 'refused'; readonly refusal: 'meeting-missing' | 'host-unfit' | 'host-unknown' }
+  | HostLimited;
+
+/** What a teacher needs from Zoom to open the meeting as its host. Any other failure rejects with `MeetingServiceError`. */
+export interface HostEntrance {
+  enter(opened: Pick<OpenedClass, 'meetingNumber' | 'zoomEmail'>, deadline: Deadline): Promise<HostEntry>;
+}
+
+/** Signs an entrance as the host. The members' signer is another port, which cannot. */
+export interface HostSigner {
+  signHost(meetingNumber: string): Promise<string>;
+}
+
+/** What the teacher's browser opens the class with. Never stored and never logged. */
+export type StartPayload = {
+  readonly meetingNumber: string;
+  readonly passcode: string;
+  readonly signature: string;
+  readonly userName: string;
+  readonly zak: string;
+};
 
 export type ScheduleResult<T> =
   | { readonly kind: 'done'; readonly value: T }
   | { readonly kind: 'refused'; readonly refusal: ScheduleRefusal }
   | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
-export type ScheduleAccess = 'read' | 'write';
+export type ScheduleAccess = 'read' | 'write' | 'start';
 
 export type LiveScheduleDependencies = {
   readonly authentication: AuthenticationDependencies;
   readonly store: LiveScheduleStore;
   /** `null` while Zoom is not set up in this environment. */
   readonly meetings: MeetingScheduler | null;
+  /** `null` while Zoom is not set up in this environment. */
+  readonly hosting: { readonly entrance: HostEntrance; readonly signer: HostSigner } | null;
   readonly limiters: {
     /** 120 per minute per account. */
     readonly reads: AttemptLimiter;
     /** 20 per hour per account. */
     readonly writes: AttemptLimiter;
+    /** 30 per hour per account: a teacher whose browser fails enters again. */
+    readonly starts: AttemptLimiter;
     /** Meetings created and edited per teacher: 40 in 24 hours, under Zoom's 100 a day. */
     readonly perHost: AttemptLimiter;
   };
@@ -216,12 +259,9 @@ export class LiveScheduleService {
   public admit(accessToken: string | null, access: ScheduleAccess, deadline: Deadline): Promise<MemberGate> {
     const { authentication, limiters } = this.dependencies;
 
-    return admitMember(
-      { authentication, limiter: access === 'read' ? limiters.reads : limiters.writes },
-      accessToken,
-      false,
-      deadline,
-    );
+    const limiter: AttemptLimiter = { read: limiters.reads, write: limiters.writes, start: limiters.starts }[access];
+
+    return admitMember({ authentication, limiter }, accessToken, false, deadline);
   }
 
   public list(member: AccessContext, deadline: Deadline): Promise<ScheduleResult<Schedule>> {
@@ -284,11 +324,37 @@ export class LiveScheduleService {
    */
   public cancel(member: AccessContext, liveClassId: string, deadline: Deadline): Promise<ScheduleResult<null>> {
     return refusable(async () => {
-      const meetingNumber: string = await this.dependencies.store.cancel(member.id, liveClassId, deadline);
+      const cancelled: CancelledClass = await this.dependencies.store.cancel(member.id, liveClassId, deadline);
 
-      this.dependencies.defer(() => this.deleteMeeting(meetingNumber, liveClassId));
+      this.dependencies.defer(() => this.removeMeeting(cancelled, liveClassId));
 
       return done(null);
+    });
+  }
+
+  /**
+   * Only the class's own teacher opens it, which the database decides and
+   * marks before Zoom is asked for anything: from then on the class can no
+   * longer be edited under a running meeting.
+   */
+  public start(member: AccessContext, liveClassId: string, deadline: Deadline): Promise<ScheduleResult<StartPayload>> {
+    const { hosting, store } = this.dependencies;
+
+    if (hosting === null) {
+      return Promise.resolve({ kind: 'refused', refusal: 'zoom-not-set-up' });
+    }
+
+    return refusable(async () => {
+      const { meetingNumber, zoomEmail, userName }: OpenedClass = await store.start(member.id, liveClassId, deadline);
+      const entry: HostEntry = await hosting.entrance.enter({ meetingNumber, zoomEmail }, deadline);
+
+      if (entry.kind !== 'ready') {
+        return entry;
+      }
+
+      const signature: string = await hosting.signer.signHost(meetingNumber);
+
+      return done({ meetingNumber, passcode: entry.passcode, signature, userName, zak: entry.zak });
     });
   }
 
@@ -390,7 +456,7 @@ export class LiveScheduleService {
     const end: ReservationEnd | null = await this.abandon(reservation);
 
     if (end?.outcome === 'abandoned') {
-      this.dependencies.defer(() => this.deleteMeeting(meetingNumber, reservation.liveClassId));
+      this.dependencies.defer(() => this.removeMeeting({ meetingNumber, started: false }, reservation.liveClassId));
     }
 
     return end;
@@ -407,14 +473,24 @@ export class LiveScheduleService {
     }
   }
 
-  /** Best effort: a meeting left at Zoom is a lesser harm than a class with none. */
-  private async deleteMeeting(meetingNumber: string, liveClassId: string): Promise<void> {
+  /**
+   * Best effort: a meeting left at Zoom is a lesser harm than a class with
+   * none. One that may be running is ended first, since deleting it would
+   * not put anyone out.
+   */
+  private async removeMeeting({ meetingNumber, started }: CancelledClass, liveClassId: string): Promise<void> {
     const { clock, log, meetings } = this.dependencies;
     const deadline: RunningDeadline = startDeadline(clock, CLEAN_UP_DEADLINE_MS);
 
     try {
       if (meetings === null) {
         throw new MeetingServiceError();
+      }
+
+      if (started) {
+        await meetings.end(meetingNumber, deadline).catch(() => {
+          log(`[live schedule] meeting not ended at Zoom, class ${liveClassId}`);
+        });
       }
 
       await meetings.delete(meetingNumber, deadline);

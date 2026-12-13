@@ -56,6 +56,7 @@ export interface ZoomSession {
   /** `timeoutMs` replaces the client's own for this call. */
   post(path: string, body: JsonObject, timeoutMs?: number): Promise<ZoomReply>;
   patch(path: string, body: JsonObject): Promise<ZoomReply>;
+  put(path: string, body: JsonObject): Promise<ZoomReply>;
   delete(path: string): Promise<ZoomReply>;
 }
 
@@ -65,7 +66,7 @@ const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} G
 
 /**
  * Zoom's REST API over Server-to-Server OAuth and plain `fetch`. A GET is
- * retried once on a timeout or a 5xx, and a PATCH or a DELETE, whose repeat
+ * retried once on a timeout or a 5xx, and a PATCH, a PUT or a DELETE, whose repeat
  * changes nothing more, once on any outcome that stays unknown; a POST never
  * is. The injected circuit breaker guards every call, the token request
  * included.
@@ -102,6 +103,8 @@ export class ZoomApiClient {
         ),
       patch: async (path, body) =>
         this.repeated(path, withBody('PATCH', body, await token()), deadline, isUnknownOutcome),
+      put: async (path, body) =>
+        this.repeated(path, withBody('PUT', body, await token()), deadline, isUnknownOutcome),
       delete: async (path) =>
         this.repeated(path, { method: 'DELETE', headers: headersOf(await token()) }, deadline, isUnknownOutcome),
     };
@@ -241,7 +244,7 @@ function headersOf(token: string): Readonly<Record<string, string>> {
   return { Authorization: `Bearer ${token}`, Accept: 'application/json' };
 }
 
-function withBody(method: 'POST' | 'PATCH', body: JsonObject, token: string): HttpRequest {
+function withBody(method: 'POST' | 'PATCH' | 'PUT', body: JsonObject, token: string): HttpRequest {
   return {
     method,
     headers: { ...headersOf(token), 'Content-Type': 'application/json' },

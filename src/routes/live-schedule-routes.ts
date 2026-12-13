@@ -27,7 +27,10 @@ import { recordFailure } from './request-telemetry.js';
 import { formatInTimeZone } from './zoned-time.js';
 
 /** The scheduling use cases the routes call. */
-export type LiveScheduleUseCases = Pick<LiveScheduleService, 'admit' | 'list' | 'create' | 'edit' | 'cancel'>;
+export type LiveScheduleUseCases = Pick<
+  LiveScheduleService,
+  'admit' | 'list' | 'create' | 'edit' | 'cancel' | 'start'
+>;
 
 export type LiveScheduleRouteDependencies = {
   readonly clock: Clock;
@@ -52,6 +55,7 @@ const REFUSED: Readonly<Record<ScheduleRefusal, { readonly status: number; reado
   'host-unknown': { status: 409, body: LIVE_SCHEDULE_BODIES.hostUnknown },
   'host-unfit': { status: 409, body: LIVE_SCHEDULE_BODIES.hostUnfit },
   'meeting-missing': { status: 409, body: LIVE_SCHEDULE_BODIES.meetingMissing },
+  'not-startable': { status: 409, body: LIVE_SCHEDULE_BODIES.notStartable },
   'zoom-not-set-up': { status: 503, body: LIVE_SCHEDULE_BODIES.zoomUnavailable },
 };
 
@@ -172,6 +176,27 @@ export function createLiveScheduleRouter(dependencies: LiveScheduleRouteDependen
         answer(response, result, 204, null);
       };
     }),
+  );
+
+  router.post(
+    `${FOLDER}/:id/start`,
+    small,
+    route(
+      'start',
+      atZoom(async (member, request, response, deadline) => {
+        if (!LIVE_CLASS_ID.test(request.params.id) || !hasNoInput(request.body)) {
+          return null;
+        }
+
+        const result = await schedule.start(member, request.params.id, deadline);
+
+        return () => {
+          answer(response, result, 200, ({ meetingNumber, passcode, signature, userName, zak }) => ({
+            start: { meetingNumber, passcode, signature, userName, zak },
+          }));
+        };
+      }),
+    ),
   );
 
   router.use(
