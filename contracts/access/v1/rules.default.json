@@ -72,6 +72,16 @@
         }
       },
       {
+        "targetId": "academia.aula-ao-vivo",
+        "action": "create-content",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000301"
+          ]
+        }
+      },
+      {
         "targetId": "parceiros.empreendedores",
         "action": "create-space",
         "rule": {

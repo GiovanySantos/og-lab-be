@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live-class-schedule",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The Zoom e-mail cannot change while the teacher has a live class that has not ended."
+  }
+}

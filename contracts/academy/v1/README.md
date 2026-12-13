@@ -3,10 +3,12 @@
 The contract between the app's Academia OG and og-lab-be's `/academy` routes, and the management of its courses under `/admin`. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 > Amended on 2026-12-12 from [`docs/specs/courses.md`](../../../docs/specs/courses.md): the recorded courses, their lessons, playback, progress and management. `GET /academy/courses` gained `completedLessonCount` in each course and `continue`; no route of og-lab-be served it before.
+>
+> Amended on 2026-12-13 from [`docs/specs/live-class-scheduling.md`](../../../docs/specs/live-class-scheduling.md): the live class schedule. `GET /academy/live-classes` and the join now also need `view` on the catalogue page `academia.aula-ao-vivo`.
 
 ## Format
 
-One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with camelCase fields and fictitious data (decision log, 2026-11-26). Each fixture holds `endpoint`, `status` and `body`; the course fixtures also hold `headers`, compared by value, except `Retry-After`, the cookie's value and the video's lengths, compared by form. A 204 and the video have no `body` here. Error bodies are `{ "error": string }` and are never shown to the person. The app's runtime validators are `src/features/academia/api/academyContract.ts` and `src/features/gestao/courses/coursesContract.ts`.
+One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with camelCase fields and fictitious data (decision log, 2026-11-26). Each fixture holds `endpoint`, `status` and `body`; the course and schedule fixtures also hold `headers`, compared by value, except `Retry-After`, the cookie's value and the video's lengths, compared by form. A 204 and the video have no `body` here. Error bodies are `{ "error": string }` and are never shown to the person. The app's runtime validators are `src/features/academia/api/academyContract.ts`, `src/features/academia/schedule/scheduleContract.ts` and `src/features/gestao/courses/coursesContract.ts`.
 
 ## Routes
 
@@ -14,6 +16,10 @@ One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with 
 |---|---|---|
 | `GET /academy/live-classes` | `live-classes.default.json`, `live-classes.empty.json` (200), `live-classes.error.json` (503) | Yes |
 | `POST /academy/live-classes/{id}/join` | `contracts/live/v1/` | Yes |
+| `GET /academy/live-class-schedule` | `live-class-schedule.default.json` (an admin's), `live-class-schedule.teacher.json` (a teacher's), `live-class-schedule.not-set-up.json` (200) | Yes |
+| `POST /academy/live-class-schedule` | `live-class-schedule.created.json` (201) | Yes |
+| `PATCH /academy/live-class-schedule/{id}` | `live-class-schedule.edited.json` (200) | Yes |
+| `DELETE /academy/live-class-schedule/{id}` | `no-content.json` (204) | Yes |
 | `GET /academy/courses` | `courses.default.json`, `courses.empty.json` (200) | Yes |
 | `GET /academy/courses/{id}` | `course.default.json` (200) | Yes |
 | `GET /academy/courses/{id}/cover` | `cover.default.json` (200) | Yes |
@@ -40,15 +46,20 @@ One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with 
 - **Cover**: `{ "version", "jpegBase64" }`. The version changes with every new photo.
 - **Course**, for an admin: `{ "id", "title", "description", "status", "coverVersion", "lessons" }`. `status` is `draft` or `published`. A lesson is `{ "id", "title", "durationSeconds", "videoName", "videoUrl" }`, the link rebuilt from the file's id.
 - **`driveAccount`**: the address files are shared with, or `null` while the videos are not set up in this environment.
+- **Scheduled class**: `{ "id", "title", "startsAt", "durationMinutes", "status", "version", "host", "isMine", "meetingNumber" }`. `startsAt` carries the offset of the class's own time zone, never `Z`. `durationMinutes` is a whole number from 1. `status` is `live` from the start until the planned end, `scheduled` before it. `version` grows with every edit. `host` is `{ "id", "name" }`, or `null` for a class with no teacher; `name` may be `null`. `isMine` says whether the signed-in account is its teacher. `meetingNumber` is the Zoom meeting's, digits only.
+- **Schedule**: `{ "liveClasses", "teachers", "zoomReady" }`. `liveClasses` has the classes that have not ended, by start and then id: all of them for an admin, their own for anyone else. `teachers` has who may be given a class, `{ "id", "name", "zoomEmail" }`, at most 200, by name and then id, those with no name last: every active account that may schedule for an admin, only the account itself for anyone else. `zoomEmail` is the e-mail last used in Zoom, or the sign-in e-mail before that. `zoomReady` is `false` while Zoom is not set up in this environment.
 
-Seconds are whole numbers in every answer. Ids are UUIDs.
+Seconds are whole numbers in every answer. Ids are UUIDs, except a live class's, which is 1 to 64 characters of `A-Z a-z 0-9 _ -`.
 
 ## Requests
 
-Every route needs `Authorization: Bearer <access token>`, **except `GET /academy/lessons/{id}/video`**, which a `<video>` calls and which accepts only the playback cookie. Member routes need the access action `view` on the catalogue area `academia` (`contracts/access/v1/`). `/admin` routes need the `admin` role, read from the database on each request. Every write carries admin v1's `Origin`, `Content-Type` and `Sec-Fetch-Site` checks (E2).
+Every route needs `Authorization: Bearer <access token>`, **except `GET /academy/lessons/{id}/video`**, which a `<video>` calls and which accepts only the playback cookie. Member routes need the access action `view` on the catalogue area `academia` (`contracts/access/v1/`), the live classes' list and join on its page `academia.aula-ao-vivo`. The schedule's routes need `create-content` on that page, by its own rule, never the area's. `/admin` routes need the `admin` role, read from the database on each request. Every write carries admin v1's `Origin`, `Content-Type` and `Sec-Fetch-Site` checks (E2).
 
 | Route | Body |
 |---|---|
+| `POST /academy/live-class-schedule` | `{ "title", "startsAt", "durationMinutes" }`; an admin's also has `"hostId"` and `"zoomEmail"` |
+| `PATCH /academy/live-class-schedule/{id}` | `{ "title", "startsAt", "durationMinutes", "expectedVersion" }` |
+| `DELETE /academy/live-class-schedule/{id}` | none |
 | `POST /academy/lessons/{id}/playback` | none |
 | `PUT /academy/lessons/{id}/progress` | `{ "positionSeconds", "stretches" }` |
 | `PUT /academy/lessons/{id}/completion` | `{ "completed" }` |
@@ -61,13 +72,17 @@ Every route needs `Authorization: Bearer <access token>`, **except `GET /academy
 
 Inputs, checked before any store or Google call; anything else gets `invalid-input.json`:
 
-- `{id}`: a UUID. No query key on any course route.
+- `{id}`: a UUID, or a live class's id on the schedule's routes. No query key on any course or schedule route.
 - `title`: NFC, trimmed, 1 to 80 characters. `description`: NFC, trimmed, 0 to 240 characters, one line. No character of the Unicode categories Cc or Cf in either.
 - `coverJpegBase64`: standard Base64 of at most 400 KB (409 600 bytes) once decoded, or `null` for no cover.
 - `positionSeconds`: a number from 0 to 86 400. `stretches`: 0 to 50 of `{ "from", "to" }`, numbers in the same range with `from` below `to`.
 - `completed`: a boolean. `status`: `draft` or `published`.
 - `videoUrl`: at most 500 characters, `https://drive.google.com/file/d/<id>` with whatever follows, or `https://drive.google.com/open?id=<id>`; `<id>` is 10 to 100 characters of `A-Z a-z 0-9 _ -`.
 - `lessonIds`: 1 to 200 UUIDs with no repeat. A course holds at most 200 lessons: adding one more is `invalid-input.json` too.
+- `startsAt`: `YYYY-MM-DDThh:mm:00±hh:mm`, from 10 minutes to 180 days ahead of the server's clock. On a `PATCH` the window is checked only when the start changes.
+- `durationMinutes`: 30, 45, 60, 90, 120, 150 or 180. A `PATCH` may also repeat the length the class already has.
+- `hostId`: an account of `teachers`. `zoomEmail`: a trimmed e-mail of at most 254 characters, compared without case. The body of anyone but an admin has neither: the server takes the account itself and its own e-mail in Zoom.
+- `expectedVersion`: the `version` last read, a whole number from 1.
 - Bodies have exactly the keys above.
 
 ## Errors
@@ -76,9 +91,9 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 |---|---|---|
 | `contracts/auth/v1/unauthorized.json` | 401 | No token, or one that fails verification, an inactive or unregistered account, a session that is not open, or an expired pending password change. On the video route, no valid playback cookie. Reused, with no copy here. |
 | `contracts/auth/v1/password-change-required.json` | 403 | The account has a pending password change that has not expired. Reused, with no copy here, and with its `Cache-Control: no-store`. |
-| `forbidden.json` | 403 | A member route of courses or lessons, for an account without `view` on `academia`; a write refused by the checks of E2. |
+| `forbidden.json` | 403 | A member route of courses or lessons, for an account without `view` on `academia`; the live classes' list, without `view` on `academia.aula-ao-vivo` (the join answers `contracts/live/v1/join.forbidden.json`); a schedule route, for an account that may not schedule; a write refused by the checks of E2. |
 | `contracts/admin/v1/forbidden.json` | 403 | A `/admin` route, for an account that is not an admin. Reused. |
-| `not-found.json` | 404 | No such course, lesson or cover. On a member route, a draft too. |
+| `not-found.json` | 404 | No such course, lesson or cover. On a member route, a draft too. On a schedule route, a class that does not exist, has ended or, for anyone but an admin, has another teacher. |
 | `invalid-input.json` | 400 | See «Requests». |
 | `rate-limited.json` | 429 | |
 | `courses.error.json` | 503 | The store did not answer. |
@@ -91,6 +106,17 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 | `video-not-ready.json` | 422 | Drive does not know the video's length yet. |
 | `video-public.json` | 422 | Anyone with the link can open the file. |
 | `video-unavailable.json` | 503 | Google did not answer or refused for its quota, or the videos are not set up. |
+| `live-class-schedule.error.json` | 503 | The store did not answer. |
+| `live-class-schedule.zoom-unavailable.json` | 503 | Zoom did not answer, refused for a reason not listed here, or is not set up. Nothing was scheduled or changed in OG Lab. |
+| `live-class-schedule.host-busy.json` | 409 | The teacher has another class, or a write under way, that overlaps the time asked for. |
+| `live-class-schedule.host-unknown.json` | 409 | `zoomEmail` is not a user of OG Lab's Zoom account. |
+| `live-class-schedule.host-unfit.json` | 409 | The teacher's Zoom user may not schedule, or the meeting Zoom created does not have the settings a class needs. |
+| `live-class-schedule.zoom-email-taken.json` | 409 | `zoomEmail` belongs to another teacher, in Zoom or as a sign-in e-mail. |
+| `live-class-schedule.zoom-email-in-use.json` | 409 | `zoomEmail` differs from the teacher's, who has a class that has not ended. |
+| `live-class-schedule.stale.json` | 409 | `expectedVersion` is not the class's version. |
+| `live-class-schedule.started.json` | 409 | Editing less than 2 minutes before the start or after it; cancelling after the start; or the meeting is already running at Zoom. |
+| `live-class-schedule.busy.json` | 409 | Another write on the same class is under way. |
+| `live-class-schedule.meeting-missing.json` | 409 | The meeting was deleted at Zoom: cancel the class and schedule it again. |
 
 ## Readings chosen
 
@@ -101,3 +127,6 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 5. **Undoing a completion** forgets what was watched: the lesson starts over, its position kept.
 6. **A management write answers the whole course**, so the screen never recomposes it. Saving a lesson checks its link again, whatever was checked before, and takes the file's name and length from Drive.
 7. **Admins see members' routes as members do**: a draft is a 404 there.
+8. **The server decides the teacher.** Whoever is not an admin schedules only for themselves, and no answer to them holds another teacher's e-mail or class.
+9. **Nothing that starts a meeting leaves.** No answer of the schedule holds a passcode, Zoom's `start_url` or a token. The teacher opens the meeting by its number and signs in at Zoom.
+10. **Cancelling always answers 204 once the class is gone from OG Lab**, even when Zoom did not delete its meeting: nobody can join a class that no longer exists.

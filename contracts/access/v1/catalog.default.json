@@ -121,7 +121,8 @@
         "name": "Aula ao vivo",
         "gate": "rules",
         "actions": [
-          "view"
+          "view",
+          "create-content"
         ]
       },
       {

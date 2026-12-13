@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live-class-schedule",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The teacher's Zoom user cannot hold this live class."
+  }
+}

@@ -69,6 +69,15 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   checks the catalogue and the seeded rules against these fixtures. Every
   file of `access/v1/` matches `2f8591a` byte for byte (`cmp`).
 
+- `academy/v1/`, `access/v1/` and `live/v1/`: the whole folders, their
+  `README.md` included, again from og-lab-fe `192700c` ("Add the live class
+  schedule to the academy and access contracts", 2026-12-13), which holds the
+  recorded courses' fixtures too. It adds the `live-class-schedule.*`
+  fixtures, the action `create-content` of the page `academia.aula-ao-vivo`
+  with Mestre's rule, and the `view` the live classes' list and join ask for.
+  Every file of the three folders matches `192700c` byte for byte (`cmp`),
+  and this replaces what the entries above say of them.
+
 - `data/v1/` (the «Dados» routes) and `telemetry/v1/` (the browser error
   reports): written here and in og-lab-fe in paired pull requests
   (og-lab-be #34, #35 and the browser errors pull request; og-lab-fe #46,

@@ -1,5 +1,5 @@
 {
-  "endpoint": "any /academy/courses or /academy/lessons route, any /admin/courses, /admin/lessons or /admin/lesson-videos route",
+  "endpoint": "any /academy/courses, /academy/lessons or /academy/live-class-schedule route, any /admin/courses, /admin/lessons or /admin/lesson-videos route",
   "status": 429,
   "headers": {
     "Cache-Control": "no-store",
