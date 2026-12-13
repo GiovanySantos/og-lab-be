@@ -221,18 +221,59 @@ describe('ZoomMeetingScheduler.update', () => {
 });
 
 describe('ZoomMeetingScheduler.end', () => {
-  it.each([204, 404])('ends the running meeting, gone already or not: %p', async (status) => {
-    const { scheduler, api } = setup({ status, body: null });
+  it.each<[string, ZoomReply]>([
+    ['running', { status: 204, body: null }],
+    ['that no longer exists', refusal(404, 3001)],
+  ])('ends a meeting %s', async (_label, reply) => {
+    const { scheduler, api } = setup(reply);
 
-    await expect(scheduler.end(MEETING, deadline)).resolves.toBeUndefined();
+    await expect(scheduler.end(MEETING, deadline)).resolves.toEqual({ kind: 'ended' });
     expect(api.put.mock.calls).toEqual([[`/meetings/${MEETING}/status`, { action: 'end' }]]);
+    expect(api.get).not.toHaveBeenCalled();
   });
 
-  it('fails any other answer, logging only the code', async () => {
-    const { scheduler, log } = setup(refusal(400, 3000));
+  it.each<[string, ZoomReply]>([
+    ['waits', { status: 200, body: { ...CREATED, status: 'waiting' } }],
+    ['no longer exists', refusal(404, 3001)],
+  ])('takes a refusal as an end when the meeting %s', async (_label, read) => {
+    const { scheduler, api, log } = setup(refusal(400, 3000), read);
+
+    await expect(scheduler.end(MEETING, deadline)).resolves.toEqual({ kind: 'ended' });
+    expect(api.get).toHaveBeenCalledWith(`/meetings/${MEETING}`);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, ZoomReply]>([
+    ['runs', { status: 200, body: { ...CREATED, status: 'started' } }],
+    ['does not say its status', { status: 200, body: CREATED }],
+    ['has no body', { status: 200, body: null }],
+    ['cannot be read', refusal(403, 4711)],
+    ['answers another 404', refusal(404, 1001)],
+  ])('never takes a refusal as an end when the meeting %s', async (_label, read) => {
+    const { scheduler, log } = setup(refusal(400, 3000), read);
 
     await expect(scheduler.end(MEETING, deadline)).rejects.toBeInstanceOf(ZoomResponseError);
     expect(log.mock.calls).toEqual([['[live schedule] Zoom refused the end: 400, code 3000']]);
+  });
+
+  it.each([refusal(404, 1001), refusal(403, 3001), refusal(401, 124)])(
+    'fails any other answer without reading the meeting: %j',
+    async (reply) => {
+      const { scheduler, api } = setup(reply);
+
+      await expect(scheduler.end(MEETING, deadline)).rejects.toBeInstanceOf(ZoomResponseError);
+      expect(api.get).not.toHaveBeenCalled();
+    },
+  );
+
+  it('tells the limit of the teacher at Zoom, and a request out of time as Zoom out of time', async () => {
+    await expect(setup(new ZoomResourceRateLimitError()).scheduler.end(MEETING, deadline)).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 60,
+    });
+    await expect(setup(new DeadlineExceededError()).scheduler.end(MEETING, deadline)).rejects.toBeInstanceOf(
+      ZoomTimeoutError,
+    );
   });
 });
 

@@ -78,7 +78,8 @@ import liveScheduleHostUnknown from '../../../contracts/academy/v1/live-class-sc
 import liveScheduleMeetingMissing from '../../../contracts/academy/v1/live-class-schedule.meeting-missing.json';
 import liveScheduleNotSetUp from '../../../contracts/academy/v1/live-class-schedule.not-set-up.json';
 import liveScheduleNotStartable from '../../../contracts/academy/v1/live-class-schedule.not-startable.json';
-import liveScheduleStart from '../../../contracts/academy/v1/live-class-schedule.start.json';
+import liveScheduleNotStarted from '../../../contracts/academy/v1/live-class-schedule.not-started.json';
+import liveScheduleStart from'../../../contracts/academy/v1/live-class-schedule.start.json';
 import liveScheduleStale from '../../../contracts/academy/v1/live-class-schedule.stale.json';
 import liveScheduleStarted from '../../../contracts/academy/v1/live-class-schedule.started.json';
 import liveScheduleTeacher from '../../../contracts/academy/v1/live-class-schedule.teacher.json';
@@ -248,6 +249,7 @@ export const fixtures = {
   liveScheduleMeetingMissing,
   liveScheduleNotSetUp,
   liveScheduleNotStartable,
+  liveScheduleNotStarted,
   liveScheduleStart,
   liveScheduleStale,
   liveScheduleStarted,

@@ -16,6 +16,7 @@ import {
   type LiveScheduleStore,
   type MeetingCreation,
   type MeetingEdit,
+  type MeetingEnder,
   type MeetingScheduler,
   type ScheduledClass,
 } from '../live-schedule.js';
@@ -61,6 +62,10 @@ function setup(zoom: 'set-up' | 'not-set-up' = 'set-up') {
       Promise.resolve({ meetingNumber: PLANNED_CLASS.meetingNumber, started: false }),
     ),
     start: jest.fn<ReturnType<Store['start']>, Parameters<Store['start']>>(() => Promise.resolve(OPENED)),
+    beginEnd: jest.fn<ReturnType<Store['beginEnd']>, Parameters<Store['beginEnd']>>(() =>
+      Promise.resolve(PLANNED_CLASS.meetingNumber),
+    ),
+    finishEnd: jest.fn<ReturnType<Store['finishEnd']>, Parameters<Store['finishEnd']>>(() => Promise.resolve()),
   };
   const meetings: MockOf<Meetings> = {
     create: jest.fn<ReturnType<Meetings['create']>, Parameters<Meetings['create']>>(() =>
@@ -69,8 +74,14 @@ function setup(zoom: 'set-up' | 'not-set-up' = 'set-up') {
     update: jest.fn<ReturnType<Meetings['update']>, Parameters<Meetings['update']>>(() =>
       Promise.resolve({ kind: 'edited' }),
     ),
-    end: jest.fn<ReturnType<Meetings['end']>, Parameters<Meetings['end']>>(() => Promise.resolve()),
+    end: jest.fn<ReturnType<Meetings['end']>, Parameters<Meetings['end']>>(() => Promise.resolve({ kind: 'ended' })),
     delete: jest.fn<ReturnType<Meetings['delete']>, Parameters<Meetings['delete']>>(() => Promise.resolve()),
+  };
+  const ending: MockOf<MeetingEnder> = {
+    end: jest.fn<ReturnType<MeetingEnder['end']>, Parameters<MeetingEnder['end']>>(() =>
+      Promise.resolve({ kind: 'ended' }),
+    ),
+    delete: jest.fn<ReturnType<MeetingEnder['delete']>, Parameters<MeetingEnder['delete']>>(() => Promise.resolve()),
   };
   const entrance: MockOf<HostEntrance> = {
     enter: jest.fn<ReturnType<HostEntrance['enter']>, Parameters<HostEntrance['enter']>>(() =>
@@ -82,7 +93,7 @@ function setup(zoom: 'set-up' | 'not-set-up' = 'set-up') {
       Promise.resolve('host-signature'),
     ),
   };
-  const limiters = { reads: limiter(), writes: limiter(), starts: limiter(), perHost: limiter() };
+  const limiters = { reads: limiter(), writes: limiter(), starts: limiter(), ends: limiter(), perHost: limiter() };
   const clock = new ManualClock();
   const deferred: Promise<void>[] = [];
   const log = jest.fn<undefined, [string]>();
@@ -91,6 +102,7 @@ function setup(zoom: 'set-up' | 'not-set-up' = 'set-up') {
     store,
     meetings: zoom === 'set-up' ? meetings : null,
     hosting: zoom === 'set-up' ? { entrance, signer } : null,
+    ending: zoom === 'set-up' ? ending : null,
     limiters,
     clock,
     defer: (work) => {
@@ -99,7 +111,7 @@ function setup(zoom: 'set-up' | 'not-set-up' = 'set-up') {
     log,
   });
 
-  return { service, store, meetings, entrance, signer, limiters, clock, deferred, log };
+  return { service, store, meetings, ending, entrance, signer, limiters, clock, deferred, log };
 }
 
 /** A promise that never settles until the deadline it was given aborts it. */
@@ -171,6 +183,15 @@ describe('LiveScheduleService', () => {
     limiters.writes.take.mockResolvedValue(refusedFor(90_000));
     await expect(service.admit('token', 'start', deadline)).resolves.toMatchObject({ kind: 'admitted' });
     expect(limiters.starts.take).toHaveBeenCalledWith(STUDENT.id);
+    expect(limiters.writes.take).not.toHaveBeenCalled();
+  });
+
+  it('counts the ends apart, so a class can be ended with the writes used up', async () => {
+    const { service, limiters } = setup();
+
+    limiters.writes.take.mockResolvedValue(refusedFor(90_000));
+    await expect(service.admit('token', 'end', deadline)).resolves.toMatchObject({ kind: 'admitted' });
+    expect(limiters.ends.take).toHaveBeenCalledWith(STUDENT.id);
     expect(limiters.writes.take).not.toHaveBeenCalled();
   });
 
@@ -459,7 +480,7 @@ describe('LiveScheduleService', () => {
       meetings.end.mockImplementation((meeting) => {
         calls.push(`end ${meeting}`);
 
-        return Promise.resolve();
+        return Promise.resolve({ kind: 'ended' });
       });
       meetings.delete.mockImplementation((meeting) => {
         calls.push(`delete ${meeting}`);
@@ -477,6 +498,18 @@ describe('LiveScheduleService', () => {
 
       store.cancel.mockResolvedValue({ meetingNumber: PLANNED_CLASS.meetingNumber, started: true });
       meetings.end.mockRejectedValue(new MeetingServiceError('84567890123 ana@example.com'));
+
+      await service.cancel(STUDENT, PLANNED_CLASS.id, deadline);
+      await Promise.all(deferred);
+      expect(meetings.delete).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls).toEqual([[`[live schedule] meeting not ended at Zoom, class ${PLANNED_CLASS.id}`]]);
+    });
+
+    it('says so too when the limit of the teacher at Zoom refused the end', async () => {
+      const { service, store, meetings, deferred, log } = setup();
+
+      store.cancel.mockResolvedValue({ meetingNumber: PLANNED_CLASS.meetingNumber, started: true });
+      meetings.end.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 60 });
 
       await service.cancel(STUDENT, PLANNED_CLASS.id, deadline);
       await Promise.all(deferred);
@@ -559,6 +592,121 @@ describe('LiveScheduleService', () => {
         refusal: 'zoom-not-set-up',
       });
       expect(store.start).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('end', () => {
+    const { id, meetingNumber } = PLANNED_CLASS;
+
+    it('asks the database, ends the meeting, ends the class, and then ends the meeting again and deletes it', async () => {
+      const { service, store, ending, meetings, deferred } = setup();
+      const calls: string[] = [];
+
+      store.beginEnd.mockImplementation(() => {
+        calls.push('begin');
+
+        return Promise.resolve(meetingNumber);
+      });
+      store.finishEnd.mockImplementation(() => {
+        calls.push('finish');
+
+        return Promise.resolve();
+      });
+      ending.end.mockImplementation((meeting) => {
+        calls.push(`end ${meeting}`);
+
+        return Promise.resolve({ kind: 'ended' });
+      });
+      ending.delete.mockImplementation((meeting) => {
+        calls.push(`delete ${meeting}`);
+
+        return Promise.resolve();
+      });
+
+      await expect(service.end(STUDENT, id, deadline)).resolves.toEqual({ kind: 'done', value: null });
+      await Promise.all(deferred);
+      expect(calls).toEqual(['begin', `end ${meetingNumber}`, 'finish', `end ${meetingNumber}`, `delete ${meetingNumber}`]);
+      expect(store.beginEnd).toHaveBeenCalledWith(STUDENT.id, id, deadline);
+      expect(ending.end.mock.calls[0]?.[1]).toBe(deadline);
+      expect(store.finishEnd).toHaveBeenCalledWith(STUDENT.id, id, expect.anything());
+      // Scheduling that fails never stops an end: they share no client of Zoom's.
+      expect(meetings.end).not.toHaveBeenCalled();
+      expect(meetings.delete).not.toHaveBeenCalled();
+    });
+
+    it('asks Zoom for nothing when the database refuses', async () => {
+      const { service, store, ending } = setup();
+
+      store.beginEnd.mockRejectedValue(new ScheduleRefusedError('not-started'));
+
+      await expect(service.end(STUDENT, id, deadline)).resolves.toEqual({ kind: 'refused', refusal: 'not-started' });
+      expect(ending.end).not.toHaveBeenCalled();
+    });
+
+    it('keeps the class when Zoom does not answer, logging only the class, so it can be ended again', async () => {
+      const { service, store, ending, deferred, log } = setup();
+      const failure = new MeetingServiceError('84567890123 ana@example.com');
+
+      ending.end.mockRejectedValueOnce(failure);
+
+      await expect(service.end(STUDENT, id, deadline)).rejects.toBe(failure);
+      await Promise.all(deferred);
+      expect(store.finishEnd).not.toHaveBeenCalled();
+      expect(ending.delete).not.toHaveBeenCalled();
+      expect(log.mock.calls).toEqual([[`[live schedule] class not ended, class ${id}`]]);
+      await expect(service.end(STUDENT, id, deadline)).resolves.toEqual({ kind: 'done', value: null });
+    });
+
+    it('keeps the class when the teacher is over the limit at Zoom', async () => {
+      const { service, store, ending } = setup();
+
+      ending.end.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 60 });
+
+      await expect(service.end(STUDENT, id, deadline)).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 60 });
+      expect(store.finishEnd).not.toHaveBeenCalled();
+    });
+
+    it('leaves the meeting alone when the class could not be ended here, with a time of its own to do it', async () => {
+      const { service, store, ending, clock, deferred, log } = setup();
+
+      store.finishEnd.mockImplementation((_actor, _id, own) => stalledUntil(own));
+
+      const answered = expect(service.end(STUDENT, id, deadline)).rejects.toThrow('out of time');
+
+      await settle();
+      expect(store.finishEnd.mock.calls[0]?.[2].remainingMs()).toBe(SETTLE_DEADLINE_MS);
+      await clock.advance(SETTLE_DEADLINE_MS);
+      await answered;
+      await Promise.all(deferred);
+      expect(ending.end).toHaveBeenCalledTimes(1);
+      expect(ending.delete).not.toHaveBeenCalled();
+      expect(log.mock.calls).toEqual([[`[live schedule] class not ended, class ${id}`]]);
+    });
+
+    it('goes on from Zoom to the database when nobody waits for the answer', async () => {
+      const { service, store, ending, deferred } = setup();
+      let answer: (end: { readonly kind: 'ended' }) => void = () => undefined;
+
+      ending.end.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      void service.end(STUDENT, id, deadline);
+      await settle();
+      // What keeps the Worker alive was handed over before Zoom answered.
+      expect(deferred).toHaveLength(1);
+      answer({ kind: 'ended' });
+      await Promise.all(deferred);
+      expect(store.finishEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing while Zoom is not set up', async () => {
+      const { service, store } = setup('not-set-up');
+
+      await expect(service.end(STUDENT, id, deadline)).resolves.toEqual({ kind: 'refused', refusal: 'zoom-not-set-up' });
+      expect(store.beginEnd).not.toHaveBeenCalled();
     });
   });
 });

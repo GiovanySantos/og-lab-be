@@ -203,6 +203,36 @@ describe('SupabaseLiveScheduleStore', () => {
     );
   });
 
+  it('asks whether a class may be ended and answers its meeting', async () => {
+    const { store, rpc } = storeAnswering({ meetingNumber: '84567890123' });
+
+    await expect(store.beginEnd(ACTOR, PLANNED_CLASS.id, deadline)).resolves.toBe('84567890123');
+    expect(rpc).toHaveBeenCalledWith(
+      'live_schedule_begin_end',
+      { p_actor: ACTOR, p_class: PLANNED_CLASS.id },
+      deadline,
+    );
+    await expect(
+      storeAnswering({ meetingNumber: '12-34' }).store.beginEnd(ACTOR, PLANNED_CLASS.id, deadline),
+    ).rejects.toBeInstanceOf(SupabaseResponseError);
+    await expect(
+      storeAnswering(new SupabaseRestError(400, 'OGL07')).store.beginEnd(ACTOR, PLANNED_CLASS.id, deadline),
+    ).rejects.toMatchObject({ refusal: 'not-started' });
+  });
+
+  it('ends a class, and keeps any refusal of it a failure', async () => {
+    const { store, rpc } = storeAnswering(null);
+    const failure = new SupabaseRestError(400, 'OGA02');
+
+    await expect(store.finishEnd(ACTOR, PLANNED_CLASS.id, deadline)).resolves.toBeUndefined();
+    expect(rpc).toHaveBeenCalledWith(
+      'live_schedule_finish_end',
+      { p_actor: ACTOR, p_class: PLANNED_CLASS.id },
+      deadline,
+    );
+    await expect(storeAnswering(failure).store.finishEnd(ACTOR, PLANNED_CLASS.id, deadline)).rejects.toBe(failure);
+  });
+
   it.each<[string, StoreRefusal]>([
     ['OGA01', 'forbidden'],
     ['OGA02', 'not-found'],
@@ -214,6 +244,7 @@ describe('SupabaseLiveScheduleStore', () => {
     ['OGL04', 'zoom-email-taken'],
     ['OGL05', 'zoom-email-in-use'],
     ['OGL06', 'not-startable'],
+    ['OGL07', 'not-started'],
   ])('turns %s into the refusal %s', async (code, refusal) => {
     const { store } = storeAnswering(new SupabaseRestError(400, code));
 
