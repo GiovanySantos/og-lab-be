@@ -343,9 +343,16 @@ To turn the live classes on in an environment:
 
 1. In the paid Zoom account, create its two apps. The Server-to-Server one
    needs, besides what the join uses, the scopes `meeting:write:meeting:admin`,
-   `meeting:update:meeting:admin` and `meeting:delete:meeting:admin`.
+   `meeting:update:meeting:admin` and `meeting:delete:meeting:admin` to
+   schedule, `user:read:token:admin` for a teacher's start and
+   `meeting:update:status:admin` to end the meeting of a cancelled class.
+   `user:read:token:admin` reads the key that starts meetings as **any** user
+   of the account, so this app's secret opens more than the schedule: keep the
+   app of beta without it outside a validation, since both environments may
+   share the Zoom account.
 2. Give each teacher a licensed user of that account. An admin names the
-   user's e-mail in the teacher's first class.
+   user's e-mail in the teacher's first class. The account owner's own user is
+   never a teacher's: the teacher starts meetings as that user.
 3. Generate the registrant key with `openssl rand -hex 32` and choose a domain
    OG Lab controls for the pseudonymous e-mails.
 4. Store the seven secrets in the GitHub `production` environment, suffixed

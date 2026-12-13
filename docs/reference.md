@@ -106,17 +106,24 @@ decides it again, and the server, never the body, says who the teacher is.
   browser leaves. The meeting of a class that could not be written is deleted
   only once the database says that the class does not exist.
 - `DELETE …/{id}` deletes the class, answers 204, and then deletes its meeting
-  at Zoom, best effort.
+  at Zoom, best effort. The meeting of a class already opened is ended first.
+- `POST …/{id}/start` opens the class for its own teacher, from 15 minutes
+  before the start until the planned end. `live_schedule_start` (migration
+  `20261213150200`) marks `live_classes.started_at` and writes the audit entry
+  before Zoom is asked for anything. The server then reads the meeting, whose
+  settings and host must still be the class's, asks Zoom for the host's key
+  (`zak`, 5 minutes) and signs the entrance with `role: 1`. The answer is
+  never stored or logged.
 
 The meeting is created with the settings the join demands and passes the
 join's own check at once; one an account setting spoiled is deleted and
-refused. Its passcode is random, kept nowhere and never answered: the join
-reads it from Zoom. A creation waits 8 seconds and is never repeated; an edit
+refused. Its passcode is random and kept nowhere: the join and the start read
+it from Zoom, and no other answer holds it. A creation waits 8 seconds and is never repeated; an edit
 or a deletion waits 4 and is repeated once when its outcome is unknown. A
 failure at Zoom answers `live-class-schedule.zoom-unavailable.json` and one of
-the store `live-class-schedule.error.json`. Limits: 120 reads a minute and 20
-writes an hour per account, and 40 creations and edits in 24 hours per
-teacher, under Zoom's 100 a day.
+the store `live-class-schedule.error.json`. Limits: 120 reads a minute, 20
+writes and 30 starts an hour per account, and 40 creations and edits in 24
+hours per teacher, under Zoom's 100 a day.
 
 ## Sessions and the staff panel
 

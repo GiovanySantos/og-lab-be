@@ -359,6 +359,16 @@ Decided by: owner (the video stays in Google Drive, read on every viewing, as a 
 - **A cover's body is read only after the admin is admitted**, unlike every other body: it is up to 600 kB.
 - **Mestre no longer creates content** in the Academia OG: `20261212150000` removes that access rule, since only admins manage the courses.
 
+## 2026-12-13: the teacher gives the class inside OG Lab
+
+Decided by: owner (the teacher starts and gives the class in the site, with no Zoom app or sign-in, knowing that the browser receives a temporary key), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Starting the class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migration `20261213150200`.
+
+- **Only the class's own teacher gets the key**, an admin included: `live_schedule_start` answers anyone else's class as not found. Zoom's host key (ZAK) identifies a Zoom user and not a meeting, so whoever holds it starts any meeting of that user until it expires. It lives 5 minutes, is asked for by the `host_id` Zoom itself gives, and only once the meeting's `host_email` is the teacher's.
+- **The start is marked and audited before Zoom is asked for anything**, so no key leaves without a trace, and a class once opened is never edited under a running meeting. A start that then fails at Zoom keeps the mark: the teacher tries again or cancels.
+- **Two signers, not one with a role.** The members' signer cannot sign as the host, whatever it is passed; the host's is another class behind another port, given only to the schedule.
+- **A third Zoom client and breaker, and a limit of its own** (30 starts an hour per account). Scheduling that fails in series never keeps a teacher out of a class, and reloading the room never uses up the writes.
+- **Cancelling a class already opened ends its meeting before deleting it**, both best effort: deleting alone would leave the people inside. The clean-up after the answer has 20 seconds instead of 12.
+
 ## 2026-12-13: live classes scheduled in OG Lab, created in Zoom
 
 Decided by: owner (one paid Zoom account of OG Lab, each teacher a licensed user of it; admins and the role Mestre schedule, a Mestre only their own classes; the site creates the meeting), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migrations `20261213150000` and `20261213150100`.
