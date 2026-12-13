@@ -4,7 +4,8 @@ import {
   VideoRefusedError,
   type LessonVideoSource,
   type VideoFile,
-  type VideoPiece,
+  type VideoRange,
+  type VideoStream,
 } from '../domain/lesson-videos.js';
 import { isPlayableMp4 } from '../domain/mp4.js';
 import type { Deadline } from '../domain/time.js';
@@ -114,16 +115,15 @@ export class GoogleDriveVideos implements LessonVideoSource {
     return { name: nameOf(details), durationSeconds };
   }
 
-  public async piece(
+  public async open(
     fileId: string,
-    start: number,
-    length: number,
+    { start, end: last }: VideoRange,
     deadline: Deadline,
     left: AbortSignal,
-  ): Promise<VideoPiece | null> {
+  ): Promise<VideoStream | null> {
     const reply: DriveReply = await this.drive.get(
       `/files/${encodeURIComponent(fileId)}?${new URLSearchParams({ alt: 'media', supportsAllDrives: 'true' }).toString()}`,
-      { Range: `bytes=${String(start)}-${String(start + length - 1)}` },
+      { Range: `bytes=${String(start)}-${last === null ? '' : String(last)}` },
       deadline,
       left,
     );
@@ -141,12 +141,12 @@ export class GoogleDriveVideos implements LessonVideoSource {
     const end = Number(to);
 
     // Never more than was asked for, whatever Drive sends.
-    if (Number(from) !== start || !(end >= start && end < start + length && end < Number(size))) {
+    if (Number(from) !== start || !(end >= start && end <= (last ?? end) && end < Number(size))) {
       await reply.discard();
       throw new DriveResponseError();
     }
 
-    return { start, end, size: Number(size), body: reply.bytes() };
+    return { start, end, size: Number(size), bytes: () => reply.bytes(), stream: reply.stream };
   }
 
   /** A few bytes of the file, whole, for its check. */
@@ -157,10 +157,10 @@ export class GoogleDriveVideos implements LessonVideoSource {
     deadline: Deadline,
     never: AbortSignal,
   ): Promise<Uint8Array> {
-    const piece: VideoPiece | null = await this.piece(fileId, offset, length, deadline, never);
+    const part: VideoStream | null = await this.open(fileId, { start: offset, end: offset + length - 1 }, deadline, never);
     const chunks: Uint8Array[] = [];
 
-    for await (const chunk of piece?.body ?? []) {
+    for await (const chunk of part?.bytes() ?? []) {
       chunks.push(chunk);
     }
 

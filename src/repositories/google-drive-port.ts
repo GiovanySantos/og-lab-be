@@ -16,6 +16,8 @@ export type DriveReply = {
   json(): Promise<JsonValue | null>;
   /** The bytes, read as they arrive. */
   bytes(): AsyncIterable<Uint8Array>;
+  /** The same bytes as the stream that brings them, to pass on unread; `null` when there is no body. */
+  readonly stream: ReadableStream<Uint8Array> | null;
   /** Gives up the body of an answer that is not read. */
   discard(): Promise<void>;
 };

@@ -176,7 +176,7 @@ describe('GoogleDriveClient', () => {
   });
 
   it('has no stream of an answer without a body', async () => {
-    const { client } = setup({ drive: () => Promise.resolve({ status: 206, headers: new Headers(), json: () => Promise.resolve(null) }) });
+    const { client } = setup({ drive: () => Promise.resolve(new Response(null, { status: 206 })) });
 
     expect((await get(client)).stream).toBeNull();
   });

@@ -21,9 +21,9 @@ export const TOKEN_MARGIN_MS = 60_000;
 /** How long one block of bytes may take to arrive; the time the reader takes does not count. */
 export const DRIVE_BLOCK_TIMEOUT_MS = 15_000;
 /**
- * 256 KiB, filled before each block is handed over. On Workers every block
- * costs processor time, and a plain read hands over what the network brought,
- * a few KiB: a whole piece then spent more than the free plan's 10 ms.
+ * 256 KiB, filled before each block is handed over: a plain read hands over
+ * what the network brought, a few KiB, and every block costs processor time.
+ * A video on Workers is not read here at all (`src/handed-bodies.ts`).
  */
 export const READ_BLOCK_BYTES = 262_144;
 /** How long Google lets the signed assertion, and the token it buys, last. */
@@ -93,6 +93,7 @@ export class GoogleDriveClient implements DriveApi {
       headers: response.headers,
       json: () => response.json().catch((): JsonValue => null),
       bytes: () => bytesOf(response, this.options.clock),
+      stream: response.body ?? null,
       discard: async () => {
         await response.body?.cancel();
       },

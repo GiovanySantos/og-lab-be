@@ -4,8 +4,9 @@ import {
   type LessonVideoSource,
   type PlaybackTickets,
   type VideoFile,
-  type VideoPiece,
+  type VideoRange,
   type VideoRefusal,
+  type VideoStream,
 } from './lesson-videos.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { admitMember, type MemberGate } from './members.js';
@@ -105,7 +106,7 @@ export class CourseRefusedError extends Error {
   }
 }
 
-/** Whether one piece of a lesson's video may be read, and from which file. */
+/** Whether a lesson's video may be read, and from which file. */
 export type VideoAccess =
   | { readonly kind: 'unauthorized' | 'password-change-required' | 'forbidden' | 'not-found' }
   | { readonly kind: 'open'; readonly fileId: string };
@@ -222,20 +223,20 @@ export type CourseDependencies = {
   readonly authentication: AuthenticationDependencies;
   readonly store: CourseStore;
   readonly limiters: CourseLimiters & {
-    /** Pieces of video per account: a burst in a minute, and what an hour takes. */
-    readonly pieces: AttemptLimiter;
-    readonly piecesPerHour: AttemptLimiter;
+    /** Requests for a video per account: a burst in a minute, as while seeking, and what an hour takes. */
+    readonly videos: AttemptLimiter;
+    readonly videosPerHour: AttemptLimiter;
   };
   readonly videos: LessonVideos | null;
 };
 
-/** The answer to a request for one piece of video. */
-export type PieceResult =
+/** The answer to a request for a lesson's video. */
+export type VideoResult =
   | Exclude<VideoAccess, { readonly kind: 'open' }>
   | { readonly kind: 'not-set-up' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number }
   | { readonly kind: 'past-the-end' }
-  | { readonly kind: 'piece'; readonly piece: VideoPiece };
+  | { readonly kind: 'video'; readonly video: VideoStream };
 
 /** The members' use cases: the courses, one lesson's playback and the member's progress. */
 export class CourseService {
@@ -284,17 +285,18 @@ export class CourseService {
   }
 
   /**
-   * One piece of a lesson's video, for the holder of a playback ticket. Every
-   * piece is checked again in the database, so closing the session, losing
-   * the access or unpublishing the course stops the video at the next one.
+   * A lesson's video, for the holder of a playback ticket. Every request is
+   * checked again in the database: once the session is closed, the access
+   * lost or the course unpublished, no other answer starts. One already
+   * running goes on to the end of its range.
    */
-  public async piece(
+  public async video(
     ticket: string | null,
     lessonId: string,
-    range: { readonly start: number; readonly length: number },
+    range: VideoRange,
     deadline: Deadline,
     left: AbortSignal,
-  ): Promise<PieceResult> {
+  ): Promise<VideoResult> {
     const { limiters, store, videos } = this.dependencies;
 
     if (videos === null) {
@@ -307,7 +309,7 @@ export class CourseService {
       return { kind: 'unauthorized' };
     }
 
-    for (const limiter of [limiters.pieces, limiters.piecesPerHour]) {
+    for (const limiter of [limiters.videos, limiters.videosPerHour]) {
       const admission: Admission = await limiter.take(playback.userId);
 
       if (!admission.admitted) {
@@ -321,15 +323,9 @@ export class CourseService {
       return access;
     }
 
-    const piece: VideoPiece | null = await videos.source.piece(
-      access.fileId,
-      range.start,
-      range.length,
-      deadline,
-      left,
-    );
+    const video: VideoStream | null = await videos.source.open(access.fileId, range, deadline, left);
 
-    return piece === null ? { kind: 'past-the-end' } : { kind: 'piece', piece };
+    return video === null ? { kind: 'past-the-end' } : { kind: 'video', video };
   }
 
   public report(

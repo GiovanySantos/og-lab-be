@@ -82,7 +82,7 @@ import {
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
 import { createCourseAdminRouter, type CourseAdminRouteDependencies } from './routes/course-admin-routes.js';
-import { createCourseRouter, type CourseRouteDependencies } from './routes/course-routes.js';
+import { createCourseRouter, type CourseRouteDependencies, type HandOver } from './routes/course-routes.js';
 import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
@@ -132,6 +132,11 @@ export type Infrastructure = {
    * Worker passes `waitUntil`, so the isolate stays alive for it.
    */
   readonly defer?: (work: () => Promise<void>) => void;
+  /**
+   * How a lesson's video leaves without passing through the app; absent on
+   * Node, where the app writes the bytes. The Worker's entry passes its own.
+   */
+  readonly handOver?: HandOver;
   /** Where Turnstile's siteverify lives; Cloudflare's own when absent. */
   readonly turnstileUrl?: string;
   /** Where Cloudflare's API lives, for the «Dados» readings; Cloudflare's own when absent. */
@@ -656,12 +661,12 @@ export type CourseServices = {
  * are managed, and only what reads a video answers 503. Per account: reads
  * 120 and writes 60 per minute, for members and for admins apart.
  *
- * A piece of video is counted in this process's memory on Workers too
- * (docs/decisions.md, 2026-12-12): a lesson takes hundreds of pieces, each
- * would be one more Durable Object request of the free plan, and the limits
- * only hold back a runaway player. Watching at twice the speed takes about 36
- * pieces a minute: 90 leave room for seeking, and 2,400 an hour keep one
- * account from spending the free plan's 100,000 requests of a day.
+ * A request for a video is counted in this process's memory on Workers too
+ * (docs/decisions.md, 2026-12-13): the limits only hold back a runaway
+ * player. A lesson watched straight through takes a few requests and each
+ * jump at least one more: 240 a minute leave room for dragging the bar, and
+ * 2,400 an hour keep one account from spending the free plan's 100,000
+ * requests of a day.
  */
 export function composeCourseServices(
   configuration: SessionConfiguration,
@@ -694,8 +699,8 @@ export function composeCourseServices(
         store,
         limiters: {
           ...limits('course'),
-          pieces: limiter(inProcess, 'lessonPieces', 90),
-          piecesPerHour: limiter(inProcess, 'lessonPiecesPerHour', 2_400, HOUR),
+          videos: limiter(inProcess, 'lessonVideos', 240),
+          videosPerHour: limiter(inProcess, 'lessonVideosPerHour', 2_400, HOUR),
         },
         videos: lessonVideos,
       }),
@@ -750,6 +755,7 @@ export function composeEnvironment(
       deadlineMs: REQUEST_DEADLINE_MS,
       cookie: playbackCookieFor(session.development),
       service: courses.member,
+      handOver: infrastructure.handOver,
     }),
     createSessionRouter({
       clock: infrastructure.clock,

@@ -10,10 +10,17 @@ import {
   type CoursePage,
   type CourseService,
   type LessonProgress,
-  type PieceResult,
   type Stretch,
+  type VideoResult,
 } from '../domain/courses.js';
-import { parsePieceRange, VideoRefusedError, VideoSourceError, type VideoPiece } from '../domain/lesson-videos.js';
+import {
+  parseVideoRange,
+  VideoRefusedError,
+  VideoSourceError,
+  WHOLE_VIDEO,
+  type VideoRange,
+  type VideoStream,
+} from '../domain/lesson-videos.js';
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
 import {
   COURSE_BODIES,
@@ -39,14 +46,23 @@ import type { SessionCookie } from './session-cookie.js';
 /** The members' use cases the routes call. */
 export type CourseUseCases = Pick<
   CourseService,
-  'admit' | 'list' | 'get' | 'cover' | 'play' | 'piece' | 'report' | 'setCompletion'
+  'admit' | 'list' | 'get' | 'cover' | 'play' | 'video' | 'report' | 'setCompletion'
 >;
+
+/**
+ * Keeps a video's stream for the Worker's entry, which sends it in the place
+ * of the app's empty answer (`src/handed-bodies.ts`); the headers it returns
+ * tell the entry which one.
+ */
+export type HandOver = (stream: ReadableStream<Uint8Array>, length: number) => Readonly<Record<string, string>>;
 
 export type CourseRouteDependencies = {
   readonly clock: Clock;
   readonly deadlineMs: number;
   /** The playback cookie's name and whether it is `Secure`. */
   readonly cookie: SessionCookie;
+  /** Absent on Node, which writes the video's bytes itself. */
+  readonly handOver?: HandOver | undefined;
   /** `null` when a variable they need is missing or invalid: every route answers 503. */
   readonly service: { readonly courses: CourseUseCases; readonly appOrigin: string } | null;
 };
@@ -186,7 +202,7 @@ export function createCourseRouter(dependencies: CourseRouteDependencies): Route
     }),
   );
 
-  // Express answers HEAD with the GET's work: a whole piece read, none of it sent.
+  // Express answers HEAD with the GET's work: the video opened, none of it sent.
   router.head('/academy/lessons/:id/video', (_request: Request, response: Response) => {
     response.status(405).set('Allow', 'GET').end();
   });
@@ -196,10 +212,11 @@ export function createCourseRouter(dependencies: CourseRouteDependencies): Route
     async (request: IdRequest, response: Response, next: NextFunction): Promise<void> => {
       const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
       const left: AbortController = new AbortController();
-
-      response.on('close', () => {
+      const leave = (): void => {
         left.abort();
-      });
+      };
+
+      response.on('close', leave);
 
       try {
         if (!isUuid(request.params.id) || request.originalUrl.includes('?')) {
@@ -207,19 +224,38 @@ export function createCourseRouter(dependencies: CourseRouteDependencies): Route
           return;
         }
 
-        const result: PieceResult = await courses.piece(
+        const range: VideoRange | null = parseVideoRange(request.get('range'));
+        const result: VideoResult = await courses.video(
           readPlaybackCookie(request.get('cookie'), cookie.name),
           request.params.id,
-          parsePieceRange(request.get('range')),
+          range ?? WHOLE_VIDEO,
           deadline,
           left.signal,
         );
 
         // A slow reader is no failure: past here only `left` and the source's
-        // own time for each block end the bytes. On Node they wait for the
-        // reader; on Workers the response queues them all, one piece at most.
+        // own time for each block end the bytes, which wait for the reader.
         deadline.stop();
-        await sendPiece(response, result, left.signal);
+
+        if (result.kind !== 'video') {
+          refuseVideo(response, result);
+          return;
+        }
+
+        const { video } = result;
+        const length: number = video.end - video.start + 1;
+
+        openAnswer(response, video, range === null && length === video.size);
+
+        if (dependencies.handOver !== undefined && video.stream !== null) {
+          // The app's own answer ends here, empty; the reader of the stream is the entry's.
+          response.off('close', leave);
+          response.set(dependencies.handOver(video.stream, length)).end();
+          return;
+        }
+
+        response.set('Content-Length', String(length));
+        await sendBytes(response, video, left.signal);
       } catch (error) {
         if (error instanceof VideoSourceError && left.signal.aborted) {
           // The reader left and took the source's answer along: nobody to answer.
@@ -245,7 +281,7 @@ export function createCourseRouter(dependencies: CourseRouteDependencies): Route
   return router;
 }
 
-async function sendPiece(response: Response, result: PieceResult, left: AbortSignal): Promise<void> {
+function refuseVideo(response: Response, result: Exclude<VideoResult, { readonly kind: 'video' }>): void {
   switch (result.kind) {
     case 'unauthorized':
       response.status(401).json(UNAUTHORIZED_BODY);
@@ -259,25 +295,23 @@ async function sendPiece(response: Response, result: PieceResult, left: AbortSig
     case 'past-the-end':
       response.status(416).end();
       return;
-    case 'piece':
-      await streamPiece(response, result.piece, left);
-      return;
     default:
       refuse(response, result.kind);
   }
 }
 
-/** Only these headers and the security ones go out, never the source's own. */
-async function streamPiece(response: Response, piece: VideoPiece, left: AbortSignal): Promise<void> {
-  response.status(206).set({
-    'Content-Type': 'video/mp4',
-    'Content-Length': String(piece.end - piece.start + 1),
-    'Content-Range': `bytes ${String(piece.start)}-${String(piece.end)}/${String(piece.size)}`,
-    'Accept-Ranges': 'bytes',
-  });
+/** Only these headers, the length and the security ones go out, never the source's own. */
+function openAnswer(response: Response, { start, end, size }: VideoStream, whole: boolean): void {
+  response.status(whole ? 200 : 206).set({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' });
 
+  if (!whole) {
+    response.set('Content-Range', `bytes ${String(start)}-${String(end)}/${String(size)}`);
+  }
+}
+
+async function sendBytes(response: Response, video: VideoStream, left: AbortSignal): Promise<void> {
   try {
-    await pipeline(Readable.from(recorded(response, piece.body, left), { objectMode: false }), response);
+    await pipeline(Readable.from(recorded(response, video.bytes(), left), { objectMode: false }), response);
   } catch {
     // The answer was cut: by the reader, who needs none, or by the source,
     // which `recorded` noted. The player asks for the rest again.

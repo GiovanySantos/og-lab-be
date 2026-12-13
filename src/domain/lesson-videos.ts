@@ -6,9 +6,6 @@ import type { Deadline } from './time.js';
  * Google Drive today, as a pilot, read again on every viewing.
  */
 
-/** 2 MiB: the most one answer carries, whatever range the browser asked for. */
-export const MAX_PIECE_BYTES = 2_097_152;
-
 /** Why a file cannot be a lesson's video, each with its own answer in academy v1. */
 export type VideoRefusal = 'not-shared' | 'not-playable' | 'not-ready' | 'public';
 
@@ -35,13 +32,22 @@ export class VideoQuotaError extends VideoSourceError {
 /** What a lesson keeps of its file. */
 export type VideoFile = { readonly name: string; readonly durationSeconds: number };
 
-/** Consecutive bytes of a file, `start` and `end` included, still to be read from the source. */
-export type VideoPiece = {
+/** Consecutive bytes asked of a file, `end` included; `null` is the end of the file. */
+export type VideoRange = { readonly start: number; readonly end: number | null };
+
+/** The whole file. */
+export const WHOLE_VIDEO: VideoRange = { start: 0, end: null };
+
+/** Consecutive bytes of a file, `start` and `end` included, still to be read from the source, once and in one way. */
+export type VideoStream = {
   readonly start: number;
   readonly end: number;
   /** The whole file's size. */
   readonly size: number;
-  readonly body: AsyncIterable<Uint8Array>;
+  /** The bytes in blocks, for a server that writes them itself. */
+  bytes(): AsyncIterable<Uint8Array>;
+  /** The source's own stream, for a server that passes it on untouched; `null` when it gave none. */
+  readonly stream: ReadableStream<Uint8Array> | null;
 };
 
 export interface LessonVideoSource {
@@ -50,17 +56,11 @@ export interface LessonVideoSource {
   /** The file's name and length; rejects with `VideoRefusedError` when it cannot be a lesson's video. */
   inspect(fileId: string, deadline: Deadline): Promise<VideoFile>;
   /**
-   * At most `length` bytes from `start` on, or `null` past the end of the
-   * file. The deadline covers the answer's headers; `left` aborts the call,
-   * the bytes included, once the reader is gone.
+   * The bytes of `range`, or `null` when it starts past the end of the file.
+   * The deadline covers the answer's headers; `left` aborts the call, the
+   * bytes included, once the reader is gone.
    */
-  piece(
-    fileId: string,
-    start: number,
-    length: number,
-    deadline: Deadline,
-    left: AbortSignal,
-  ): Promise<VideoPiece | null>;
+  open(fileId: string, range: VideoRange, deadline: Deadline, left: AbortSignal): Promise<VideoStream | null>;
 }
 
 /** The session a playback ticket opens the videos for. */
@@ -79,18 +79,21 @@ export const PLAYBACK_SECONDS = 4 * 3_600;
 const RANGE = /^bytes=(\d{1,15})-(\d{0,15})$/;
 
 /**
- * The piece a `Range` header asks for, cut to `MAX_PIECE_BYTES`. With no
- * header, or one of another form (several ranges, or only the last bytes),
- * the piece starts at the first byte: `Content-Range` says what it is.
+ * The bytes a `Range` header asks for, never fewer. `null`, the whole file,
+ * with no header or with one of another form (several ranges, or only the
+ * last bytes), which HTTP lets a server ignore.
  */
-export function parsePieceRange(header: string | undefined): { readonly start: number; readonly length: number } {
+export function parseVideoRange(header: string | undefined): VideoRange | null {
   const match: RegExpExecArray | null = RANGE.exec(header ?? '');
-  const start = Number(match?.[1] ?? 0);
-  const end: number = (match?.[2] ?? '') === '' ? Infinity : Number(match?.[2]);
 
-  return end < start
-    ? { start: 0, length: MAX_PIECE_BYTES }
-    : { start, length: Math.min(MAX_PIECE_BYTES, end - start + 1) };
+  if (match === null) {
+    return null;
+  }
+
+  const start = Number(match[1]);
+  const end: number | null = match[2] === '' ? null : Number(match[2]);
+
+  return end !== null && end < start ? null : { start, end };
 }
 
 const FILE_LINK = /^https:\/\/drive\.google\.com\/(?:file\/d\/([\w-]{10,100})(?:[/?#].*)?|open\?id=([\w-]{10,100})(?:[&#].*)?)$/;
