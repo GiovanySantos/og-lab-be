@@ -4,7 +4,7 @@ The contract between the app's Academia OG and og-lab-be's `/academy` routes, an
 
 > Amended on 2026-12-12 from [`docs/specs/courses.md`](../../../docs/specs/courses.md): the recorded courses, their lessons, playback, progress and management. `GET /academy/courses` gained `completedLessonCount` in each course and `continue`; no route of og-lab-be served it before.
 >
-> Amended on 2026-12-13 from [`docs/specs/live-class-scheduling.md`](../../../docs/specs/live-class-scheduling.md): the live class schedule. `GET /academy/live-classes` and the join now also need `view` on the catalogue page `academia.aula-ao-vivo`. The same day, `POST /academy/live-class-schedule/{id}/start`: the teacher gives the class inside OG Lab.
+> Amended on 2026-12-13 from [`docs/specs/live-class-scheduling.md`](../../../docs/specs/live-class-scheduling.md): the live class schedule. `GET /academy/live-classes` and the join now also need `view` on the catalogue page `academia.aula-ao-vivo`. The same day, `POST /academy/live-class-schedule/{id}/start`: the teacher gives the class inside OG Lab; and `POST /academy/live-class-schedule/{id}/end`: a running class is ended in the site.
 
 ## Format
 
@@ -23,6 +23,7 @@ One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with 
 | `PATCH /academy/live-class-schedule/{id}` | `live-class-schedule.edited.json` (200) | Yes |
 | `DELETE /academy/live-class-schedule/{id}` | `no-content.json` (204) | Yes |
 | `POST /academy/live-class-schedule/{id}/start` | `live-class-schedule.start.json` (200) | Yes |
+| `POST /academy/live-class-schedule/{id}/end` | `no-content.json` (204) | Yes |
 | `GET /academy/courses` | `courses.default.json`, `courses.empty.json` (200) | Yes |
 | `GET /academy/courses/{id}` | `course.default.json` (200) | Yes |
 | `GET /academy/courses/{id}/cover` | `cover.default.json` (200) | Yes |
@@ -49,7 +50,7 @@ One fixture per response and scenario, named `<endpoint>.<scenario>.json`, with 
 - **Cover**: `{ "version", "jpegBase64" }`. The version changes with every new photo.
 - **Course**, for an admin: `{ "id", "title", "description", "status", "coverVersion", "lessons" }`. `status` is `draft` or `published`. A lesson is `{ "id", "title", "durationSeconds", "videoName", "videoUrl" }`, the link rebuilt from the file's id.
 - **`driveAccount`**: the address files are shared with, or `null` while the videos are not set up in this environment.
-- **Scheduled class**: `{ "id", "title", "startsAt", "durationMinutes", "status", "version", "host", "isMine", "meetingNumber" }`. `startsAt` carries the offset of the class's own time zone, never `Z`. `durationMinutes` is a whole number from 1. `status` is `live` from the start until the planned end, `scheduled` before it. `version` grows with every edit. `host` is `{ "id", "name" }`, or `null` for a class with no teacher; `name` may be `null`. `isMine` says whether the signed-in account is its teacher. `meetingNumber` is the Zoom meeting's, digits only.
+- **Scheduled class**: `{ "id", "title", "startsAt", "durationMinutes", "status", "version", "host", "isMine", "meetingNumber" }`. `startsAt` carries the offset of the class's own time zone, never `Z`. `durationMinutes` is a whole number from 1. `status` is `live` from the start until the planned end, or until the class is ended, and `scheduled` before it. `version` grows with every edit and with the end. `host` is `{ "id", "name" }`, or `null` for a class with no teacher; `name` may be `null`. `isMine` says whether the signed-in account is its teacher. `meetingNumber` is the Zoom meeting's, digits only.
 - **Schedule**: `{ "liveClasses", "teachers", "zoomReady" }`. `liveClasses` has the classes that have not ended, by start and then id: all of them for an admin, their own for anyone else. `teachers` has who may be given a class, `{ "id", "name", "zoomEmail" }`, at most 200, by name and then id, those with no name last: every active account that may schedule for an admin, only the account itself for anyone else. `zoomEmail` is the e-mail last used in Zoom, or the sign-in e-mail before that. `zoomReady` is `false` while Zoom is not set up in this environment.
 - **Start**: `{ "start": { "meetingNumber", "passcode", "signature", "userName", "zak" } }`, what the room needs to open the meeting as its host. `meetingNumber`, `passcode` and `signature` are the join's (`contracts/live/v1/`), the signature with the host's role, for this meeting only. `userName` is the display name. `zak` is Zoom's key of the teacher's user, asked at that moment and valid for five minutes; it opens any meeting of that user, so it goes to nobody else.
 
@@ -63,7 +64,7 @@ Every route needs `Authorization: Bearer <access token>`, **except `GET /academy
 |---|---|
 | `POST /academy/live-class-schedule` | `{ "title", "startsAt", "durationMinutes" }`; an admin's also has `"hostId"` and `"zoomEmail"` |
 | `PATCH /academy/live-class-schedule/{id}` | `{ "title", "startsAt", "durationMinutes", "expectedVersion" }` |
-| `DELETE /academy/live-class-schedule/{id}`, `POST /academy/live-class-schedule/{id}/start` | none |
+| `DELETE /academy/live-class-schedule/{id}`, `POST /academy/live-class-schedule/{id}/start`, `POST /academy/live-class-schedule/{id}/end` | none |
 | `POST /academy/lessons/{id}/playback` | none |
 | `PUT /academy/lessons/{id}/progress` | `{ "positionSeconds", "stretches" }` |
 | `PUT /academy/lessons/{id}/completion` | `{ "completed" }` |
@@ -99,7 +100,7 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 | `contracts/admin/v1/forbidden.json` | 403 | A `/admin` route, for an account that is not an admin. Reused. |
 | `not-found.json` | 404 | No such course, lesson or cover. On a member route, a draft too. On a schedule route, a class that does not exist, has ended or, for anyone but an admin, has another teacher. On a start, also a class of another teacher for an admin. |
 | `invalid-input.json` | 400 | See «Requests». |
-| `rate-limited.json` | 429 | The route's own limit; a start has a count apart from the schedule's writes. |
+| `rate-limited.json` | 429 | The route's own limit; a start and an end each have a count apart from the schedule's writes. |
 | `courses.error.json` | 503 | The store did not answer. |
 | `cover-invalid.json` | 422 | The cover is not a JPEG at most 1600 pixels a side that can be cleaned of its metadata. |
 | `course-empty.json` | 409 | Publishing a course with no lesson. |
@@ -120,6 +121,7 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 | `live-class-schedule.stale.json` | 409 | `expectedVersion` is not the class's version. |
 | `live-class-schedule.started.json` | 409 | Editing less than 2 minutes before the start or after it; editing a class its teacher already opened; cancelling after the start; or the meeting is already running at Zoom. |
 | `live-class-schedule.not-startable.json` | 409 | A start earlier than 15 minutes before the class. |
+| `live-class-schedule.not-started.json` | 409 | Ending a class before its start: it is cancelled instead. |
 | `live-class-schedule.busy.json` | 409 | Another write on the same class is under way. |
 | `live-class-schedule.meeting-missing.json` | 409 | The meeting was deleted at Zoom: cancel the class and schedule it again. |
 
@@ -136,3 +138,4 @@ Inputs, checked before any store or Google call; anything else gets `invalid-inp
 9. **What starts a meeting leaves once, to its teacher.** Only the start answers a passcode, a signature with the host's role and Zoom's key, and only to the class's own teacher, admins included: nobody gets another teacher's. Zoom's `start_url` never leaves. The body has exactly the key `start`, and `start` exactly its five keys, each a string that is not blank, `meetingNumber` with 9 or more digits: anything else is off-contract, in the app and in the room alike. The app passes it to the room unchanged and keeps it nowhere.
 10. **Cancelling always answers 204 once the class is gone from OG Lab**, even when Zoom did not delete its meeting: nobody can join a class that no longer exists.
 11. **Opening is recorded before Zoom is asked.** From the first start on the class cannot be edited, even when that start then fails at Zoom: the teacher starts again, or cancels until the planned start.
+12. **Ending answers 204 only when the meeting is known to be over at Zoom.** Until then the class stays in the schedule, so it can be ended again: repeating is safe until the planned end. A second try may answer 404 when the first went through and its answer was lost.

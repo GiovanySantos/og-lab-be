@@ -1,5 +1,5 @@
 {
-  "endpoint": "DELETE /admin/courses/{id}, DELETE /academy/live-class-schedule/{id}",
+  "endpoint": "DELETE /admin/courses/{id}, DELETE /academy/live-class-schedule/{id}, POST /academy/live-class-schedule/{id}/end",
   "status": 204,
   "headers": {
     "Cache-Control": "no-store"

@@ -78,9 +78,12 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `academy/v1/` was copied once more from `02cf253` ("The contract of a
   teacher's start, with its mock", 2026-12-13), which adds
   `live-class-schedule.start.json` and `live-class-schedule.not-startable.json`
-  and names the start in five refusals. Every file of `access/v1/` and
-  `live/v1/` matches `192700c`, and every file of `academy/v1/` `02cf253`,
-  byte for byte (`cmp`), and this replaces what the entries above say of them.
+  and names the start in five refusals, and then from `8075b5d` ("A running
+  live class is ended from the schedule", 2026-12-13), which adds
+  `live-class-schedule.not-started.json` and names the end in three answers.
+  Every file of `access/v1/` and `live/v1/` matches `192700c`, and every file
+  of `academy/v1/` `8075b5d`, byte for byte (`cmp`), and this replaces what
+  the entries above say of them.
 
 - `data/v1/` (the «Dados» routes) and `telemetry/v1/` (the browser error
   reports): written here and in og-lab-fe in paired pull requests
