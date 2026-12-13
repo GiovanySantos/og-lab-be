@@ -2,6 +2,7 @@ import { acceptingAuthentication } from '../../__tests__/support/authentication.
 import {
   DURING_LIVE_CLASS,
   LIVE_CLASS,
+  liveClassAccess,
   STUDENT,
 } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock.js';
@@ -18,6 +19,7 @@ type Doubles = {
   dependencies: JoinRequestDependencies;
   verify: jest.Mock<Promise<VerifiedToken>, [string]>;
   read: jest.Mock<Promise<AccessRead>, [string, string, Deadline]>;
+  mayView: jest.Mock<Promise<boolean>, [string, Deadline]>;
   admit: jest.Mock<Promise<AccountAdmission>, [string]>;
   release: jest.Mock<undefined, []>;
   enter: jest.Mock<Promise<() => void>, [Deadline]>;
@@ -29,6 +31,7 @@ function doubles(): Doubles {
   const clock = new ManualClock(DURING_LIVE_CLASS);
   const authentication = acceptingAuthentication(STUDENT, clock);
   const { verify, read } = authentication;
+  const access = liveClassAccess();
   const release = jest.fn<undefined, []>();
   const admit = jest.fn<Promise<AccountAdmission>, [string]>(() => Promise.resolve({ admitted: true, release }));
   const leave = jest.fn<undefined, []>();
@@ -40,6 +43,7 @@ function doubles(): Doubles {
   return {
     dependencies: {
       authentication,
+      access,
       limiter: { admit },
       queue: { enter },
       catalog: { findById, listNotEndedAt: jest.fn() },
@@ -56,6 +60,7 @@ function doubles(): Doubles {
     },
     verify,
     read,
+    mayView: access.mayView,
     admit,
     release,
     enter,
@@ -121,6 +126,20 @@ describe('requestJoin', () => {
     expect(subject.admit).toHaveBeenCalledWith(STUDENT.id);
     expect(subject.enter).not.toHaveBeenCalled();
     expect(subject.findById).not.toHaveBeenCalled();
+  });
+
+  it('forbids an account the access rules keep out of the page, before the queue, and frees its place', async () => {
+    const subject = doubles();
+    const deadline = fixedDeadline();
+    subject.mayView.mockResolvedValue(false);
+
+    await expect(requestJoin(subject.dependencies, 'token', LIVE_CLASS.id, deadline)).resolves.toEqual({
+      kind: 'forbidden',
+    });
+    expect(subject.mayView).toHaveBeenCalledWith(STUDENT.id, deadline);
+    expect(subject.enter).not.toHaveBeenCalled();
+    expect(subject.findById).not.toHaveBeenCalled();
+    expect(subject.release).toHaveBeenCalledTimes(1);
   });
 
   it('joins inside both places and frees them afterwards', async () => {

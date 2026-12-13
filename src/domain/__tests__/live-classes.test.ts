@@ -5,6 +5,7 @@ import {
   ENDED_CLASS,
   LATER_CLASS,
   LIVE_CLASS,
+  liveClassAccess,
   MENTORING_ROLE_ID,
   SCHEDULED_CLASS,
   STUDENT,
@@ -38,7 +39,12 @@ function listFor(
   const clock = new ManualClock(DURING_LIVE_CLASS);
 
   return listLiveClasses(
-    { authentication: acceptingAuthentication(student, clock), catalog: catalogWith(classes).catalog, clock },
+    {
+      authentication: acceptingAuthentication(student, clock),
+      access: liveClassAccess(),
+      catalog: catalogWith(classes).catalog,
+      clock,
+    },
     'token',
     fixedDeadline(),
   );
@@ -76,7 +82,7 @@ describe('listLiveClasses', () => {
     authentication.verify.mockRejectedValue(new InvalidAccessTokenError());
 
     await expect(
-      listLiveClasses({ authentication, catalog, clock }, 'token', fixedDeadline()),
+      listLiveClasses({ authentication, access: liveClassAccess(), catalog, clock }, 'token', fixedDeadline()),
     ).resolves.toEqual({ kind: 'unauthorized' });
     expect(listNotEndedAt).not.toHaveBeenCalled();
   });
@@ -89,6 +95,7 @@ describe('listLiveClasses', () => {
       listLiveClasses(
         {
           authentication: acceptingAuthentication({ ...STUDENT, mustChangePassword: true }, clock),
+          access: liveClassAccess(),
           catalog,
           clock,
         },
@@ -96,6 +103,23 @@ describe('listLiveClasses', () => {
         fixedDeadline(),
       ),
     ).resolves.toEqual({ kind: 'password-change-required' });
+    expect(listNotEndedAt).not.toHaveBeenCalled();
+  });
+
+  it('forbids an account the access rules keep out of the page, without reading the catalogue', async () => {
+    const clock = new ManualClock(DURING_LIVE_CLASS);
+    const { catalog, listNotEndedAt } = catalogWith([LIVE_CLASS]);
+    const access = liveClassAccess(false);
+    const deadline = fixedDeadline();
+
+    await expect(
+      listLiveClasses(
+        { authentication: acceptingAuthentication(STUDENT, clock), access, catalog, clock },
+        'token',
+        deadline,
+      ),
+    ).resolves.toEqual({ kind: 'forbidden' });
+    expect(access.mayView).toHaveBeenCalledWith(STUDENT.id, deadline);
     expect(listNotEndedAt).not.toHaveBeenCalled();
   });
 
@@ -110,7 +134,7 @@ describe('listLiveClasses', () => {
     const deadline = fixedDeadline();
 
     const outcome = await listLiveClasses(
-      { authentication: acceptingAuthentication(STUDENT, clock), catalog, clock },
+      { authentication: acceptingAuthentication(STUDENT, clock), access: liveClassAccess(), catalog, clock },
       'token',
       deadline,
     );

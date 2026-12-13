@@ -1,5 +1,8 @@
-import type { LiveClass } from '../../domain/live-classes.js';
+import type { LiveClass, LiveClassAccess } from '../../domain/live-classes.js';
+import type { ScheduledClass } from '../../domain/live-schedule.js';
 import type { AccessContext } from '../../domain/students.js';
+import type { Deadline } from '../../domain/time.js';
+import type { MockOf } from './mocks.js';
 
 /** A role of the staff contract's fixtures: «Turma 2026». */
 export const COHORT_ROLE_ID = '5c8e2f47-1a3b-4d6e-9f80-7b1c2d3e4f50';
@@ -46,6 +49,25 @@ export const ENDED_CLASS: LiveClass = {
   meetingNumber: '84512379064',
   roleIds: [],
 };
+
+/** The schedule's class of the academy v1 fixtures, as the domain holds it. */
+export const PLANNED_CLASS: ScheduledClass = {
+  id: '7c000001-3333-4333-8333-000000000004',
+  title: 'Leitura de laudos',
+  startsAt: Date.parse('2026-11-24T22:30:00Z'),
+  endsAt: Date.parse('2026-11-24T23:30:00Z'),
+  timeZone: 'America/Sao_Paulo',
+  version: 1,
+  host: { id: '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14', name: 'Ana Souza' },
+  meetingNumber: '84567890123',
+};
+
+/** The access rules' answer for the live classes' page. */
+export function liveClassAccess(allowed = true): MockOf<LiveClassAccess> {
+  return {
+    mayView: jest.fn<Promise<boolean>, [string, Deadline]>(() => Promise.resolve(allowed)),
+  };
+}
 
 /** An instant while LIVE_CLASS is live: 19h30 in São Paulo. */
 export const DURING_LIVE_CLASS: number = Date.parse('2026-11-12T22:30:00Z');
