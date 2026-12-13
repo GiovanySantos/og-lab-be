@@ -359,6 +359,17 @@ Decided by: owner (the video stays in Google Drive, read on every viewing, as a 
 - **A cover's body is read only after the admin is admitted**, unlike every other body: it is up to 600 kB.
 - **Mestre no longer creates content** in the Academia OG: `20261212150000` removes that access rule, since only admins manage the courses.
 
+## 2026-12-13: what the review of the live classes changed
+
+Decided by: Tech Lead, after the two independent reads of the live classes' change. Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, [reference.md](reference.md) («The schedule») and the migration `20261213150400`.
+
+- **A Zoom e-mail is held only by who can still use it**: a teacher who may no longer schedule and has no class left loses it to the next one an admin names. Before, a paid Zoom user stayed tied for good to whoever had left.
+- **A cancelled class's meeting goes by the client that ends classes**, not by the one that schedules: its teacher may have opened it, and a run of failed creations must not leave people in a meeting the site no longer shows. The clean-up has 25 seconds instead of 20, its own worst case.
+- **A write that committed without answering is told apart, always.** A creation already was. An edit is now recognised by the class's version, and the last write of an end is tried once more, since repeating it changes nothing.
+- **What may be left at Zoom names its class in the log**: a creation that never answered, and an edit Zoom took and the database did not.
+- **The schedule answers in Brasília's time** whatever zone a class was stored in, so a class from before is shown and edited at the right hour, and one with a zone JavaScript does not know never takes the whole schedule down. A class that ends between the read and the answer is left out.
+- **Left as it is**: the second of two classes back to back may be opened while the first still runs. Zoom refuses it and the room says which class to end.
+
 ## 2026-12-13: a running class is ended from the schedule
 
 Decided by: owner (a button in the site, so a class whose teacher dropped or lost the function does not run on), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Ending a running class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule») and the migration `20261213150300`.

@@ -97,7 +97,9 @@ themselves. Each `live_schedule_*` function (migration `20261213150100`)
 decides it again, and the server, never the body, says who the teacher is.
 
 - `GET` answers the classes that have not ended, who may be given one and
-  whether Zoom is set up (`zoomReady`).
+  whether Zoom is set up (`zoomReady`). Every start is in Brasília's time.
+- A Zoom e-mail belongs to one teacher, until they may no longer schedule and
+  have no class left (migration `20261213150400`).
 - `POST` and `PATCH …/{id}` reserve the time in the database
   (`live_schedule_begin_creation`, `live_schedule_begin_edit`), call Zoom, and
   then write the class (`live_schedule_finish`) or drop the reservation

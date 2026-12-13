@@ -110,7 +110,7 @@ the other environment keeps working.
 | `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
 | `GOOGLE_DRIVE_KEY_PROD` / `GOOGLE_DRIVE_KEY_BETA` | not set (pilot) | The service account's JSON key | Optional, see «Lesson videos». Without it and the key below, only the routes that read a video answer 503. |
 | `PLAYBACK_COOKIE_KEY_PROD` / `PLAYBACK_COOKIE_KEY_BETA` | not set (pilot) | 64 or more lowercase hex characters | Optional. Signs the playback cookie; a different one in each environment. |
-| `ZOOM_SDK_CLIENT_ID_*`, `ZOOM_SDK_CLIENT_SECRET_*`, `ZOOM_S2S_ACCOUNT_ID_*`, `ZOOM_S2S_CLIENT_ID_*`, `ZOOM_S2S_CLIENT_SECRET_*`, `ZOOM_REGISTRANT_ID_KEY_*`, `ZOOM_REGISTRANT_EMAIL_DOMAIN_*` | not set until the owner releases it | beta's own Zoom apps, key and domain | Optional, see «Live class». Without all seven, only joining, scheduling and editing a live class answer 503. |
+| `ZOOM_SDK_CLIENT_ID_*`, `ZOOM_SDK_CLIENT_SECRET_*`, `ZOOM_S2S_ACCOUNT_ID_*`, `ZOOM_S2S_CLIENT_ID_*`, `ZOOM_S2S_CLIENT_SECRET_*`, `ZOOM_REGISTRANT_ID_KEY_*`, `ZOOM_REGISTRANT_EMAIL_DOMAIN_*` | not set until the owner releases it | beta's own Zoom apps, key and domain | Optional, see «Live class». Without all seven, only joining, scheduling, editing, starting and ending a live class answer 503. |
 
 ### Shared
 
@@ -325,11 +325,12 @@ dashboard; their exact settings are kept outside the repository.
 
 The live classes need an environment's seven `ZOOM_*` secrets. Without them
 its list and its schedule still open and a class may be cancelled, while the
-join, a new class and an edit answer 503. The join's per-account limiter runs
+join, a new class, an edit, a start and an end answer 503. The join's per-account limiter runs
 in a Durable Object (`JoinLimiterObject`, memory only: its window is one
 minute and a join in flight lasts at most 15 s, and a lost release is freed at
-the deadline), but the join queue and the two Zoom circuit breakers (the
-join's and the schedule's, apart so one never closes the other) are per
+the deadline), but the join queue and the four Zoom circuit breakers (the
+join's, the schedule's, a teacher's start's and the one that ends classes,
+apart so one never closes another) are per
 isolate, so their caps multiply with the isolates. Before enabling the join
 for many members on Workers, decide whether they move to a Durable Object too.
 
