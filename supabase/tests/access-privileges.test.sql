@@ -244,7 +244,8 @@ insert into expected_functions values
   ('public.live_schedule_begin_edit(uuid,text,text,timestamptz,integer,integer)', true, 'v'),
   ('public.live_schedule_finish(uuid,text)', true, 'v'),
   ('public.live_schedule_abandon(uuid,text)', true, 'v'),
-  ('public.live_schedule_cancel(uuid,text)', true, 'v');
+  ('public.live_schedule_cancel(uuid,text)', true, 'v'),
+  ('public.live_schedule_start(uuid,text)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

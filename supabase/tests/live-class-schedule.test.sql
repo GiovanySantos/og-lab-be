@@ -11,7 +11,7 @@
 
 begin;
 
-select plan(105);
+select plan(106);
 
 create extension if not exists dblink with schema extensions;
 
@@ -94,7 +94,8 @@ from (
     ('editing', $$ select public.live_schedule_begin_edit(pg_temp.admin(), 'old-2', 'Aula', pg_temp.day(20), 60, 1) $$),
     ('finishing', $$ select public.live_schedule_finish(gen_random_uuid(), '81234567898') $$),
     ('abandoning', $$ select public.live_schedule_abandon(gen_random_uuid(), 'old-2') $$),
-    ('cancelling', $$ select public.live_schedule_cancel(pg_temp.admin(), 'old-2') $$)
+    ('cancelling', $$ select public.live_schedule_cancel(pg_temp.admin(), 'old-2') $$),
+    ('starting', $$ select public.live_schedule_start(pg_temp.admin(), 'old-2') $$)
 ) as write(name, statement);
 select is(
   (select ok from extensions.dblink('schedule_lock_holder', 'select pg_advisory_unlock(1869048930, 2)::text') as t(ok text))
@@ -537,7 +538,7 @@ select is(
 select is(
   (select string_agg(p.proname, ' ' order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.proname like 'live\_schedule\_%' and has_function_privilege('service_role', p.oid, 'execute')),
-  'live_schedule_abandon live_schedule_begin_creation live_schedule_begin_edit live_schedule_cancel live_schedule_finish live_schedule_list',
+  'live_schedule_abandon live_schedule_begin_creation live_schedule_begin_edit live_schedule_cancel live_schedule_finish live_schedule_list live_schedule_start',
   'the service role runs what the backend calls and no helper'
 );
 select is(

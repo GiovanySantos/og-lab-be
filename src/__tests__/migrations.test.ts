@@ -140,6 +140,7 @@ describe('migration privileges', () => {
       '20261212150100_create_academy_courses.sql',
       '20261213150000_open_live_class_scheduling_and_audit.sql',
       '20261213150100_create_live_class_schedule.sql',
+      '20261213150200_start_live_classes.sql',
     ]);
   });
 
@@ -411,6 +412,7 @@ describe('migration privileges', () => {
     '20261212140000_create_activity_signals.sql',
     '20261212150100_create_academy_courses.sql',
     '20261213150100_create_live_class_schedule.sql',
+    '20261213150200_start_live_classes.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -1010,6 +1012,7 @@ describe('the recorded courses migrations (2026-12-12)', () => {
 describe('the live class schedule migrations (2026-12-13)', () => {
   const ACCESS = '20261213150000_open_live_class_scheduling_and_audit.sql';
   const SCHEDULE = '20261213150100_create_live_class_schedule.sql';
+  const START = '20261213150200_start_live_classes.sql';
   const TABLES = ['live_class_hosts', 'live_class_reservations'];
   const HELPERS = [
     'live_schedule_may(uuid)',
@@ -1046,21 +1049,23 @@ describe('the live class schedule migrations (2026-12-13)', () => {
   const code = (name: string): string =>
     migration(name).split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n');
 
-  function bodyOf(signature: string): string {
-    const sql: string = code(SCHEDULE);
-    const start: number = sql.indexOf(`create function public.${signature.slice(0, signature.indexOf('('))}(`);
+  function bodyOf(signature: string, name: string = SCHEDULE): string {
+    const sql: string = code(name);
+    const start: number = sql.indexOf(`function public.${signature.slice(0, signature.indexOf('('))}(`);
 
     expect(start).toBeGreaterThan(-1);
     return sql.slice(start, sql.indexOf('\n$$;', start));
   }
 
+  /** What the audit check of a migration allows. */
+  function actions(name: string): string[] {
+    const sql: string = migration(name);
+    const start: number = sql.indexOf('add constraint access_audit_log_action_known');
+
+    return [...sql.slice(start, sql.indexOf(';', start)).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+  }
+
   it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
-    const actions = (name: string): string[] => {
-      const sql: string = migration(name);
-
-      return [...sql.slice(sql.indexOf('add constraint')).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
-    };
-
     expect(privilegeLines(ACCESS)).toEqual([]);
     expect(actions(ACCESS)).toEqual([
       ...actions('20261212150000_reserve_academy_content_and_extend_audit.sql'),
@@ -1109,6 +1114,47 @@ describe('the live class schedule migrations (2026-12-13)', () => {
   it('never writes a Zoom e-mail to the audit log', () => {
     expect(bodyOf('live_schedule_audit(')).not.toMatch(/mail/i);
     expect(code(SCHEDULE).match(/insert into public\.access_audit_log/g)).toHaveLength(1);
+  });
+
+  it('lets a teacher start a class with one new column, function and audit action', () => {
+    expect(actions(START)).toEqual([...actions(ACCESS), 'live_class_start_requested']);
+    expect(privilegeLines(START)).toEqual([
+      `revoke all on function public.live_schedule_start(uuid, text) from ${EVERYONE};`,
+      'grant execute on function public.live_schedule_start(uuid, text) to service_role;',
+    ]);
+    expect(code(START)).toMatch(/alter table public\.live_classes\n {2}add column started_at timestamptz;\n/);
+    expect(code(START)).not.toMatch(/drop (table|column|function)|rename |alter column/i);
+  });
+
+  it('keeps the signature and every other line of the two functions the start changes', () => {
+    const added = (signature: string): string[] => {
+      const before: string[] = bodyOf(signature).split('\n');
+
+      return bodyOf(signature, START).split('\n').filter((line) => !before.includes(line));
+    };
+
+    expect(added('live_schedule_begin_edit(')).toEqual([
+      "  if v_class.started_at is not null or v_class.starts_at <= clock_timestamp() + interval '2 minutes' then",
+    ]);
+    expect(added('live_schedule_cancel(')).toEqual([
+      "  return jsonb_build_object('meetingNumber', v_class.meeting_number, 'started', v_class.started_at is not null);",
+    ]);
+  });
+
+  it('starts under the right and the lock, and records the request before answering', () => {
+    const body: string = bodyOf('live_schedule_start(', START);
+    const order: number[] = [
+      'live_schedule_require(p_actor)',
+      'live_schedule_lock()',
+      'live_schedule_find(',
+      'live_schedule_refuse_reserved(',
+      'set started_at',
+      'live_schedule_audit(',
+      'return jsonb_build_object',
+    ].map((step) => body.indexOf(step));
+
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });
 
