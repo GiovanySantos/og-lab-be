@@ -36,7 +36,6 @@ function classOf(fixture: FixtureClass): ScheduledClass {
     title: fixture.title,
     startsAt,
     endsAt: startsAt + fixture.durationMinutes * 60_000,
-    timeZone: 'America/Sao_Paulo',
     version: fixture.version,
     host: fixture.host,
     meetingNumber: fixture.meetingNumber,
@@ -139,6 +138,18 @@ describe("the live classes' schedule routes (academy v1)", () => {
     });
 
     expectSuccess(await read(), fixtures.liveScheduleTeacher);
+  });
+
+  it('GET leaves out a class that ended after the database read it', async () => {
+    const { body } = fixtures.liveScheduleDefault;
+    const ended = { ...classOf(body.liveClasses[0] as FixtureClass), startsAt: 0, endsAt: 1 };
+
+    use.list.mockResolvedValue({
+      kind: 'done',
+      value: { ...body, liveClasses: [ended, ...body.liveClasses.slice(1).map(classOf)] },
+    });
+
+    expectSuccess(await read(), { status: 200, body: { ...body, liveClasses: body.liveClasses.slice(1) } });
   });
 
   it('GET says that Zoom is not set up', async () => {

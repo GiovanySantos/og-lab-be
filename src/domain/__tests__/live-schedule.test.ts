@@ -301,6 +301,28 @@ describe('LiveScheduleService', () => {
       await expect(Promise.all(deferred)).resolves.toEqual([undefined]);
     });
 
+    it('names the class whose meeting Zoom may have created without answering', async () => {
+      const { service, meetings, log } = setup();
+
+      meetings.create.mockRejectedValue(new MeetingServiceError('84567890123 ana@example.com'));
+
+      await expect(service.create(STUDENT, DETAILS, TEACHER, deadline)).rejects.toThrow(MeetingServiceError);
+      expect(log.mock.calls).toEqual([
+        [`[live schedule] creation unanswered, a meeting may be left at Zoom, class ${PLANNED_CLASS.id}`],
+      ]);
+    });
+
+    it('frees the time when the limit of the teacher cannot be read', async () => {
+      const { service, store, meetings, limiters } = setup();
+      const failure = new Error('limiter down');
+
+      limiters.perHost.take.mockRejectedValue(failure);
+
+      await expect(service.create(STUDENT, DETAILS, TEACHER, deadline)).rejects.toBe(failure);
+      expect(store.abandon).toHaveBeenCalledWith(CREATION, expect.anything());
+      expect(meetings.create).not.toHaveBeenCalled();
+    });
+
     it('deletes a meeting unfit for a class and refuses', async () => {
       const { service, store, meetings } = setup();
 
@@ -428,18 +450,44 @@ describe('LiveScheduleService', () => {
       expect(store.abandon).toHaveBeenCalledTimes(1);
       expect(meetings.delete).not.toHaveBeenCalled();
     });
+
+    it('names the class Zoom changed and the database did not', async () => {
+      const { service, store, log } = setup();
+      const failure = new Error('down');
+
+      store.finish.mockRejectedValue(failure);
+      store.abandon.mockResolvedValue({ outcome: 'finished', liveClass: PLANNED_CLASS });
+
+      await expect(service.edit(STUDENT, PLANNED_CLASS.id, DETAILS, 1, deadline)).rejects.toBe(failure);
+      expect(log.mock.calls).toEqual([[`[live schedule] edited at Zoom alone, class ${PLANNED_CLASS.id}`]]);
+    });
+
+    it('answers the class when finish committed and only its answer was lost', async () => {
+      const { service, store, log } = setup();
+
+      store.finish.mockRejectedValue(new Error('answer lost'));
+      store.abandon.mockResolvedValue({ outcome: 'finished', liveClass: EDITED });
+
+      await expect(service.edit(STUDENT, PLANNED_CLASS.id, DETAILS, 1, deadline)).resolves.toEqual({
+        kind: 'done',
+        value: EDITED,
+      });
+      expect(log).not.toHaveBeenCalled();
+    });
   });
 
   describe('cancel', () => {
     it('takes the class out first and deletes the meeting after the answer', async () => {
-      const { service, store, meetings, clock } = setup();
+      const { service, store, ending, meetings, clock } = setup();
 
-      meetings.delete.mockImplementation((_meeting, own) => stalledUntil(own));
+      ending.delete.mockImplementation((_meeting, own) => stalledUntil(own));
 
       await expect(service.cancel(STUDENT, PLANNED_CLASS.id, deadline)).resolves.toEqual({ kind: 'done', value: null });
       expect(store.cancel).toHaveBeenCalledWith(STUDENT.id, PLANNED_CLASS.id, deadline);
-      expect(meetings.delete).toHaveBeenCalledWith(PLANNED_CLASS.meetingNumber, expect.anything());
-      expect(meetings.delete.mock.calls[0]?.[1].remainingMs()).toBe(CLEAN_UP_DEADLINE_MS);
+      expect(ending.delete).toHaveBeenCalledWith(PLANNED_CLASS.meetingNumber, expect.anything());
+      // Scheduling that fails never leaves a cancelled class's meeting running.
+      expect(meetings.delete).not.toHaveBeenCalled();
+      expect(ending.delete.mock.calls[0]?.[1].remainingMs()).toBe(CLEAN_UP_DEADLINE_MS);
       await clock.advance(CLEAN_UP_DEADLINE_MS);
       expect(clock.pendingTimers()).toBe(0);
     });
@@ -447,9 +495,9 @@ describe('LiveScheduleService', () => {
     it.each(['set-up', 'not-set-up'] as const)(
       'stands when the meeting cannot be deleted, logging only the class: Zoom %s',
       async (zoom) => {
-        const { service, meetings, deferred, log } = setup(zoom);
+        const { service, ending, deferred, log } = setup(zoom);
 
-        meetings.delete.mockRejectedValue(new MeetingServiceError('84567890123 ana@example.com'));
+        ending.delete.mockRejectedValue(new MeetingServiceError('84567890123 ana@example.com'));
 
         await expect(service.cancel(STUDENT, PLANNED_CLASS.id, deadline)).resolves.toEqual({
           kind: 'done',
@@ -461,7 +509,7 @@ describe('LiveScheduleService', () => {
     );
 
     it('touches no meeting when the database refuses', async () => {
-      const { service, store, meetings } = setup();
+      const { service, store, ending } = setup();
 
       store.cancel.mockRejectedValue(new ScheduleRefusedError('started'));
 
@@ -469,20 +517,20 @@ describe('LiveScheduleService', () => {
         kind: 'refused',
         refusal: 'started',
       });
-      expect(meetings.delete).not.toHaveBeenCalled();
+      expect(ending.delete).not.toHaveBeenCalled();
     });
 
     it('ends the meeting of a class already opened, then deletes it', async () => {
-      const { service, store, meetings, deferred } = setup();
+      const { service, store, ending, deferred } = setup();
       const calls: string[] = [];
 
       store.cancel.mockResolvedValue({ meetingNumber: PLANNED_CLASS.meetingNumber, started: true });
-      meetings.end.mockImplementation((meeting) => {
+      ending.end.mockImplementation((meeting) => {
         calls.push(`end ${meeting}`);
 
         return Promise.resolve({ kind: 'ended' });
       });
-      meetings.delete.mockImplementation((meeting) => {
+      ending.delete.mockImplementation((meeting) => {
         calls.push(`delete ${meeting}`);
 
         return Promise.resolve();
@@ -494,35 +542,35 @@ describe('LiveScheduleService', () => {
     });
 
     it('still deletes a meeting it could not end, logging only the class', async () => {
-      const { service, store, meetings, deferred, log } = setup();
+      const { service, store, ending, deferred, log } = setup();
 
       store.cancel.mockResolvedValue({ meetingNumber: PLANNED_CLASS.meetingNumber, started: true });
-      meetings.end.mockRejectedValue(new MeetingServiceError('84567890123 ana@example.com'));
+      ending.end.mockRejectedValue(new MeetingServiceError('84567890123 ana@example.com'));
 
       await service.cancel(STUDENT, PLANNED_CLASS.id, deadline);
       await Promise.all(deferred);
-      expect(meetings.delete).toHaveBeenCalledTimes(1);
+      expect(ending.delete).toHaveBeenCalledTimes(1);
       expect(log.mock.calls).toEqual([[`[live schedule] meeting not ended at Zoom, class ${PLANNED_CLASS.id}`]]);
     });
 
     it('says so too when the limit of the teacher at Zoom refused the end', async () => {
-      const { service, store, meetings, deferred, log } = setup();
+      const { service, store, ending, deferred, log } = setup();
 
       store.cancel.mockResolvedValue({ meetingNumber: PLANNED_CLASS.meetingNumber, started: true });
-      meetings.end.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 60 });
+      ending.end.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 60 });
 
       await service.cancel(STUDENT, PLANNED_CLASS.id, deadline);
       await Promise.all(deferred);
-      expect(meetings.delete).toHaveBeenCalledTimes(1);
+      expect(ending.delete).toHaveBeenCalledTimes(1);
       expect(log.mock.calls).toEqual([[`[live schedule] meeting not ended at Zoom, class ${PLANNED_CLASS.id}`]]);
     });
 
     it('ends no meeting that was never opened', async () => {
-      const { service, meetings, deferred } = setup();
+      const { service, ending, deferred } = setup();
 
       await service.cancel(STUDENT, PLANNED_CLASS.id, deadline);
       await Promise.all(deferred);
-      expect(meetings.end).not.toHaveBeenCalled();
+      expect(ending.end).not.toHaveBeenCalled();
     });
   });
 
@@ -666,7 +714,20 @@ describe('LiveScheduleService', () => {
       expect(store.finishEnd).not.toHaveBeenCalled();
     });
 
-    it('leaves the meeting alone when the class could not be ended here, with a time of its own to do it', async () => {
+    it('tries the class once more, since the first write may have committed without answering', async () => {
+      const { service, store, ending, deferred, log } = setup();
+
+      store.finishEnd.mockRejectedValueOnce(new Error('answer lost'));
+
+      await expect(service.end(STUDENT, id, deadline)).resolves.toEqual({ kind: 'done', value: null });
+      await Promise.all(deferred);
+      expect(store.finishEnd).toHaveBeenCalledTimes(2);
+      expect(ending.end).toHaveBeenCalledTimes(2);
+      expect(ending.delete).toHaveBeenCalledTimes(1);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it('leaves the meeting alone when the class could not be ended here, with a time of its own for each try', async () => {
       const { service, store, ending, clock, deferred, log } = setup();
 
       store.finishEnd.mockImplementation((_actor, _id, own) => stalledUntil(own));
@@ -675,6 +736,9 @@ describe('LiveScheduleService', () => {
 
       await settle();
       expect(store.finishEnd.mock.calls[0]?.[2].remainingMs()).toBe(SETTLE_DEADLINE_MS);
+      await clock.advance(SETTLE_DEADLINE_MS);
+      await settle();
+      expect(store.finishEnd.mock.calls[1]?.[2].remainingMs()).toBe(SETTLE_DEADLINE_MS);
       await clock.advance(SETTLE_DEADLINE_MS);
       await answered;
       await Promise.all(deferred);

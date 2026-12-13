@@ -56,7 +56,6 @@ describe('SupabaseLiveScheduleStore', () => {
     { liveClasses: [{ ...ROW, title: '' }], teachers: [] },
     { liveClasses: [{ ...ROW, startsAt: 'soon' }], teachers: [] },
     { liveClasses: [{ ...ROW, endsAt: ROW['startsAt'] ?? null }], teachers: [] },
-    { liveClasses: [{ ...ROW, timeZone: '' }], teachers: [] },
     { liveClasses: [{ ...ROW, version: '1' }], teachers: [] },
     { liveClasses: [{ ...ROW, version: 1.5 }], teachers: [] },
     { liveClasses: [{ ...ROW, version: 0 }], teachers: [] },

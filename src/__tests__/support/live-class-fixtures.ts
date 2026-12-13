@@ -56,7 +56,6 @@ export const PLANNED_CLASS: ScheduledClass = {
   title: 'Leitura de laudos',
   startsAt: Date.parse('2026-11-24T22:30:00Z'),
   endsAt: Date.parse('2026-11-24T23:30:00Z'),
-  timeZone: 'America/Sao_Paulo',
   version: 1,
   host: { id: '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14', name: 'Ana Souza' },
   meetingNumber: '84567890123',

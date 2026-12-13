@@ -142,6 +142,7 @@ describe('migration privileges', () => {
       '20261213150100_create_live_class_schedule.sql',
       '20261213150200_start_live_classes.sql',
       '20261213150300_end_live_classes.sql',
+      '20261213150400_free_zoom_emails_of_former_teachers.sql',
     ]);
   });
 
@@ -1193,6 +1194,18 @@ describe('the live class schedule migrations (2026-12-13)', () => {
 
     expect(body).toMatch(/\nbegin\n {2}perform public\.live_schedule_lock\(\);\n/);
     expect(body).toContain('and starts_at < clock_timestamp()\n    and ends_at > clock_timestamp()\n');
+  });
+
+  it('frees the Zoom e-mail of a former teacher in the two functions it replaces, and changes nothing else', () => {
+    const FREE = '20261213150400_free_zoom_emails_of_former_teachers.sql';
+
+    expect([...code(FREE).matchAll(/create or replace function public\.(\w+)/g)].map(([, name]) => name)).toEqual([
+      'live_schedule_check_zoom_email',
+      'live_schedule_finish',
+    ]);
+    // A function replaced keeps its privileges.
+    expect(privilegeLines(FREE)).toEqual([]);
+    expect(code(FREE)).not.toMatch(/alter table|create table|drop |rename /i);
   });
 });
 
