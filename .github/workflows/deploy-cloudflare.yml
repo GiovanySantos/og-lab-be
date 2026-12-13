@@ -166,6 +166,24 @@ jobs:
           PLAYBACK_COOKIE_KEY_PROD: ${{ secrets.PLAYBACK_COOKIE_KEY_PROD }}
           GOOGLE_DRIVE_KEY_BETA: ${{ secrets.GOOGLE_DRIVE_KEY_BETA }}
           PLAYBACK_COOKIE_KEY_BETA: ${{ secrets.PLAYBACK_COOKIE_KEY_BETA }}
+          # The live classes' Zoom settings (docs/infra.md, «Live class»).
+          # Optional, each uploaded only when it is set: an environment without
+          # all seven lists its classes and answers 503 for the join and the
+          # scheduling alone. Production's stay unset until the owner releases it.
+          ZOOM_SDK_CLIENT_ID_PROD: ${{ secrets.ZOOM_SDK_CLIENT_ID_PROD }}
+          ZOOM_SDK_CLIENT_SECRET_PROD: ${{ secrets.ZOOM_SDK_CLIENT_SECRET_PROD }}
+          ZOOM_S2S_ACCOUNT_ID_PROD: ${{ secrets.ZOOM_S2S_ACCOUNT_ID_PROD }}
+          ZOOM_S2S_CLIENT_ID_PROD: ${{ secrets.ZOOM_S2S_CLIENT_ID_PROD }}
+          ZOOM_S2S_CLIENT_SECRET_PROD: ${{ secrets.ZOOM_S2S_CLIENT_SECRET_PROD }}
+          ZOOM_REGISTRANT_ID_KEY_PROD: ${{ secrets.ZOOM_REGISTRANT_ID_KEY_PROD }}
+          ZOOM_REGISTRANT_EMAIL_DOMAIN_PROD: ${{ secrets.ZOOM_REGISTRANT_EMAIL_DOMAIN_PROD }}
+          ZOOM_SDK_CLIENT_ID_BETA: ${{ secrets.ZOOM_SDK_CLIENT_ID_BETA }}
+          ZOOM_SDK_CLIENT_SECRET_BETA: ${{ secrets.ZOOM_SDK_CLIENT_SECRET_BETA }}
+          ZOOM_S2S_ACCOUNT_ID_BETA: ${{ secrets.ZOOM_S2S_ACCOUNT_ID_BETA }}
+          ZOOM_S2S_CLIENT_ID_BETA: ${{ secrets.ZOOM_S2S_CLIENT_ID_BETA }}
+          ZOOM_S2S_CLIENT_SECRET_BETA: ${{ secrets.ZOOM_S2S_CLIENT_SECRET_BETA }}
+          ZOOM_REGISTRANT_ID_KEY_BETA: ${{ secrets.ZOOM_REGISTRANT_ID_KEY_BETA }}
+          ZOOM_REGISTRANT_EMAIL_DOMAIN_BETA: ${{ secrets.ZOOM_REGISTRANT_EMAIL_DOMAIN_BETA }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -191,7 +209,7 @@ jobs:
             CF_ANALYTICS_TOKEN: env.CF_ANALYTICS_TOKEN
           } else {} end)
             + (env | with_entries(select(
-                (.key | test("^(GOOGLE_DRIVE_KEY|PLAYBACK_COOKIE_KEY)_(PROD|BETA)$")) and .value != ""
+                (.key | test("^(GOOGLE_DRIVE_KEY|PLAYBACK_COOKIE_KEY|ZOOM_(SDK_CLIENT_ID|SDK_CLIENT_SECRET|S2S_ACCOUNT_ID|S2S_CLIENT_ID|S2S_CLIENT_SECRET|REGISTRANT_ID_KEY|REGISTRANT_EMAIL_DOMAIN))_(PROD|BETA)$")) and .value != ""
               )))' > "$secrets")
           npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
             | tee "$RUNNER_TEMP/deploy.log"

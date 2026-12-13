@@ -359,3 +359,18 @@ Decided by: owner (the video stays in Google Drive, read on every viewing, as a 
 - **A cover's body is read only after the admin is admitted**, unlike every other body: it is up to 600 kB.
 - **Mestre no longer creates content** in the Academia OG: `20261212150000` removes that access rule, since only admins manage the courses.
 
+## 2026-12-13: live classes scheduled in OG Lab, created in Zoom
+
+Decided by: owner (one paid Zoom account of OG Lab, each teacher a licensed user of it; admins and the role Mestre schedule, a Mestre only their own classes; the site creates the meeting), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migrations `20261213150000` and `20261213150100`.
+
+- **Reserve, call Zoom, then write.** The database and Zoom cannot commit together. A reservation of 2 minutes holds the teacher's time while Zoom is called, and either becomes the class or is dropped. After a failure, the meeting is deleted at Zoom only when the database answers that no class has its id and none will; when it does not answer, the meeting stays and the log names the class. A meeting nobody uses is a lesser harm than a class with no meeting.
+- **The database decides who and when.** Each `live_schedule_*` function checks the right, the teacher, the version, the start and the overlap again. The right is the page's own rule: the area's rule, which opens the Academia OG to members, never gives it. The window of the start (10 minutes to 180 days) is checked there and not in the route, because an edit that keeps the start is free of it.
+- **One lock for every schedule write** (`(1869048930, 2)`), instead of the one per teacher the spec first drew. A reservation also has to exclude another teacher taking the same Zoom e-mail, and one lock leaves no order to get wrong. It is never held during a call to Zoom, and OG Lab schedules a few classes a week. An exclusion constraint on the teacher and the period has the last word.
+- **A creation is never repeated.** Its outcome is unknown after a timeout, and repeating it could leave a second meeting. It waits 8 seconds. An edit and a deletion say the same thing twice without harm, so each is repeated once.
+- **A Zoom client and a circuit breaker of its own.** A run of failed creations never closes the members' join, nor the reverse.
+- **The created meeting passes the join's own check at once**, from one list of settings. A setting locked in the Zoom account is refused when scheduling and not at class time.
+- **The passcode is random and kept nowhere**: the join reads it from Zoom. No answer holds it, nor Zoom's `start_url`. Only the setting's name and Zoom's numeric code are ever logged.
+- **The teacher's limit counts 24 hours back** (40 creations and edits), where Zoom counts 100 by UTC day: the stricter of the two, and one counter less to explain.
+- **The Zoom settings belong to each environment**, replacing the shared set (security audit L-5).
+- **The members' list and join now ask the access rules** for `view` on `academia.aula-ao-vivo`, as the recorded courses do for their area. Before this the backend checked only the class's roles, and the app alone hid the page.
+

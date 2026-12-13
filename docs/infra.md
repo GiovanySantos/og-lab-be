@@ -19,6 +19,7 @@ operational settings stay outside the repository.
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
 | 2026-12-08 | Supabase Auth sends through **Resend** (`smtp.resend.com:465`, sender `nao-responda@oglab.app.br`, «OG Lab») in both projects, with Resend's open and click tracking off. Accounts are created by an admin **invite by e-mail**, and passwords are recovered by e-mail («Esqueci minha senha» and the admin's reset). The invite and recovery templates in `supabase/templates/` (pt-BR, pasted by hand in each project) link to the app's own page with `{{ .TokenHash }}`, **never `{{ .ConfirmationURL }}`**, valid 1 hour. Magic link, e-mail change and reauthentication stay unused and carry no link and no code; confirm signup is unused, sign-ups being off. See [email.md](email.md). On 2026-12-09 the backend sends them: `POST /admin/accounts` invites, the reset and `POST /session/password-recovery` send the recovery e-mail or, to an account that never set a password, a new invite, and `POST /session/email-link` turns a link into a session (migration `20261208150000`). |
 | 2026-12-09 | «Esqueci minha senha» carries a **Cloudflare Turnstile** token (security review L-2), so knowing a member's e-mail is not enough to spend that e-mail's recovery limit or the project's e-mail budget. One Turnstile widget, in managed mode, lists both hostnames (`oglab.app.br`, `beta.oglab.app.br`); its secret is the one Worker secret **`TURNSTILE_SECRET_KEY`**, shared by both environments, and its public site key goes to the frontend. `oglab-api` verifies each token with siteverify (3 s), checking `success`, the environment's own app host and the action `password-recovery`, and fails closed (503) when siteverify cannot answer. See «Turnstile» below and [decisions.md](decisions.md). |
+| 2026-12-13 | **Each environment has its own Zoom settings** (`ZOOM_*_PROD`, `ZOOM_*_BETA`), with its own two Zoom apps and registrant key, replacing the shared set of 2026-12-08: the app that schedules live classes may create and delete meetings in the whole Zoom account, and beta must never turn scheduling on in production. Production's stay unset until the owner releases it. See «Live class». |
 
 ## Architecture
 
@@ -36,6 +37,8 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
                                            ├─ GET /academy/lessons/{id}/video ─▶ Google Drive
                                            │  (www.googleapis.com, GOOGLE_DRIVE_KEY_*; beta only)
+                                           ├─ live classes: join and schedule ─▶ Zoom
+                                           │  (api.zoom.us, zoom.us/oauth, ZOOM_*_*; unset in prod)
                                            ├─ Durable Objects RateLimiterObject, JoinLimiterObject
                                            │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
@@ -96,7 +99,7 @@ their /56, the prefix an ISP commonly hands one customer).
 
 Outside development each environment reads its own suffixed set; the
 unsuffixed `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_ORIGIN`,
-`GOOGLE_DRIVE_KEY` and `PLAYBACK_COOKIE_KEY` are ignored. Both sets are validated at start like before: a missing or invalid
+`GOOGLE_DRIVE_KEY`, `PLAYBACK_COOKIE_KEY` and `ZOOM_*` are ignored. Both sets are validated at start like before: a missing or invalid
 one is logged by name alone and that environment's routes answer 503, while
 the other environment keeps working.
 
@@ -107,6 +110,7 @@ the other environment keeps working.
 | `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
 | `GOOGLE_DRIVE_KEY_PROD` / `GOOGLE_DRIVE_KEY_BETA` | not set (pilot) | The service account's JSON key | Optional, see «Lesson videos». Without it and the key below, only the routes that read a video answer 503. |
 | `PLAYBACK_COOKIE_KEY_PROD` / `PLAYBACK_COOKIE_KEY_BETA` | not set (pilot) | 64 or more lowercase hex characters | Optional. Signs the playback cookie; a different one in each environment. |
+| `ZOOM_SDK_CLIENT_ID_*`, `ZOOM_SDK_CLIENT_SECRET_*`, `ZOOM_S2S_ACCOUNT_ID_*`, `ZOOM_S2S_CLIENT_ID_*`, `ZOOM_S2S_CLIENT_SECRET_*`, `ZOOM_REGISTRANT_ID_KEY_*`, `ZOOM_REGISTRANT_EMAIL_DOMAIN_*` | not set until the owner releases it | beta's own Zoom apps, key and domain | Optional, see «Live class». Without all seven, only joining, scheduling and editing a live class answer 503. |
 
 ### Shared
 
@@ -115,7 +119,6 @@ the other environment keeps working.
 | `NODE_ENV` | Always `production` (set by the entry). | `production` in the process environment; `development` only locally. |
 | `TRUST_PROXY` | Always `1` (see above). | Required outside development. |
 | `PORT` | Not used. | `3000` when absent. |
-| `ZOOM_*` (7 variables) | Not uploaded while the live class is disabled: the join answers 503. | Optional; only the join needs them. |
 | `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | Worker secrets for «Dados» › «Saúde» (`/admin/data/health`, see [monitoring.md](monitoring.md)), shared by both environments: «Deploy Cloudflare» uploads them only when the GitHub secret `CF_ANALYTICS_TOKEN` is set, with `CLOUDFLARE_ACCOUNT_ID` as the account id. Missing or invalid, they are logged by name and only `/admin/data/health` answers 503. | The same, in `.env`; usually left empty locally. |
 | `TURNSTILE_SECRET_KEY` | A Worker secret, uploaded by «Deploy Cloudflare» from the GitHub `production` environment; one value for both environments (see «Turnstile»). Missing or invalid, it is logged by name and `POST /session/password-recovery` answers 503 while every other route works. | The same; locally, Cloudflare's test secret `1x0000000000000000000000000000000AA` (always passes) with the frontend's test site key. In development only siteverify's `success` is compared, since the test keys answer a hostname and an action of their own. |
 
@@ -147,14 +150,16 @@ only in its deploy job, which runs in the `production` environment.
 | `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
 | `GOOGLE_DRIVE_KEY_BETA`, `PLAYBACK_COOKIE_KEY_BETA` | Optional. The lessons' videos on beta (see «Lesson videos»). Unset, the deploy skips them. |
 | `GOOGLE_DRIVE_KEY_PROD`, `PLAYBACK_COOKIE_KEY_PROD` | Optional, and **not set during the pilot**: production needs the owner's word first. |
+| The seven `ZOOM_*_BETA` | Optional. The live classes on beta (see «Live class»). Unset, the deploy skips them. |
+| The seven `ZOOM_*_PROD` | Optional, and **not set until the owner releases the live classes in production**. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
-`CF_ANALYTICS_TOKEN` when the latter is set, and each `GOOGLE_DRIVE_KEY_*` and
-`PLAYBACK_COOKIE_KEY_*` that is set. Secrets left out are not deleted from the
-Worker: to turn the videos off, also delete them there (`wrangler secret
-delete`).
+`CF_ANALYTICS_TOKEN` when the latter is set, and each `GOOGLE_DRIVE_KEY_*`,
+`PLAYBACK_COOKIE_KEY_*` and `ZOOM_*_*` that is set. Secrets left out are not
+deleted from the Worker: to turn the videos or the live classes off, also
+delete them there (`wrangler secret delete`).
 
 ### Variables of the GitHub `production` environment
 
@@ -318,21 +323,33 @@ dashboard; their exact settings are kept outside the repository.
 
 ## Live class
 
-The live class is disabled in the product. On Workers its join answers 503,
-since the Zoom variables are not uploaded. Its per-account limiter already runs
+The live classes need an environment's seven `ZOOM_*` secrets. Without them
+its list and its schedule still open and a class may be cancelled, while the
+join, a new class and an edit answer 503. The join's per-account limiter runs
 in a Durable Object (`JoinLimiterObject`, memory only: its window is one
 minute and a join in flight lasts at most 15 s, and a lost release is freed at
-the deadline), but the join queue and the Zoom circuit breaker are per isolate,
-so their caps multiply with the isolates. Before enabling it on Workers,
-decide whether they move to a Durable Object too, and upload the Zoom secrets.
+the deadline), but the join queue and the two Zoom circuit breakers (the
+join's and the schedule's, apart so one never closes the other) are per
+isolate, so their caps multiply with the isolates. Before enabling the join
+for many members on Workers, decide whether they move to a Durable Object too.
 
-**Before enabling it (security audit L-5):** prod and beta must each get
-their own Zoom credentials (Server-to-Server OAuth and Meeting SDK apps) and
-their own `ZOOM_REGISTRANT_ID_KEY`. Sharing them would let a beta account
-register in, or be correlated with, prod meetings, and a leaked beta key would
-expose prod's pseudonyms. The `ZOOM_*` variables would then become per
-environment (suffixed `_PROD` and `_BETA`, like the Supabase set), a code
-change to make together with enabling the feature.
+**Each environment has its own set (security audit L-5, 2026-12-13):** its own
+Server-to-Server OAuth app, its own Meeting SDK app and its own
+`ZOOM_REGISTRANT_ID_KEY`, and no teacher's Zoom user is used in both. Sharing
+them would let a beta account register in, or be correlated with, prod
+meetings, and a leaked beta key would expose prod's pseudonyms.
+
+To turn the live classes on in an environment:
+
+1. In the paid Zoom account, create its two apps. The Server-to-Server one
+   needs, besides what the join uses, the scopes `meeting:write:meeting:admin`,
+   `meeting:update:meeting:admin` and `meeting:delete:meeting:admin`.
+2. Give each teacher a licensed user of that account. An admin names the
+   user's e-mail in the teacher's first class.
+3. Generate the registrant key with `openssl rand -hex 32` and choose a domain
+   OG Lab controls for the pseudonymous e-mails.
+4. Store the seven secrets in the GitHub `production` environment, suffixed
+   `_BETA` or `_PROD`. The next deploy uploads them.
 
 ## Node and Docker
 

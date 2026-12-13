@@ -58,9 +58,10 @@ name, are in [infra.md](infra.md).
 
 ## Live classes
 
-The academy's live classes are served by two routes, both behind a Supabase
-Auth access token (`Authorization: Bearer <token>`) and both answered with
-`Cache-Control: no-store`:
+Members use the academy's live classes through two routes, both behind a
+Supabase Auth access token (`Authorization: Bearer <token>`), both asking the
+access rules for `view` on the page `academia.aula-ao-vivo` on every request
+(403 without it) and both answered with `Cache-Control: no-store`:
 
 - `GET /academy/live-classes` lists the classes that have not ended and that
   the account may access, with a status derived from the clock (`scheduled`
@@ -85,6 +86,37 @@ team has set `app_metadata.display_name` on their Supabase user, read from the
 database on each request. Zoom takes it as the registrant's `first_name`, at
 most 64 characters (UTF-16 code units); before registering, a longer name gets
 the same 403 as a missing one.
+
+### The schedule
+
+`/academy/live-class-schedule` (academy v1, `live-class-schedule.*.json`)
+creates, edits and cancels the classes, and their meetings in OG Lab's Zoom
+account. It needs `create-content` on the page `academia.aula-ao-vivo`, given
+by that page's own rule: admins schedule for any teacher, anyone else only for
+themselves. Each `live_schedule_*` function (migration `20261213150100`)
+decides it again, and the server, never the body, says who the teacher is.
+
+- `GET` answers the classes that have not ended, who may be given one and
+  whether Zoom is set up (`zoomReady`).
+- `POST` and `PATCH …/{id}` reserve the time in the database
+  (`live_schedule_begin_creation`, `live_schedule_begin_edit`), call Zoom, and
+  then write the class (`live_schedule_finish`) or drop the reservation
+  (`live_schedule_abandon`). A reservation left behind expires in 2 minutes.
+  What follows the Zoom call has 5 seconds of its own and goes on when the
+  browser leaves. The meeting of a class that could not be written is deleted
+  only once the database says that the class does not exist.
+- `DELETE …/{id}` deletes the class, answers 204, and then deletes its meeting
+  at Zoom, best effort.
+
+The meeting is created with the settings the join demands and passes the
+join's own check at once; one an account setting spoiled is deleted and
+refused. Its passcode is random, kept nowhere and never answered: the join
+reads it from Zoom. A creation waits 8 seconds and is never repeated; an edit
+or a deletion waits 4 and is repeated once when its outcome is unknown. A
+failure at Zoom answers `live-class-schedule.zoom-unavailable.json` and one of
+the store `live-class-schedule.error.json`. Limits: 120 reads a minute and 20
+writes an hour per account, and 40 creations and edits in 24 hours per
+teacher, under Zoom's 100 a day.
 
 ## Sessions and the staff panel
 
@@ -408,13 +440,13 @@ answers 204 and the Worker writes the report to the Analytics Engine dataset
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
-`SUPABASE_SERVICE_ROLE_KEY_PROD`, `APP_ORIGIN_PROD`, `GOOGLE_DRIVE_KEY_PROD`
-and `PLAYBACK_COOKIE_KEY_PROD`, and the same with `_BETA`; the unsuffixed five
-below are read only when `NODE_ENV=development`,
+`SUPABASE_SERVICE_ROLE_KEY_PROD`, `APP_ORIGIN_PROD`, `GOOGLE_DRIVE_KEY_PROD`,
+`PLAYBACK_COOKIE_KEY_PROD` and the seven `ZOOM_*_PROD`, and the same with
+`_BETA`; the unsuffixed ones below are read only when `NODE_ENV=development`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
-`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`
-and the Zoom variables are shared. See
+`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID` and
+`CF_ANALYTICS_TOKEN` are shared. See
 [infra.md](infra.md) for the Worker, where `NODE_ENV` and `TRUST_PROXY` are
 fixed.
 
@@ -459,7 +491,8 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   managed, and only the routes that read a video answer 503.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
-  Server-to-Server OAuth app.
+  Server-to-Server OAuth app, which creates the meetings and registers the
+  students.
 - `ZOOM_REGISTRANT_ID_KEY`: the HMAC key that turns a Supabase user id into the
   pseudonymous registrant e-mail: 64 or more lowercase hexadecimal characters
   (at least 32 bytes of entropy), for example from `openssl rand -hex 32`; a
@@ -471,7 +504,8 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
 A missing or invalid variable is logged by name, never by value. The server
 still starts, `/health` stays 200, and the routes that need the variable
 answer 503: the list needs only the two Supabase variables, the join needs the
-nine live class variables, and the session and staff routes need the two
+nine live class variables, scheduling or editing a class needs them and
+`APP_ORIGIN`, and the session and staff routes need the two
 Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`;
 «Esqueci minha senha» also needs `TURNSTILE_SECRET_KEY`.
 
