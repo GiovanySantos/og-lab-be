@@ -13,8 +13,11 @@ import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '
 export const CLASS_LENGTHS: readonly number[] = [30, 45, 60, 90, 120, 150, 180];
 /** What follows a call to Zoom has this long of its own, whatever the request has left. */
 export const SETTLE_DEADLINE_MS = 5_000;
-/** Ending and deleting a meeting at Zoom, after the answer: a token and two attempts of 4 s of each. */
-export const CLEAN_UP_DEADLINE_MS = 20_000;
+/**
+ * Ending and deleting a meeting at Zoom, after the answer: a token and two attempts of 4 s of each,
+ * under the 30 s a Worker has then.
+ */
+export const CLEAN_UP_DEADLINE_MS = 25_000;
 
 export type ScheduledClass = {
   readonly id: string;
@@ -22,7 +25,6 @@ export type ScheduledClass = {
   /** Milliseconds since the Unix epoch. */
   readonly startsAt: number;
   readonly endsAt: number;
-  readonly timeZone: string;
   readonly version: number;
   /** `null` for a class with no teacher, which only admins manage. */
   readonly host: { readonly id: string; readonly name: string | null } | null;
@@ -334,19 +336,20 @@ export class LiveScheduleService {
         deadline,
       );
 
-      return this.keep(() => this.editMeeting(meetings, reservation, details, deadline));
+      return this.keep(() => this.editMeeting(meetings, reservation, details, expectedVersion, deadline));
     });
   }
 
   /**
    * The class goes first, so nobody can join it any more; its meeting goes
-   * after the answer, which does not depend on Zoom.
+   * after the answer, which does not depend on Zoom, and by the client that
+   * ends classes: its teacher may have opened it already.
    */
   public cancel(member: AccessContext, liveClassId: string, deadline: Deadline): Promise<ScheduleResult<null>> {
     return refusable(async () => {
       const cancelled: CancelledClass = await this.dependencies.store.cancel(member.id, liveClassId, deadline);
 
-      this.dependencies.defer(() => this.removeMeeting(this.dependencies.meetings, cancelled, liveClassId));
+      this.dependencies.defer(() => this.removeMeeting(this.dependencies.ending, cancelled, liveClassId));
 
       return done(null);
     });
@@ -412,7 +415,11 @@ export class LiveScheduleService {
         return end;
       }
 
-      await this.settle((own) => this.dependencies.store.finishEnd(actor, liveClassId, own));
+      const finish = (): Promise<void> =>
+        this.settle((own) => this.dependencies.store.finishEnd(actor, liveClassId, own));
+
+      // Once more: the first write may have committed without answering, and the clean-up must follow it.
+      await finish().catch(finish);
     } catch (error) {
       this.dependencies.log(`[live schedule] class not ended, class ${liveClassId}`);
       throw error;
@@ -431,9 +438,17 @@ export class LiveScheduleService {
     deadline: Deadline,
   ): Promise<ScheduleResult<ScheduledClass>> {
     const { liveClassId, zoomEmail } = reservation;
-    const creation: MeetingCreation = await this.atZoom(reservation, () =>
-      meetings.create({ ...details, liveClassId, zoomEmail }, deadline),
-    );
+    const creation: MeetingCreation = await this.atZoom(reservation, async () => {
+      try {
+        return await meetings.create({ ...details, liveClassId, zoomEmail }, deadline);
+      } catch (error) {
+        // The meeting's agenda holds the class's id, so one left there can be found.
+        this.dependencies.log(
+          `[live schedule] creation unanswered, a meeting may be left at Zoom, class ${liveClassId}`,
+        );
+        throw error;
+      }
+    });
 
     if (creation.kind !== 'created') {
       return creation;
@@ -465,6 +480,7 @@ export class LiveScheduleService {
     meetings: MeetingScheduler,
     reservation: EditReservation,
     details: ClassDetails,
+    expectedVersion: number,
     deadline: Deadline,
   ): Promise<ScheduleResult<ScheduledClass>> {
     const edit: MeetingEdit = await this.atZoom(reservation, () =>
@@ -478,7 +494,14 @@ export class LiveScheduleService {
     try {
       return done(await this.settle((own) => this.dependencies.store.finish(reservation.id, null, own)));
     } catch (error) {
-      await this.abandon(reservation);
+      const end: ReservationEnd | null = await this.abandon(reservation);
+
+      // The reservation kept every other edit out, so a later version is this one's, written without answering.
+      if (end?.outcome === 'finished' && end.liveClass.version > expectedVersion) {
+        return done(end.liveClass);
+      }
+
+      this.dependencies.log(`[live schedule] edited at Zoom alone, class ${reservation.liveClassId}`);
       throw error;
     }
   }
@@ -491,20 +514,16 @@ export class LiveScheduleService {
     reservation: Reservation,
     call: () => Promise<Outcome>,
   ): Promise<Outcome | HostLimited> {
-    const admission: Admission = await this.dependencies.limiters.perHost.take(
-      reservation.hostId ?? reservation.liveClassId,
-    );
-
-    if (!admission.admitted) {
-      await this.abandon(reservation);
-
-      return { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
-    }
-
-    let outcome: Outcome;
+    let outcome: Outcome | HostLimited;
 
     try {
-      outcome = await call();
+      const admission: Admission = await this.dependencies.limiters.perHost.take(
+        reservation.hostId ?? reservation.liveClassId,
+      );
+
+      outcome = admission.admitted
+        ? await call()
+        : { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
     } catch (error) {
       await this.abandon(reservation);
       throw error;

@@ -258,7 +258,6 @@ function scheduledClassOf(value: JsonValue | null): ScheduledClass {
     title: filled(object, 'title'),
     startsAt,
     endsAt,
-    timeZone: filled(object, 'timeZone'),
     version,
     host: host === null ? null : { id: matching(host, 'id', UUID), name: nameOf(host) },
     meetingNumber: matching(object, 'meetingNumber', MEETING_NUMBER),

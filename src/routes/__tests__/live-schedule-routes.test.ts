@@ -142,12 +142,11 @@ describe("the live classes' schedule routes (academy v1)", () => {
 
   it('GET leaves out a class that ended after the database read it', async () => {
     const { body } = fixtures.liveScheduleDefault;
-    const ended = { ...classOf(body.liveClasses[0] as FixtureClass), startsAt: 0, endsAt: 1 };
+    const liveClasses = body.liveClasses
+      .map(classOf)
+      .map((liveClass, index) => (index === 0 ? { ...liveClass, startsAt: 0, endsAt: 1 } : liveClass));
 
-    use.list.mockResolvedValue({
-      kind: 'done',
-      value: { ...body, liveClasses: [ended, ...body.liveClasses.slice(1).map(classOf)] },
-    });
+    use.list.mockResolvedValue({ kind: 'done', value: { ...body, liveClasses } });
 
     expectSuccess(await read(), { status: 200, body: { ...body, liveClasses: body.liveClasses.slice(1) } });
   });

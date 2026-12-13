@@ -40,6 +40,8 @@ export type LiveScheduleRouteDependencies = {
 };
 
 const FOLDER = '/academy/live-class-schedule';
+/** The zone the schedule speaks in, whatever zone a class from before was stored in. */
+const TIME_ZONE = 'America/Sao_Paulo';
 
 /** Each refusal's answer in academy v1. */
 const REFUSED: Readonly<Record<ScheduleRefusal, { readonly status: number; readonly body: ErrorBody }>> = {
@@ -126,7 +128,7 @@ export function createLiveScheduleRouter(dependencies: LiveScheduleRouteDependen
         const result = await schedule.create(member, details, teacher, deadline);
 
         return () => {
-          answer(response, result, 201, (value) => ({ liveClass: classBody(value, member, clock) }));
+          answer(response, result, 201, (value) => ({ liveClass: classBody(value, member, clock.now()) }));
         };
       }),
     ),
@@ -157,7 +159,7 @@ export function createLiveScheduleRouter(dependencies: LiveScheduleRouteDependen
         const result = await schedule.edit(member, request.params.id, details, expectedVersion, deadline);
 
         return () => {
-          answer(response, result, 200, (value) => ({ liveClass: classBody(value, member, clock) }));
+          answer(response, result, 200, (value) => ({ liveClass: classBody(value, member, clock.now()) }));
         };
       }),
     ),
@@ -295,23 +297,28 @@ function answer<T>(
   }
 }
 
+/** A class may end between the database's read and this answer: it is left out, as the contract has no `ended`. */
 function scheduleBody(schedule: Schedule, member: AccessContext, clock: Clock): object {
+  const instant: number = clock.now();
+
   return {
-    liveClasses: schedule.liveClasses.map((liveClass) => classBody(liveClass, member, clock)),
+    liveClasses: schedule.liveClasses
+      .filter((liveClass) => liveClassStatus(liveClass, instant) !== 'ended')
+      .map((liveClass) => classBody(liveClass, member, instant)),
     teachers: schedule.teachers.map(({ id, name, zoomEmail }) => ({ id, name, zoomEmail })),
     zoomReady: schedule.zoomReady,
   };
 }
 
-function classBody(liveClass: ScheduledClass, member: AccessContext, clock: Clock): object {
+function classBody(liveClass: ScheduledClass, member: AccessContext, instant: number): object {
   const { host } = liveClass;
 
   return {
     id: liveClass.id,
     title: liveClass.title,
-    startsAt: formatInTimeZone(liveClass.startsAt, liveClass.timeZone),
+    startsAt: formatInTimeZone(liveClass.startsAt, TIME_ZONE),
     durationMinutes: minutesOf(liveClass),
-    status: liveClassStatus(liveClass, clock.now()),
+    status: liveClassStatus(liveClass, instant),
     version: liveClass.version,
     host: host === null ? null : { id: host.id, name: host.name },
     isMine: host?.id === member.id,
