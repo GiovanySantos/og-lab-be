@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /academy/live-class-schedule",
+  "endpoint": "POST /academy/live-class-schedule, POST /academy/live-class-schedule/{id}/start",
   "status": 409,
   "headers": {
     "Cache-Control": "no-store"

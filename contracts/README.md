@@ -75,8 +75,12 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   recorded courses' fixtures too. It adds the `live-class-schedule.*`
   fixtures, the action `create-content` of the page `academia.aula-ao-vivo`
   with Mestre's rule, and the `view` the live classes' list and join ask for.
-  Every file of the three folders matches `192700c` byte for byte (`cmp`),
-  and this replaces what the entries above say of them.
+  `academy/v1/` was copied once more from `02cf253` ("The contract of a
+  teacher's start, with its mock", 2026-12-13), which adds
+  `live-class-schedule.start.json` and `live-class-schedule.not-startable.json`
+  and names the start in five refusals. Every file of `access/v1/` and
+  `live/v1/` matches `192700c`, and every file of `academy/v1/` `02cf253`,
+  byte for byte (`cmp`), and this replaces what the entries above say of them.
 
 - `data/v1/` (the «Dados» routes) and `telemetry/v1/` (the browser error
   reports): written here and in og-lab-fe in paired pull requests
