@@ -72,8 +72,10 @@ select pg_temp.class('sem-funcao', pg_temp.member(), -10, 50, '81234567807');
 select pg_temp.class('inativa', pg_temp.gone(), -10, 50, '81234567808');
 select pg_temp.class('sem-professor', null, -10, 50, '81234567809');
 
+-- Only this file's accounts: a used local database has rows of its own.
 create function pg_temp.requests() returns integer language sql stable as $$
-  select count(*)::integer from public.access_audit_log where action = 'live_class_start_requested';
+  select count(*)::integer from public.access_audit_log
+  where action = 'live_class_start_requested' and actor_id::text like 'd0000000-%';
 $$;
 
 -- Who may not, and when not: nothing is marked and nothing is recorded.

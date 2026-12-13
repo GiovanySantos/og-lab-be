@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(33);
+select plan(32);
 
 -- Only this file's accounts and classes.
 delete from auth.users;
@@ -62,8 +62,10 @@ select pg_temp.class('sem-funcao', pg_temp.member(), -10, 50, '81234567815');
 select pg_temp.class('inativa', pg_temp.gone(), -10, 50, '81234567816');
 select pg_temp.class('sem-professor', null, -10, 50, '81234567817');
 
+-- Only this file's accounts: a used local database has rows of its own.
 create function pg_temp.rows(p_action text) returns integer language sql stable as $$
-  select count(*)::integer from public.access_audit_log where action = p_action;
+  select count(*)::integer from public.access_audit_log
+  where action = p_action and actor_id::text like 'e0000000-%';
 $$;
 
 create function pg_temp.state() returns jsonb language sql stable as $$
@@ -145,8 +147,11 @@ select is(
    where action = 'live_class_ended' and live_class_id = 'agora'),
   jsonb_build_array(pg_temp.ana(), pg_temp.ana(), '2'), 'and one row says so'
 );
+-- The list goes by its transaction's start, and this file is one transaction.
+update public.live_classes set ends_at = now() where id = 'agora';
 select is(
-  public.live_schedule_list(pg_temp.ana()) -> 'liveClasses' @> '[{"id": "agora"}]', false, 'it leaves the schedule'
+  (select string_agg(item ->> 'id', ' ') from jsonb_array_elements(public.live_schedule_list(pg_temp.ana()) -> 'liveClasses') as item),
+  'cedo', 'it leaves the schedule'
 );
 select throws_ok(
   $$ select public.live_schedule_start(pg_temp.ana(), 'agora') $$, 'OGA02', null, 'nobody opens it again'

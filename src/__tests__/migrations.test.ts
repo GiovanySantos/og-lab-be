@@ -141,6 +141,7 @@ describe('migration privileges', () => {
       '20261213150000_open_live_class_scheduling_and_audit.sql',
       '20261213150100_create_live_class_schedule.sql',
       '20261213150200_start_live_classes.sql',
+      '20261213150300_end_live_classes.sql',
     ]);
   });
 
