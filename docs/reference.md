@@ -90,7 +90,7 @@ the same 403 as a missing one.
 ### The schedule
 
 `/academy/live-class-schedule` (academy v1, `live-class-schedule.*.json`)
-creates, edits and cancels the classes, and their meetings in OG Lab's Zoom
+creates, edits, cancels, starts and ends the classes, and their meetings in OG Lab's Zoom
 account. It needs `create-content` on the page `academia.aula-ao-vivo`, given
 by that page's own rule: admins schedule for any teacher, anyone else only for
 themselves. Each `live_schedule_*` function (migration `20261213150100`)
@@ -114,6 +114,14 @@ decides it again, and the server, never the body, says who the teacher is.
   settings and host must still be the class's, asks Zoom for the host's key
   (`zak`, 5 minutes) and signs the entrance with `role: 1`. The answer is
   never stored or logged.
+- `POST …/{id}/end` ends a running class: any for an admin, their own for a
+  teacher. `live_schedule_begin_end` (migration `20261213150300`) decides and
+  writes the audit entry, the meeting is ended at Zoom, and
+  `live_schedule_finish_end` then sets the class's end to now. The class stays
+  in the schedule until Zoom says that the meeting is over: 204, the meeting
+  gone (404, code 3001), or a 400 with the meeting read as `waiting`. After
+  the answer, best effort, the meeting is ended once more and deleted, in case
+  it was opened again between the two steps.
 
 The meeting is created with the settings the join demands and passes the
 join's own check at once; one an account setting spoiled is deleted and
@@ -122,8 +130,8 @@ it from Zoom, and no other answer holds it. A creation waits 8 seconds and is ne
 or a deletion waits 4 and is repeated once when its outcome is unknown. A
 failure at Zoom answers `live-class-schedule.zoom-unavailable.json` and one of
 the store `live-class-schedule.error.json`. Limits: 120 reads a minute, 20
-writes and 30 starts an hour per account, and 40 creations and edits in 24
-hours per teacher, under Zoom's 100 a day.
+writes, 30 starts and 30 ends an hour per account, and 40 creations and edits
+in 24 hours per teacher, under Zoom's 100 a day.
 
 ## Sessions and the staff panel
 

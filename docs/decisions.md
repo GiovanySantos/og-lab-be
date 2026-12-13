@@ -359,6 +359,17 @@ Decided by: owner (the video stays in Google Drive, read on every viewing, as a 
 - **A cover's body is read only after the admin is admitted**, unlike every other body: it is up to 600 kB.
 - **Mestre no longer creates content** in the Academia OG: `20261212150000` removes that access rule, since only admins manage the courses.
 
+## 2026-12-13: a running class is ended from the schedule
+
+Decided by: owner (a button in the site, so a class whose teacher dropped or lost the function does not run on), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Ending a running class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule») and the migration `20261213150300`.
+
+- **Zoom first, the database after**, the opposite of a cancellation: a class taken off the schedule with people still in its meeting could not be ended from the site any more. When Zoom fails the class stays and is ended again.
+- **Only an explicit answer is an end.** Zoom does not document what it answers for a meeting that is not running, so after a 400 the meeting is read: `waiting`, or gone, is an end. A read that fails proves nothing and is a failure, since the person would be told that a class with people in it is over.
+- **The request is audited before Zoom is asked, and the end after it**: a request with no end beside it is one that failed.
+- **The meeting is ended once more and deleted after the answer.** A key already given may open it again between the two steps. The class's record is its row, not the meeting.
+- **A fourth Zoom client and breaker, and a limit of its own** (30 ends an hour per account): neither scheduling nor starts that fail stop an end.
+- **Until the planned end only.** A class past it left the schedule, as for every other write: one that runs over with its teacher gone is ended in Zoom's portal.
+
 ## 2026-12-13: the teacher gives the class inside OG Lab
 
 Decided by: owner (the teacher starts and gives the class in the site, with no Zoom app or sign-in, knowing that the browser receives a temporary key), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Starting the class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migration `20261213150200`.

@@ -250,8 +250,8 @@ requisição vai para o stack local. Veja [docs/infra.md](docs/infra.md).
 
 As variáveis do Zoom são opcionais para o resto: só entrar numa aula ao vivo
 (`POST /academy/live-classes/{id}/join`), agendar e editar uma aula
-(`POST` e `PATCH /academy/live-class-schedule`) e iniciá-la
-(`POST /academy/live-class-schedule/{id}/start`) precisam delas. Sem elas, o
+(`POST` e `PATCH /academy/live-class-schedule`), iniciá-la e encerrá-la
+(`POST /academy/live-class-schedule/{id}/start` e `/end`) precisam delas. Sem elas, o
 servidor avisa no início, uma linha por variável,
 `[config] ZOOM_… is missing or invalid; the routes that need it answer 503.`,
 e só essas rotas respondem 503. O login, a Gestão, a lista de aulas e a agenda

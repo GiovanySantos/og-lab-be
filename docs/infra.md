@@ -345,7 +345,7 @@ To turn the live classes on in an environment:
    needs, besides what the join uses, the scopes `meeting:write:meeting:admin`,
    `meeting:update:meeting:admin` and `meeting:delete:meeting:admin` to
    schedule, `user:read:token:admin` for a teacher's start and
-   `meeting:update:status:admin` to end the meeting of a cancelled class.
+   `meeting:update:status:admin` to end a running class, or the meeting of a cancelled one.
    `user:read:token:admin` reads the key that starts meetings as **any** user
    of the account, so this app's secret opens more than the schedule: keep the
    app of beta without it outside a validation, since both environments may
