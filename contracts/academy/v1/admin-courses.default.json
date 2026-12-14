@@ -1,0 +1,160 @@
+{
+  "endpoint": "GET /admin/courses",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "courses": [
+      {
+        "id": "0b6f5a52-5f0e-4a53-9d3c-2f1f6f7a1c01",
+        "title": "Fundamentos OG",
+        "description": "Da semente à colheita: a base para quem está começando a cultivar.",
+        "status": "published",
+        "coverVersion": "5f2d1c7e-9a4b-4c3d-8e2f-1a0b9c8d7e6f",
+        "lessons": [
+          {
+            "id": "1a000001-1111-4111-8111-000000000001",
+            "title": "Introdução",
+            "durationSeconds": 742,
+            "videoName": "01-introdução.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1001/view"
+          },
+          {
+            "id": "1a000002-1111-4111-8111-000000000002",
+            "title": "Conceitos básicos",
+            "durationSeconds": 1015,
+            "videoName": "02-conceitos-básicos.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1002/view"
+          },
+          {
+            "id": "1a000003-1111-4111-8111-000000000003",
+            "title": "Ferramentas essenciais",
+            "durationSeconds": 884,
+            "videoName": "03-ferramentas-essenciais.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1003/view"
+          },
+          {
+            "id": "1a000004-1111-4111-8111-000000000004",
+            "title": "Aplicação prática",
+            "durationSeconds": 1260,
+            "videoName": "04-aplicação-prática.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1004/view"
+          },
+          {
+            "id": "1a000005-1111-4111-8111-000000000005",
+            "title": "Análise de resultados",
+            "durationSeconds": 1002,
+            "videoName": "05-análise-de-resultados.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1005/view"
+          },
+          {
+            "id": "1a000006-1111-4111-8111-000000000006",
+            "title": "Otimização",
+            "durationSeconds": 930,
+            "videoName": "06-otimização.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1006/view"
+          },
+          {
+            "id": "1a000007-1111-4111-8111-000000000007",
+            "title": "Estudo de caso",
+            "durationSeconds": 1488,
+            "videoName": "07-estudo-de-caso.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1007/view"
+          },
+          {
+            "id": "1a000008-1111-4111-8111-000000000008",
+            "title": "Conclusão",
+            "durationSeconds": 410,
+            "videoName": "08-conclusão.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile1008/view"
+          }
+        ]
+      },
+      {
+        "id": "1c7a6b63-6a1f-4b64-8e4d-3a2a7a8b2d02",
+        "title": "História e cultura",
+        "description": "De onde veio a planta e como ela chegou até aqui.",
+        "status": "published",
+        "coverVersion": null,
+        "lessons": [
+          {
+            "id": "2a000001-1111-4111-8111-000000000001",
+            "title": "Origens",
+            "durationSeconds": 980,
+            "videoName": "01-origens.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile2001/view"
+          },
+          {
+            "id": "2a000002-1111-4111-8111-000000000002",
+            "title": "Rotas e povos",
+            "durationSeconds": 1120,
+            "videoName": "02-rotas-e-povos.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile2002/view"
+          },
+          {
+            "id": "2a000003-1111-4111-8111-000000000003",
+            "title": "A proibição",
+            "durationSeconds": 1344,
+            "videoName": "03-a-proibição.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile2003/view"
+          },
+          {
+            "id": "2a000004-1111-4111-8111-000000000004",
+            "title": "O movimento hoje",
+            "durationSeconds": 890,
+            "videoName": "04-o-movimento-hoje.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile2004/view"
+          }
+        ]
+      },
+      {
+        "id": "2d8b7c74-7b2a-4c75-9f5e-4b3b8b9c3e03",
+        "title": "Genética e pesquisa",
+        "description": "Linhagens, cruzamentos e como registrar o que você observa.",
+        "status": "published",
+        "coverVersion": null,
+        "lessons": [
+          {
+            "id": "3a000001-1111-4111-8111-000000000001",
+            "title": "O que é fenótipo",
+            "durationSeconds": 760,
+            "videoName": "01-o-que-é-fenótipo.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile3001/view"
+          },
+          {
+            "id": "3a000002-1111-4111-8111-000000000002",
+            "title": "Cruzamentos",
+            "durationSeconds": 1180,
+            "videoName": "02-cruzamentos.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile3002/view"
+          },
+          {
+            "id": "3a000003-1111-4111-8111-000000000003",
+            "title": "Como registrar",
+            "durationSeconds": 640,
+            "videoName": "03-como-registrar.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile3003/view"
+          }
+        ]
+      },
+      {
+        "id": "3e9c8d85-8c3b-4d86-a06f-5c4c9cad4f04",
+        "title": "Solo vivo",
+        "description": "",
+        "status": "draft",
+        "coverVersion": null,
+        "lessons": [
+          {
+            "id": "4a000001-1111-4111-8111-000000000001",
+            "title": "O que é solo vivo",
+            "durationSeconds": 820,
+            "videoName": "01-o-que-é-solo-vivo.mp4",
+            "videoUrl": "https://drive.google.com/file/d/1OgLabExampleFile4001/view"
+          }
+        ]
+      }
+    ],
+    "driveAccount": "videos@oglab-example.iam.gserviceaccount.com"
+  }
+}

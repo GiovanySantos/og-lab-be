@@ -1,0 +1,10 @@
+{
+  "endpoint": "any course or lesson route of /academy or /admin",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Course catalog is temporarily unavailable."
+  }
+}

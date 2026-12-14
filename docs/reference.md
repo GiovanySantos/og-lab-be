@@ -58,9 +58,10 @@ name, are in [infra.md](infra.md).
 
 ## Live classes
 
-The academy's live classes are served by two routes, both behind a Supabase
-Auth access token (`Authorization: Bearer <token>`) and both answered with
-`Cache-Control: no-store`:
+Members use the academy's live classes through two routes, both behind a
+Supabase Auth access token (`Authorization: Bearer <token>`), both asking the
+access rules for `view` on the page `academia.aula-ao-vivo` on every request
+(403 without it) and both answered with `Cache-Control: no-store`:
 
 - `GET /academy/live-classes` lists the classes that have not ended and that
   the account may access, with a status derived from the clock (`scheduled`
@@ -85,6 +86,54 @@ team has set `app_metadata.display_name` on their Supabase user, read from the
 database on each request. Zoom takes it as the registrant's `first_name`, at
 most 64 characters (UTF-16 code units); before registering, a longer name gets
 the same 403 as a missing one.
+
+### The schedule
+
+`/academy/live-class-schedule` (academy v1, `live-class-schedule.*.json`)
+creates, edits, cancels, starts and ends the classes, and their meetings in OG Lab's Zoom
+account. It needs `create-content` on the page `academia.aula-ao-vivo`, given
+by that page's own rule: admins schedule for any teacher, anyone else only for
+themselves. Each `live_schedule_*` function (migration `20261214160100`)
+decides it again, and the server, never the body, says who the teacher is.
+
+- `GET` answers the classes that have not ended, who may be given one and
+  whether Zoom is set up (`zoomReady`). Every start is in Brasília's time.
+- A Zoom e-mail belongs to one teacher, until they may no longer schedule and
+  have no class left (migration `20261214160400`).
+- `POST` and `PATCH …/{id}` reserve the time in the database
+  (`live_schedule_begin_creation`, `live_schedule_begin_edit`), call Zoom, and
+  then write the class (`live_schedule_finish`) or drop the reservation
+  (`live_schedule_abandon`). A reservation left behind expires in 2 minutes.
+  What follows the Zoom call has 5 seconds of its own and goes on when the
+  browser leaves. The meeting of a class that could not be written is deleted
+  only once the database says that the class does not exist.
+- `DELETE …/{id}` deletes the class, answers 204, and then deletes its meeting
+  at Zoom, best effort. The meeting of a class already opened is ended first.
+- `POST …/{id}/start` opens the class for its own teacher, from 15 minutes
+  before the start until the planned end. `live_schedule_start` (migration
+  `20261214160200`) marks `live_classes.started_at` and writes the audit entry
+  before Zoom is asked for anything. The server then reads the meeting, whose
+  settings and host must still be the class's, asks Zoom for the host's key
+  (`zak`, 5 minutes) and signs the entrance with `role: 1`. The answer is
+  never stored or logged.
+- `POST …/{id}/end` ends a running class: any for an admin, their own for a
+  teacher. `live_schedule_begin_end` (migration `20261214160300`) decides and
+  writes the audit entry, the meeting is ended at Zoom, and
+  `live_schedule_finish_end` then sets the class's end to now. The class stays
+  in the schedule until Zoom says that the meeting is over: 204, the meeting
+  gone (404, code 3001), or a 400 with the meeting read as `waiting`. After
+  the answer, best effort, the meeting is ended once more and deleted, in case
+  it was opened again between the two steps.
+
+The meeting is created with the settings the join demands and passes the
+join's own check at once; one an account setting spoiled is deleted and
+refused. Its passcode is random and kept nowhere: the join and the start read
+it from Zoom, and no other answer holds it. A creation waits 8 seconds and is never repeated; an edit
+or a deletion waits 4 and is repeated once when its outcome is unknown. A
+failure at Zoom answers `live-class-schedule.zoom-unavailable.json` and one of
+the store `live-class-schedule.error.json`. Limits: 120 reads a minute, 20
+writes, 30 starts and 30 ends an hour per account, and 40 creations and edits
+in 24 hours per teacher, under Zoom's 100 a day.
 
 ## Sessions and the staff panel
 
@@ -317,6 +366,61 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   service role's `select`; every write goes through a `diary_*` function or
   its triggers.
 
+## Recorded courses
+
+The Academia OG's recorded courses (`contracts/academy/v1/`, og-lab-fe
+`docs/specs/courses.md`, 2026-12-12): each course is an ordered list of
+lessons, each lesson one video in Google Drive. Every member route needs an
+active account in standing `ok` with no pending change (401, or the auth
+contract's 403), then `access_decide` for `view` on `academia`, asked inside
+its `academy_*` function on every call. A draft, deleted or unknown course or
+lesson answers the same 404, for admins too. Writes pass the origin guard (E2)
+and take 8 kB bodies.
+
+- `GET /academy/courses` (the published courses with the member's progress,
+  and the lesson to go on with), `GET /academy/courses/{id}` and its `/cover`
+  (the photo in Base64).
+- `POST /academy/lessons/{id}/playback` marks the lesson as opened, records
+  one content view of the day and sets the playback cookie
+  (`__Secure-oglab-playback`; `oglab-playback-dev`, without `Secure`, in
+  development): `HttpOnly`, `SameSite=Strict`, `Path=/academy/lessons`, four
+  hours, the account, the session and the expiry signed with
+  `PLAYBACK_COOKIE_KEY` over the environment.
+- `GET /academy/lessons/{id}/video` takes that cookie and nothing else. One
+  answer carries the whole range asked for, up to the end of the file: 206, or
+  200 with the whole file when no single range was asked, and 416 past the
+  end. `academy_video_access` checks the session, the account, the access and
+  the course again for every request; an answer already running goes on to its
+  end. The bytes stream from Drive with our own headers alone, and a reader who
+  leaves aborts the call to Google. On Workers the entry sends Drive's stream
+  untouched (`src/handed-bodies.ts`).
+- `PUT …/progress` (the position and up to 50 stretches played) and `PUT
+  …/completion`. The database clamps the stretches to the lesson's length,
+  merges them, refuses more than twice the time since the last report plus 30
+  seconds, and completes the lesson at 90 %, after which the stretches are
+  deleted.
+- Admins: `GET` and `POST /admin/courses`, `PATCH` and `DELETE
+  /admin/courses/{id}`, `GET …/cover`, `PUT …/status`, `POST …/lessons`, `PUT
+  …/lesson-order`, `PATCH` and `DELETE /admin/lessons/{id}` and `POST
+  /admin/lesson-videos/check`. The admin role is read from the database on
+  each request and again in each function. Bodies are 16 kB, or 600 kB where a
+  cover comes. Every write leaves one `access_audit_log` row.
+- A cover is a JPEG of at most 400 KB and 1600 px a side, rewritten with only
+  the segments that draw it (`src/domain/jpeg.ts`): no EXIF, GPS, thumbnail or
+  comment is ever stored.
+- A lesson's file is named by a pasted Drive link, of which only the file id is
+  kept. It must be shared with the service account, not open to anyone with
+  the link, and an MP4 whose own headers name H.264, in the Baseline, Main or
+  High profile, and AAC (`src/domain/mp4.ts`). The file id and the link are never logged and never
+  reach a member.
+- Limits per account: 120 reads and 60 writes per minute, for members and for
+  admins apart, and 240 requests for a video per minute and 2,400 per hour, counted
+  in each process or isolate ([decisions.md](decisions.md), 2026-12-12).
+- The tables are `academy_courses`, `academy_course_covers`, `academy_lessons`
+  and `academy_lesson_progress` (`20261214150100`), with row level security on
+  and no grant beyond the service role's `select`; every read and write of the
+  backend goes through an `academy_*` function.
+
 ## Discussões
 
 Discussões (`contracts/discussions/v1/`, og-lab-fe `docs/specs/discussions.md`,
@@ -387,7 +491,8 @@ steps. They need no Cloudflare setting. Active members and retention read
 `member_activity_days`, one row per account per day it opened the app (the
 date alone, written by `GET /access/me`); the views of content read
 `content_views`, one row per account, item and day, written when a diary is
-marked read and when an account joins a live class.
+marked read, when an account joins a live class and when it opens a recorded
+lesson.
 
 ### Browser errors (telemetry v1)
 
@@ -402,12 +507,13 @@ answers 204 and the Worker writes the report to the Analytics Engine dataset
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
-`SUPABASE_SERVICE_ROLE_KEY_PROD` and `APP_ORIGIN_PROD`, and the same with
-`_BETA`; the unsuffixed three below are read only when `NODE_ENV=development`,
+`SUPABASE_SERVICE_ROLE_KEY_PROD`, `APP_ORIGIN_PROD`, `GOOGLE_DRIVE_KEY_PROD`,
+`PLAYBACK_COOKIE_KEY_PROD` and the seven `ZOOM_*_PROD`, and the same with
+`_BETA`; the unsuffixed ones below are read only when `NODE_ENV=development`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
-`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`
-and the Zoom variables are shared. See
+`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID` and
+`CF_ANALYTICS_TOKEN` are shared. See
 [infra.md](infra.md) for the Worker, where `NODE_ENV` and `TRUST_PROXY` are
 fixed.
 
@@ -443,9 +549,17 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   the metrics datasets (32 lowercase hexadecimal characters) and a read-only
   API token with Account Analytics Read, for «Dados» › «Saúde». Without them
   only `/admin/data/health` answers 503; «Insights» reads the database.
+- `GOOGLE_DRIVE_KEY`: the JSON key of the Google service account the lessons'
+  files are shared with. Only its `client_email` and `private_key` are read;
+  its `token_uri` is ignored, and the token address is fixed in the code.
+- `PLAYBACK_COOKIE_KEY`: the key that signs the playback cookie, 64 or more
+  lowercase hexadecimal characters (`openssl rand -hex 32`), each environment
+  its own and used for nothing else. Without both the courses open and are
+  managed, and only the routes that read a video answer 503.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
-  Server-to-Server OAuth app.
+  Server-to-Server OAuth app, which creates the meetings and registers the
+  students.
 - `ZOOM_REGISTRANT_ID_KEY`: the HMAC key that turns a Supabase user id into the
   pseudonymous registrant e-mail: 64 or more lowercase hexadecimal characters
   (at least 32 bytes of entropy), for example from `openssl rand -hex 32`; a
@@ -457,7 +571,8 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
 A missing or invalid variable is logged by name, never by value. The server
 still starts, `/health` stays 200, and the routes that need the variable
 answer 503: the list needs only the two Supabase variables, the join needs the
-nine live class variables, and the session and staff routes need the two
+nine live class variables, scheduling or editing a class needs them and
+`APP_ORIGIN`, and the session and staff routes need the two
 Supabase variables, `APP_ORIGIN` and, outside development, `TRUST_PROXY`;
 «Esqueci minha senha» also needs `TURNSTILE_SECRET_KEY`.
 

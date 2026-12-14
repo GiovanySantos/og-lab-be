@@ -1,0 +1,23 @@
+{
+  "endpoint": "PATCH /academy/live-class-schedule/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "liveClass": {
+      "id": "7c000001-3333-4333-8333-000000000002",
+      "title": "História e cultura",
+      "startsAt": "2026-11-17T18:00:00-03:00",
+      "durationMinutes": 90,
+      "status": "scheduled",
+      "version": 3,
+      "host": {
+        "id": "3b9e7d21-5a4f-4e8c-b6d0-2c7f1e9a8b35",
+        "name": "Bruno Lima"
+      },
+      "isMine": true,
+      "meetingNumber": "82345678901"
+    }
+  }
+}

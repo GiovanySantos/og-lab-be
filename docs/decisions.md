@@ -460,3 +460,68 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 - **Two more routes.** `GET /admin/data/insights/activity` (active today, in 7 and 30 days, each day of the period, members at risk, views by kind) and `/retention` (each week of entry's share active in its weeks 0 to 8). The journey ends with «came back in the second week» (`returned-week-two`) and the academy adds `joinTiming`, when accounts first came into each class against its start. Groups of fewer than five accounts read `null` as before.
 - **The numbers start now.** Neither table is backfilled: active days, retention and members at risk count from the deploy on, and the second-week step reads 0 for accounts whose second week came before it.
 
+## 2026-12-12: the recorded courses of the Academia OG
+
+Decided by: owner (the video stays in Google Drive, read on every viewing, as a pilot; a lesson completes at 90 % watched or with «Concluir aula»; lessons in any order; only admins manage; a cover photo), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/courses.md`, `contracts/academy/v1/`, [reference.md](reference.md) («Recorded courses»), [infra.md](infra.md) («Lesson videos») and the migrations `20261214150000` and `20261214150100`.
+
+- **Google Drive is the fifth external service**, reached with plain `fetch` and `jose` (RS256), with no package. It sits behind the domain's `LessonVideoSource` port, so moving the files to R2 changes neither a screen nor the contract. The pilot sets its keys on beta only; production needs the owner's word again, and Cloudflare is asked first.
+- **The browser never sees Drive.** Only the file id is stored, and no member's answer holds it. The service account has the read-only scope and sees only the files shared with it; a file open to anyone with the link is refused. The token address is fixed in the code and the key's own `token_uri` is ignored.
+- **A playback cookie, because a `<video>` cannot send the access token.** It is signed with a key of its own over the environment, the account, the session and the expiry, goes only to `/academy/lessons`, and only the video route takes it. It only says whose request it is: the database checks the session, the account, the access and the course again on every request.
+- **The video is one continuous answer** (owner, 2026-12-13), from the first byte asked for to the last or to the end of the file. It replaces pieces of at most 2 MiB, never published. The request's deadline covers the headers; a reader who leaves aborts the call to Google. `openCall` (`src/clients/http.ts`) is `timedCall`'s twin for a body read as it arrives, with the same refusal of redirects. The price: the access is checked when an answer starts, so who loses it mid-lesson may finish the answer already running.
+- **On Workers the video does not pass through the app.** Read block by block, 2 MiB took about 5.5 ms of the free plan's 10 ms of CPU, and the app's answers there do not wait for a slow reader, so a whole video would pile up in memory. The app checks the request, opens the file and ends its answer empty; the entry puts Drive's own stream in it (`src/handed-bodies.ts`), and the engine carries it at the reader's pace. Tried in a local `workerd`: 52 MB arrived whole, a reader that paused held the source back, and one that left cut it. Node writes the bytes itself, in blocks of 256 KiB.
+- **The Google access token is kept in memory**, per environment and process or isolate, until a minute before it expires. It is the second credential-related state kept in memory, after the JWKS set: asking for another on each request would double the calls to Google. Only a token that arrived is kept, never a pending promise, which on Workers would tie one request to another.
+- **The requests for a video are counted in process memory on Workers too**, 240 per minute and 2,400 per hour per account, unlike every other limit. A lesson takes a few requests, but dragging the bar may take many in a burst, and each count in a Durable Object would be one more request of the free plan. More isolates multiply the cap, which is accepted: it only holds back a runaway player, and every request is authorized in the database.
+- **Covers are the first photo OG Lab stores.** The server rewrites the JPEG with only the segments that draw it, so no EXIF, GPS or thumbnail survives, and keeps it in the database beside its course.
+- **A request cut before its end is recorded** (`src/app.ts`), with 499 when no answer had started: a player that jumps ahead drops the answer it was reading, and those requests were missing from the metrics. On Node a video cut by Google midway is recorded as 502, since the 206 already sent would hide it, and a block that takes more than 15 seconds to arrive counts as cut. On Workers the record ends with the headers, so a cut midway does not show in «Dados»: the player asks again from where it stopped, and a Google that keeps failing shows in that request.
+- **A lesson's video must be H.264 in the Baseline, Main or High profile.** A camera's 10 bits or 4:2:2 carries the same name and shows no picture in a browser, so the check reads the profile too.
+- **A report of watching waits for an edit or a removal of its lesson** (`for share` in `academy_find_published_lesson`), so it never counts in a video that was replaced. The 30 seconds of tolerance over the time elapsed renew at each report: a member can only mislead their own progress with them.
+- **A cover's body is read only after the admin is admitted**, unlike every other body: it is up to 600 kB.
+- **Mestre no longer creates content** in the Academia OG: `20261214150000` removes that access rule, since only admins manage the courses.
+
+## 2026-12-13: what the review of the live classes changed
+
+Decided by: Tech Lead, after the two independent reads of the live classes' change. Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, [reference.md](reference.md) («The schedule») and the migration `20261214160400`.
+
+- **A Zoom e-mail is held only by who can still use it**: a teacher who may no longer schedule and has no class left loses it to the next one an admin names. Before, a paid Zoom user stayed tied for good to whoever had left.
+- **A cancelled class's meeting goes by the client that ends classes**, not by the one that schedules: its teacher may have opened it, and a run of failed creations must not leave people in a meeting the site no longer shows. The clean-up has 25 seconds instead of 20, its own worst case.
+- **A write that committed without answering is told apart, always.** A creation already was. An edit is now recognised by the class's version, and the last write of an end is tried once more, since repeating it changes nothing.
+- **What may be left at Zoom names its class in the log**: a creation that never answered, and an edit Zoom took and the database did not.
+- **The schedule answers in Brasília's time** whatever zone a class was stored in, so a class from before is shown and edited at the right hour, and one with a zone JavaScript does not know never takes the whole schedule down. A class that ends between the read and the answer is left out.
+- **Left as it is**: the second of two classes back to back may be opened while the first still runs. Zoom refuses it and the room says which class to end.
+
+## 2026-12-13: a running class is ended from the schedule
+
+Decided by: owner (a button in the site, so a class whose teacher dropped or lost the function does not run on), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Ending a running class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule») and the migration `20261214160300`.
+
+- **Zoom first, the database after**, the opposite of a cancellation: a class taken off the schedule with people still in its meeting could not be ended from the site any more. When Zoom fails the class stays and is ended again.
+- **Only an explicit answer is an end.** Zoom does not document what it answers for a meeting that is not running, so after a 400 the meeting is read: `waiting`, or gone, is an end. A read that fails proves nothing and is a failure, since the person would be told that a class with people in it is over.
+- **The request is audited before Zoom is asked, and the end after it**: a request with no end beside it is one that failed.
+- **The meeting is ended once more and deleted after the answer.** A key already given may open it again between the two steps. The class's record is its row, not the meeting.
+- **A fourth Zoom client and breaker, and a limit of its own** (30 ends an hour per account): neither scheduling nor starts that fail stop an end.
+- **Until the planned end only.** A class past it left the schedule, as for every other write: one that runs over with its teacher gone is ended in Zoom's portal.
+
+## 2026-12-13: the teacher gives the class inside OG Lab
+
+Decided by: owner (the teacher starts and gives the class in the site, with no Zoom app or sign-in, knowing that the browser receives a temporary key), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Starting the class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migration `20261214160200`.
+
+- **Only the class's own teacher gets the key**, an admin included: `live_schedule_start` answers anyone else's class as not found. Zoom's host key (ZAK) identifies a Zoom user and not a meeting, so whoever holds it starts any meeting of that user until it expires. It lives 5 minutes, is asked for by the `host_id` Zoom itself gives, and only once the meeting's `host_email` is the teacher's.
+- **The start is marked and audited before Zoom is asked for anything**, so no key leaves without a trace, and a class once opened is never edited under a running meeting. A start that then fails at Zoom keeps the mark: the teacher tries again or cancels.
+- **Two signers, not one with a role.** The members' signer cannot sign as the host, whatever it is passed; the host's is another class behind another port, given only to the schedule.
+- **A third Zoom client and breaker, and a limit of its own** (30 starts an hour per account). Scheduling that fails in series never keeps a teacher out of a class, and reloading the room never uses up the writes.
+- **Cancelling a class already opened ends its meeting before deleting it**, both best effort: deleting alone would leave the people inside. The clean-up after the answer has 20 seconds instead of 12.
+
+## 2026-12-13: live classes scheduled in OG Lab, created in Zoom
+
+Decided by: owner (one paid Zoom account of OG Lab, each teacher a licensed user of it; admins and the role Mestre schedule, a Mestre only their own classes; the site creates the meeting), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migrations `20261214160000` and `20261214160100`.
+
+- **Reserve, call Zoom, then write.** The database and Zoom cannot commit together. A reservation of 2 minutes holds the teacher's time while Zoom is called, and either becomes the class or is dropped. After a failure, the meeting is deleted at Zoom only when the database answers that no class has its id and none will; when it does not answer, the meeting stays and the log names the class. A meeting nobody uses is a lesser harm than a class with no meeting.
+- **The database decides who and when.** Each `live_schedule_*` function checks the right, the teacher, the version, the start and the overlap again. The right is the page's own rule: the area's rule, which opens the Academia OG to members, never gives it. The window of the start (10 minutes to 180 days) is checked there and not in the route, because an edit that keeps the start is free of it.
+- **One lock for every schedule write** (`(1869048930, 2)`), instead of the one per teacher the spec first drew. A reservation also has to exclude another teacher taking the same Zoom e-mail, and one lock leaves no order to get wrong. It is never held during a call to Zoom, and OG Lab schedules a few classes a week. An exclusion constraint on the teacher and the period has the last word.
+- **A creation is never repeated.** Its outcome is unknown after a timeout, and repeating it could leave a second meeting. It waits 8 seconds. An edit and a deletion say the same thing twice without harm, so each is repeated once.
+- **A Zoom client and a circuit breaker of its own.** A run of failed creations never closes the members' join, nor the reverse.
+- **The created meeting passes the join's own check at once**, from one list of settings. A setting locked in the Zoom account is refused when scheduling and not at class time.
+- **The passcode is random and kept nowhere**: the join reads it from Zoom. No answer holds it, nor Zoom's `start_url`. Only the setting's name and Zoom's numeric code are ever logged.
+- **The teacher's limit counts 24 hours back** (40 creations and edits), where Zoom counts 100 by UTC day: the stricter of the two, and one counter less to explain.
+- **The Zoom settings belong to each environment**, replacing the shared set (security audit L-5).
+- **The members' list and join now ask the access rules** for `view` on `academia.aula-ao-vivo`, as the recorded courses do for their area. Before this the backend checked only the class's roles, and the app alone hid the page.
+

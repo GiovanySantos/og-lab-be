@@ -6,7 +6,7 @@ import type { Deadline } from './time.js';
  * aggregates. Milestones only: what was seen, never a click or a route.
  */
 
-/** The kinds of content a view may be of: today a diary and a live class; the rest when their features come. */
+/** The kinds of content a view may be of: today a diary, a live class and a recorded lesson; the rest when their features come. */
 export const CONTENT_KINDS = ['diary', 'live_class', 'lesson', 'pdf', 'post'] as const;
 
 export type ContentKind = (typeof CONTENT_KINDS)[number];

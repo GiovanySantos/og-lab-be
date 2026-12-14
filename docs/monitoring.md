@@ -26,8 +26,14 @@ stays small.
 
 ## Structured request logs
 
-`src/routes/request-telemetry.ts` builds one record per finished request,
-and `src/app.ts` hands it to the entry's recorder:
+`src/routes/request-telemetry.ts` builds one record per request, once its
+answer ends or is cut, and `src/app.ts` hands it to the entry's recorder. A
+request whose client left before any answer is recorded with the status 499,
+which is never sent; one cut midway keeps the status it was answering, as a
+video the player jumped ahead in. On Node a video that failed midway is
+recorded as 502, though the browser got a 206. On Workers the entry sends the
+video after the app's answer ended, so its record tells how it started, never
+how it ended (2026-12-13):
 
 | Field | Example | Notes |
 |---|---|---|

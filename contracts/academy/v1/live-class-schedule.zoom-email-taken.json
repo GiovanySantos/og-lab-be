@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live-class-schedule",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The Zoom e-mail belongs to another teacher."
+  }
+}

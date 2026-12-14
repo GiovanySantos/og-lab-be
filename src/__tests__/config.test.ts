@@ -4,6 +4,7 @@ import {
   readAnalyticsConfiguration,
   readApplicationConfiguration,
   readSessionConfiguration,
+  readVideoConfiguration,
   SESSION_VARIABLES,
 } from '../config.js';
 
@@ -363,5 +364,75 @@ describe('readAnalyticsConfiguration', () => {
       expect.arrayContaining(['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN']),
     );
     expect(readApplicationConfiguration({ NODE_ENV: 'production' }).analytics).toBeNull();
+  });
+});
+
+describe('the Zoom settings of each environment', () => {
+  it('come from its own suffixed set alone, so beta never reaches the meetings of prod', () => {
+    const zoom = Object.entries(FULL).filter(([name]) => name.startsWith('ZOOM_'));
+    const configuration = readApplicationConfiguration({
+      NODE_ENV: 'production',
+      ...Object.fromEntries(zoom),
+      ...Object.fromEntries(zoom.map(([name, value]) => [`${name}_BETA`, value])),
+    });
+
+    expect(configuration.environments.map(({ id, live }) => [id, live.zoom?.sdkClientId ?? null])).toEqual([
+      ['prod', null],
+      ['beta', 'test-sdk-client-id'],
+    ]);
+    expect(configuration.invalid).toContain('ZOOM_SDK_CLIENT_ID_PROD');
+    expect(configuration.invalid).not.toContain('ZOOM_SDK_CLIENT_ID_BETA');
+  });
+});
+
+describe('readVideoConfiguration', () => {
+  const PEM = '-----BEGIN PRIVATE KEY-----\nAAAA\nBBBB\n-----END PRIVATE KEY-----\n';
+  const ACCOUNT = {
+    type: 'service_account',
+    client_email: 'aulas@oglab-dev.iam.gserviceaccount.com',
+    private_key: PEM,
+    token_uri: 'https://attacker.example.com/token',
+  };
+  const VALID = { GOOGLE_DRIVE_KEY: JSON.stringify(ACCOUNT), PLAYBACK_COOKIE_KEY: REGISTRANT_ID_KEY };
+  const SETTINGS = { clientEmail: ACCOUNT.client_email, privateKey: PEM, playbackKey: REGISTRANT_ID_KEY };
+
+  it('keeps only the address and the private key of the service account, never its token_uri', () => {
+    expect(readVideoConfiguration(VALID)).toEqual({ settings: SETTINGS, invalid: [] });
+  });
+
+  it.each([
+    ['', ['GOOGLE_DRIVE_KEY']],
+    ['not json', ['GOOGLE_DRIVE_KEY']],
+    ['[]', ['GOOGLE_DRIVE_KEY']],
+    [JSON.stringify({ ...ACCOUNT, client_email: undefined }), ['GOOGLE_DRIVE_KEY']],
+    [JSON.stringify({ ...ACCOUNT, client_email: 'someone@gmail.com' }), ['GOOGLE_DRIVE_KEY']],
+    [JSON.stringify({ ...ACCOUNT, private_key: undefined }), ['GOOGLE_DRIVE_KEY']],
+    [JSON.stringify({ ...ACCOUNT, private_key: 'AAAA' }), ['GOOGLE_DRIVE_KEY']],
+  ])('refuses the service account key %p', (key, invalid) => {
+    expect(readVideoConfiguration({ ...VALID, GOOGLE_DRIVE_KEY: key })).toEqual({ settings: null, invalid });
+  });
+
+  it.each(['', 'short', REGISTRANT_ID_KEY.toUpperCase()])('refuses the cookie key %p', (key) => {
+    expect(readVideoConfiguration({ ...VALID, PLAYBACK_COOKIE_KEY: key })).toEqual({
+      settings: null,
+      invalid: ['PLAYBACK_COOKIE_KEY'],
+    });
+  });
+
+  it('belongs to each environment: the pilot turns beta on alone', () => {
+    const configuration = readApplicationConfiguration({
+      GOOGLE_DRIVE_KEY_BETA: VALID.GOOGLE_DRIVE_KEY,
+      PLAYBACK_COOKIE_KEY_BETA: VALID.PLAYBACK_COOKIE_KEY,
+      // Ignored outside development.
+      ...VALID,
+    });
+
+    expect(configuration.environments.map(({ id, videos }) => [id, videos])).toEqual([
+      ['prod', null],
+      ['beta', SETTINGS],
+    ]);
+    expect(configuration.invalid).toEqual(expect.arrayContaining(['GOOGLE_DRIVE_KEY_PROD', 'PLAYBACK_COOKIE_KEY_PROD']));
+    expect(configuration.invalid).not.toContain('GOOGLE_DRIVE_KEY_BETA');
+    expect(readApplicationConfiguration({ NODE_ENV: 'development', ...VALID }).environments[0]?.videos).toEqual(SETTINGS);
   });
 });

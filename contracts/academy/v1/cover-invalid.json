@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/courses, PATCH /admin/courses/{id}",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The cover is not a JPEG that can be cleaned."
+  }
+}

@@ -138,13 +138,19 @@ export function routeTemplateOf(request: RoutedRequest, path: string): string {
   return folder === undefined ? 'unmatched' : `${folder}/*`;
 }
 
-/** The record of a finished request; `path` is read before any router rewrites the URL. */
+/**
+ * The record of a request that ended; `path` is read before any router
+ * rewrites the URL, and `status` differs from the answer's when there was none.
+ * An answer that began well and then failed, as a video cut by its source, is
+ * recorded as 502: the status already sent would hide it from «Dados».
+ */
 export function requestRecordOf(
   request: Request,
   response: Response,
   path: string,
   durationMs: number,
   requestId: string,
+  status: number = response.statusCode,
 ): RequestRecord {
   const failure: Failure | undefined = failures.get(response);
 
@@ -152,7 +158,7 @@ export function requestRecordOf(
     env: environmentOf(response),
     method: KNOWN_METHODS.has(request.method) ? request.method : 'OTHER',
     route: routeTemplateOf(request, path),
-    status: response.statusCode,
+    status: failure !== undefined && status < 400 ? 502 : status,
     duration_ms: durationMs,
     error: failure?.name ?? null,
     frames: failure?.frames ?? null,

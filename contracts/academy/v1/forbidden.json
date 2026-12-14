@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /academy/courses, /academy/lessons or /academy/live-class-schedule route, GET /academy/live-classes",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This request cannot use the academy."
+  }
+}

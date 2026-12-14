@@ -98,6 +98,55 @@ export const LIVE_CLASSES_UNAVAILABLE_BODY: ErrorBody = {
   error: 'Live class schedule is temporarily unavailable.',
 };
 
+export type LiveScheduleBodyName =
+  | 'busy'
+  | 'hostBusy'
+  | 'hostUnfit'
+  | 'hostUnknown'
+  | 'meetingMissing'
+  | 'notStartable'
+  | 'notStarted'
+  | 'stale'
+  | 'started'
+  | 'unavailable'
+  | 'zoomEmailInUse'
+  | 'zoomEmailTaken'
+  | 'zoomUnavailable';
+
+/**
+ * The fixed error bodies of the live classes' schedule in
+ * contracts/academy/v1 (`live-class-schedule.*.json`); its other answers are
+ * `COURSE_BODIES`'.
+ */
+export const LIVE_SCHEDULE_BODIES: Readonly<Record<LiveScheduleBodyName, ErrorBody>> = {
+  /** busy.json */
+  busy: { error: 'The live class is being changed by someone else.' },
+  /** host-busy.json */
+  hostBusy: { error: 'The teacher already has a live class at that time.' },
+  /** host-unfit.json */
+  hostUnfit: { error: "The teacher's Zoom user cannot hold this live class." },
+  /** host-unknown.json */
+  hostUnknown: { error: 'The e-mail is not a user of the Zoom account.' },
+  /** meeting-missing.json */
+  meetingMissing: { error: "The live class's meeting no longer exists at Zoom." },
+  /** not-startable.json */
+  notStartable: { error: 'The live class cannot start yet.' },
+  /** not-started.json */
+  notStarted: { error: 'The live class has not started yet.' },
+  /** stale.json */
+  stale: { error: 'The live class changed since it was read.' },
+  /** started.json */
+  started: { error: 'The live class has started or is about to start.' },
+  /** error.json */
+  unavailable: { error: 'The live class schedule is temporarily unavailable.' },
+  /** zoom-email-in-use.json */
+  zoomEmailInUse: { error: 'The Zoom e-mail cannot change while the teacher has a live class that has not ended.' },
+  /** zoom-email-taken.json */
+  zoomEmailTaken: { error: 'The Zoom e-mail belongs to another teacher.' },
+  /** zoom-unavailable.json */
+  zoomUnavailable: { error: 'Zoom is temporarily unavailable.' },
+};
+
 /** contracts/live/v1/join.forbidden.json */
 export const JOIN_FORBIDDEN_BODY: ErrorBody = {
   error: 'This account cannot join this live class.',
@@ -213,6 +262,58 @@ export const DIARY_BODIES: Readonly<Record<DiaryBodyName, ErrorBody>> = {
   stale: { error: 'The diary changed since it was read.' },
   /** unavailable.json */
   unavailable: { error: 'Diaries are temporarily unavailable.' },
+};
+
+export type CourseBodyName =
+  | 'courseEmpty'
+  | 'coverInvalid'
+  | 'forbidden'
+  | 'invalidInput'
+  | 'lastLesson'
+  | 'notFound'
+  | 'rateLimited'
+  | 'stale'
+  | 'unavailable'
+  | 'videoNotPlayable'
+  | 'videoNotReady'
+  | 'videoNotShared'
+  | 'videoPublic'
+  | 'videoUnavailable';
+
+/**
+ * The fixed error bodies of the recorded courses in contracts/academy/v1. A
+ * `/admin` route answers an account that is not an admin with admin v1's
+ * `forbidden`.
+ */
+export const COURSE_BODIES: Readonly<Record<CourseBodyName, ErrorBody>> = {
+  /** course-empty.json */
+  courseEmpty: { error: 'A published course needs at least one lesson.' },
+  /** cover-invalid.json */
+  coverInvalid: { error: 'The cover is not a JPEG that can be cleaned.' },
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the academy.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid academy request.' },
+  /** last-lesson.json */
+  lastLesson: { error: 'The last lesson of a published course cannot be deleted.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many academy requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The lessons changed since they were read.' },
+  /** courses.error.json */
+  unavailable: { error: 'Course catalog is temporarily unavailable.' },
+  /** video-not-playable.json */
+  videoNotPlayable: { error: 'The video file is not an MP4 with H.264 and AAC.' },
+  /** video-not-ready.json */
+  videoNotReady: { error: 'Drive has not processed the video file yet.' },
+  /** video-not-shared.json */
+  videoNotShared: { error: 'The video file is not shared with OG Lab.' },
+  /** video-public.json */
+  videoPublic: { error: 'The video file is open to anyone with the link.' },
+  /** video-unavailable.json */
+  videoUnavailable: { error: 'The video is temporarily unavailable.' },
 };
 
 export type DiscussionBodyName =

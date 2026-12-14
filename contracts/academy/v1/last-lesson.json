@@ -1,0 +1,10 @@
+{
+  "endpoint": "DELETE /admin/lessons/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The last lesson of a published course cannot be deleted."
+  }
+}

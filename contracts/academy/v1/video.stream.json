@@ -1,0 +1,11 @@
+{
+  "endpoint": "GET /academy/lessons/{id}/video",
+  "status": 206,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Content-Type": "video/mp4",
+    "Accept-Ranges": "bytes",
+    "Content-Range": "bytes 0-<size - 1>/<size>",
+    "Content-Length": "<size>"
+  }
+}

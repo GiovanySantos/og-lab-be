@@ -161,6 +161,15 @@ describe('GET /academy/live-classes', () => {
     expect(response.get('Cache-Control')).toBe('no-store');
   });
 
+  it('answers the academy\'s 403 when the access rules keep the account out of the page', async () => {
+    const list: ListLiveClasses = () => Promise.resolve({ kind: 'forbidden' });
+
+    expectErrorFixture(
+      await request(appWith({ listLiveClasses: list })).get('/academy/live-classes'),
+      fixtures.academyForbidden,
+    );
+  });
+
   it('answers the auth fixture when the token is refused', async () => {
     const response = await request(
       appWith({ listLiveClasses: () => Promise.resolve({ kind: 'unauthorized' }) }),

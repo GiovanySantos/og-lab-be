@@ -296,6 +296,76 @@ describe('ZoomApiClient retries', () => {
     expect(subject.apiCalls()).toHaveLength(1);
   });
 
+  it('gives a POST the time its caller asks for', async () => {
+    const subject = setup(() => 'stall');
+    const pending = subject.client.openSession(fixedDeadline()).post('/users/a/meetings', {}, 8_000);
+    const settled = jest.fn();
+    const outcome = expect(pending.finally(settled)).rejects.toBeInstanceOf(ZoomTimeoutError);
+
+    await subject.clock.advance(7_999);
+    expect(settled).not.toHaveBeenCalled();
+    await subject.clock.advance(1);
+    await outcome;
+  });
+
+  it('sends a PATCH with its body and a DELETE with none', async () => {
+    const subject = setup(() => ({ status: 204 }));
+    const session = subject.client.openSession(fixedDeadline());
+
+    await expect(session.patch('/meetings/1', { topic: 'Aula' })).resolves.toEqual({ status: 204, body: null });
+    await expect(session.delete('/meetings/1')).resolves.toEqual({ status: 204, body: null });
+
+    const [patch, remove] = subject.apiCalls();
+
+    expect(patch).toMatchObject({
+      url: `${API}/meetings/1`,
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer test-access-token', 'Content-Type': 'application/json' },
+      body: '{"topic":"Aula"}',
+    });
+    expect(remove).toMatchObject({ url: `${API}/meetings/1`, method: 'DELETE' });
+    expect(remove?.body).toBeUndefined();
+  });
+
+  it('sends a PUT with its body, once more when the outcome stays unknown', async () => {
+    const subject = setup(inTurn({ status: 502 }, { status: 204 }));
+
+    await expect(
+      subject.client.openSession(fixedDeadline()).put('/meetings/1/status', { action: 'end' }),
+    ).resolves.toEqual({ status: 204, body: null });
+    expect(subject.apiCalls()).toHaveLength(2);
+    expect(subject.apiCalls()[1]).toMatchObject({
+      url: `${API}/meetings/1/status`,
+      method: 'PUT',
+      body: '{"action":"end"}',
+    });
+  });
+
+  it.each<{ label: string; failure: FakeReply }>([
+    { label: 'a 5xx', failure: { status: 502 } },
+    { label: 'a network error', failure: 'network-error' },
+  ])('retries a PATCH and a DELETE once after $label', async ({ failure }) => {
+    const patched = setup(inTurn(failure, { status: 204 }));
+    const deleted = setup(inTurn(failure, { status: 204 }));
+
+    await expect(patched.client.openSession(fixedDeadline()).patch('/meetings/1', {})).resolves.toMatchObject({
+      status: 204,
+    });
+    await expect(deleted.client.openSession(fixedDeadline()).delete('/meetings/1')).resolves.toMatchObject({
+      status: 204,
+    });
+    expect(patched.apiCalls()).toHaveLength(2);
+    expect(deleted.apiCalls()).toHaveLength(2);
+  });
+
+  it('does not retry a PATCH Zoom refused for a limit', async () => {
+    const subject = setup(() => ({ status: 429, body: { code: 429 } }));
+
+    await expect(
+      subject.client.openSession(fixedDeadline()).patch('/meetings/1', {}),
+    ).rejects.toBeInstanceOf(ZoomResourceRateLimitError);
+    expect(subject.apiCalls()).toHaveLength(1);
+  });
 });
 
 describe('ZoomApiClient circuit breaker', () => {

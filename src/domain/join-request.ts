@@ -3,6 +3,7 @@ import {
   type JoinLiveClassDependencies,
   type JoinLiveClassResult,
 } from './join-live-class.js';
+import type { LiveClassAccess } from './live-classes.js';
 import { authenticate, type AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
 
@@ -32,14 +33,15 @@ export type JoinRequestOutcome =
 
 export type JoinRequestDependencies = JoinLiveClassDependencies & {
   readonly authentication: AuthenticationDependencies;
+  readonly access: LiveClassAccess;
   readonly limiter: AccountJoinLimiter;
   readonly queue: JoinQueue;
 };
 
 /**
  * Checks the token and the access context, then this account's limits, then
- * the global caps, and only then joins. Every place taken is freed before
- * the outcome returns.
+ * its right to the live classes' page, then the global caps, and only then
+ * joins. Every place taken is freed before the outcome returns.
  */
 export async function requestJoin(
   dependencies: JoinRequestDependencies,
@@ -64,6 +66,10 @@ export async function requestJoin(
   }
 
   try {
+    if (!(await dependencies.access.mayView(student.id, deadline))) {
+      return { kind: 'forbidden' };
+    }
+
     const leave: () => void = await dependencies.queue.enter(deadline);
 
     try {

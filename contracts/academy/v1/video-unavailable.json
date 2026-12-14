@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/lesson-videos/check, POST /admin/courses/{id}/lessons, PATCH /admin/lessons/{id}, POST /academy/lessons/{id}/playback, GET /academy/lessons/{id}/video",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The video is temporarily unavailable."
+  }
+}

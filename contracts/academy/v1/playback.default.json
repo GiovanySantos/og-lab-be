@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /academy/lessons/{id}/playback",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Set-Cookie": "__Secure-oglab-playback=<signed value>; Path=/academy/lessons; HttpOnly; Secure; SameSite=Strict; Max-Age=14400"
+  },
+  "body": {
+    "playback": {
+      "videoUrl": "/academy/lessons/1a000005-1111-4111-8111-000000000005/video"
+    }
+  }
+}

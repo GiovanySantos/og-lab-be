@@ -7,6 +7,7 @@ import {
   ZoomResourceRateLimitError,
   ZoomServerError,
   ZoomTimeoutError,
+  ZoomUncertainOutcomeError,
   type ZoomReply,
 } from '../repositories/zoom-api-port.js';
 import type { BreakerPermit, CircuitBreaker } from './circuit-breaker.js';
@@ -47,12 +48,16 @@ export type ZoomApiClientOptions = {
 };
 
 /**
- * Zoom calls for one join, which share one access token and one deadline.
+ * Zoom calls for one request, which share one access token and one deadline.
  * Its replies and failures are those of the repositories' Zoom port.
  */
 export interface ZoomSession {
   get(path: string): Promise<ZoomReply>;
-  post(path: string, body: JsonObject): Promise<ZoomReply>;
+  /** `timeoutMs` replaces the client's own for this call. */
+  post(path: string, body: JsonObject, timeoutMs?: number): Promise<ZoomReply>;
+  patch(path: string, body: JsonObject): Promise<ZoomReply>;
+  put(path: string, body: JsonObject): Promise<ZoomReply>;
+  delete(path: string): Promise<ZoomReply>;
 }
 
 /** Zoom's per-second and daily account limits (`…/api/rate-limits/`; confirm). */
@@ -60,9 +65,11 @@ const ACCOUNT_RATE_LIMIT_MESSAGE = /maximum (per-second|daily) rate limit/i;
 const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
 /**
- * Zoom's REST API over Server-to-Server OAuth and plain `fetch`. Only GETs
- * are retried, once, on a timeout or a 5xx; a POST never is. The injected
- * circuit breaker guards every call, the token request included.
+ * Zoom's REST API over Server-to-Server OAuth and plain `fetch`. A GET is
+ * retried once on a timeout or a 5xx, and a PATCH, a PUT or a DELETE, whose repeat
+ * changes nothing more, once on any outcome that stays unknown; a POST never
+ * is. The injected circuit breaker guards every call, the token request
+ * included.
  */
 export class ZoomApiClient {
   private readonly apiBaseUrl: string;
@@ -86,7 +93,20 @@ export class ZoomApiClient {
 
     return {
       get: async (path) => this.get(path, await token(), deadline),
-      post: async (path, body) => this.post(path, body, await token(), deadline),
+      post: async (path, body, timeoutMs) =>
+        this.attempt(
+          `${this.apiBaseUrl}${path}`,
+          withBody('POST', body, await token()),
+          deadline,
+          false,
+          timeoutMs,
+        ),
+      patch: async (path, body) =>
+        this.repeated(path, withBody('PATCH', body, await token()), deadline, isUnknownOutcome),
+      put: async (path, body) =>
+        this.repeated(path, withBody('PUT', body, await token()), deadline, isUnknownOutcome),
+      delete: async (path) =>
+        this.repeated(path, { method: 'DELETE', headers: headersOf(await token()) }, deadline, isUnknownOutcome),
     };
   }
 
@@ -119,22 +139,29 @@ export class ZoomApiClient {
     return token;
   }
 
-  private async get(path: string, token: string, deadline: Deadline): Promise<ZoomReply> {
-    const url = `${this.apiBaseUrl}${path}`;
-    const request: HttpRequest = {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-    };
+  private get(path: string, token: string, deadline: Deadline): Promise<ZoomReply> {
+    return this.repeated(
+      path,
+      { method: 'GET', headers: headersOf(token) },
+      deadline,
+      (error) => error instanceof ZoomTimeoutError || error instanceof ZoomServerError,
+    );
+  }
 
-    let firstFailure: ZoomTimeoutError | ZoomServerError;
+  /** Sends the request, and once more after a failure `isRetried` names, while time is left. */
+  private async repeated(
+    path: string,
+    request: HttpRequest,
+    deadline: Deadline,
+    isRetried: (error: Error) => boolean,
+  ): Promise<ZoomReply> {
+    const url = `${this.apiBaseUrl}${path}`;
+    let firstFailure: Error;
 
     try {
       return await this.attempt(url, request, deadline, false);
     } catch (error) {
-      if (
-        !(error instanceof ZoomTimeoutError || error instanceof ZoomServerError) ||
-        deadline.remainingMs() <= 0
-      ) {
+      if (!(error instanceof Error) || !isRetried(error) || deadline.remainingMs() <= 0) {
         throw error;
       }
 
@@ -149,33 +176,12 @@ export class ZoomApiClient {
     }
   }
 
-  private async post(
-    path: string,
-    body: JsonObject,
-    token: string,
-    deadline: Deadline,
-  ): Promise<ZoomReply> {
-    return this.attempt(
-      `${this.apiBaseUrl}${path}`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      },
-      deadline,
-      false,
-    );
-  }
-
   private async attempt(
     url: string,
     request: HttpRequest,
     deadline: Deadline,
     isRetry: boolean,
+    timeoutMs: number = this.callTimeoutMs,
   ): Promise<ZoomReply> {
     let permit: BreakerPermit;
 
@@ -194,7 +200,7 @@ export class ZoomApiClient {
         url,
         request,
         deadline,
-        this.callTimeoutMs,
+        timeoutMs,
       );
     } catch (error) {
       if (error instanceof CallTimeoutError) {
@@ -232,6 +238,22 @@ export class ZoomApiClient {
 
     return { status: result.status, body: result.body };
   }
+}
+
+function headersOf(token: string): Readonly<Record<string, string>> {
+  return { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+}
+
+function withBody(method: 'POST' | 'PATCH' | 'PUT', body: JsonObject, token: string): HttpRequest {
+  return {
+    method,
+    headers: { ...headersOf(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+}
+
+function isUnknownOutcome(error: Error): boolean {
+  return error instanceof ZoomUncertainOutcomeError;
 }
 
 /** A failed retry opens the breaker; a first failure only counts toward it. */

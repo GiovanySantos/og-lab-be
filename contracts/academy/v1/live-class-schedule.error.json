@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /academy/live-class-schedule route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The live class schedule is temporarily unavailable."
+  }
+}

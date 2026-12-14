@@ -7,7 +7,6 @@ import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
 import {
   ANALYTICS_VARIABLES,
   ENVIRONMENT_IDS,
-  LIVE_CLASS_VARIABLES,
   PER_ENVIRONMENT_VARIABLES,
 } from './config.js';
 
@@ -18,14 +17,13 @@ export const TURNSTILE_SECRET_VARIABLE = 'TURNSTILE_SECRET_KEY';
 export type DurableObjectId = object;
 
 /**
- * The variables the Worker reads: each environment's own set, the shared Zoom
- * set, the Turnstile secret and the «Dados» screen's Cloudflare settings.
+ * The variables the Worker reads: each environment's own set, the Turnstile
+ * secret and the «Dados» screen's Cloudflare settings.
  */
 export const WORKER_VARIABLES: readonly string[] = [
   ...ENVIRONMENT_IDS.flatMap((id) =>
     PER_ENVIRONMENT_VARIABLES.map((name) => `${name}_${id.toUpperCase()}`),
   ),
-  ...LIVE_CLASS_VARIABLES.filter((name) => name.startsWith('ZOOM_')),
   TURNSTILE_SECRET_VARIABLE,
   ...ANALYTICS_VARIABLES,
 ];

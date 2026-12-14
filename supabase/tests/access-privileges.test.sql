@@ -1,8 +1,8 @@
 -- Privileges of the auth layer's tables, sequence and functions (auth layer
 -- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
 -- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
--- feed changes' and since 2026-12-14 Discussões'. Read with the has_*_privilege
--- functions, which count grants to public, never from a catalogue's grantee
+-- feed changes' and the recorded courses' and since 2026-12-14 Discussões'.
+-- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
 begin;
@@ -51,7 +51,13 @@ insert into expected_tables values
   ('public.discussion_feed_heads'),
   ('public.discussion_feed_deletions'),
   ('public.member_activity_days'),
-  ('public.content_views');
+  ('public.content_views'),
+  ('public.academy_courses'),
+  ('public.academy_course_covers'),
+  ('public.academy_lessons'),
+  ('public.academy_lesson_progress'),
+  ('public.live_class_hosts'),
+  ('public.live_class_reservations');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -245,7 +251,61 @@ insert into expected_functions values
   ('public.content_view_record(uuid,text,text,smallint)', true, 'v'),
   ('public.access_my_access_today(uuid)', true, 'v'),
   ('public.insights_activity(integer)', true, 's'),
-  ('public.insights_retention(integer)', true, 's');
+  ('public.insights_retention(integer)', true, 's'),
+  ('public.academy_require_view(uuid)', false, 's'),
+  ('public.academy_find_published_lesson(uuid)', false, 'v'),
+  ('public.academy_course_summary_json(public.academy_courses,uuid)', false, 's'),
+  ('public.academy_continue_json(uuid)', false, 's'),
+  ('public.academy_cover_json(uuid)', false, 's'),
+  ('public.academy_stretches_seconds(nummultirange)', false, 'i'),
+  ('public.academy_lock_progress(uuid,uuid)', false, 'v'),
+  ('public.academy_admin_course_json(uuid)', false, 's'),
+  ('public.academy_lock_course(uuid)', false, 'v'),
+  ('public.academy_lock_course_of_lesson(uuid)', false, 'v'),
+  ('public.academy_write_cover(uuid,text)', false, 'v'),
+  ('public.academy_audit(uuid,text,jsonb)', false, 'v'),
+  ('public.academy_list_courses(uuid)', true, 's'),
+  ('public.academy_get_course(uuid,uuid)', true, 's'),
+  ('public.academy_get_cover(uuid,uuid)', true, 's'),
+  ('public.academy_open_lesson(uuid,uuid)', true, 'v'),
+  ('public.academy_video_access(uuid,uuid,uuid)', true, 's'),
+  ('public.academy_report_progress(uuid,uuid,numeric,jsonb)', true, 'v'),
+  ('public.academy_set_completion(uuid,uuid,boolean)', true, 'v'),
+  ('public.academy_admin_list_courses(uuid)', true, 's'),
+  ('public.academy_admin_get_cover(uuid,uuid)', true, 's'),
+  ('public.academy_admin_create_course(uuid,text,text,text)', true, 'v'),
+  ('public.academy_admin_update_course(uuid,uuid,text,text,boolean,text)', true, 'v'),
+  ('public.academy_admin_delete_course(uuid,uuid)', true, 'v'),
+  ('public.academy_admin_set_course_status(uuid,uuid,text)', true, 'v'),
+  ('public.academy_admin_add_lesson(uuid,uuid,text,text,text,integer)', true, 'v'),
+  ('public.academy_admin_update_lesson(uuid,uuid,text,text,text,integer)', true, 'v'),
+  ('public.academy_admin_delete_lesson(uuid,uuid)', true, 'v'),
+  ('public.academy_admin_reorder_lessons(uuid,uuid,uuid[])', true, 'v'),
+  ('public.live_schedule_may(uuid)', false, 's'),
+  ('public.live_schedule_require(uuid)', false, 's'),
+  ('public.live_schedule_lock()', false, 'v'),
+  ('public.live_schedule_account_name(uuid)', false, 's'),
+  ('public.live_schedule_zoom_email(uuid)', false, 's'),
+  ('public.live_schedule_class_json(public.live_classes)', false, 's'),
+  ('public.live_schedule_find(uuid,text)', false, 'v'),
+  ('public.live_schedule_refuse_reserved(text)', false, 's'),
+  ('public.live_schedule_check_title(text)', false, 'i'),
+  ('public.live_schedule_check_start(timestamptz)', false, 'v'),
+  ('public.live_schedule_is_length(integer)', false, 'i'),
+  ('public.live_schedule_minutes(timestamptz,timestamptz)', false, 'i'),
+  ('public.live_schedule_refuse_overlap(uuid,timestamptz,timestamptz,text)', false, 's'),
+  ('public.live_schedule_check_zoom_email(uuid,text)', false, 's'),
+  ('public.live_schedule_audit(uuid,text,public.live_classes)', false, 'v'),
+  ('public.live_schedule_teachers()', false, 's'),
+  ('public.live_schedule_list(uuid)', true, 's'),
+  ('public.live_schedule_begin_creation(uuid,text,timestamptz,integer,uuid,text)', true, 'v'),
+  ('public.live_schedule_begin_edit(uuid,text,text,timestamptz,integer,integer)', true, 'v'),
+  ('public.live_schedule_finish(uuid,text)', true, 'v'),
+  ('public.live_schedule_abandon(uuid,text)', true, 'v'),
+  ('public.live_schedule_cancel(uuid,text)', true, 'v'),
+  ('public.live_schedule_start(uuid,text)', true, 'v'),
+  ('public.live_schedule_begin_end(uuid,text)', true, 'v'),
+  ('public.live_schedule_finish_end(uuid,text)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

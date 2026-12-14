@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /admin/lesson-videos/check",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "video": {
+      "name": "aula-gravada.mp4",
+      "durationSeconds": 915
+    }
+  }
+}

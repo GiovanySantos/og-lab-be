@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /academy/courses, /academy/lessons or /academy/live-class-schedule route with an {id}, any /admin/courses or /admin/lessons route with an {id}",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Not found."
+  }
+}

@@ -157,6 +157,35 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     }
     return true;
   }
+  // A rule seeded only where the function still exists: the seeds have it.
+  const ruleOfRole =
+    /^insert into public\.access_(rules|rule_roles) \(target_id, action, [a-z_, ]+\)\s+select '([^']+)', '([^']+)', (?:null, null|id)\s+from public\.roles\s+where id = '([^']+)'$/.exec(statement);
+  if (ruleOfRole) {
+    const [, table, targetId = '', action = '', roleId = ''] = ruleOfRole;
+    const key = ruleKey(targetId, action);
+    if (table === 'rules') {
+      seeds.rules.set(key, { targetId, action, rule: { levelAndPlan: null, roleIds: [] } });
+      return true;
+    }
+    const rule = seeds.rules.get(key)?.rule;
+    rule?.roleIds.push(roleId);
+    return rule !== undefined;
+  }
+  const roleRemoval = /^delete from public\.access_rule_roles\s+where target_id = '([^']+)'\s+and action = '([^']+)'\s+and role_id = '([^']+)'$/.exec(statement);
+  if (roleRemoval) {
+    const [, targetId = '', action = '', roleId = ''] = roleRemoval;
+    const key = ruleKey(targetId, action);
+    const rule = seeds.rules.get(key)?.rule;
+    if (rule === undefined || !rule.roleIds.includes(roleId)) {
+      return false;
+    }
+    rule.roleIds = rule.roleIds.filter((id) => id !== roleId);
+    // access_rule_roles_drop_empty_rule removes a rule left allowing no one.
+    if (rule.levelAndPlan === null && rule.roleIds.length === 0) {
+      seeds.rules.delete(key);
+    }
+    return true;
+  }
   return false;
 }
 
@@ -201,6 +230,15 @@ describe('contracts/access/v1 against the migrations', () => {
     for (const seeded of seeds.rules.values()) {
       expect(rules.filter((rule) => rule.targetId === seeded.targetId && rule.action === seeded.action)).toEqual([seeded]);
     }
+  });
+
+  it('lets Mestre schedule live classes, as 20261214160000 sets, and nobody create courses', () => {
+    expect(catalog.pages.find((page) => page.id === 'academia.aula-ao-vivo')?.actions).toEqual(['view', 'create-content']);
+    expect(seeds.rules.get(ruleKey('academia.aula-ao-vivo', 'create-content'))?.rule).toEqual({
+      levelAndPlan: null,
+      roleIds: ['00000000-0000-4000-8000-000000000301'],
+    });
+    expect(seeds.rules.has(ruleKey('academia', 'create-content'))).toBe(false);
   });
 
   it('seeds no moderate rule for Diários, so only admins moderate', () => {

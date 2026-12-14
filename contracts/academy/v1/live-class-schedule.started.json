@@ -1,0 +1,10 @@
+{
+  "endpoint": "PATCH /academy/live-class-schedule/{id}, DELETE /academy/live-class-schedule/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The live class has started or is about to start."
+  }
+}

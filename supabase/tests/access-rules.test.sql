@@ -83,7 +83,6 @@ select is(
   '{"rules": [
     {"targetId": "inicio", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "academia", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
-    {"targetId": "academia", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000301"]}},
     {"targetId": "academia", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "discussoes", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
@@ -92,11 +91,12 @@ select is(
     {"targetId": "diarios", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "academia.aula-ao-vivo", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000301"]}},
     {"targetId": "discussoes.breeders", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes.breeders", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes.breeders", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, and open Diários (2026-12-11) and Discussões (2026-12-14) to every member'
+  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, leave no content rule on the Academia OG (2026-12-12) and let Mestre schedule live classes (2026-12-13)'
 );
 
 select is(

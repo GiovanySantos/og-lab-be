@@ -1,0 +1,10 @@
+{
+  "endpoint": "PATCH /academy/live-class-schedule/{id}, POST /academy/live-class-schedule/{id}/start",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The live class's meeting no longer exists at Zoom."
+  }
+}

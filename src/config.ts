@@ -1,12 +1,12 @@
 import { isIP } from 'node:net';
+import { asObject, readString, type JsonObject, type JsonValue } from './clients/json.js';
 
 /**
- * The live class feature's server-only variables. None of them reaches the
- * frontend or the room; `.env.example` names them with empty values.
+ * Zoom's variables: the app that signs a join, the app that creates meetings
+ * and registers students, and the pseudonyms. Each environment has its own
+ * set (2026-12-13), so beta never reaches production's meetings.
  */
-export const LIVE_CLASS_VARIABLES = [
-  'SUPABASE_URL',
-  'SUPABASE_SERVICE_ROLE_KEY',
+export const ZOOM_VARIABLES = [
   'ZOOM_SDK_CLIENT_ID',
   'ZOOM_SDK_CLIENT_SECRET',
   'ZOOM_S2S_ACCOUNT_ID',
@@ -15,6 +15,12 @@ export const LIVE_CLASS_VARIABLES = [
   'ZOOM_REGISTRANT_ID_KEY',
   'ZOOM_REGISTRANT_EMAIL_DOMAIN',
 ] as const;
+
+/**
+ * The live class feature's server-only variables. None of them reaches the
+ * frontend or the room; `.env.example` names them with empty values.
+ */
+export const LIVE_CLASS_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', ...ZOOM_VARIABLES] as const;
 
 /**
  * The session and staff routes' own variables (auth layer spec, «Config»),
@@ -32,6 +38,14 @@ export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY', 'TURNSTILE_SECRET
 export const ANALYTICS_VARIABLES = ['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN'] as const;
 
 /**
+ * The recorded lessons' videos (academy v1, 2026-12-12): the Google service
+ * account's JSON key and the key that signs the playback cookie. Without both
+ * the courses still open and are managed; only the routes that read a video
+ * answer 503.
+ */
+export const VIDEO_VARIABLES = ['GOOGLE_DRIVE_KEY', 'PLAYBACK_COOKIE_KEY'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -43,9 +57,15 @@ export const LOCAL_ENVIRONMENT = 'local' as const;
 /**
  * The variables each environment sets for itself, suffixed `_PROD` or
  * `_BETA` outside development (`SUPABASE_URL_PROD`, …). Every other
- * variable (`NODE_ENV`, `TRUST_PROXY`, the Zoom ones) is shared.
+ * variable (`NODE_ENV`, `TRUST_PROXY`, `TURNSTILE_SECRET_KEY`) is shared.
  */
-export const PER_ENVIRONMENT_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ORIGIN'] as const;
+export const PER_ENVIRONMENT_VARIABLES = [
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'APP_ORIGIN',
+  ...VIDEO_VARIABLES,
+  ...ZOOM_VARIABLES,
+] as const;
 
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 /** Every environment the app can serve: `prod`, `beta`, or `local` in development. */
@@ -64,6 +84,15 @@ export type AnalyticsSettings = {
   readonly accountId: string;
   /** `CF_ANALYTICS_TOKEN`: never logged. */
   readonly apiToken: string;
+};
+
+export type VideoSettings = {
+  /** The service account's address, which the admins share the files with. */
+  readonly clientEmail: string;
+  /** Its private key, PKCS #8 in PEM: never logged. */
+  readonly privateKey: string;
+  /** `PLAYBACK_COOKIE_KEY`: never logged. */
+  readonly playbackKey: string;
 };
 
 export type ZoomSettings = {
@@ -115,6 +144,10 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
  * so only lowercase is accepted and each key has a single spelling.
  */
 const REGISTRANT_ID_KEY = /^[0-9a-f]{64,}$/;
+/** `PLAYBACK_COOKIE_KEY` has the same form, and for the same reasons. */
+const PLAYBACK_KEY = REGISTRANT_ID_KEY;
+const SERVICE_ACCOUNT_EMAIL = /^[a-z0-9-]{1,63}@[a-z0-9.-]{1,200}\.gserviceaccount\.com$/;
+const PRIVATE_KEY = /^-----BEGIN PRIVATE KEY-----\n[\w+/=\n]+\n-----END PRIVATE KEY-----\n?$/;
 /**
  * Only Supabase's secret key (N13): a legacy `service_role` JWT is refused,
  * so the hosted legacy keys can be disabled.
@@ -157,6 +190,48 @@ export function readAnalyticsConfiguration(environment: NodeJS.ProcessEnv): {
   const apiToken = read('CF_ANALYTICS_TOKEN', (value) => API_TOKEN.test(value));
 
   return { settings: accountId === null || apiToken === null ? null : { accountId, apiToken }, invalid };
+}
+
+/** Reads the recorded lessons' video settings; never throws. */
+export function readVideoConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: VideoSettings | null;
+  readonly invalid: readonly string[];
+} {
+  const invalid: string[] = [];
+  const read = reader(environment, invalid);
+  const key = read('GOOGLE_DRIVE_KEY', (value) => parseServiceAccount(value) !== null);
+  const account = key === null ? null : parseServiceAccount(key);
+  const playbackKey = read('PLAYBACK_COOKIE_KEY', (value) => PLAYBACK_KEY.test(value));
+
+  return { settings: account === null || playbackKey === null ? null : { ...account, playbackKey }, invalid };
+}
+
+/**
+ * The two fields used of the JSON key Google gives. The rest is ignored, its
+ * `token_uri` above all: the address the key is sent to is fixed in the client.
+ */
+function parseServiceAccount(json: string): Pick<VideoSettings, 'clientEmail' | 'privateKey'> | null {
+  const key: JsonObject | null = parseObject(json);
+  const clientEmail: string | null = key === null ? null : readString(key, 'client_email');
+  const privateKey: string | null = key === null ? null : readString(key, 'private_key');
+
+  return clientEmail !== null &&
+    SERVICE_ACCOUNT_EMAIL.test(clientEmail) &&
+    privateKey !== null &&
+    PRIVATE_KEY.test(privateKey)
+    ? { clientEmail, privateKey }
+    : null;
+}
+
+/** `JSON.parse` under the type of what it can return. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+function parseObject(json: string): JsonObject | null {
+  try {
+    return asObject(parseJson(json));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -296,6 +371,8 @@ export type EnvironmentConfiguration = {
   readonly id: EnvironmentKey;
   readonly live: LiveConfiguration;
   readonly session: SessionConfiguration;
+  /** The recorded lessons' video settings, or `null` when one is missing or invalid. */
+  readonly videos: VideoSettings | null;
 };
 
 export type ApplicationConfiguration = {
@@ -324,12 +401,13 @@ export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): Ap
   if (development) {
     const live: LiveConfiguration = readLiveConfiguration(environment);
     const session: SessionConfiguration = readSessionConfiguration(environment);
+    const videos = readVideoConfiguration(environment);
 
     return {
       development,
-      environments: [{ id: LOCAL_ENVIRONMENT, live, session }],
+      environments: [{ id: LOCAL_ENVIRONMENT, live, session, videos: videos.settings }],
       analytics: analytics.settings,
-      invalid: [...live.invalid, ...session.invalid, ...analytics.invalid],
+      invalid: [...live.invalid, ...session.invalid, ...videos.invalid, ...analytics.invalid],
     };
   }
 
@@ -344,12 +422,13 @@ export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): Ap
 
     const live: LiveConfiguration = readLiveConfiguration(view);
     const session: SessionConfiguration = readSessionConfiguration(view);
+    const videos = readVideoConfiguration(view);
 
-    for (const name of [...live.invalid, ...session.invalid]) {
+    for (const name of [...live.invalid, ...session.invalid, ...videos.invalid]) {
       invalid.add(isPerEnvironment(name) ? `${name}${suffix}` : name);
     }
 
-    return { id, live, session };
+    return { id, live, session, videos: videos.settings };
   });
 
   for (const name of analytics.invalid) {

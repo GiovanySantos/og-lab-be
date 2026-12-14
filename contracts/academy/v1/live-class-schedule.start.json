@@ -1,0 +1,16 @@
+{
+  "endpoint": "POST /academy/live-class-schedule/{id}/start",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "start": {
+      "meetingNumber": "81234567890",
+      "passcode": "Rk7mQ2xT9b",
+      "signature": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBLZXkiOiJGaWN0aXRpb3VzQ2xpZW50SWQwMDAxIiwibW4iOiI4MTIzNDU2Nzg5MCIsInJvbGUiOjEsImlhdCI6MTc5NDUyMTA3MCwiZXhwIjoxNzk0NTIzMDIwLCJ0b2tlbkV4cCI6MTc5NDUyMzAyMCwidmlkZW9fd2VicnRjX21vZGUiOjF9.aW52YWxpZC1zaWduYXR1cmU",
+      "userName": "Ana Souza",
+      "zak": "fictitious-zak-4Tn8Vq1cLx6P"
+    }
+  }
+}

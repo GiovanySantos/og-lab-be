@@ -28,6 +28,11 @@ export interface LiveClassCatalog {
   listNotEndedAt(instant: number, deadline: Deadline): Promise<readonly LiveClass[]>;
 }
 
+/** Whether the access rules let an account use the live classes' page; its roles then pick the classes. */
+export interface LiveClassAccess {
+  mayView(userId: string, deadline: Deadline): Promise<boolean>;
+}
+
 /** A class is live from its scheduled start until its planned end. */
 export function liveClassStatus(
   liveClass: Pick<LiveClass, 'startsAt' | 'endsAt'>,
@@ -51,17 +56,19 @@ export type ListedLiveClass = {
 export type ListLiveClassesOutcome =
   | { readonly kind: 'listed'; readonly liveClasses: readonly ListedLiveClass[] }
   | { readonly kind: 'unauthorized' }
-  | { readonly kind: 'password-change-required' };
+  | { readonly kind: 'password-change-required' }
+  | { readonly kind: 'forbidden' };
 
 export type ListLiveClassesDependencies = {
   readonly authentication: AuthenticationDependencies;
+  readonly access: LiveClassAccess;
   readonly catalog: LiveClassCatalog;
   readonly clock: Clock;
 };
 
 /**
- * Lists the classes that have not ended and that this account may access,
- * with the status the clock gives. A restricted class it cannot access is
+ * Lists, for an account that may use the live classes' page, the classes that
+ * have not ended and that it may access, with the status the clock gives. A restricted class it cannot access is
  * absent, as if it did not exist (ACESSO-05).
  */
 export async function listLiveClasses(
@@ -77,6 +84,10 @@ export async function listLiveClasses(
 
   if (student.mustChangePassword) {
     return { kind: 'password-change-required' };
+  }
+
+  if (!(await dependencies.access.mayView(student.id, deadline))) {
+    return { kind: 'forbidden' };
   }
 
   const instant: number = dependencies.clock.now();

@@ -13,10 +13,13 @@ export class MeetingSettingError extends Error {
 }
 
 /** Zoom's scheduled, non-recurring meeting type. */
-const SCHEDULED_MEETING = 2;
+export const SCHEDULED_MEETING = 2;
 
-/** The settings every class meeting must have (Zoom account setup, step 6). */
-const REQUIRED_SETTINGS: ReadonlyArray<readonly [string, JsonValue]> = [
+/**
+ * The settings every class meeting must have (Zoom account setup, step 6).
+ * The scheduler creates meetings with this very list.
+ */
+export const REQUIRED_SETTINGS: ReadonlyArray<readonly [string, JsonValue]> = [
   ['approval_type', 1],
   ['waiting_room', true],
   ['meeting_authentication', false],
@@ -45,22 +48,30 @@ export class ZoomMeetingGate implements MeetingGate {
       throw new ZoomResponseError();
     }
 
-    const mismatch: string | null = firstMismatch(meeting);
-
-    if (mismatch !== null) {
-      console.warn(`[live] meeting setting mismatch: ${mismatch}`);
-      throw new MeetingSettingError();
-    }
-
-    const passcode: string | null = readString(meeting, 'password');
+    const passcode: string | null = passcodeOf(meeting);
 
     if (passcode === null) {
-      console.warn('[live] meeting setting mismatch: password');
       throw new MeetingSettingError();
     }
 
     return { passcode };
   }
+}
+
+/**
+ * The passcode of a meeting that has every required setting; otherwise
+ * `null`, with only the name of the first that differs logged.
+ */
+export function passcodeOf(meeting: JsonObject): string | null {
+  const passcode: string | null = readString(meeting, 'password');
+  const mismatch: string | null = firstMismatch(meeting) ?? (passcode === null ? 'password' : null);
+
+  if (mismatch !== null) {
+    console.warn(`[live] meeting setting mismatch: ${mismatch}`);
+    return null;
+  }
+
+  return passcode;
 }
 
 function firstMismatch(meeting: JsonObject): string | null {

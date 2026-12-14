@@ -139,6 +139,13 @@ describe('migration privileges', () => {
       '20261214120000_open_discussions_access_and_audit.sql',
       '20261214120100_create_discussions.sql',
       '20261214130000_create_report_queue.sql',
+      '20261214150000_reserve_academy_content_and_extend_audit.sql',
+      '20261214150100_create_academy_courses.sql',
+      '20261214160000_open_live_class_scheduling_and_audit.sql',
+      '20261214160100_create_live_class_schedule.sql',
+      '20261214160200_start_live_classes.sql',
+      '20261214160300_end_live_classes.sql',
+      '20261214160400_free_zoom_emails_of_former_teachers.sql',
     ]);
   });
 
@@ -410,6 +417,9 @@ describe('migration privileges', () => {
     '20261212140000_create_activity_signals.sql',
     '20261214120100_create_discussions.sql',
     '20261214130000_create_report_queue.sql',
+    '20261214150100_create_academy_courses.sql',
+    '20261214160100_create_live_class_schedule.sql',
+    '20261214160200_start_live_classes.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -876,6 +886,332 @@ describe('the activity signals migration (2026-12-12)', () => {
 
   it('leaves access_my_access as it was, for the Worker version before this one', () => {
     expect(migration(SIGNALS)).not.toMatch(/function public\.access_my_access\(/);
+  });
+});
+
+describe('the recorded courses migrations (2026-12-12)', () => {
+  const ACCESS = '20261214150000_reserve_academy_content_and_extend_audit.sql';
+  const COURSES = '20261214150100_create_academy_courses.sql';
+  const TABLES = ['academy_courses', 'academy_course_covers', 'academy_lessons', 'academy_lesson_progress'];
+  const HELPERS = [
+    'academy_require_view(uuid)',
+    'academy_find_published_lesson(uuid)',
+    'academy_course_summary_json(public.academy_courses, uuid)',
+    'academy_continue_json(uuid)',
+    'academy_cover_json(uuid)',
+    'academy_stretches_seconds(nummultirange)',
+    'academy_lock_progress(uuid, uuid)',
+    'academy_admin_course_json(uuid)',
+    'academy_lock_course(uuid)',
+    'academy_lock_course_of_lesson(uuid)',
+    'academy_write_cover(uuid, text)',
+    'academy_audit(uuid, text, jsonb)',
+  ];
+  const MEMBER = [
+    'academy_list_courses(uuid)',
+    'academy_get_course(uuid, uuid)',
+    'academy_get_cover(uuid, uuid)',
+    'academy_open_lesson(uuid, uuid)',
+    'academy_video_access(uuid, uuid, uuid)',
+    'academy_report_progress(uuid, uuid, numeric, jsonb)',
+    'academy_set_completion(uuid, uuid, boolean)',
+  ];
+  const ADMIN = [
+    'academy_admin_list_courses(uuid)',
+    'academy_admin_get_cover(uuid, uuid)',
+    'academy_admin_create_course(uuid, text, text, text)',
+    'academy_admin_update_course(uuid, uuid, text, text, boolean, text)',
+    'academy_admin_delete_course(uuid, uuid)',
+    'academy_admin_set_course_status(uuid, uuid, text)',
+    'academy_admin_add_lesson(uuid, uuid, text, text, text, integer)',
+    'academy_admin_update_lesson(uuid, uuid, text, text, text, integer)',
+    'academy_admin_delete_lesson(uuid, uuid)',
+    'academy_admin_reorder_lessons(uuid, uuid, uuid[])',
+  ];
+
+  /** The body of one function, from its name to its end. */
+  function bodyOf(signature: string): string {
+    const sql: string = migration(COURSES);
+    const start: number = sql.indexOf(`create function public.${signature.slice(0, signature.indexOf('('))}(`);
+
+    expect(start).toBeGreaterThan(-1);
+    return sql.slice(start, sql.indexOf('\n$$;', start));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const actions = (name: string): string[] => {
+      const sql: string = migration(name);
+      const start: number = sql.indexOf('add constraint');
+
+      return [...sql.slice(start, sql.indexOf(';', start)).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    };
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(ACCESS)).toEqual([
+      ...actions('20261214130000_create_report_queue.sql'),
+      'course_created',
+      'course_edited',
+      'course_deleted',
+      'course_published',
+      'course_unpublished',
+      'course_lesson_added',
+      'course_lesson_edited',
+      'course_lesson_deleted',
+      'course_lessons_reordered',
+    ]);
+  });
+
+  it('reads the tables to the service role alone and lets it execute only what the backend calls', () => {
+    expect(privilegeLines(COURSES)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...MEMBER, ...ADMIN].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...[...MEMBER, ...ADMIN].map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(migration(COURSES)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('only adds: it replaces, drops or renames nothing', () => {
+    const sql: string = migration(COURSES).split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n');
+
+    expect(sql).not.toMatch(/create or replace|drop (table|column|function|constraint)|rename |alter column/i);
+  });
+
+  it('decides the access to the Academia OG again in every member function, before anything else', () => {
+    for (const signature of MEMBER.filter((name) => !name.startsWith('academy_video_access'))) {
+      expect(bodyOf(signature)).toMatch(/\nbegin\n {2}perform public\.academy_require_view\(p_user\);\n/);
+    }
+  });
+
+  it('checks the session, the pending password and the access before a file\'s id is read', () => {
+    const body: string = bodyOf('academy_video_access(');
+    const order: number[] = ["'unauthorized'", "'password-change-required'", "'forbidden'", 'l.drive_file_id'].map((text) =>
+      body.indexOf(text),
+    );
+
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(-1);
+    expect(body).toContain("and c.status = 'published'");
+  });
+
+  it('re-checks the admin role in every management function, before anything else', () => {
+    for (const signature of ADMIN) {
+      expect(bodyOf(signature)).toMatch(/\nbegin\n {2}perform public\.access_require_admin\(p_actor\);\n/);
+    }
+  });
+
+  it('never writes a file\'s id to the audit log', () => {
+    for (const signature of ADMIN) {
+      expect(bodyOf(signature)).not.toMatch(/jsonb_build_object\([^;]*'(fileId|videoUrl)'/);
+    }
+  });
+
+  it('answers a file\'s id only to the video route and to the management', () => {
+    expect(migration(COURSES).match(/'fileId'/g)).toHaveLength(2);
+    expect(bodyOf('academy_video_access(')).toContain("'fileId', v_file");
+    expect(bodyOf('academy_admin_course_json(')).toContain("'fileId', l.drive_file_id");
+  });
+});
+
+describe('the live class schedule migrations (2026-12-13)', () => {
+  const ACCESS = '20261214160000_open_live_class_scheduling_and_audit.sql';
+  const SCHEDULE = '20261214160100_create_live_class_schedule.sql';
+  const START = '20261214160200_start_live_classes.sql';
+  const END = '20261214160300_end_live_classes.sql';
+  const TABLES = ['live_class_hosts', 'live_class_reservations'];
+  const HELPERS = [
+    'live_schedule_may(uuid)',
+    'live_schedule_require(uuid)',
+    'live_schedule_lock()',
+    'live_schedule_account_name(uuid)',
+    'live_schedule_zoom_email(uuid)',
+    'live_schedule_class_json(public.live_classes)',
+    'live_schedule_find(uuid, text)',
+    'live_schedule_refuse_reserved(text)',
+    'live_schedule_check_title(text)',
+    'live_schedule_check_start(timestamptz)',
+    'live_schedule_is_length(integer)',
+    'live_schedule_minutes(timestamptz, timestamptz)',
+    'live_schedule_refuse_overlap(uuid, timestamptz, timestamptz, text)',
+    'live_schedule_check_zoom_email(uuid, text)',
+    'live_schedule_audit(uuid, text, public.live_classes)',
+    'live_schedule_teachers()',
+  ];
+  /** The functions that decide who the actor is and what they may do. */
+  const DECIDING = [
+    'live_schedule_list(uuid)',
+    'live_schedule_begin_creation(uuid, text, timestamptz, integer, uuid, text)',
+    'live_schedule_begin_edit(uuid, text, text, timestamptz, integer, integer)',
+    'live_schedule_cancel(uuid, text)',
+  ];
+  const BACKEND = [
+    ...DECIDING.slice(0, 3),
+    'live_schedule_finish(uuid, text)',
+    'live_schedule_abandon(uuid, text)',
+    ...DECIDING.slice(3),
+  ];
+
+  const code = (name: string): string =>
+    migration(name).split('\n').filter((line) => !line.trimStart().startsWith('--')).join('\n');
+
+  function bodyOf(signature: string, name: string = SCHEDULE): string {
+    const sql: string = code(name);
+    const start: number = sql.indexOf(`function public.${signature.slice(0, signature.indexOf('('))}(`);
+
+    expect(start).toBeGreaterThan(-1);
+    return sql.slice(start, sql.indexOf('\n$$;', start));
+  }
+
+  /** What the audit check of a migration allows. */
+  function actions(name: string): string[] {
+    const sql: string = migration(name);
+    const start: number = sql.indexOf('add constraint access_audit_log_action_known');
+
+    return [...sql.slice(start, sql.indexOf(';', start)).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(ACCESS)).toEqual([
+      ...actions('20261214150000_reserve_academy_content_and_extend_audit.sql'),
+      'live_class_scheduled',
+      'live_class_edited',
+      'live_class_cancelled',
+    ]);
+  });
+
+  it('opens the tables to the service role for select alone, and only the functions the backend calls', () => {
+    expect(privilegeLines(SCHEDULE)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+
+    for (const table of TABLES) {
+      expect(migration(SCHEDULE)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('only adds: it replaces, drops or renames nothing, and the new column of old rows has a default', () => {
+    expect(code(SCHEDULE)).not.toMatch(/create or replace|drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code(SCHEDULE)).toContain('add column version integer not null default 1');
+    expect(code(SCHEDULE)).toMatch(/add column host_id uuid\n/);
+  });
+
+  it('decides the right again in every function that takes an actor, before any write', () => {
+    for (const signature of DECIDING) {
+      expect(bodyOf(signature)).toMatch(/\nbegin\n {2}perform public\.live_schedule_require\(p_actor\);\n/);
+    }
+  });
+
+  it('takes the schedule\'s lock before reading what a write depends on', () => {
+    for (const name of ['live_schedule_begin_edit(', 'live_schedule_cancel(']) {
+      const body: string = bodyOf(name);
+
+      expect(body.indexOf('live_schedule_lock()')).toBeLessThan(body.indexOf('live_schedule_find('));
+    }
+
+    for (const name of ['live_schedule_lock(', 'live_schedule_finish(', 'live_schedule_abandon(']) {
+      expect(bodyOf(name)).toMatch(/\nbegin\n {2}perform pg_advisory_xact_lock\(1869048930, 2\);\n/);
+    }
+  });
+
+  it('never writes a Zoom e-mail to the audit log', () => {
+    expect(bodyOf('live_schedule_audit(')).not.toMatch(/mail/i);
+    expect(code(SCHEDULE).match(/insert into public\.access_audit_log/g)).toHaveLength(1);
+  });
+
+  it('lets a teacher start a class with one new column, function and audit action', () => {
+    expect(actions(START)).toEqual([...actions(ACCESS), 'live_class_start_requested']);
+    expect(privilegeLines(START)).toEqual([
+      `revoke all on function public.live_schedule_start(uuid, text) from ${EVERYONE};`,
+      'grant execute on function public.live_schedule_start(uuid, text) to service_role;',
+    ]);
+    expect(code(START)).toMatch(/alter table public\.live_classes\n {2}add column started_at timestamptz;\n/);
+    expect(code(START)).not.toMatch(/drop (table|column|function)|rename |alter column/i);
+  });
+
+  it('keeps the signature and every other line of the two functions the start changes', () => {
+    const added = (signature: string): string[] => {
+      const before: string[] = bodyOf(signature).split('\n');
+
+      return bodyOf(signature, START).split('\n').filter((line) => !before.includes(line));
+    };
+
+    expect(added('live_schedule_begin_edit(')).toEqual([
+      "  if v_class.started_at is not null or v_class.starts_at <= clock_timestamp() + interval '2 minutes' then",
+    ]);
+    expect(added('live_schedule_cancel(')).toEqual([
+      "  return jsonb_build_object('meetingNumber', v_class.meeting_number, 'started', v_class.started_at is not null);",
+    ]);
+  });
+
+  it('starts under the right and the lock, and records the request before answering', () => {
+    const body: string = bodyOf('live_schedule_start(', START);
+    const order: number[] = [
+      'live_schedule_require(p_actor)',
+      'live_schedule_lock()',
+      'live_schedule_find(',
+      'live_schedule_refuse_reserved(',
+      'set started_at',
+      'live_schedule_audit(',
+      'return jsonb_build_object',
+    ].map((step) => body.indexOf(step));
+
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('ends a class with two new functions and two audit actions, and changes nothing else', () => {
+    const signatures: string[] = ['live_schedule_begin_end(uuid, text)', 'live_schedule_finish_end(uuid, text)'];
+
+    expect(actions(END)).toEqual([...actions(START), 'live_class_end_requested', 'live_class_ended']);
+    expect(privilegeLines(END)).toEqual([
+      ...signatures.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...signatures.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(code(END)).not.toMatch(
+      /create or replace|alter table public\.(?!access_audit_log)|drop (table|column|function)|rename |alter column/i,
+    );
+  });
+
+  it('asks for an end under the right and the lock, and leaves the class as it is', () => {
+    const body: string = bodyOf('live_schedule_begin_end(', END);
+    const order: number[] = [
+      'live_schedule_require(p_actor)',
+      'live_schedule_lock()',
+      'live_schedule_find(',
+      'live_schedule_refuse_reserved(',
+      'live_schedule_audit(',
+      'return jsonb_build_object',
+    ].map((step) => body.indexOf(step));
+
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(body).not.toMatch(/update |delete |insert /);
+  });
+
+  it('ends a class under the lock, only between its start and its end', () => {
+    const body: string = bodyOf('live_schedule_finish_end(', END);
+
+    expect(body).toMatch(/\nbegin\n {2}perform public\.live_schedule_lock\(\);\n/);
+    expect(body).toContain('and starts_at < clock_timestamp()\n    and ends_at > clock_timestamp()\n');
+  });
+
+  it('frees the Zoom e-mail of a former teacher in the two functions it replaces, and changes nothing else', () => {
+    const FREE = '20261214160400_free_zoom_emails_of_former_teachers.sql';
+
+    expect([...code(FREE).matchAll(/create or replace function public\.(\w+)/g)].map(([, name]) => name)).toEqual([
+      'live_schedule_check_zoom_email',
+      'live_schedule_finish',
+    ]);
+    // A function replaced keeps its privileges.
+    expect(privilegeLines(FREE)).toEqual([]);
+    expect(code(FREE)).not.toMatch(/alter table|create table|drop |rename /i);
   });
 });
 

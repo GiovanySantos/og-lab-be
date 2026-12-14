@@ -5,6 +5,7 @@ import { writeClientError, writeRequestMetric } from './clients/analytics-engine
 import { durableObjectLimiters } from './clients/durable-object-limiters.js';
 import { systemClock } from './clients/system-clock.js';
 import { composeApplication } from './composition.js';
+import { HandedBodies } from './handed-bodies.js';
 import { processEnvironmentOf } from './worker-environment.js';
 
 export { JoinLimiterObject, RateLimiterObject } from './clients/limiter-objects.js';
@@ -14,6 +15,9 @@ export { JoinLimiterObject, RateLimiterObject } from './clients/limiter-objects.
  * reaches it. Not exported: a Worker module exports only handlers and classes.
  */
 const WORKER_PORT = 8080;
+
+/** The videos the app opened, on their way to the answers below. */
+const bodies = new HandedBodies();
 
 /**
  * The Cloudflare Worker entry (`oglab-api`): the same Express app as the Node
@@ -27,6 +31,7 @@ composeApplication(processEnvironmentOf(env), {
   clock: systemClock,
   blocklistText,
   limiters: (environment) => durableObjectLimiters(environment, env.RATE_LIMITER, env.JOIN_LIMITER),
+  handOver: bodies.keep,
   // The recovery e-mail goes out after the answer (session v1, readings
   // chosen 9); waitUntil keeps the isolate alive until it is sent.
   defer: (work) => {
@@ -54,4 +59,10 @@ composeApplication(processEnvironmentOf(env), {
   },
 }).listen(WORKER_PORT);
 
-export default httpServerHandler({ port: WORKER_PORT });
+const app = httpServerHandler({ port: WORKER_PORT });
+
+export default {
+  async fetch(request: Request, bindings: object, context: object): Promise<Response> {
+    return bodies.complete(await app.fetch(request, bindings, context));
+  },
+};

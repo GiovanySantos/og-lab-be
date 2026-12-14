@@ -69,6 +69,23 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   checks the catalogue and the seeded rules against these fixtures. Every
   file of `access/v1/` matches `2f8591a` byte for byte (`cmp`).
 
+- `academy/v1/`, `access/v1/` and `live/v1/`: the whole folders, their
+  `README.md` included, again from og-lab-fe `192700c` ("Add the live class
+  schedule to the academy and access contracts", 2026-12-13), which holds the
+  recorded courses' fixtures too. It adds the `live-class-schedule.*`
+  fixtures, the action `create-content` of the page `academia.aula-ao-vivo`
+  with Mestre's rule, and the `view` the live classes' list and join ask for.
+  `academy/v1/` was copied once more from `02cf253` ("The contract of a
+  teacher's start, with its mock", 2026-12-13), which adds
+  `live-class-schedule.start.json` and `live-class-schedule.not-startable.json`
+  and names the start in five refusals, and then from `8075b5d` ("A running
+  live class is ended from the schedule", 2026-12-13), which adds
+  `live-class-schedule.not-started.json` and names the end in three answers.
+  Its `README.md` came once more from `6a1f2c6`, which says that the schedule
+  answers every class in Brasília's time. Every file of `access/v1/` and
+  `live/v1/` matches `192700c`, and every file of `academy/v1/` `6a1f2c6`, byte for byte (`cmp`), and this replaces what
+  the entries above say of them.
+
 - `data/v1/` (the «Dados» routes) and `telemetry/v1/` (the browser error
   reports): written here and in og-lab-fe in paired pull requests
   (og-lab-be #34, #35 and the browser errors pull request; og-lab-fe #46,
@@ -89,6 +106,12 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `source`, `discussion` and `isOpening` (diaries v1, readings chosen 16), and
   discussions v1 reading 12 points to it. Every file of `diaries/v1/` and
   `discussions/v1/` matches `fcbfaea` byte for byte (`cmp`).
+
+- `access/v1/` once more, from og-lab-fe `7d675c4`, the merge that brings the
+  courses' and the live classes' rules together with Discussões': its
+  `README.md`, `catalog.default.json`, `me.default.json` and
+  `rules.default.json` hold both. Every folder here matches `7d675c4` byte for
+  byte (`cmp`).
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
