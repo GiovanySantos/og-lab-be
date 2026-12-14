@@ -232,7 +232,7 @@ describe('contracts/access/v1 against the migrations', () => {
     }
   });
 
-  it('lets Mestre schedule live classes, as 20261213150000 sets, and nobody create courses', () => {
+  it('lets Mestre schedule live classes, as 20261214160000 sets, and nobody create courses', () => {
     expect(catalog.pages.find((page) => page.id === 'academia.aula-ao-vivo')?.actions).toEqual(['view', 'create-content']);
     expect(seeds.rules.get(ruleKey('academia.aula-ao-vivo', 'create-content'))?.rule).toEqual({
       levelAndPlan: null,

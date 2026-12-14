@@ -7,6 +7,125 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-14: Discussões, phase 5: one report queue for Diários and Discussões
+
+Decided by: owner (plan, 2026-12-13: discussion reports join «Gestão» ›
+«Denúncias», marked with their source, admin-only), Tech Lead (how).
+Contract: og-lab-fe PR #53 (`contracts/diaries/v1/`, readings chosen 16).
+
+- **One queue.** `/admin/reports` keeps its routes and now reads
+  `report_admin_queue`, which lists the open reports of both diary and
+  discussion messages, the most recently reported first. Each entry says its
+  `source`; a discussion entry names the discussion and its forum and whether
+  it is the opening message.
+- **The same actions.** `report_admin_ignore`, `report_admin_delete_message`
+  and `report_admin_suspend` hand a diary message to the existing
+  `diary_admin_*` functions, unchanged. On a discussion message, deleting is
+  the moderation's removal through `discussion_remove_message`, with the
+  reason «Removida em «Denúncias».»; on an opening message it is
+  `discussion_remove`, which removes the whole discussion. A suspension with
+  `deleteMessage` removes it the same way, with the suspension's reason. The
+  reports close as `ignored`, `message-removed`, `discussion-removed` or
+  `author-suspended`, and the two resolutions that remove nothing write the
+  new audit actions `discussion_report_ignored` and
+  `discussion_report_author_suspended`.
+- **Additive.** The migration only adds functions and widens the audit check;
+  the Worker version before this one still calls `diary_admin_*`. The new
+  functions are named `report_admin_*`, not `admin_*`, because `admin_*` are
+  the access-management functions that the pgTAP suite holds to the staff
+  lock. A discussion message's discussion row is locked before the message,
+  in the order the discussion functions take them.
+
+## 2026-12-14: The password blocklist covers 8 to 14 characters
+
+Decided by: owner (the OK to rebuild the list for passwords of 8 to 14
+characters, the follow-up left open on 2026-12-10). The filter is the
+implementer's (technical). `data/password-blocklist.txt` is rebuilt from the
+same SecLists source (DD-004) for the 8-character rule: it keeps the entries
+of 8 code points or more that a password of the rule can reach once lowered,
+that is with two lowercase letters, a number and a special character. It
+replaces the list of 2026-11-30, whose entries of 15 code points or more
+mostly lack a number or a special character and can no longer match an
+accepted password: 840 entries instead of 1,951. Nothing else changes;
+GoTrue's own minimum of 15 is still a separate step with the owner's OK.
+
+## 2026-12-14: Discussões, phase 3: the API
+
+Decided by: owner (the per-account limits, «5 por hora e 30 por minuto»,
+counted with Diários', in the project thread), and the implementer for the
+readings marked technical. `contracts/discussions/v1/` is served as written;
+no contract change.
+
+- **Routes.** The nineteen routes of discussions v1 under `/discussions`
+  (`src/routes/discussion-routes.ts`), moderation in place included, since
+  the database already decides `moderate`. Each passes the origin guard (E2)
+  and the 16 kB body parser, then `admitMember`, the limits and the input,
+  before any database call; the forum's access, the authorship and the
+  moderation are decided again inside each `discussion_*` function.
+  `OGA06` from a function answers `invalid-input.json` (a topic of another
+  forum, an answer that is not a live reply, a reason the database refuses).
+- **Limits shared with Diários** (technical form of the owner's choice). The
+  per-account reads (120 per minute), writes (60 per minute), messages (30 per
+  minute) and reports (30 per hour) are the very limiter instances of
+  Diários, built once per limiter factory (`familyLimiters` in
+  `src/composition.ts`), so a member's diary and discussion requests count
+  together; on Workers they are the same Durable Objects by name. New
+  discussions have their own limiter, `discussionCreates`, 5 per hour, beside
+  Diários' 10 new diaries per hour.
+- **Pages** (technical): 20 discussions per list page, featured first when a
+  forum is named, with an opaque cursor that carries the rank, the last
+  activity and the id; 50 messages per feed page, as Diários. Search folds
+  case and accents (`foldForSearch`) and drops a leading `@`; the title's and
+  the opening message's search texts are folded here and stored by the
+  functions.
+- **Headers** (technical): `/discussions` is `Cache-Control: no-store`, like
+  every API folder, and carries `X-Robots-Tag` like `/diaries`, since nothing
+  of OG Lab may be indexed; request records group an unmatched path under
+  `/discussions/*`.
+
+## 2026-12-14: Discussões, phase 2: the database
+
+Decided by: owner (the plan «Roadmap» of Discussões, the twelve topics and the
+per-account limits, in the project thread), recorded in og-lab-fe's
+`docs/specs/discussions.md`, its decision of 2026-12-14 and
+`contracts/discussions/v1/` (copied here byte for byte from og-lab-fe
+`17c52fb`, og-lab-fe PR #51). The readings marked technical are the
+implementer's. Migrations `20261214120000` and `20261214120100`, applied by
+«Deploy main» like any other; no route serves them yet (phase 3).
+
+- **Access.** The area and the page `discussoes` gain `create-space`. Two new
+  pages, `discussoes.duvidas` (position 15) and `discussoes.breeders`
+  (position 16), are the forums; a page rule overrides the area's. The seeded
+  rules open `view`, `participate` and `create-space` on `discussoes` to
+  Novato on Básico, the same three on `discussoes.breeders` to Crosser on
+  Básico, and `moderate` to the role «Moderador»
+  (`00000000-0000-4000-8000-000000000302`), each `on conflict do nothing`, so
+  a rule «Acesso» already holds is kept. Every function decides through
+  `access_decide` on every call, with no cache; a forum or discussion the
+  account cannot see answers `OGA02`, the same as an unknown one.
+- **Forums and topics are rows** (`discussion_forums`, `discussion_topics`),
+  seeded with Dúvidas and its twelve topics (Orgânico, Genética, Mineral,
+  Espaço de cultivo, Iluminação, Deficiências, Pragas, Dúvidas jurídicas, DIY
+  ideias e projetos, Extração, Secagem e cura, Vaporizadores) and Breeders,
+  which has none. A discussion has one to three topics of its own forum.
+- **Tables** (technical names): `discussions`, `discussion_topic_links`,
+  `discussion_messages` (the opening message is `is_opening`, kept while the
+  discussion lives; removal by a moderator keeps the row and its reason),
+  `discussion_reads`, `feed_pins` (one table for every pinned feed, a
+  discussion or a community tab, ten per account, `OGQ03` past that, under an
+  advisory lock), `discussion_reports` and `discussion_report_resolutions`,
+  and the feed changes' `discussion_feed_heads` and
+  `discussion_feed_deletions`, bumped by triggers as Diários' are.
+- **New error codes**: `OGQ01` (the discussion is locked), `OGQ02` (the
+  author cannot delete a discussion others answered) and `OGQ03` (pins full).
+- **Moderation** writes `access_audit_log` rows with seven new actions:
+  `discussion_locked`, `discussion_unlocked`, `discussion_featured`,
+  `discussion_unfeatured`, `discussion_moved`, `discussion_removed` and
+  `discussion_message_removed`. Moving a discussion to another forum clears
+  its topics.
+- **The limits** (5 new discussions per hour and 30 messages per minute per
+  account, counted with Diários') are the API's, in phase 3.
+
 ## 2026-12-12: «Dados», phase 1: the «Saúde» routes
 
 Decided by: owner (2026-12-12, approved the «Dados» plan and its
@@ -343,7 +462,7 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 
 ## 2026-12-12: the recorded courses of the Academia OG
 
-Decided by: owner (the video stays in Google Drive, read on every viewing, as a pilot; a lesson completes at 90 % watched or with «Concluir aula»; lessons in any order; only admins manage; a cover photo), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/courses.md`, `contracts/academy/v1/`, [reference.md](reference.md) («Recorded courses»), [infra.md](infra.md) («Lesson videos») and the migrations `20261212150000` and `20261212150100`.
+Decided by: owner (the video stays in Google Drive, read on every viewing, as a pilot; a lesson completes at 90 % watched or with «Concluir aula»; lessons in any order; only admins manage; a cover photo), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/courses.md`, `contracts/academy/v1/`, [reference.md](reference.md) («Recorded courses»), [infra.md](infra.md) («Lesson videos») and the migrations `20261214150000` and `20261214150100`.
 
 - **Google Drive is the fifth external service**, reached with plain `fetch` and `jose` (RS256), with no package. It sits behind the domain's `LessonVideoSource` port, so moving the files to R2 changes neither a screen nor the contract. The pilot sets its keys on beta only; production needs the owner's word again, and Cloudflare is asked first.
 - **The browser never sees Drive.** Only the file id is stored, and no member's answer holds it. The service account has the read-only scope and sees only the files shared with it; a file open to anyone with the link is refused. The token address is fixed in the code and the key's own `token_uri` is ignored.
@@ -357,11 +476,11 @@ Decided by: owner (the video stays in Google Drive, read on every viewing, as a 
 - **A lesson's video must be H.264 in the Baseline, Main or High profile.** A camera's 10 bits or 4:2:2 carries the same name and shows no picture in a browser, so the check reads the profile too.
 - **A report of watching waits for an edit or a removal of its lesson** (`for share` in `academy_find_published_lesson`), so it never counts in a video that was replaced. The 30 seconds of tolerance over the time elapsed renew at each report: a member can only mislead their own progress with them.
 - **A cover's body is read only after the admin is admitted**, unlike every other body: it is up to 600 kB.
-- **Mestre no longer creates content** in the Academia OG: `20261212150000` removes that access rule, since only admins manage the courses.
+- **Mestre no longer creates content** in the Academia OG: `20261214150000` removes that access rule, since only admins manage the courses.
 
 ## 2026-12-13: what the review of the live classes changed
 
-Decided by: Tech Lead, after the two independent reads of the live classes' change. Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, [reference.md](reference.md) («The schedule») and the migration `20261213150400`.
+Decided by: Tech Lead, after the two independent reads of the live classes' change. Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, [reference.md](reference.md) («The schedule») and the migration `20261214160400`.
 
 - **A Zoom e-mail is held only by who can still use it**: a teacher who may no longer schedule and has no class left loses it to the next one an admin names. Before, a paid Zoom user stayed tied for good to whoever had left.
 - **A cancelled class's meeting goes by the client that ends classes**, not by the one that schedules: its teacher may have opened it, and a run of failed creations must not leave people in a meeting the site no longer shows. The clean-up has 25 seconds instead of 20, its own worst case.
@@ -372,7 +491,7 @@ Decided by: Tech Lead, after the two independent reads of the live classes' chan
 
 ## 2026-12-13: a running class is ended from the schedule
 
-Decided by: owner (a button in the site, so a class whose teacher dropped or lost the function does not run on), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Ending a running class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule») and the migration `20261213150300`.
+Decided by: owner (a button in the site, so a class whose teacher dropped or lost the function does not run on), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Ending a running class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule») and the migration `20261214160300`.
 
 - **Zoom first, the database after**, the opposite of a cancellation: a class taken off the schedule with people still in its meeting could not be ended from the site any more. When Zoom fails the class stays and is ended again.
 - **Only an explicit answer is an end.** Zoom does not document what it answers for a meeting that is not running, so after a 400 the meeting is read: `waiting`, or gone, is an end. A read that fails proves nothing and is a failure, since the person would be told that a class with people in it is over.
@@ -383,7 +502,7 @@ Decided by: owner (a button in the site, so a class whose teacher dropped or los
 
 ## 2026-12-13: the teacher gives the class inside OG Lab
 
-Decided by: owner (the teacher starts and gives the class in the site, with no Zoom app or sign-in, knowing that the browser receives a temporary key), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Starting the class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migration `20261213150200`.
+Decided by: owner (the teacher starts and gives the class in the site, with no Zoom app or sign-in, knowing that the browser receives a temporary key), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md` («Starting the class»), `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migration `20261214160200`.
 
 - **Only the class's own teacher gets the key**, an admin included: `live_schedule_start` answers anyone else's class as not found. Zoom's host key (ZAK) identifies a Zoom user and not a meeting, so whoever holds it starts any meeting of that user until it expires. It lives 5 minutes, is asked for by the `host_id` Zoom itself gives, and only once the meeting's `host_email` is the teacher's.
 - **The start is marked and audited before Zoom is asked for anything**, so no key leaves without a trace, and a class once opened is never edited under a running meeting. A start that then fails at Zoom keeps the mark: the teacher tries again or cancels.
@@ -393,7 +512,7 @@ Decided by: owner (the teacher starts and gives the class in the site, with no Z
 
 ## 2026-12-13: live classes scheduled in OG Lab, created in Zoom
 
-Decided by: owner (one paid Zoom account of OG Lab, each teacher a licensed user of it; admins and the role Mestre schedule, a Mestre only their own classes; the site creates the meeting), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migrations `20261213150000` and `20261213150100`.
+Decided by: owner (one paid Zoom account of OG Lab, each teacher a licensed user of it; admins and the role Mestre schedule, a Mestre only their own classes; the site creates the meeting), Tech Lead (how). Recorded in og-lab-fe's `docs/specs/live-class-scheduling.md`, `contracts/academy/v1/`, [reference.md](reference.md) («The schedule»), [infra.md](infra.md) («Live class») and the migrations `20261214160000` and `20261214160100`.
 
 - **Reserve, call Zoom, then write.** The database and Zoom cannot commit together. A reservation of 2 minutes holds the teacher's time while Zoom is called, and either becomes the class or is dropped. After a failure, the meeting is deleted at Zoom only when the database answers that no class has its id and none will; when it does not answer, the meeting stays and the log names the class. A meeting nobody uses is a lesser harm than a class with no meeting.
 - **The database decides who and when.** Each `live_schedule_*` function checks the right, the teacher, the version, the start and the overlap again. The right is the page's own rule: the area's rule, which opens the Academia OG to members, never gives it. The window of the start (10 minutes to 180 days) is checked there and not in the route, because an edit that keeps the start is free of it.

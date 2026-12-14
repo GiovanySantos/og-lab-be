@@ -1055,6 +1055,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:diaryCreates:10/3600000:refuse',
       'local:diaryMessages:30/60000:refuse',
       'local:diaryReports:30/3600000:refuse',
+      'local:discussionCreates:5/3600000:refuse',
       'local:diaryPublicPerAddress:60/60000:evict',
       'local:profileReads:120/60000:refuse',
       'local:profileWrites:60/60000:refuse',
@@ -1082,6 +1083,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       write(composed, '/admin/roles').set('Authorization', bearer).send({ name: 'Nova' }),
       request(composed).get('/diaries').set('Authorization', bearer),
       request(composed).get('/admin/reports').set('Authorization', bearer),
+      request(composed).get('/discussions/forums').set('Authorization', bearer),
     ]) {
       expectErrorFixture(await pending, fixtures.passwordChangeRequired);
     }

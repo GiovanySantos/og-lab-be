@@ -38,7 +38,7 @@ const REFUSALS: ReadonlyMap<string, StoreRefusal> = new Map([
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MEETING_NUMBER = /^[0-9]{9,}$/;
 
-/** The schedule's functions of `20261213150100` to `20261213150300`, called under the service role. */
+/** The schedule's functions of `20261214160100` to `20261214160300`, called under the service role. */
 export class SupabaseLiveScheduleStore implements LiveScheduleStore {
   public constructor(private readonly functions: AccessFunctions) {}
 

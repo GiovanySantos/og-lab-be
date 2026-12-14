@@ -161,6 +161,31 @@ import diariesReportsDefault from '../../../contracts/diaries/v1/reports.default
 import diariesReportsEmpty from '../../../contracts/diaries/v1/reports.empty.json';
 import diariesStale from '../../../contracts/diaries/v1/stale.json';
 import diariesUnavailable from '../../../contracts/diaries/v1/unavailable.json';
+import discussionsChangesDefault from '../../../contracts/discussions/v1/changes.default.json';
+import discussionsChangesNone from '../../../contracts/discussions/v1/changes.none.json';
+import discussionsChangesReset from '../../../contracts/discussions/v1/changes.reset.json';
+import discussionsDiscussionCreated from '../../../contracts/discussions/v1/discussion.created.json';
+import discussionsDiscussionDefault from '../../../contracts/discussions/v1/discussion.default.json';
+import discussionsDiscussionsDefault from '../../../contracts/discussions/v1/discussions.default.json';
+import discussionsDiscussionsEmpty from '../../../contracts/discussions/v1/discussions.empty.json';
+import discussionsForbidden from '../../../contracts/discussions/v1/forbidden.json';
+import discussionsForumsDefault from '../../../contracts/discussions/v1/forums.default.json';
+import discussionsForumsEmpty from '../../../contracts/discussions/v1/forums.empty.json';
+import discussionsHasReplies from '../../../contracts/discussions/v1/has-replies.json';
+import discussionsInvalidInput from '../../../contracts/discussions/v1/invalid-input.json';
+import discussionsLocked from '../../../contracts/discussions/v1/locked.json';
+import discussionsMessageCreated from '../../../contracts/discussions/v1/message.created.json';
+import discussionsMessageDefault from '../../../contracts/discussions/v1/message.default.json';
+import discussionsMessagesDefault from '../../../contracts/discussions/v1/messages.default.json';
+import discussionsNicknameRequired from '../../../contracts/discussions/v1/nickname-required.json';
+import discussionsNoContent from '../../../contracts/discussions/v1/no-content.json';
+import discussionsNotFound from '../../../contracts/discussions/v1/not-found.json';
+import discussionsPinnedDefault from '../../../contracts/discussions/v1/pinned.default.json';
+import discussionsPinnedNone from '../../../contracts/discussions/v1/pinned.none.json';
+import discussionsPinsFull from '../../../contracts/discussions/v1/pins-full.json';
+import discussionsRateLimited from '../../../contracts/discussions/v1/rate-limited.json';
+import discussionsStale from '../../../contracts/discussions/v1/stale.json';
+import discussionsUnavailable from '../../../contracts/discussions/v1/unavailable.json';
 import homeForbidden from '../../../contracts/home/v1/forbidden.json';
 import homeInvalidInput from '../../../contracts/home/v1/invalid-input.json';
 import homeNoContent from '../../../contracts/home/v1/no-content.json';
@@ -197,7 +222,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, access v1 as of 2f8591a, academy v1's courses as of d108a34 and its live classes' schedule as of 02cf253; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, discussions v1 as of og-lab-fe fa83d87, access v1 as of 2f8591a, academy v1's courses as of d108a34 and its live classes' schedule as of 02cf253; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   telemetryAccepted,
   telemetryClientErrorRequest,
@@ -367,6 +392,31 @@ export const fixtures = {
   diariesReportsEmpty,
   diariesStale,
   diariesUnavailable,
+  discussionsChangesDefault,
+  discussionsChangesNone,
+  discussionsChangesReset,
+  discussionsDiscussionCreated,
+  discussionsDiscussionDefault,
+  discussionsDiscussionsDefault,
+  discussionsDiscussionsEmpty,
+  discussionsForbidden,
+  discussionsForumsDefault,
+  discussionsForumsEmpty,
+  discussionsHasReplies,
+  discussionsInvalidInput,
+  discussionsLocked,
+  discussionsMessageCreated,
+  discussionsMessageDefault,
+  discussionsMessagesDefault,
+  discussionsNicknameRequired,
+  discussionsNoContent,
+  discussionsNotFound,
+  discussionsPinnedDefault,
+  discussionsPinnedNone,
+  discussionsPinsFull,
+  discussionsRateLimited,
+  discussionsStale,
+  discussionsUnavailable,
   dataAvailabilityDefault,
   dataAvailabilityEmpty,
   dataForbidden,

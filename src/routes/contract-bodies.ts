@@ -315,3 +315,39 @@ export const COURSE_BODIES: Readonly<Record<CourseBodyName, ErrorBody>> = {
   /** video-unavailable.json */
   videoUnavailable: { error: 'The video is temporarily unavailable.' },
 };
+
+export type DiscussionBodyName =
+  | 'forbidden'
+  | 'hasReplies'
+  | 'invalidInput'
+  | 'locked'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'pinsFull'
+  | 'rateLimited'
+  | 'stale'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/discussions/v1 (og-lab-fe fa83d87). */
+export const DISCUSSION_BODIES: Readonly<Record<DiscussionBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use discussions.' },
+  /** has-replies.json */
+  hasReplies: { error: 'The discussion has replies by others.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid discussion request.' },
+  /** locked.json */
+  locked: { error: 'The discussion is locked.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'This account needs a nickname first.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** pins-full.json */
+  pinsFull: { error: 'Too many pinned feeds.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many discussion requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The discussion changed since it was read.' },
+  /** unavailable.json */
+  unavailable: { error: 'Discussions are temporarily unavailable.' },
+};

@@ -136,13 +136,16 @@ describe('migration privileges', () => {
       '20261212120000_create_diary_feed_changes.sql',
       '20261212130000_create_insights_functions.sql',
       '20261212140000_create_activity_signals.sql',
-      '20261212150000_reserve_academy_content_and_extend_audit.sql',
-      '20261212150100_create_academy_courses.sql',
-      '20261213150000_open_live_class_scheduling_and_audit.sql',
-      '20261213150100_create_live_class_schedule.sql',
-      '20261213150200_start_live_classes.sql',
-      '20261213150300_end_live_classes.sql',
-      '20261213150400_free_zoom_emails_of_former_teachers.sql',
+      '20261214120000_open_discussions_access_and_audit.sql',
+      '20261214120100_create_discussions.sql',
+      '20261214130000_create_report_queue.sql',
+      '20261214150000_reserve_academy_content_and_extend_audit.sql',
+      '20261214150100_create_academy_courses.sql',
+      '20261214160000_open_live_class_scheduling_and_audit.sql',
+      '20261214160100_create_live_class_schedule.sql',
+      '20261214160200_start_live_classes.sql',
+      '20261214160300_end_live_classes.sql',
+      '20261214160400_free_zoom_emails_of_former_teachers.sql',
     ]);
   });
 
@@ -412,9 +415,11 @@ describe('migration privileges', () => {
     '20261212120000_create_diary_feed_changes.sql',
     '20261212130000_create_insights_functions.sql',
     '20261212140000_create_activity_signals.sql',
-    '20261212150100_create_academy_courses.sql',
-    '20261213150100_create_live_class_schedule.sql',
-    '20261213150200_start_live_classes.sql',
+    '20261214120100_create_discussions.sql',
+    '20261214130000_create_report_queue.sql',
+    '20261214150100_create_academy_courses.sql',
+    '20261214160100_create_live_class_schedule.sql',
+    '20261214160200_start_live_classes.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -423,7 +428,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212|1213)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212|1214)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
@@ -885,8 +890,8 @@ describe('the activity signals migration (2026-12-12)', () => {
 });
 
 describe('the recorded courses migrations (2026-12-12)', () => {
-  const ACCESS = '20261212150000_reserve_academy_content_and_extend_audit.sql';
-  const COURSES = '20261212150100_create_academy_courses.sql';
+  const ACCESS = '20261214150000_reserve_academy_content_and_extend_audit.sql';
+  const COURSES = '20261214150100_create_academy_courses.sql';
   const TABLES = ['academy_courses', 'academy_course_covers', 'academy_lessons', 'academy_lesson_progress'];
   const HELPERS = [
     'academy_require_view(uuid)',
@@ -936,13 +941,14 @@ describe('the recorded courses migrations (2026-12-12)', () => {
   it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
     const actions = (name: string): string[] => {
       const sql: string = migration(name);
+      const start: number = sql.indexOf('add constraint');
 
-      return [...sql.slice(sql.indexOf('add constraint')).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+      return [...sql.slice(start, sql.indexOf(';', start)).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
     };
 
     expect(privilegeLines(ACCESS)).toEqual([]);
     expect(actions(ACCESS)).toEqual([
-      ...actions('20261211120000_open_diaries_access_and_audit.sql'),
+      ...actions('20261214130000_create_report_queue.sql'),
       'course_created',
       'course_edited',
       'course_deleted',
@@ -1012,10 +1018,10 @@ describe('the recorded courses migrations (2026-12-12)', () => {
 });
 
 describe('the live class schedule migrations (2026-12-13)', () => {
-  const ACCESS = '20261213150000_open_live_class_scheduling_and_audit.sql';
-  const SCHEDULE = '20261213150100_create_live_class_schedule.sql';
-  const START = '20261213150200_start_live_classes.sql';
-  const END = '20261213150300_end_live_classes.sql';
+  const ACCESS = '20261214160000_open_live_class_scheduling_and_audit.sql';
+  const SCHEDULE = '20261214160100_create_live_class_schedule.sql';
+  const START = '20261214160200_start_live_classes.sql';
+  const END = '20261214160300_end_live_classes.sql';
   const TABLES = ['live_class_hosts', 'live_class_reservations'];
   const HELPERS = [
     'live_schedule_may(uuid)',
@@ -1071,7 +1077,7 @@ describe('the live class schedule migrations (2026-12-13)', () => {
   it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
     expect(privilegeLines(ACCESS)).toEqual([]);
     expect(actions(ACCESS)).toEqual([
-      ...actions('20261212150000_reserve_academy_content_and_extend_audit.sql'),
+      ...actions('20261214150000_reserve_academy_content_and_extend_audit.sql'),
       'live_class_scheduled',
       'live_class_edited',
       'live_class_cancelled',
@@ -1197,7 +1203,7 @@ describe('the live class schedule migrations (2026-12-13)', () => {
   });
 
   it('frees the Zoom e-mail of a former teacher in the two functions it replaces, and changes nothing else', () => {
-    const FREE = '20261213150400_free_zoom_emails_of_former_teachers.sql';
+    const FREE = '20261214160400_free_zoom_emails_of_former_teachers.sql';
 
     expect([...code(FREE).matchAll(/create or replace function public\.(\w+)/g)].map(([, name]) => name)).toEqual([
       'live_schedule_check_zoom_email',
@@ -1206,6 +1212,243 @@ describe('the live class schedule migrations (2026-12-13)', () => {
     // A function replaced keeps its privileges.
     expect(privilegeLines(FREE)).toEqual([]);
     expect(code(FREE)).not.toMatch(/alter table|create table|drop |rename /i);
+  });
+});
+
+describe('the discussions migrations (2026-12-14)', () => {
+  const ACCESS = '20261214120000_open_discussions_access_and_audit.sql';
+  const DISCUSSIONS = '20261214120100_create_discussions.sql';
+  const TABLES = [
+    'discussion_forums',
+    'discussion_topics',
+    'discussions',
+    'discussion_topic_links',
+    'discussion_messages',
+    'discussion_reads',
+    'feed_pins',
+    'discussion_report_resolutions',
+    'discussion_reports',
+    'discussion_feed_heads',
+    'discussion_feed_deletions',
+  ];
+  const HELPERS = [
+    'discussion_feed_next(uuid)',
+    'discussion_feed_stamp()',
+    'discussion_feed_forget()',
+    'discussion_allows(uuid, text, text)',
+    'discussion_require(uuid, text, text)',
+    'discussion_require_forum(uuid, text)',
+    'discussion_require_nickname(uuid)',
+    'discussion_check_limit(integer)',
+    'discussion_find(uuid, uuid)',
+    'discussion_find_for_update(uuid, uuid)',
+    'discussion_find_message(uuid, uuid)',
+    'discussion_check_topics(text, text[])',
+    'discussion_write_topics(uuid, text, text[])',
+    'discussion_touch(uuid)',
+    'discussion_next_updated_at(timestamptz)',
+    'discussion_has_new(uuid, uuid)',
+    'discussion_nickname(uuid)',
+    'discussion_json(public.discussions, uuid)',
+    'discussion_message_json(public.discussion_messages, uuid, boolean, boolean, boolean)',
+    'discussion_check_reason(text)',
+    'discussion_close_reports(uuid, uuid, text)',
+    'discussion_forum_json(public.discussion_forums, uuid)',
+  ];
+  const BACKEND = [
+    'discussion_list_forums(uuid)',
+    'discussion_list(uuid, text, text, text, text, smallint, timestamptz, uuid, integer)',
+    'discussion_create(uuid, text, text[], text, text, text, text)',
+    'discussion_get(uuid, uuid)',
+    'discussion_update(uuid, uuid, text, text, text[], timestamptz)',
+    'discussion_delete(uuid, uuid)',
+    'discussion_set_status(uuid, uuid, text, uuid)',
+    'discussion_moderate(uuid, uuid, boolean, boolean, text, timestamptz)',
+    'discussion_remove(uuid, uuid, text)',
+    'discussion_get_pinned(uuid)',
+    'discussion_set_pin(uuid, uuid, boolean)',
+    'discussion_mark_read(uuid, uuid)',
+    'discussion_list_messages(uuid, uuid, timestamptz, uuid, integer)',
+    'discussion_feed_changes(uuid, uuid, bigint, integer)',
+    'discussion_post_message(uuid, uuid, text)',
+    'discussion_edit_message(uuid, uuid, uuid, text, text)',
+    'discussion_delete_message(uuid, uuid, uuid)',
+    'discussion_remove_message(uuid, uuid, uuid, text)',
+    'discussion_report_message(uuid, uuid, uuid)',
+  ];
+
+  /** The migration without its comments. */
+  function code(name: string): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code(DISCUSSIONS);
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const sql: string = code(ACCESS);
+    const earlier: string = code('20261211120000_open_diaries_access_and_audit.sql');
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(sql.slice(sql.indexOf('alter table public.access_audit_log')))).toEqual([
+      ...actions(earlier.slice(earlier.indexOf('alter table public.access_audit_log'))),
+      'discussion_locked',
+      'discussion_unlocked',
+      'discussion_featured',
+      'discussion_unfeatured',
+      'discussion_moved',
+      'discussion_removed',
+      'discussion_message_removed',
+    ]);
+  });
+
+  it('adds create-space to discussoes, the two forum pages, and keeps any rule already set', () => {
+    const sql: string = code(ACCESS);
+
+    expect(sql).toContain("set actions = array['view', 'participate', 'create-space', 'moderate']\nwhere id = 'discussoes';");
+    expect(sql).toContain("'discussoes.duvidas'");
+    expect(sql).toContain("'discussoes.breeders'");
+    expect(sql.match(/on conflict \([a-z_, ]+\) do nothing;/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(sql).not.toMatch(/delete from|update public\.access_rules/);
+  });
+
+  it.each([ACCESS, DISCUSSIONS])('%s only adds: no drop of a table, column or function, no rename, no type change', (name) => {
+    expect(code(name)).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+
+  it('pins every table for select, every function revoked, then execute on the backend ones alone', () => {
+    expect(privilegeLines(DISCUSSIONS)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(code(DISCUSSIONS)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it("keeps the contract's lengths in the tables, as the backend checks them", () => {
+    const sql: string = code(DISCUSSIONS);
+
+    expect(sql).toContain('check (char_length(title) between 3 and 120)');
+    expect(sql).toContain('check (char_length(body) between 1 and 4000)');
+    expect(sql).toContain('check (char_length(removal_reason) between 1 and 500)');
+    expect(sql).toContain("check (status in ('open', 'resolved'))");
+    expect(sql).toContain("check (kind in ('discussion', 'community_tab'))");
+    expect(sql).toContain('primary key (message_id, reporter_id)');
+  });
+
+  it('decides the access again in every backend function, as it reads or writes', () => {
+    for (const signature of BACKEND) {
+      const name: string = signature.slice(0, signature.indexOf('('));
+
+      expect(functionBody(name)).toMatch(/public\.discussion_(require|require_forum|find|find_for_update|allows)\(p_user, /);
+    }
+  });
+
+  it('requires moderate to lock, feature, move or remove', () => {
+    for (const name of ['discussion_moderate', 'discussion_remove', 'discussion_remove_message']) {
+      expect(functionBody(name)).toMatch(/perform public\.discussion_require\(p_user, v_discussion\.forum_id, 'moderate'\);/);
+    }
+  });
+
+  it('caps the pinned feeds at ten under an advisory lock', () => {
+    const body: string = functionBody('discussion_set_pin');
+
+    expect(body).toContain('pg_advisory_xact_lock(');
+    expect(body).toContain('>= 10');
+    expect(body).toContain("errcode = 'OGQ03'");
+  });
+});
+
+describe('the report queue migration (2026-12-14)', () => {
+  const QUEUE = '20261214130000_create_report_queue.sql';
+  const HELPERS = ['discussion_lock_open_reports(uuid)', 'discussion_admin_remove(uuid, uuid, text)'];
+  const BACKEND = [
+    'report_admin_queue(uuid)',
+    'report_admin_ignore(uuid, uuid)',
+    'report_admin_delete_message(uuid, uuid)',
+    'report_admin_suspend(uuid, uuid, text, text, boolean)',
+  ];
+
+  /** The migration without its comments. */
+  function code(): string {
+    return migration(QUEUE)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code();
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const sql: string = code();
+    const earlier: string = migration('20261214120000_open_discussions_access_and_audit.sql');
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(sql))).toEqual([...actions(audit(earlier)), 'discussion_report_ignored', 'discussion_report_author_suspended']);
+  });
+
+  it('only adds, leaving the diary_admin functions for the Worker version before this one', () => {
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+    expect(code()).not.toMatch(/function public\.diary_admin_/);
+  });
+
+  it('revokes every function, then grants execute on the backend ones alone', () => {
+    expect(privilegeLines(QUEUE)).toEqual([
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('re-checks the admin role in every backend function, and hands a diary message to the diary functions', () => {
+    for (const signature of BACKEND) {
+      expect(functionBody(signature.slice(0, signature.indexOf('(')))).toMatch(
+        /perform public\.access_require_admin\(p_actor\);|return public\.diary_admin_suspend\(/,
+      );
+    }
+    expect(functionBody('report_admin_ignore')).toContain('return public.diary_admin_ignore(p_actor, p_message);');
+    expect(functionBody('report_admin_delete_message')).toContain('return public.diary_admin_delete_message(p_actor, p_message);');
+  });
+
+  it('suspends through the standing function, under the staff lock, never on the actor or another admin', () => {
+    const body: string = functionBody('report_admin_suspend');
+
+    expect(body).toContain('perform pg_advisory_xact_lock(1869048930, 1);');
+    expect(body).toContain('perform public.access_require_admin(p_actor);');
+    expect(body).toContain('perform public.access_require_other_member(p_actor, v_message.author_id);');
+    expect(body).toContain('perform public.admin_set_account_standing(');
+  });
+
+  it("removes a reported discussion message through the moderation's own functions", () => {
+    const body: string = functionBody('discussion_admin_remove');
+
+    expect(body).toContain('perform public.discussion_remove(p_actor, v_message.discussion_id, p_reason);');
+    expect(body).toContain('perform public.discussion_remove_message(p_actor, v_message.discussion_id, p_message, p_reason);');
+    expect(functionBody('report_admin_delete_message')).toContain("'Removida em «Denúncias».'");
   });
 });
 

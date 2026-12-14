@@ -56,7 +56,7 @@ begin
 end;
 $$;
 
--- As in 20261213150100, and the e-mail leaves the former teacher who held it.
+-- As in 20261214160100, and the e-mail leaves the former teacher who held it.
 create or replace function public.live_schedule_finish(p_reservation uuid, p_meeting_number text)
 returns jsonb
 language plpgsql

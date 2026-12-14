@@ -63,6 +63,15 @@ alter table public.access_audit_log
       'diary_report_ignored',
       'diary_report_message_deleted',
       'diary_report_author_suspended',
+      'discussion_locked',
+      'discussion_unlocked',
+      'discussion_featured',
+      'discussion_unfeatured',
+      'discussion_moved',
+      'discussion_removed',
+      'discussion_message_removed',
+      'discussion_report_ignored',
+      'discussion_report_author_suspended',
       'course_created',
       'course_edited',
       'course_deleted',
@@ -129,7 +138,7 @@ begin
 end;
 $$;
 
--- As in 20261213150100, and a class its teacher opened is not edited.
+-- As in 20261214160100, and a class its teacher opened is not edited.
 create or replace function public.live_schedule_begin_edit(
   p_actor uuid,
   p_class text,
@@ -194,7 +203,7 @@ begin
 end;
 $$;
 
--- As in 20261213150100, and the answer says whether the class was opened.
+-- As in 20261214160100, and the answer says whether the class was opened.
 create or replace function public.live_schedule_cancel(p_actor uuid, p_class text)
 returns jsonb
 language plpgsql

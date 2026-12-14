@@ -1,4 +1,4 @@
--- A teacher opening their live class (20261213150200): who may, when, what
+-- A teacher opening their live class (20261214160200): who may, when, what
 -- the answer holds, the mark that keeps the class where it is, the audit row
 -- written before Zoom is asked, and what it changes in editing and
 -- cancelling. Everything rolls back. Runs with `supabase test db`.

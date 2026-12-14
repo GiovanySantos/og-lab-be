@@ -1,0 +1,13 @@
+{
+  "endpoint": "GET /discussions/{id}/changes",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "feedVersion": "17",
+    "reset": false,
+    "messages": [],
+    "deletedIds": []
+  }
+}

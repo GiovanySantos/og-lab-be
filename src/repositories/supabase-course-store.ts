@@ -37,7 +37,7 @@ const REFUSALS: ReadonlyMap<string, CourseRefusal> = new Map([
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The academy functions of `20261212150100`, called under the service role.
+ * The academy functions of `20261214150100`, called under the service role.
  * Every write to the courses, their covers, lessons and progress, and every
  * audit row, happens inside them.
  */

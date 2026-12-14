@@ -1,4 +1,4 @@
--- Ending a running live class (20261213150300): who may, when, the request
+-- Ending a running live class (20261214160300): who may, when, the request
 -- recorded before Zoom is asked, and what the end changes in the class, in
 -- its teacher's time and in the other functions. Everything rolls back.
 -- Runs with `supabase test db`.

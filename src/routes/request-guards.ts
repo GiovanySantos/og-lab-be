@@ -62,8 +62,8 @@ export function isBodyRefusal(error: Error): boolean {
 }
 
 /**
- * Ends `/session`, `/admin`, `/profile`, `/home`, `/diaries` and the courses' routes with their own folder's
- * bodies (N9): the body parser's refusals and a malformed route parameter answer 400, and any
+ * Ends `/session`, `/admin`, `/profile`, `/home`, `/diaries`, `/discussions` and the courses' routes with their own
+ * folder's bodies (N9): the body parser's refusals and a malformed route parameter answer 400, and any
  * other failure 503, logged by its class name alone, since the app's
  * terminal handler answers the join's body. A failure after the headers were
  * sent goes on to that handler.

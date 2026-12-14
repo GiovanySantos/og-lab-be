@@ -21,18 +21,25 @@ describe('FilePasswordBlocklist', () => {
     const blocklist = FilePasswordBlocklist.load(passwordBlocklistPath());
 
     expect(createHash('sha256').update(text).digest('hex')).toBe(
-      '1fd10f4e94b117e6e62ec48748dbb945c44255cdaa985a22b39b830b47d2d7c7',
+      '46d8732563d0d63ff19cef62286a4c23977e871ef7342e3024670ac99f985e05',
     );
-    expect(blocklist?.size).toBe(1_951);
-    expect(entries).toHaveLength(1_951);
+    expect(blocklist?.size).toBe(840);
+    expect(entries).toHaveLength(840);
 
     for (const entry of entries) {
       expect(entry).toBe(entry.normalize('NFKC').toLowerCase());
-      expect(Array.from(entry).length).toBeGreaterThanOrEqual(15);
+      expect(Array.from(entry).length).toBeGreaterThanOrEqual(8);
       expect(new TextEncoder().encode(entry).length).toBeLessThanOrEqual(72);
+      // Only entries a password of the rule can reach once lowered: two
+      // letters (its uppercase and its lowercase), a number and a special.
+      expect(entry.match(/\p{Ll}/gu)?.length ?? 0).toBeGreaterThanOrEqual(2);
+      expect(entry).toMatch(/\p{N}/u);
+      expect(entry).toMatch(/[^\p{L}\p{N}\p{White_Space}]/u);
     }
 
-    expect(blocklist?.has('1qaz2wsx3edc4rfv')).toBe(true);
+    expect(blocklist?.has('!password1')).toBe(true);
+    expect(blocklist?.has('!qazxsw2#edcvfr4')).toBe(true);
+    expect(blocklist?.has('1qaz2wsx3edc4rfv')).toBe(false);
     expect(blocklist?.has('uma frase longa e minha')).toBe(false);
   });
 

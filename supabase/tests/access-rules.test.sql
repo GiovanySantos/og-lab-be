@@ -74,8 +74,8 @@ select ok(
 
 select is(
   (select count(*)::integer from public.access_pages),
-  14,
-  'fourteen pages'
+  16,
+  'sixteen pages'
 );
 
 select is(
@@ -84,17 +84,24 @@ select is(
     {"targetId": "inicio", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "academia", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "academia", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
+    {"targetId": "discussoes", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "discussoes", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "discussoes", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "discussoes", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "diarios", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
-    {"targetId": "academia.aula-ao-vivo", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000301"]}}
+    {"targetId": "academia.aula-ao-vivo", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000301"]}},
+    {"targetId": "discussoes.breeders", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "discussoes.breeders", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "discussoes.breeders", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, open Diários to every member (2026-12-11), leave no content rule on the Academia OG (2026-12-12) and let Mestre schedule live classes (2026-12-13)'
+  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, leave no content rule on the Academia OG (2026-12-12) and let Mestre schedule live classes (2026-12-13)'
 );
 
 select is(
   jsonb_array_length(public.admin_access_catalog('a4000000-0000-4000-8000-000000000001') -> 'pages'),
-  14,
+  16,
   'the catalogue lists every page'
 );
 
@@ -103,7 +110,7 @@ select is(
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000001', 'discussoes', 'moderate'), 'true admin -', 'an admin passes everything');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000004', 'academia', 'view'), 'false inactive -', 'an inactive account is refused');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'academia.aula-ao-vivo', 'view'), 'true area-rule academia', 'a page follows its area');
-select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'discussoes', 'view'), 'false no-rule -', 'a target with no rule is closed');
+select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'biblioteca', 'view'), 'false no-rule -', 'a target with no rule is closed');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'academia', 'moderate'), 'false area-rule academia', 'a function-only rule refuses others');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000005', 'academia', 'moderate'), 'true area-rule academia', 'a function opens its way whatever the level and plan');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'gestao', 'view'), 'false no-rule -', 'a page outside the rules is never decided by a rule');
@@ -178,12 +185,12 @@ select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'academia.aula-
 -- Exceptions.
 
 select is(
-  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'discussoes', 'view', 'allow', 'Convite.', null) $$),
+  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'biblioteca', 'view', 'allow', 'Convite.', null) $$),
   'ok',
   'an exception is added'
 );
 
-select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'discussoes', 'view'), 'true override-allow discussoes', 'an allow opens a closed area');
+select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'biblioteca', 'view'), 'true override-allow biblioteca', 'an allow opens a closed area');
 
 select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'academia', 'view', 'deny', 'Pausa.', now() + interval '1 day');
 

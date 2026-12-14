@@ -29,7 +29,8 @@ import {
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
 import { CourseManagement, CourseService, type CourseLimiters, type LessonVideos } from './domain/courses.js';
-import { DiaryService, PublicDiaryService } from './domain/diaries.js';
+import { DiaryService, PublicDiaryService, type DiaryLimiters } from './domain/diaries.js';
+import { DiscussionService } from './domain/discussions.js';
 import { HealthService } from './domain/health.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
@@ -61,6 +62,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseCourseStore } from './repositories/supabase-course-store.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
+import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
 import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
@@ -91,6 +93,7 @@ import { createCourseAdminRouter, type CourseAdminRouteDependencies } from './ro
 import { createCourseRouter, type CourseRouteDependencies, type HandOver } from './routes/course-routes.js';
 import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
+import { createDiscussionRouter, type DiscussionRouteDependencies } from './routes/discussion-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
@@ -702,11 +705,44 @@ export function composeTelemetryServices(
 }
 
 /**
+ * The per-account limits of Diários' family, one set per limiter factory, so
+ * Diários and Discussões count together (owner, 2026-12-14), in process
+ * memory too: reads 120 and writes 60 per minute, as the staff routes;
+ * messages 30 per minute and reports 30 per hour. New diaries (10 per hour)
+ * and new discussions (5 per hour) each have their own.
+ */
+type FamilyLimiters = DiaryLimiters & { readonly discussionCreates: AttemptLimiter };
+
+const FAMILY_LIMITERS = new WeakMap<LimiterFactory, FamilyLimiters>();
+
+function familyLimiters(limiters: LimiterFactory): FamilyLimiters {
+  const built: FamilyLimiters | undefined = FAMILY_LIMITERS.get(limiters);
+
+  if (built !== undefined) {
+    return built;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const created: FamilyLimiters = {
+    reads: limiter('diaryReads', 120, MINUTE),
+    writes: limiter('diaryWrites', 60, MINUTE),
+    creates: limiter('diaryCreates', 10, 60 * MINUTE),
+    messages: limiter('diaryMessages', 30, MINUTE),
+    reports: limiter('diaryReports', 30, 60 * MINUTE),
+    discussionCreates: limiter('discussionCreates', 5, 60 * MINUTE),
+  };
+
+  FAMILY_LIMITERS.set(limiters, created);
+
+  return created;
+}
+
+/**
  * Diários' routes need what the session BFF needs; without it they answer
- * 503. Per account: reads 120 and writes 60 per minute, as the staff routes;
- * new diaries also 10 per hour, messages 30 per minute and reports 30 per
- * hour. The public routes: 60 per minute per client address, evicting at the
- * cap, since an anonymous caller chooses its keys.
+ * 503. Per account, Diários' family limits (`familyLimiters`). The public
+ * routes: 60 per minute per client address, evicting at the cap, since an
+ * anonymous caller chooses its keys.
  */
 export function composeDiaryServices(
   configuration: SessionConfiguration,
@@ -718,25 +754,50 @@ export function composeDiaryServices(
     return null;
   }
 
-  const limiter = (name: string, limit: number, windowMs: number, atCap: RateLimit['atCap'] = 'refuse'): AttemptLimiter =>
-    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap });
+  const { reads, writes, creates, messages, reports } = familyLimiters(scope.limiters);
 
   return {
     appOrigin: configuration.appOrigin,
     diaries: new DiaryService({
       authentication: shared.authentication,
       store: new SupabaseDiaryStore(shared.postgrest),
-      limiters: {
-        reads: limiter('diaryReads', 120, MINUTE),
-        writes: limiter('diaryWrites', 60, MINUTE),
-        creates: limiter('diaryCreates', 10, 60 * MINUTE),
-        messages: limiter('diaryMessages', 30, MINUTE),
-        reports: limiter('diaryReports', 30, 60 * MINUTE),
-      },
+      limiters: { reads, writes, creates, messages, reports },
     }),
     publicDiaries: new PublicDiaryService({
       store: new SupabasePublicDiaryStore(shared.postgrest),
-      limiter: limiter('diaryPublicPerAddress', 60, MINUTE, 'evict'),
+      limiter: scope.limiters.attempts('diaryPublicPerAddress', {
+        limit: 60,
+        windowMs: MINUTE,
+        maxKeys: MAX_LIMITER_KEYS,
+        atCap: 'evict',
+      }),
+    }),
+  };
+}
+
+/**
+ * Discussões' routes need what Diários' need; without it they answer 503.
+ * They count against Diários' family limits, the very instances, and new
+ * discussions against their own, 5 per hour per account.
+ */
+export function composeDiscussionServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): DiscussionRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { reads, writes, discussionCreates, messages, reports } = familyLimiters(scope.limiters);
+
+  return {
+    appOrigin: configuration.appOrigin,
+    discussions: new DiscussionService({
+      authentication: shared.authentication,
+      store: new SupabaseDiscussionStore(shared.postgrest),
+      limiters: { reads, writes, creates: discussionCreates, messages, reports },
     }),
   };
 }
@@ -864,6 +925,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeDiaryServices(session, infrastructure, shared, scope),
+    }),
+    createDiscussionRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeDiscussionServices(session, infrastructure, shared, scope),
     }),
     // Before the staff router, so /admin/data answers with its own bodies.
     createDataRouter({

@@ -61,17 +61,40 @@ export type Message = PublicMessage & {
   readonly canReport: boolean;
 };
 
-/** A message with open reports, as the admins' queue lists it. */
+/** The discussion a reported discussion message belongs to, with its forum. */
+export type ReportedDiscussion = {
+  readonly id: string;
+  readonly title: string;
+  readonly forum: { readonly id: string; readonly name: string };
+};
+
+/**
+ * A message with open reports, as the admins' queue lists it: a diary's, or
+ * a discussion's, which says whether it opens the discussion (diaries v1,
+ * readings chosen 16).
+ */
 export type ReportEntry = {
   readonly messageId: string;
-  readonly diary: { readonly id: string; readonly title: string };
   readonly author: { readonly accountId: string; readonly nickname: string; readonly isAdmin: boolean };
   readonly text: string;
   readonly sentAt: number;
   readonly firstReportedAt: number;
   readonly lastReportedAt: number;
   readonly reporters: readonly string[];
-};
+} & (
+  | {
+      readonly source: 'diary';
+      readonly diary: { readonly id: string; readonly title: string };
+      readonly discussion: null;
+      readonly isOpening: false;
+    }
+  | {
+      readonly source: 'discussion';
+      readonly diary: null;
+      readonly discussion: ReportedDiscussion;
+      readonly isOpening: boolean;
+    }
+);
 
 /**
  * What changed in a feed since a `feedVersion` (diaries v1, readings chosen

@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /discussions/{id}, PUT /discussions/{id}/moderation",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The discussion changed since it was read."
+  }
+}

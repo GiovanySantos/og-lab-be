@@ -93,13 +93,13 @@ the same 403 as a missing one.
 creates, edits, cancels, starts and ends the classes, and their meetings in OG Lab's Zoom
 account. It needs `create-content` on the page `academia.aula-ao-vivo`, given
 by that page's own rule: admins schedule for any teacher, anyone else only for
-themselves. Each `live_schedule_*` function (migration `20261213150100`)
+themselves. Each `live_schedule_*` function (migration `20261214160100`)
 decides it again, and the server, never the body, says who the teacher is.
 
 - `GET` answers the classes that have not ended, who may be given one and
   whether Zoom is set up (`zoomReady`). Every start is in Brasília's time.
 - A Zoom e-mail belongs to one teacher, until they may no longer schedule and
-  have no class left (migration `20261213150400`).
+  have no class left (migration `20261214160400`).
 - `POST` and `PATCH …/{id}` reserve the time in the database
   (`live_schedule_begin_creation`, `live_schedule_begin_edit`), call Zoom, and
   then write the class (`live_schedule_finish`) or drop the reservation
@@ -111,13 +111,13 @@ decides it again, and the server, never the body, says who the teacher is.
   at Zoom, best effort. The meeting of a class already opened is ended first.
 - `POST …/{id}/start` opens the class for its own teacher, from 15 minutes
   before the start until the planned end. `live_schedule_start` (migration
-  `20261213150200`) marks `live_classes.started_at` and writes the audit entry
+  `20261214160200`) marks `live_classes.started_at` and writes the audit entry
   before Zoom is asked for anything. The server then reads the meeting, whose
   settings and host must still be the class's, asks Zoom for the host's key
   (`zak`, 5 minutes) and signs the entrance with `role: 1`. The answer is
   never stored or logged.
 - `POST …/{id}/end` ends a running class: any for an admin, their own for a
-  teacher. `live_schedule_begin_end` (migration `20261213150300`) decides and
+  teacher. `live_schedule_begin_end` (migration `20261214160300`) decides and
   writes the audit entry, the meeting is ended at Zoom, and
   `live_schedule_finish_end` then sets the class's end to now. The class stays
   in the schedule until Zoom says that the meeting is over: 204, the meeting
@@ -323,9 +323,13 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   author edits; the author or the diary's owner deletes), `POST
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
-- Admins: `GET /admin/reports` (open reports grouped by message), `POST
+- Admins: `GET /admin/reports` (open reports grouped by message, from Diários
+  and Discussões, each entry with its `source`), `POST
   /admin/reports/{messageId}/ignore`, `…/delete-message` and `…/suspend`
   (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional).
+  On a discussion message, deleting is the moderation's removal (reason
+  «Removida em «Denúncias».», or the suspension's), and on an opening message
+  it removes the whole discussion (`report_admin_*` functions).
   An admin cannot suspend themself or another admin (409). Suspending goes
   through `admin_set_account_standing`, which ends every session of the
   account. Editing a message keeps its reports; deleting it closes them. Every
@@ -413,9 +417,55 @@ and take 8 kB bodies.
   admins apart, and 240 requests for a video per minute and 2,400 per hour, counted
   in each process or isolate ([decisions.md](decisions.md), 2026-12-12).
 - The tables are `academy_courses`, `academy_course_covers`, `academy_lessons`
-  and `academy_lesson_progress` (`20261212150100`), with row level security on
+  and `academy_lesson_progress` (`20261214150100`), with row level security on
   and no grant beyond the service role's `select`; every read and write of the
   backend goes through an `academy_*` function.
+
+## Discussões
+
+Discussões (`contracts/discussions/v1/`, og-lab-fe `docs/specs/discussions.md`,
+2026-12-14) are forum posts: a title, one to three topics of the forum, an
+opening message and replies, open or resolved, maybe locked or featured. Each
+route needs an active account in standing `ok` with no pending change (401,
+or the auth contract's 403) and is decided by `access_decide` on the forum's
+page `discussoes.<forum>` inside its `discussion_*` function, on every call:
+`view` to read, pin and mark read, `participate` to reply and report,
+`create-space` to open a discussion, `moderate` to moderate. A forum or
+discussion the account may not see answers the same 404 as one that does not
+exist. Writes pass the origin guard (E2) and take 16 kB bodies. There are no
+public routes.
+
+- `GET /discussions/forums` (the forums the account may view, in order, with
+  their topics, counts and `hasNew`).
+- `GET /discussions` (`forum`, `topic` within it, `filter` `all`,
+  `unanswered`, `resolved` or `mine`, search `q` over the title, the author's
+  `@apelido` and the opening message, case and accents ignored; featured
+  first when a forum is named; 20 per page with an opaque `cursor`), `POST
+  /discussions` (an account with no nickname answers 409
+  `nickname-required.json`), `GET`, `PUT` (title and topics, with
+  `expectedUpdatedAt`; 409 `stale.json`) and `DELETE /discussions/{id}` (the
+  author, while no one else wrote in it, else 409 `has-replies.json`).
+- `PUT /discussions/{id}/status` (`resolved` with an `answerMessageId` or
+  `null`, or `open`), `PUT …/moderation` (`locked`, `featured`, `forumId`,
+  `expectedUpdatedAt`), `POST …/removal` (a `reason`, 1 to 500 characters).
+- `GET /discussions/pinned`, `PUT …/pin` (ten pinned feeds of every kind per
+  account; an eleventh answers 409 `pins-full.json`), `POST …/read`.
+- `GET …/messages` (50 per page, `before` cursor), `GET …/changes?since=` (as
+  Diários'), `POST …/messages` (409 `locked.json` on a locked discussion
+  without `moderate`), `PUT` and `DELETE …/messages/{messageId}`, `POST
+  …/messages/{messageId}/removal` (a `reason`) and `…/reports` (once per
+  member and message, no reason).
+- Every response under `/discussions` carries `Cache-Control: no-store` and
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
+- Limits per account, counted together with Diários' (the same limiter
+  instances): 120 reads and 60 writes per minute, 30 messages per minute and
+  30 reports per hour; plus 5 new discussions per hour of their own.
+- The tables are `discussion_forums`, `discussion_topics`, `discussions`,
+  `discussion_topic_links`, `discussion_messages`, `discussion_reads`,
+  `feed_pins`, `discussion_reports`, `discussion_report_resolutions`,
+  `discussion_feed_heads` and `discussion_feed_deletions` (`20261214120100`),
+  with row level security on; every write goes through a `discussion_*`
+  function or its triggers.
 
 ### Dados (data v1)
 

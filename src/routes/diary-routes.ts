@@ -49,7 +49,7 @@ import { apiErrorHandler, isBodyRefusal, jsonBodyOf, writeGuard } from './reques
 import { recordFailure } from './request-telemetry.js';
 
 type ParamsRequest = Request<Record<string, string>, object, BodyValue>;
-type Query = Readonly<Record<string, string>>;
+export type Query = Readonly<Record<string, string>>;
 
 /** The member and admin use cases the routes call. */
 export type DiaryUseCases = Pick<
@@ -614,7 +614,7 @@ export const publicErrorHandler: ErrorRequestHandler = (error, _request, respons
  * The query string's keys, each at most once and each one of `allowed`;
  * `null` for anything else (diaries v1, «Requests»).
  */
-function queryOf(url: string, allowed: readonly string[]): Query | null {
+export function queryOf(url: string, allowed: readonly string[]): Query | null {
   const start: number = url.indexOf('?');
   const query: Record<string, string> = {};
 
@@ -634,17 +634,17 @@ function queryOf(url: string, allowed: readonly string[]): Query | null {
 }
 
 /** No cursor (`null`), a cursor, or `undefined` for one this server did not write. */
-function cursorOf(value: string | undefined): Cursor | null | undefined {
+export function cursorOf(value: string | undefined): Cursor | null | undefined {
   return value === undefined ? null : (decodeCursor(value) ?? undefined);
 }
 
 /** No `since` (`null`), a `feedVersion`, or `undefined` for anything else. */
-function sinceOf(value: string | undefined): string | null | undefined {
+export function sinceOf(value: string | undefined): string | null | undefined {
   return value === undefined ? null : (parseFeedVersion(value) ?? undefined);
 }
 
 /** A body-less route takes no body, or an empty object. */
-function noBody(body: BodyValue): boolean {
+export function noBody(body: BodyValue): boolean {
   return body === undefined || exactObject(body, []) !== null;
 }
 
@@ -782,7 +782,17 @@ function changesBody<T>(changes: FeedChanges<T>, body: (message: T) => object): 
 function reportBody(entry: ReportEntry): object {
   return {
     messageId: entry.messageId,
-    diary: { id: entry.diary.id, title: entry.diary.title },
+    source: entry.source,
+    diary: entry.diary === null ? null : { id: entry.diary.id, title: entry.diary.title },
+    discussion:
+      entry.discussion === null
+        ? null
+        : {
+            id: entry.discussion.id,
+            title: entry.discussion.title,
+            forum: { id: entry.discussion.forum.id, name: entry.discussion.forum.name },
+          },
+    isOpening: entry.isOpening,
     author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
     text: entry.text,
     sentAt: instant(entry.sentAt),

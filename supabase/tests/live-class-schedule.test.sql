@@ -1,4 +1,4 @@
--- Scheduling live classes (20261213150000 and 20261213150100): who may
+-- Scheduling live classes (20261214160000 and 20261214160100): who may
 -- schedule, the teacher the database decides, the reservation around each
 -- Zoom call (its overlap, expiry, finish and abandon), editing, cancelling,
 -- the list, the audit rows and the privileges. Everything rolls back, the

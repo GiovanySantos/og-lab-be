@@ -112,7 +112,7 @@ export type VideoAccess =
   | { readonly kind: 'open'; readonly fileId: string };
 
 /**
- * The members' functions of `20261212150100`, under the service role. Each
+ * The members' functions of `20261214150100`, under the service role. Each
  * decides again in the database that the account may see the Academia OG and
  * finds published courses only; a refusal rejects with `CourseRefusedError`.
  */
@@ -142,7 +142,7 @@ export type LessonFile = VideoFile & { readonly title: string; readonly fileId: 
 export type LessonInput = { readonly title: string; readonly fileId: string };
 
 /**
- * The management functions of `20261212150100`. Each re-checks in the
+ * The management functions of `20261214150100`. Each re-checks in the
  * database that `actor` is an active admin and writes one audit row; every
  * write but a course's deletion answers the whole course.
  */

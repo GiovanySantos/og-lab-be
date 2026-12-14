@@ -109,7 +109,7 @@ export type OpenedClass = {
 export type CancelledClass = { readonly meetingNumber: string; readonly started: boolean };
 
 /**
- * The schedule's functions of `20261213150100` to `20261213150300`, under the service role. Each
+ * The schedule's functions of `20261214160100` to `20261214160300`, under the service role. Each
  * one that takes an actor, but for `finishEnd`, decides again in the database
  * what it may do; a refusal rejects with `ScheduleRefusedError`.
  */

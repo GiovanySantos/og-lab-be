@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "express": "^5.3.0",
-    "jose": "^6.2.19"
+    "jose": "^6.3.0"
   },
   "overrides": {
     "js-yaml@3.15.2": {
@@ -37,7 +37,7 @@
     "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.13.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "jest": "^30.5.2",
     "supabase": "2.122.1",
     "supertest": "^7.3.2",

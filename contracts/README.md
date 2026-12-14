@@ -91,6 +91,28 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   (og-lab-be #34, #35 and the browser errors pull request; og-lab-fe #46,
   #47 and its pair), byte for byte the same in both (`cmp`).
 
+- `discussions/v1/`: the whole folder, its `README.md` included, for the
+  `/discussions` routes (served since 2026-12-14, phase 3), and `access/v1/` again
+  (`README.md`, `catalog.default.json`, `me.default.json`,
+  `rules.default.json`): `create-space` on `discussoes`, the pages
+  `discussoes.duvidas` and `discussoes.breeders` and their rules, all from
+  og-lab-fe `17c52fb` (og-lab-fe PR #51, "Add the discussions v1 contract").
+  Every file of `discussions/v1/` and `access/v1/` matches `17c52fb` byte for
+  byte (`cmp`).
+
+- `diaries/v1/README.md`, `diaries/v1/reports.default.json` and
+  `discussions/v1/README.md` again, from og-lab-fe `fcbfaea` (og-lab-fe PR
+  #53, Discussões phase 5): the report entry of `/admin/reports` gains
+  `source`, `discussion` and `isOpening` (diaries v1, readings chosen 16), and
+  discussions v1 reading 12 points to it. Every file of `diaries/v1/` and
+  `discussions/v1/` matches `fcbfaea` byte for byte (`cmp`).
+
+- `access/v1/` once more, from og-lab-fe `7d675c4`, the merge that brings the
+  courses' and the live classes' rules together with Discussões': its
+  `README.md`, `catalog.default.json`, `me.default.json` and
+  `rules.default.json` hold both. Every folder here matches `7d675c4` byte for
+  byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

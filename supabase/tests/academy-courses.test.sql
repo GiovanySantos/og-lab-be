@@ -1,5 +1,5 @@
--- The recorded courses of the Academia OG (20261212150000 and
--- 20261212150100): who may manage and who may watch, the courses and their
+-- The recorded courses of the Academia OG (20261214150000 and
+-- 20261214150100): who may manage and who may watch, the courses and their
 -- lessons, the cover, opening a lesson, what counts as progress, completing
 -- and undoing, the checks of a piece of video and the audit rows.
 -- Everything rolls back. Runs with `supabase test db`.

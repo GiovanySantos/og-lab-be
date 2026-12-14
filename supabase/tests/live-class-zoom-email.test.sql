@@ -1,4 +1,4 @@
--- Who holds an e-mail of OG Lab's Zoom account (20261213150400): a paid
+-- Who holds an e-mail of OG Lab's Zoom account (20261214160400): a paid
 -- user passes to another teacher once its former one may no longer schedule
 -- and has no class left. Everything rolls back. Runs with
 -- `supabase test db`.
