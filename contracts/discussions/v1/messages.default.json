@@ -1,0 +1,72 @@
+{
+  "endpoint": "GET /discussions/{id}/messages",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "messages": [
+      {
+        "id": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a16",
+        "author": {
+          "nickname": "aninha"
+        },
+        "text": "As de baixo começaram a amarelar ontem, das pontas para dentro.\nRego a cada dois dias, solo com húmus e fibra de coco.",
+        "createdAt": "2026-12-13T09:12:00.000Z",
+        "editedAt": null,
+        "isOpening": true,
+        "removed": false,
+        "canEdit": true,
+        "canDelete": false,
+        "canReport": false,
+        "canRemove": false
+      },
+      {
+        "id": "9f0a1b2c-3d4e-4f5a-9b6c-7d8e9f0a1b27",
+        "author": {
+          "nickname": "cobalo"
+        },
+        "text": "Tá na semana 3 de flora mesmo? Se for só nas de baixo pode ser só a planta puxando nitrogênio.",
+        "createdAt": "2026-12-13T09:31:00.000Z",
+        "editedAt": null,
+        "isOpening": false,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      },
+      {
+        "id": "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c38",
+        "author": {
+          "nickname": "stoned"
+        },
+        "text": null,
+        "createdAt": "2026-12-13T09:35:00.000Z",
+        "editedAt": null,
+        "isOpening": false,
+        "removed": true,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": false,
+        "canRemove": false
+      },
+      {
+        "id": "7c2e9a41-3d5b-4f6a-9b8c-1d2e3f4a5b63",
+        "author": {
+          "nickname": "grower_sp"
+        },
+        "text": "Normal no começo da flora: a planta tira o nitrogênio das folhas velhas. Se subir para as do meio, aí é falta.",
+        "createdAt": "2026-12-13T09:40:00.000Z",
+        "editedAt": null,
+        "isOpening": false,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      }
+    ],
+    "nextBefore": null
+  }
+}

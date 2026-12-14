@@ -1,0 +1,24 @@
+{
+  "endpoint": "PUT /discussions/{id}/messages/{messageId}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a16",
+      "author": {
+        "nickname": "aninha"
+      },
+      "text": "As de baixo começaram a amarelar ontem, das pontas para dentro.\nRego a cada dois dias, solo com húmus e fibra de coco, pH 6,5.",
+      "createdAt": "2026-12-13T09:12:00.000Z",
+      "editedAt": "2026-12-13T09:20:00.000Z",
+      "isOpening": true,
+      "removed": false,
+      "canEdit": true,
+      "canDelete": false,
+      "canReport": false,
+      "canRemove": false
+    }
+  }
+}

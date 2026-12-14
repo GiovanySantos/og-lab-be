@@ -1,0 +1,104 @@
+{
+  "endpoint": "GET /discussions/forums",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "forums": [
+      {
+        "id": "duvidas",
+        "name": "Dúvidas",
+        "description": "Perguntas sobre cultivo, de orgânico a vaporizadores. Procure antes: alguém pode já ter perguntado.",
+        "topics": [
+          {
+            "id": "organico",
+            "name": "Orgânico",
+            "discussionCount": 41,
+            "hasNew": true
+          },
+          {
+            "id": "genetica",
+            "name": "Genética",
+            "discussionCount": 18,
+            "hasNew": false
+          },
+          {
+            "id": "mineral",
+            "name": "Mineral",
+            "discussionCount": 27,
+            "hasNew": false
+          },
+          {
+            "id": "espaco-de-cultivo",
+            "name": "Espaço de cultivo",
+            "discussionCount": 22,
+            "hasNew": false
+          },
+          {
+            "id": "iluminacao",
+            "name": "Iluminação",
+            "discussionCount": 35,
+            "hasNew": false
+          },
+          {
+            "id": "deficiencias",
+            "name": "Deficiências",
+            "discussionCount": 30,
+            "hasNew": true
+          },
+          {
+            "id": "pragas",
+            "name": "Pragas",
+            "discussionCount": 24,
+            "hasNew": true
+          },
+          {
+            "id": "duvidas-juridicas",
+            "name": "Dúvidas jurídicas",
+            "discussionCount": 9,
+            "hasNew": false
+          },
+          {
+            "id": "diy",
+            "name": "DIY ideias e projetos",
+            "discussionCount": 12,
+            "hasNew": false
+          },
+          {
+            "id": "extracao",
+            "name": "Extração",
+            "discussionCount": 8,
+            "hasNew": false
+          },
+          {
+            "id": "secagem-e-cura",
+            "name": "Secagem e cura",
+            "discussionCount": 16,
+            "hasNew": false
+          },
+          {
+            "id": "vaporizadores",
+            "name": "Vaporizadores",
+            "discussionCount": 6,
+            "hasNew": false
+          }
+        ],
+        "discussionCount": 248,
+        "lastActivityAt": "2026-12-13T09:40:00.000Z",
+        "hasNew": true,
+        "canCreate": true
+      },
+      {
+        "id": "breeders",
+        "name": "Breeders, chunckers e crossers",
+        "description": "Cruzamentos, seleção de fenótipos e pólen.",
+        "topics": [],
+        "discussionCount": 31,
+        "lastActivityAt": "2026-12-12T22:05:00.000Z",
+        "hasNew": false,
+        "canCreate": true
+      }
+    ]
+  }
+}

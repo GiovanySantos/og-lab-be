@@ -136,6 +136,8 @@ describe('migration privileges', () => {
       '20261212120000_create_diary_feed_changes.sql',
       '20261212130000_create_insights_functions.sql',
       '20261212140000_create_activity_signals.sql',
+      '20261214120000_open_discussions_access_and_audit.sql',
+      '20261214120100_create_discussions.sql',
     ]);
   });
 
@@ -405,6 +407,7 @@ describe('migration privileges', () => {
     '20261212120000_create_diary_feed_changes.sql',
     '20261212130000_create_insights_functions.sql',
     '20261212140000_create_activity_signals.sql',
+    '20261214120100_create_discussions.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -413,7 +416,7 @@ describe('migration privileges', () => {
   );
 
   it('declares every new or replaced function SECURITY DEFINER with an empty search_path', () => {
-    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212)/.test(file))) {
+    for (const name of readdirSync(MIGRATIONS).filter((file) => /^2026(1130|1208|1209|1210|1211|1212|1214)/.test(file))) {
       for (const body of migration(name).split(/create (?:or replace )?function /).slice(1)) {
         expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
       }
@@ -871,6 +874,164 @@ describe('the activity signals migration (2026-12-12)', () => {
 
   it('leaves access_my_access as it was, for the Worker version before this one', () => {
     expect(migration(SIGNALS)).not.toMatch(/function public\.access_my_access\(/);
+  });
+});
+
+describe('the discussions migrations (2026-12-14)', () => {
+  const ACCESS = '20261214120000_open_discussions_access_and_audit.sql';
+  const DISCUSSIONS = '20261214120100_create_discussions.sql';
+  const TABLES = [
+    'discussion_forums',
+    'discussion_topics',
+    'discussions',
+    'discussion_topic_links',
+    'discussion_messages',
+    'discussion_reads',
+    'feed_pins',
+    'discussion_report_resolutions',
+    'discussion_reports',
+    'discussion_feed_heads',
+    'discussion_feed_deletions',
+  ];
+  const HELPERS = [
+    'discussion_feed_next(uuid)',
+    'discussion_feed_stamp()',
+    'discussion_feed_forget()',
+    'discussion_allows(uuid, text, text)',
+    'discussion_require(uuid, text, text)',
+    'discussion_require_forum(uuid, text)',
+    'discussion_require_nickname(uuid)',
+    'discussion_check_limit(integer)',
+    'discussion_find(uuid, uuid)',
+    'discussion_find_for_update(uuid, uuid)',
+    'discussion_find_message(uuid, uuid)',
+    'discussion_check_topics(text, text[])',
+    'discussion_write_topics(uuid, text, text[])',
+    'discussion_touch(uuid)',
+    'discussion_next_updated_at(timestamptz)',
+    'discussion_has_new(uuid, uuid)',
+    'discussion_nickname(uuid)',
+    'discussion_json(public.discussions, uuid)',
+    'discussion_message_json(public.discussion_messages, uuid, boolean, boolean, boolean)',
+    'discussion_check_reason(text)',
+    'discussion_close_reports(uuid, uuid, text)',
+    'discussion_forum_json(public.discussion_forums, uuid)',
+  ];
+  const BACKEND = [
+    'discussion_list_forums(uuid)',
+    'discussion_list(uuid, text, text, text, text, smallint, timestamptz, uuid, integer)',
+    'discussion_create(uuid, text, text[], text, text, text, text)',
+    'discussion_get(uuid, uuid)',
+    'discussion_update(uuid, uuid, text, text, text[], timestamptz)',
+    'discussion_delete(uuid, uuid)',
+    'discussion_set_status(uuid, uuid, text, uuid)',
+    'discussion_moderate(uuid, uuid, boolean, boolean, text, timestamptz)',
+    'discussion_remove(uuid, uuid, text)',
+    'discussion_get_pinned(uuid)',
+    'discussion_set_pin(uuid, uuid, boolean)',
+    'discussion_mark_read(uuid, uuid)',
+    'discussion_list_messages(uuid, uuid, timestamptz, uuid, integer)',
+    'discussion_feed_changes(uuid, uuid, bigint, integer)',
+    'discussion_post_message(uuid, uuid, text)',
+    'discussion_edit_message(uuid, uuid, uuid, text, text)',
+    'discussion_delete_message(uuid, uuid, uuid)',
+    'discussion_remove_message(uuid, uuid, uuid, text)',
+    'discussion_report_message(uuid, uuid, uuid)',
+  ];
+
+  /** The migration without its comments. */
+  function code(name: string): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code(DISCUSSIONS);
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const sql: string = code(ACCESS);
+    const earlier: string = code('20261211120000_open_diaries_access_and_audit.sql');
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(sql.slice(sql.indexOf('alter table public.access_audit_log')))).toEqual([
+      ...actions(earlier.slice(earlier.indexOf('alter table public.access_audit_log'))),
+      'discussion_locked',
+      'discussion_unlocked',
+      'discussion_featured',
+      'discussion_unfeatured',
+      'discussion_moved',
+      'discussion_removed',
+      'discussion_message_removed',
+    ]);
+  });
+
+  it('adds create-space to discussoes, the two forum pages, and keeps any rule already set', () => {
+    const sql: string = code(ACCESS);
+
+    expect(sql).toContain("set actions = array['view', 'participate', 'create-space', 'moderate']\nwhere id = 'discussoes';");
+    expect(sql).toContain("'discussoes.duvidas'");
+    expect(sql).toContain("'discussoes.breeders'");
+    expect(sql.match(/on conflict \([a-z_, ]+\) do nothing;/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(sql).not.toMatch(/delete from|update public\.access_rules/);
+  });
+
+  it.each([ACCESS, DISCUSSIONS])('%s only adds: no drop of a table, column or function, no rename, no type change', (name) => {
+    expect(code(name)).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+
+  it('pins every table for select, every function revoked, then execute on the backend ones alone', () => {
+    expect(privilegeLines(DISCUSSIONS)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(code(DISCUSSIONS)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it("keeps the contract's lengths in the tables, as the backend checks them", () => {
+    const sql: string = code(DISCUSSIONS);
+
+    expect(sql).toContain('check (char_length(title) between 3 and 120)');
+    expect(sql).toContain('check (char_length(body) between 1 and 4000)');
+    expect(sql).toContain('check (char_length(removal_reason) between 1 and 500)');
+    expect(sql).toContain("check (status in ('open', 'resolved'))");
+    expect(sql).toContain("check (kind in ('discussion', 'community_tab'))");
+    expect(sql).toContain('primary key (message_id, reporter_id)');
+  });
+
+  it('decides the access again in every backend function, as it reads or writes', () => {
+    for (const signature of BACKEND) {
+      const name: string = signature.slice(0, signature.indexOf('('));
+
+      expect(functionBody(name)).toMatch(/public\.discussion_(require|require_forum|find|find_for_update|allows)\(p_user, /);
+    }
+  });
+
+  it('requires moderate to lock, feature, move or remove', () => {
+    for (const name of ['discussion_moderate', 'discussion_remove', 'discussion_remove_message']) {
+      expect(functionBody(name)).toMatch(/perform public\.discussion_require\(p_user, v_discussion\.forum_id, 'moderate'\);/);
+    }
+  });
+
+  it('caps the pinned feeds at ten under an advisory lock', () => {
+    const body: string = functionBody('discussion_set_pin');
+
+    expect(body).toContain('pg_advisory_xact_lock(');
+    expect(body).toContain('>= 10');
+    expect(body).toContain("errcode = 'OGQ03'");
   });
 });
 

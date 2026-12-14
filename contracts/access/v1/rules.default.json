@@ -49,6 +49,49 @@
         }
       },
       {
+        "targetId": "discussoes",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "discussoes",
+        "action": "participate",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "discussoes",
+        "action": "create-space",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "discussoes",
+        "action": "moderate",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000302"
+          ]
+        }
+      },
+      {
         "targetId": "diarios",
         "action": "view",
         "rule": {
@@ -89,6 +132,39 @@
           "roleIds": [
             "00000000-0000-4000-8000-000000000305"
           ]
+        }
+      },
+      {
+        "targetId": "discussoes.breeders",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "crosser",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "discussoes.breeders",
+        "action": "participate",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "crosser",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "discussoes.breeders",
+        "action": "create-space",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "crosser",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
         }
       }
     ]

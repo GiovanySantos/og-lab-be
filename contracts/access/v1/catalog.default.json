@@ -28,6 +28,7 @@
         "actions": [
           "view",
           "participate",
+          "create-space",
           "moderate"
         ]
       },
@@ -132,6 +133,7 @@
         "actions": [
           "view",
           "participate",
+          "create-space",
           "moderate"
         ]
       },
@@ -205,6 +207,30 @@
         "actions": [
           "view",
           "create-space"
+        ]
+      },
+      {
+        "id": "discussoes.duvidas",
+        "areaId": "discussoes",
+        "name": "Dúvidas",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "create-space",
+          "moderate"
+        ]
+      },
+      {
+        "id": "discussoes.breeders",
+        "areaId": "discussoes",
+        "name": "Breeders, chunckers e crossers",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "create-space",
+          "moderate"
         ]
       }
     ],
