@@ -4,7 +4,9 @@ import type { PasswordBlocklist } from '../domain/passwords.js';
 
 /**
  * The versioned blocklist (DD-004): one entry per line, in NFKC and lower
- * case, kept to the entries the length rule would otherwise accept. Both
+ * case, kept to the entries the password rule would otherwise accept once
+ * lowered (8 code points or more, two letters, a number and a special
+ * character, 72 bytes or fewer). Both
  * `src/repositories/` and `dist/repositories/` sit two levels below the root.
  * A function, not a constant: a Worker has no `__dirname`, and it never
  * calls this, since it bundles the file as text.
