@@ -7,6 +7,40 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-14: Discussões, phase 3: the API
+
+Decided by: owner (the per-account limits, «5 por hora e 30 por minuto»,
+counted with Diários', in the project thread), and the implementer for the
+readings marked technical. `contracts/discussions/v1/` is served as written;
+no contract change.
+
+- **Routes.** The nineteen routes of discussions v1 under `/discussions`
+  (`src/routes/discussion-routes.ts`), moderation in place included, since
+  the database already decides `moderate`. Each passes the origin guard (E2)
+  and the 16 kB body parser, then `admitMember`, the limits and the input,
+  before any database call; the forum's access, the authorship and the
+  moderation are decided again inside each `discussion_*` function.
+  `OGA06` from a function answers `invalid-input.json` (a topic of another
+  forum, an answer that is not a live reply, a reason the database refuses).
+- **Limits shared with Diários** (technical form of the owner's choice). The
+  per-account reads (120 per minute), writes (60 per minute), messages (30 per
+  minute) and reports (30 per hour) are the very limiter instances of
+  Diários, built once per limiter factory (`familyLimiters` in
+  `src/composition.ts`), so a member's diary and discussion requests count
+  together; on Workers they are the same Durable Objects by name. New
+  discussions have their own limiter, `discussionCreates`, 5 per hour, beside
+  Diários' 10 new diaries per hour.
+- **Pages** (technical): 20 discussions per list page, featured first when a
+  forum is named, with an opaque cursor that carries the rank, the last
+  activity and the id; 50 messages per feed page, as Diários. Search folds
+  case and accents (`foldForSearch`) and drops a leading `@`; the title's and
+  the opening message's search texts are folded here and stored by the
+  functions.
+- **Headers** (technical): `/discussions` is `Cache-Control: no-store`, like
+  every API folder, and carries `X-Robots-Tag` like `/diaries`, since nothing
+  of OG Lab may be indexed; request records group an unmatched path under
+  `/discussions/*`.
+
 ## 2026-12-14: Discussões, phase 2: the database
 
 Decided by: owner (the plan «Roadmap» of Discussões, the twelve topics and the

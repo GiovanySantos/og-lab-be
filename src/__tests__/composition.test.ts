@@ -1091,6 +1091,13 @@ describe('composeApplication without configuration', () => {
           fixtures.diariesUnavailable,
         );
       }
+
+      for (const path of ['/discussions', '/discussions/forums']) {
+        expectErrorFixture(
+          await request(composed).get(path).set('x-env-id', environment),
+          fixtures.discussionsUnavailable,
+        );
+      }
     }
 
     await request(composed).get('/health').expect(200, { status: 'ok' });
