@@ -77,9 +77,8 @@ function messageOf(fixture: FixtureMessage | (typeof fixtures.diariesMessagesDef
 }
 
 function reportOf(fixture: FixtureReport): ReportEntry {
-  return {
+  const base = {
     messageId: fixture.messageId,
-    diary: fixture.diary,
     author: fixture.author,
     text: fixture.text,
     sentAt: Date.parse(fixture.sentAt),
@@ -87,6 +86,11 @@ function reportOf(fixture: FixtureReport): ReportEntry {
     lastReportedAt: Date.parse(fixture.lastReportedAt),
     reporters: fixture.reporters,
   };
+
+  if (fixture.discussion !== null) {
+    return { ...base, source: 'discussion', diary: null, discussion: fixture.discussion, isOpening: fixture.isOpening };
+  }
+  return { ...base, source: 'diary', diary: fixture.diary, discussion: null, isOpening: false };
 }
 
 function changesOf<T>(

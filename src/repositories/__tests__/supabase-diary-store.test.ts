@@ -26,7 +26,9 @@ function first<T>(items: readonly T[]): T {
 /** The fixtures' bodies are what the database functions write, key for key. */
 const DIARY: JsonObject = fixtures.diariesDiaryDefault.body.diary;
 const MESSAGE: JsonObject = fixtures.diariesMessageDefault.body.message;
-const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
+/** The fixture's entries: a discussion reply's report, then a diary message's. */
+const DISCUSSION_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
+const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(1));
 const PUBLIC_DIARY: JsonObject = fixtures.diariesPublicDiaryDefault.body.diary;
 const PUBLIC_MESSAGE: JsonObject = first(fixtures.diariesPublicMessagesDefault.body.messages);
 
@@ -56,13 +58,33 @@ const MAPPED_MESSAGE: Message = {
 };
 const MAPPED_REPORT: ReportEntry = {
   messageId: MESSAGE_ID,
+  source: 'diary',
   diary: { id: ID, title: 'Northern Lights no armário' },
+  discussion: null,
+  isOpening: false,
   author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
   text: 'Que vigor! Qual substrato você usou nesse ciclo?',
   sentAt: Date.parse('2026-12-07T10:40:00.000Z'),
   firstReportedAt: Date.parse('2026-12-07T12:00:00.000Z'),
   lastReportedAt: Date.parse('2026-12-08T08:00:00.000Z'),
   reporters: ['aninha', 'zion'],
+};
+const MAPPED_DISCUSSION_REPORT: ReportEntry = {
+  messageId: '9f0a1b2c-3d4e-4f5a-9b6c-7d8e9f0a1b27',
+  source: 'discussion',
+  diary: null,
+  discussion: {
+    id: '5d1a7c3e-2b4f-4a6d-8e9f-0a1b2c3d4e51',
+    title: 'Folhas amarelando na 3ª semana de flora',
+    forum: { id: 'duvidas', name: 'Dúvidas' },
+  },
+  isOpening: false,
+  author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
+  text: 'Tá na semana 3 de flora mesmo? Se for só nas de baixo pode ser só a planta puxando nitrogênio.',
+  sentAt: Date.parse('2026-12-13T09:31:00.000Z'),
+  firstReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
+  lastReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
+  reporters: ['zion'],
 };
 const MAPPED_PUBLIC: PublicDiary = {
   id: ID,
@@ -253,10 +275,10 @@ describe('SupabaseDiaryStore', () => {
       ['diary_mark_read', { p_user: READER, p_diary: ID }],
       ['diary_delete_message', { p_user: READER, p_diary: ID, p_message: MESSAGE_ID }],
       ['diary_report_message', { p_user: READER, p_diary: ID, p_message: MESSAGE_ID }],
-      ['diary_admin_ignore', { p_actor: READER, p_message: MESSAGE_ID }],
-      ['diary_admin_delete_message', { p_actor: READER, p_message: MESSAGE_ID }],
+      ['report_admin_ignore', { p_actor: READER, p_message: MESSAGE_ID }],
+      ['report_admin_delete_message', { p_actor: READER, p_message: MESSAGE_ID }],
       [
-        'diary_admin_suspend',
+        'report_admin_suspend',
         { p_actor: READER, p_message: MESSAGE_ID, p_duration: 'none', p_reason: 'Spam', p_delete_message: true },
       ],
     ]);
@@ -267,10 +289,13 @@ describe('SupabaseDiaryStore', () => {
   });
 
   it('reads the report queue', async () => {
-    const { store, rpc } = storeAnswering({ reports: [REPORT] });
+    const { store, rpc } = storeAnswering({ reports: [DISCUSSION_REPORT, REPORT] });
 
-    await expect(store.reports(READER, DEADLINE)).resolves.toEqual([MAPPED_REPORT]);
-    expect(rpc).toHaveBeenCalledWith('diary_admin_reports', { p_actor: READER }, DEADLINE);
+    await expect(store.reports(READER, DEADLINE)).resolves.toEqual([MAPPED_DISCUSSION_REPORT, MAPPED_REPORT]);
+    await expect(
+      storeAnswering({ reports: [{ ...DISCUSSION_REPORT, isOpening: true }] }).store.reports(READER, DEADLINE),
+    ).resolves.toEqual([{ ...MAPPED_DISCUSSION_REPORT, isOpening: true }]);
+    expect(rpc).toHaveBeenCalledWith('report_admin_queue', { p_actor: READER }, DEADLINE);
     await expect(storeAnswering({ reports: [{ ...REPORT, reporters: [] }] }).store.reports(READER, DEADLINE)).resolves.toEqual([
       { ...MAPPED_REPORT, reporters: [] },
     ]);
@@ -280,6 +305,11 @@ describe('SupabaseDiaryStore', () => {
 
   it.each<[string, JsonValue]>([
     ['no diary', { ...REPORT, diary: null }],
+    ['no source', { ...REPORT, source: null }],
+    ['an unknown source', { ...REPORT, source: 'forum' }],
+    ['a discussion source with no discussion', { ...DISCUSSION_REPORT, discussion: null }],
+    ['a discussion with no forum', { ...DISCUSSION_REPORT, discussion: { id: MESSAGE_ID, title: 'x' } }],
+    ['a discussion entry with no isOpening', { ...DISCUSSION_REPORT, isOpening: null }],
     ['no author', withoutAuthor],
     ['an author with no account id', { ...REPORT, author: { nickname: 'cobalo', isAdmin: false } }],
     ['reporters not a list', { ...REPORT, reporters: 'aninha' }],

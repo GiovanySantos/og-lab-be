@@ -274,9 +274,13 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   author edits; the author or the diary's owner deletes), `POST
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
-- Admins: `GET /admin/reports` (open reports grouped by message), `POST
+- Admins: `GET /admin/reports` (open reports grouped by message, from Diários
+  and Discussões, each entry with its `source`), `POST
   /admin/reports/{messageId}/ignore`, `…/delete-message` and `…/suspend`
   (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional).
+  On a discussion message, deleting is the moderation's removal (reason
+  «Removida em «Denúncias».», or the suspension's), and on an opening message
+  it removes the whole discussion (`report_admin_*` functions).
   An admin cannot suspend themself or another admin (409). Suspending goes
   through `admin_set_account_standing`, which ends every session of the
   account. Editing a message keeps its reports; deleting it closes them. Every

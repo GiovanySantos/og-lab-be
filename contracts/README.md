@@ -83,6 +83,13 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   Every file of `discussions/v1/` and `access/v1/` matches `17c52fb` byte for
   byte (`cmp`).
 
+- `diaries/v1/README.md`, `diaries/v1/reports.default.json` and
+  `discussions/v1/README.md` again, from og-lab-fe `fcbfaea` (og-lab-fe PR
+  #53, Discussões phase 5): the report entry of `/admin/reports` gains
+  `source`, `discussion` and `isOpening` (diaries v1, readings chosen 16), and
+  discussions v1 reading 12 points to it. Every file of `diaries/v1/` and
+  `discussions/v1/` matches `fcbfaea` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

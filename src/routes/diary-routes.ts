@@ -782,7 +782,17 @@ function changesBody<T>(changes: FeedChanges<T>, body: (message: T) => object): 
 function reportBody(entry: ReportEntry): object {
   return {
     messageId: entry.messageId,
-    diary: { id: entry.diary.id, title: entry.diary.title },
+    source: entry.source,
+    diary: entry.diary === null ? null : { id: entry.diary.id, title: entry.diary.title },
+    discussion:
+      entry.discussion === null
+        ? null
+        : {
+            id: entry.discussion.id,
+            title: entry.discussion.title,
+            forum: { id: entry.discussion.forum.id, name: entry.discussion.forum.name },
+          },
+    isOpening: entry.isOpening,
     author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
     text: entry.text,
     sentAt: instant(entry.sentAt),
