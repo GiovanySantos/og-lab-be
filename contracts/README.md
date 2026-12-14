@@ -75,7 +75,7 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   #47 and its pair), byte for byte the same in both (`cmp`).
 
 - `discussions/v1/`: the whole folder, its `README.md` included, for the
-  `/discussions` routes (still to come, phase 3), and `access/v1/` again
+  `/discussions` routes (served since 2026-12-14, phase 3), and `access/v1/` again
   (`README.md`, `catalog.default.json`, `me.default.json`,
   `rules.default.json`): `create-space` on `discussoes`, the pages
   `discussoes.duvidas` and `discussoes.breeders` and their rules, all from

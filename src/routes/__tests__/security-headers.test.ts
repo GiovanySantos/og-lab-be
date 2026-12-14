@@ -65,6 +65,7 @@ describe('securityHeaders (E1)', () => {
     '/academy',
     '/diaries',
     '/diaries/public/x',
+    '/discussions/forums',
     '/access/me',
   ])('adds Cache-Control: no-store under %s, even on a 404', async (path) => {
     const response = await request(createApp()).get(path);
@@ -74,7 +75,7 @@ describe('securityHeaders (E1)', () => {
     expectSecurityHeaders(response);
   });
 
-  it.each(['/sessions', '/administracao', '/gestao', '/academy-x', '/diaries-x', '/accessories'])(
+  it.each(['/sessions', '/administracao', '/gestao', '/academy-x', '/diaries-x', '/discussions-x', '/accessories'])(
     'leaves Cache-Control alone on %s',
     async (path) => {
       const response = await request(createApp()).get(path);
@@ -83,7 +84,7 @@ describe('securityHeaders (E1)', () => {
     },
   );
 
-  it.each(['/diaries', '/diaries/public', '/DIARIES/public/x'])(
+  it.each(['/diaries', '/diaries/public', '/DIARIES/public/x', '/discussions', '/discussions/forums'])(
     'adds X-Robots-Tag under %s, even on a 404',
     async (path) => {
       const response = await request(createApp()).get(path);
@@ -94,7 +95,7 @@ describe('securityHeaders (E1)', () => {
     },
   );
 
-  it.each(['/health', '/diary', '/diaries-x', '/session'])('sends no X-Robots-Tag on %s', async (path) => {
+  it.each(['/health', '/diary', '/diaries-x', '/discussions-x', '/session'])('sends no X-Robots-Tag on %s', async (path) => {
     const response = await request(createApp()).get(path);
 
     expect(response.get('X-Robots-Tag')).toBeUndefined();

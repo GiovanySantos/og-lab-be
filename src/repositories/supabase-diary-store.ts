@@ -278,7 +278,7 @@ async function callDiaryFunction(
   }
 }
 
-function cursorArgs(prefix: 'p_after' | 'p_before', cursor: Cursor | null): JsonObject {
+export function cursorArgs(prefix: 'p_after' | 'p_before', cursor: Cursor | null): JsonObject {
   return {
     [`${prefix}_at`]: cursor === null ? null : new Date(cursor.at).toISOString(),
     [`${prefix}_id`]: cursor === null ? null : cursor.id,
@@ -295,14 +295,14 @@ function settingsArgs(settings: StoredDiarySettings): JsonObject {
 }
 
 /** The 1 a write that answers nothing returns, or the call fails. */
-function done(value: JsonValue | null): void {
+export function done(value: JsonValue | null): void {
   if (value !== 1) {
     throw new SupabaseResponseError();
   }
 }
 
 /** The array under `key`, or the read fails. */
-function listOf(value: JsonValue | null, key: string): JsonValue[] {
+export function listOf(value: JsonValue | null, key: string): JsonValue[] {
   const items: JsonValue[] | null = asArray(objectOf(value)[key]);
 
   if (items === null) {
@@ -312,7 +312,7 @@ function listOf(value: JsonValue | null, key: string): JsonValue[] {
   return items;
 }
 
-function idOf(object: JsonObject, key: string): string {
+export function idOf(object: JsonObject, key: string): string {
   const id: string | null = readString(object, key);
 
   if (id === null || !isDiaryId(id)) {
@@ -322,7 +322,7 @@ function idOf(object: JsonObject, key: string): string {
   return id;
 }
 
-function textOf(object: JsonObject, key: string): string {
+export function textOf(object: JsonObject, key: string): string {
   const text: string | null = readString(object, key);
 
   if (text === null) {
@@ -332,7 +332,7 @@ function textOf(object: JsonObject, key: string): string {
   return text;
 }
 
-function flagOf(object: JsonObject, key: string): boolean {
+export function flagOf(object: JsonObject, key: string): boolean {
   const flag: JsonValue | undefined = object[key];
 
   if (typeof flag !== 'boolean') {
@@ -424,7 +424,7 @@ function messageOf(value: JsonValue | null): Message {
 }
 
 /** A changes body as `diary_feed_body` writes it, its messages read by `messageOf`, or the read fails. */
-function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonValue | null) => T): FeedChanges<T> {
+export function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonValue | null) => T): FeedChanges<T> {
   const object: JsonObject = objectOf(value);
   const feedVersion: string | null = readString(object, 'feedVersion');
 

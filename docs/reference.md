@@ -313,6 +313,52 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   service role's `select`; every write goes through a `diary_*` function or
   its triggers.
 
+## Discussões
+
+Discussões (`contracts/discussions/v1/`, og-lab-fe `docs/specs/discussions.md`,
+2026-12-14) are forum posts: a title, one to three topics of the forum, an
+opening message and replies, open or resolved, maybe locked or featured. Each
+route needs an active account in standing `ok` with no pending change (401,
+or the auth contract's 403) and is decided by `access_decide` on the forum's
+page `discussoes.<forum>` inside its `discussion_*` function, on every call:
+`view` to read, pin and mark read, `participate` to reply and report,
+`create-space` to open a discussion, `moderate` to moderate. A forum or
+discussion the account may not see answers the same 404 as one that does not
+exist. Writes pass the origin guard (E2) and take 16 kB bodies. There are no
+public routes.
+
+- `GET /discussions/forums` (the forums the account may view, in order, with
+  their topics, counts and `hasNew`).
+- `GET /discussions` (`forum`, `topic` within it, `filter` `all`,
+  `unanswered`, `resolved` or `mine`, search `q` over the title, the author's
+  `@apelido` and the opening message, case and accents ignored; featured
+  first when a forum is named; 20 per page with an opaque `cursor`), `POST
+  /discussions` (an account with no nickname answers 409
+  `nickname-required.json`), `GET`, `PUT` (title and topics, with
+  `expectedUpdatedAt`; 409 `stale.json`) and `DELETE /discussions/{id}` (the
+  author, while no one else wrote in it, else 409 `has-replies.json`).
+- `PUT /discussions/{id}/status` (`resolved` with an `answerMessageId` or
+  `null`, or `open`), `PUT …/moderation` (`locked`, `featured`, `forumId`,
+  `expectedUpdatedAt`), `POST …/removal` (a `reason`, 1 to 500 characters).
+- `GET /discussions/pinned`, `PUT …/pin` (ten pinned feeds of every kind per
+  account; an eleventh answers 409 `pins-full.json`), `POST …/read`.
+- `GET …/messages` (50 per page, `before` cursor), `GET …/changes?since=` (as
+  Diários'), `POST …/messages` (409 `locked.json` on a locked discussion
+  without `moderate`), `PUT` and `DELETE …/messages/{messageId}`, `POST
+  …/messages/{messageId}/removal` (a `reason`) and `…/reports` (once per
+  member and message, no reason).
+- Every response under `/discussions` carries `Cache-Control: no-store` and
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
+- Limits per account, counted together with Diários' (the same limiter
+  instances): 120 reads and 60 writes per minute, 30 messages per minute and
+  30 reports per hour; plus 5 new discussions per hour of their own.
+- The tables are `discussion_forums`, `discussion_topics`, `discussions`,
+  `discussion_topic_links`, `discussion_messages`, `discussion_reads`,
+  `feed_pins`, `discussion_reports`, `discussion_report_resolutions`,
+  `discussion_feed_heads` and `discussion_feed_deletions` (`20261214120100`),
+  with row level security on; every write goes through a `discussion_*`
+  function or its triggers.
+
 ### Dados (data v1)
 
 The staff screen «Dados» reads the app's health through six admin routes
