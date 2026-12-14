@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /discussions/{id}, POST /discussions/{id}/removal, POST /discussions/{id}/read, DELETE /discussions/{id}/messages/{messageId}, POST /discussions/{id}/messages/{messageId}/removal, POST /discussions/{id}/messages/{messageId}/reports",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "endpoint": "POST /discussions",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "discussion": {
+      "id": "6d7e8f9a-1b2c-4d3e-9f4a-5b6c7d8e9fa5",
+      "forum": {
+        "id": "duvidas",
+        "name": "Dúvidas"
+      },
+      "topics": [
+        {
+          "id": "genetica",
+          "name": "Genética"
+        }
+      ],
+      "title": "Clone enraizou e murchou, salva?",
+      "author": {
+        "nickname": "aninha"
+      },
+      "status": "open",
+      "locked": false,
+      "featured": false,
+      "answerMessageId": null,
+      "replyCount": 0,
+      "createdAt": "2026-12-13T10:02:00.000Z",
+      "lastActivityAt": "2026-12-13T10:02:00.000Z",
+      "updatedAt": "2026-12-13T10:02:00.000Z",
+      "pinned": false,
+      "hasNew": false,
+      "can": {
+        "edit": true,
+        "delete": true,
+        "resolve": true,
+        "reply": true,
+        "moderate": false
+      }
+    }
+  }
+}

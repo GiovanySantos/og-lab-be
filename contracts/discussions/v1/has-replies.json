@@ -1,0 +1,10 @@
+{
+  "endpoint": "DELETE /discussions/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The discussion has replies by others."
+  }
+}

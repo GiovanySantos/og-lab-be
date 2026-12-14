@@ -1,0 +1,47 @@
+{
+  "endpoint": "GET /discussions/{id}, PUT /discussions/{id}, PUT /discussions/{id}/status, PUT /discussions/{id}/moderation, PUT /discussions/{id}/pin",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "discussion": {
+      "id": "5d1a7c3e-2b4f-4a6d-8e9f-0a1b2c3d4e51",
+      "forum": {
+        "id": "duvidas",
+        "name": "Dúvidas"
+      },
+      "topics": [
+        {
+          "id": "deficiencias",
+          "name": "Deficiências"
+        },
+        {
+          "id": "organico",
+          "name": "Orgânico"
+        }
+      ],
+      "title": "Folhas amarelando na 3ª semana de flora",
+      "author": {
+        "nickname": "aninha"
+      },
+      "status": "open",
+      "locked": false,
+      "featured": false,
+      "answerMessageId": null,
+      "replyCount": 7,
+      "createdAt": "2026-12-13T09:12:00.000Z",
+      "lastActivityAt": "2026-12-13T09:40:00.000Z",
+      "updatedAt": "2026-12-13T09:12:00.000Z",
+      "pinned": true,
+      "hasNew": false,
+      "can": {
+        "edit": true,
+        "delete": false,
+        "resolve": true,
+        "reply": true,
+        "moderate": false
+      }
+    }
+  }
+}

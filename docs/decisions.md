@@ -7,6 +7,49 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-14: Discussões, phase 2: the database
+
+Decided by: owner (the plan «Roadmap» of Discussões, the twelve topics and the
+per-account limits, in the project thread), recorded in og-lab-fe's
+`docs/specs/discussions.md`, its decision of 2026-12-14 and
+`contracts/discussions/v1/` (copied here byte for byte from og-lab-fe
+`17c52fb`, og-lab-fe PR #51). The readings marked technical are the
+implementer's. Migrations `20261214120000` and `20261214120100`, applied by
+«Deploy main» like any other; no route serves them yet (phase 3).
+
+- **Access.** The area and the page `discussoes` gain `create-space`. Two new
+  pages, `discussoes.duvidas` (position 15) and `discussoes.breeders`
+  (position 16), are the forums; a page rule overrides the area's. The seeded
+  rules open `view`, `participate` and `create-space` on `discussoes` to
+  Novato on Básico, the same three on `discussoes.breeders` to Crosser on
+  Básico, and `moderate` to the role «Moderador»
+  (`00000000-0000-4000-8000-000000000302`), each `on conflict do nothing`, so
+  a rule «Acesso» already holds is kept. Every function decides through
+  `access_decide` on every call, with no cache; a forum or discussion the
+  account cannot see answers `OGA02`, the same as an unknown one.
+- **Forums and topics are rows** (`discussion_forums`, `discussion_topics`),
+  seeded with Dúvidas and its twelve topics (Orgânico, Genética, Mineral,
+  Espaço de cultivo, Iluminação, Deficiências, Pragas, Dúvidas jurídicas, DIY
+  ideias e projetos, Extração, Secagem e cura, Vaporizadores) and Breeders,
+  which has none. A discussion has one to three topics of its own forum.
+- **Tables** (technical names): `discussions`, `discussion_topic_links`,
+  `discussion_messages` (the opening message is `is_opening`, kept while the
+  discussion lives; removal by a moderator keeps the row and its reason),
+  `discussion_reads`, `feed_pins` (one table for every pinned feed, a
+  discussion or a community tab, ten per account, `OGQ03` past that, under an
+  advisory lock), `discussion_reports` and `discussion_report_resolutions`,
+  and the feed changes' `discussion_feed_heads` and
+  `discussion_feed_deletions`, bumped by triggers as Diários' are.
+- **New error codes**: `OGQ01` (the discussion is locked), `OGQ02` (the
+  author cannot delete a discussion others answered) and `OGQ03` (pins full).
+- **Moderation** writes `access_audit_log` rows with seven new actions:
+  `discussion_locked`, `discussion_unlocked`, `discussion_featured`,
+  `discussion_unfeatured`, `discussion_moved`, `discussion_removed` and
+  `discussion_message_removed`. Moving a discussion to another forum clears
+  its topics.
+- **The limits** (5 new discussions per hour and 30 messages per minute per
+  account, counted with Diários') are the API's, in phase 3.
+
 ## 2026-12-12: «Dados», phase 1: the «Saúde» routes
 
 Decided by: owner (2026-12-12, approved the «Dados» plan and its

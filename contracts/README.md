@@ -74,6 +74,15 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   (og-lab-be #34, #35 and the browser errors pull request; og-lab-fe #46,
   #47 and its pair), byte for byte the same in both (`cmp`).
 
+- `discussions/v1/`: the whole folder, its `README.md` included, for the
+  `/discussions` routes (still to come, phase 3), and `access/v1/` again
+  (`README.md`, `catalog.default.json`, `me.default.json`,
+  `rules.default.json`): `create-space` on `discussoes`, the pages
+  `discussoes.duvidas` and `discussoes.breeders` and their rules, all from
+  og-lab-fe `17c52fb` (og-lab-fe PR #51, "Add the discussions v1 contract").
+  Every file of `discussions/v1/` and `access/v1/` matches `17c52fb` byte for
+  byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

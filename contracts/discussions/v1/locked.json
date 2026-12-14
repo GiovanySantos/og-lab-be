@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /discussions/{id}/messages, PUT /discussions/{id}/messages/{messageId}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The discussion is locked."
+  }
+}

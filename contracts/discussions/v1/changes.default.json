@@ -1,0 +1,46 @@
+{
+  "endpoint": "GET /discussions/{id}/changes",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "feedVersion": "17",
+    "reset": false,
+    "messages": [
+      {
+        "id": "0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c38",
+        "author": {
+          "nickname": "stoned"
+        },
+        "text": null,
+        "createdAt": "2026-12-13T09:35:00.000Z",
+        "editedAt": null,
+        "isOpening": false,
+        "removed": true,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": false,
+        "canRemove": false
+      },
+      {
+        "id": "2c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5a",
+        "author": {
+          "nickname": "zion"
+        },
+        "text": "Aqui aconteceu igual e parou sozinho na semana 5.",
+        "createdAt": "2026-12-13T10:20:00.000Z",
+        "editedAt": null,
+        "isOpening": false,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      }
+    ],
+    "deletedIds": [
+      "3d4e5f6a-7b8c-4d9e-9f0a-1b2c3d4e5f6b"
+    ]
+  }
+}
