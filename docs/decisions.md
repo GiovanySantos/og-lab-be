@@ -7,6 +7,35 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-14: Discussões, phase 5: one report queue for Diários and Discussões
+
+Decided by: owner (plan, 2026-12-13: discussion reports join «Gestão» ›
+«Denúncias», marked with their source, admin-only), Tech Lead (how).
+Contract: og-lab-fe PR #53 (`contracts/diaries/v1/`, readings chosen 16).
+
+- **One queue.** `/admin/reports` keeps its routes and now reads
+  `report_admin_queue`, which lists the open reports of both diary and
+  discussion messages, the most recently reported first. Each entry says its
+  `source`; a discussion entry names the discussion and its forum and whether
+  it is the opening message.
+- **The same actions.** `report_admin_ignore`, `report_admin_delete_message`
+  and `report_admin_suspend` hand a diary message to the existing
+  `diary_admin_*` functions, unchanged. On a discussion message, deleting is
+  the moderation's removal through `discussion_remove_message`, with the
+  reason «Removida em «Denúncias».»; on an opening message it is
+  `discussion_remove`, which removes the whole discussion. A suspension with
+  `deleteMessage` removes it the same way, with the suspension's reason. The
+  reports close as `ignored`, `message-removed`, `discussion-removed` or
+  `author-suspended`, and the two resolutions that remove nothing write the
+  new audit actions `discussion_report_ignored` and
+  `discussion_report_author_suspended`.
+- **Additive.** The migration only adds functions and widens the audit check;
+  the Worker version before this one still calls `diary_admin_*`. The new
+  functions are named `report_admin_*`, not `admin_*`, because `admin_*` are
+  the access-management functions that the pgTAP suite holds to the staff
+  lock. A discussion message's discussion row is locked before the message,
+  in the order the discussion functions take them.
+
 ## 2026-12-14: The password blocklist covers 8 to 14 characters
 
 Decided by: owner (the OK to rebuild the list for passwords of 8 to 14

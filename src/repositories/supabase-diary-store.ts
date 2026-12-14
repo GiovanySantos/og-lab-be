@@ -166,21 +166,21 @@ export class SupabaseDiaryStore implements DiaryStore {
   }
 
   public async reports(actor: string, deadline: Deadline): Promise<readonly ReportEntry[]> {
-    return listOf(await this.call('diary_admin_reports', { p_actor: actor }, deadline), 'reports').map(reportOf);
+    return listOf(await this.call('report_admin_queue', { p_actor: actor }, deadline), 'reports').map(reportOf);
   }
 
   public async ignoreReports(actor: string, messageId: string, deadline: Deadline): Promise<void> {
-    done(await this.call('diary_admin_ignore', { p_actor: actor, p_message: messageId }, deadline));
+    done(await this.call('report_admin_ignore', { p_actor: actor, p_message: messageId }, deadline));
   }
 
   public async deleteReportedMessage(actor: string, messageId: string, deadline: Deadline): Promise<void> {
-    done(await this.call('diary_admin_delete_message', { p_actor: actor, p_message: messageId }, deadline));
+    done(await this.call('report_admin_delete_message', { p_actor: actor, p_message: messageId }, deadline));
   }
 
   public async suspendAuthor(actor: string, messageId: string, suspension: Suspension, deadline: Deadline): Promise<void> {
     done(
       await this.call(
-        'diary_admin_suspend',
+        'report_admin_suspend',
         {
           p_actor: actor,
           p_message: messageId,
@@ -440,15 +440,12 @@ export function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonVal
   };
 }
 
-/** An entry of `diary_admin_reports`, or the read fails. */
+/** An entry of `report_admin_queue`, or the read fails. */
 function reportOf(value: JsonValue): ReportEntry {
   const object: JsonObject = objectOf(value);
-  const diary: JsonObject = objectOf(object['diary'] ?? null);
   const author: JsonObject = objectOf(object['author'] ?? null);
-
-  return {
+  const base = {
     messageId: idOf(object, 'messageId'),
-    diary: { id: idOf(diary, 'id'), title: textOf(diary, 'title') },
     author: {
       accountId: idOf(author, 'accountId'),
       nickname: textOf(author, 'nickname'),
@@ -460,4 +457,28 @@ function reportOf(value: JsonValue): ReportEntry {
     lastReportedAt: instantOf(object['lastReportedAt']),
     reporters: textsOf(object['reporters']),
   };
+
+  if (object['source'] === 'discussion') {
+    const discussion: JsonObject = objectOf(object['discussion'] ?? null);
+    const forum: JsonObject = objectOf(discussion['forum'] ?? null);
+
+    return {
+      ...base,
+      source: 'discussion',
+      diary: null,
+      discussion: {
+        id: idOf(discussion, 'id'),
+        title: textOf(discussion, 'title'),
+        forum: { id: textOf(forum, 'id'), name: textOf(forum, 'name') },
+      },
+      isOpening: flagOf(object, 'isOpening'),
+    };
+  }
+  if (object['source'] !== 'diary') {
+    throw new SupabaseResponseError();
+  }
+
+  const diary: JsonObject = objectOf(object['diary'] ?? null);
+
+  return { ...base, source: 'diary', diary: { id: idOf(diary, 'id'), title: textOf(diary, 'title') }, discussion: null, isOpening: false };
 }

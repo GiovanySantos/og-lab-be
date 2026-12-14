@@ -138,6 +138,7 @@ describe('migration privileges', () => {
       '20261212140000_create_activity_signals.sql',
       '20261214120000_open_discussions_access_and_audit.sql',
       '20261214120100_create_discussions.sql',
+      '20261214130000_create_report_queue.sql',
     ]);
   });
 
@@ -408,6 +409,7 @@ describe('migration privileges', () => {
     '20261212130000_create_insights_functions.sql',
     '20261212140000_create_activity_signals.sql',
     '20261214120100_create_discussions.sql',
+    '20261214130000_create_report_queue.sql',
   ])(
     'reloads PostgREST after %s creates or replaces its functions (P10)',
     (name) => {
@@ -1032,6 +1034,85 @@ describe('the discussions migrations (2026-12-14)', () => {
     expect(body).toContain('pg_advisory_xact_lock(');
     expect(body).toContain('>= 10');
     expect(body).toContain("errcode = 'OGQ03'");
+  });
+});
+
+describe('the report queue migration (2026-12-14)', () => {
+  const QUEUE = '20261214130000_create_report_queue.sql';
+  const HELPERS = ['discussion_lock_open_reports(uuid)', 'discussion_admin_remove(uuid, uuid, text)'];
+  const BACKEND = [
+    'report_admin_queue(uuid)',
+    'report_admin_ignore(uuid, uuid)',
+    'report_admin_delete_message(uuid, uuid)',
+    'report_admin_suspend(uuid, uuid, text, text, boolean)',
+  ];
+
+  /** The migration without its comments. */
+  function code(): string {
+    return migration(QUEUE)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code();
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const sql: string = code();
+    const earlier: string = migration('20261214120000_open_discussions_access_and_audit.sql');
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(sql))).toEqual([...actions(audit(earlier)), 'discussion_report_ignored', 'discussion_report_author_suspended']);
+  });
+
+  it('only adds, leaving the diary_admin functions for the Worker version before this one', () => {
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+    expect(code()).not.toMatch(/function public\.diary_admin_/);
+  });
+
+  it('revokes every function, then grants execute on the backend ones alone', () => {
+    expect(privilegeLines(QUEUE)).toEqual([
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('re-checks the admin role in every backend function, and hands a diary message to the diary functions', () => {
+    for (const signature of BACKEND) {
+      expect(functionBody(signature.slice(0, signature.indexOf('(')))).toMatch(
+        /perform public\.access_require_admin\(p_actor\);|return public\.diary_admin_suspend\(/,
+      );
+    }
+    expect(functionBody('report_admin_ignore')).toContain('return public.diary_admin_ignore(p_actor, p_message);');
+    expect(functionBody('report_admin_delete_message')).toContain('return public.diary_admin_delete_message(p_actor, p_message);');
+  });
+
+  it('suspends through the standing function, under the staff lock, never on the actor or another admin', () => {
+    const body: string = functionBody('report_admin_suspend');
+
+    expect(body).toContain('perform pg_advisory_xact_lock(1869048930, 1);');
+    expect(body).toContain('perform public.access_require_admin(p_actor);');
+    expect(body).toContain('perform public.access_require_other_member(p_actor, v_message.author_id);');
+    expect(body).toContain('perform public.admin_set_account_standing(');
+  });
+
+  it("removes a reported discussion message through the moderation's own functions", () => {
+    const body: string = functionBody('discussion_admin_remove');
+
+    expect(body).toContain('perform public.discussion_remove(p_actor, v_message.discussion_id, p_reason);');
+    expect(body).toContain('perform public.discussion_remove_message(p_actor, v_message.discussion_id, p_message, p_reason);');
+    expect(functionBody('report_admin_delete_message')).toContain("'Removida em «Denúncias».'");
   });
 });
 
