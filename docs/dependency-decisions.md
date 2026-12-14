@@ -197,18 +197,30 @@ for the recording requirements.
   Downloaded on 2026-11-30 from the repository's `master` branch: 755,994
   lines, SHA-256 `f1747005da8374ce50b4edec1b8e6057cafb2487ac7c49267b76702325e434c8`,
   git blob `5a7b0be9b5f7654c5166bb3fe97bfbadf1df3926` (the version).
-- **Derived file:** each line normalized to NFKC and lower case, kept when it
-  has at least 15 Unicode code points and at most 72 UTF-8 bytes (the entries
-  the length rule would otherwise accept), with no control, format or
-  separator character, deduplicated and sorted: 1,951 entries, all ASCII,
-  33,836 bytes, SHA-256
-  `1fd10f4e94b117e6e62ec48748dbb945c44255cdaa985a22b39b830b47d2d7c7`. The
-  file test pins this hash, the count and each entry's form.
+- **Derived file (rebuilt 2026-12-14 for the 8-character rule):** each line
+  normalized to NFKC and lower case, kept when it has at least 8 Unicode code
+  points and at most 72 UTF-8 bytes, at least two lowercase letters
+  (`\p{Ll}`), a number (`\p{N}`) and a special character
+  (`[^\p{L}\p{N}\p{White_Space}]`), with no control, format or separator
+  character, deduplicated and sorted. Those are the entries a password of
+  the rule can reach: the backend lowers the password before the lookup, so
+  its uppercase and lowercase letters arrive as two lowercase ones, and an
+  entry without a number or a special character matches only passwords the
+  composition already refuses. 840 entries (265 of 8 code points, 123 of 9,
+  99 of 10, 75 of 11, 66 of 12, 29 of 13, 49 of 14 and 134 of 15 or more),
+  all ASCII, 10,041 bytes, SHA-256
+  `46d8732563d0d63ff19cef62286a4c23977e871ef7342e3024670ac99f985e05`. The
+  file test pins this hash, the count and each entry's form. The 2026-11-30
+  file (15 code points or more, no composition filter: 1,951 entries, SHA-256
+  `1fd10f4e94b117e6e62ec48748dbb945c44255cdaa985a22b39b830b47d2d7c7`) was
+  rebuilt byte for byte from the same source before the new filter was
+  applied, which confirms the normalization.
 - **Reason:** Supabase's leaked-password protection is a Pro feature and the
   project stays on the Free plan (auth layer spec, decision 1), so the
   backend checks a blocklist itself, as NIST SP 800-63B-4 §3.1.1.2 asks. A
   list of passwords used more than once is the «common» part of a breach
-  corpus; entries under 15 code points are already refused by length.
+  corpus; entries the length and composition rules refuse on their own are
+  left out, since the list would never be reached for them.
 - **Alternatives and compatibility:** `@zxcvbn-ts/language-common@4.2.0`
   (MIT, the same Burnett data) holds only 41 entries of 15 code points or
   more, too few to matter. The full 5.2 million unique xato list adds
@@ -217,8 +229,9 @@ for the recording requirements.
   licence. Have I Been Pwned's k-anonymity API was rejected: it sends hash
   prefixes to a third party on every change and is not a versioned file.
 - **Validation:** `src/repositories/__tests__/file-password-blocklist.test.ts`
-  checks the SHA-256, the 1,951 entries and that each is NFKC, lower case,
-  15 code points or more and 72 bytes or fewer; the session tests refuse a
+  checks the SHA-256, the 840 entries and that each is NFKC, lower case,
+  8 code points or more, 72 bytes or fewer, with two lowercase letters, a
+  number and a special character; the session tests refuse a
   listed password in another letter case with 422 and no GoTrue call.
 - **Revisit/remove when:** The project adopts a paid plan with Supabase's
   leaked-password protection, a larger licensed list is chosen, or the
@@ -230,6 +243,9 @@ for the recording requirements.
   unchanged in that pull request, so entries of 8 to 14 code points are not
   listed yet; rebuilding it (with a filter for the new minimum and the
   composition) is an open follow-up for the owner.
+- **2026-12-14 note:** rebuilt with the owner's OK (see
+  [decisions.md](decisions.md)), from the same source file (its SHA-256 and
+  git blob checked again), as «Derived file» describes.
 
 ### DD-005: Keep the rate limiters, the join queue and the circuit breaker hand-written
 

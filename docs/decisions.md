@@ -36,6 +36,19 @@ Contract: og-lab-fe PR #53 (`contracts/diaries/v1/`, readings chosen 16).
   lock. A discussion message's discussion row is locked before the message,
   in the order the discussion functions take them.
 
+## 2026-12-14: The password blocklist covers 8 to 14 characters
+
+Decided by: owner (the OK to rebuild the list for passwords of 8 to 14
+characters, the follow-up left open on 2026-12-10). The filter is the
+implementer's (technical). `data/password-blocklist.txt` is rebuilt from the
+same SecLists source (DD-004) for the 8-character rule: it keeps the entries
+of 8 code points or more that a password of the rule can reach once lowered,
+that is with two lowercase letters, a number and a special character. It
+replaces the list of 2026-11-30, whose entries of 15 code points or more
+mostly lack a number or a special character and can no longer match an
+accepted password: 840 entries instead of 1,951. Nothing else changes;
+GoTrue's own minimum of 15 is still a separate step with the owner's OK.
+
 ## 2026-12-14: Discussões, phase 3: the API
 
 Decided by: owner (the per-account limits, «5 por hora e 30 por minuto»,
