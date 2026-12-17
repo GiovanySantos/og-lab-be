@@ -1,0 +1,42 @@
+{
+  "endpoint": "POST /partners/mine",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "space": {
+      "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0d",
+      "section": {
+        "id": "criadores",
+        "name": "Criadores de conteúdo"
+      },
+      "published": null,
+      "draft": {
+        "name": "Lupa Botânica",
+        "headline": "Fotos e guias de tricomas e colheita.",
+        "description": "Guias com fotos de perto para saber a hora de colher.",
+        "location": "",
+        "delivery": "",
+        "tags": [
+          "Colheita"
+        ],
+        "imageUrl": null,
+        "links": [
+          {
+            "label": "Instagram",
+            "url": "https://instagram.com/lupa.botanica.example"
+          }
+        ],
+        "coupons": [],
+        "products": []
+      },
+      "reviewState": "editing",
+      "submittedAt": null,
+      "refusalReason": null,
+      "paused": false,
+      "pauseReason": null,
+      "updatedAt": "2026-12-14T16:00:00.000Z"
+    }
+  }
+}

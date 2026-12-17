@@ -57,6 +57,30 @@
           ]
         },
         {
+          "id": "parceiros",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "parceiros.oficiais",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "parceiros.empreendedores",
+          "actions": [
+            "view"
+          ]
+        },
+        {
+          "id": "parceiros.criadores",
+          "actions": [
+            "view"
+          ]
+        },
+        {
           "id": "discussoes.duvidas",
           "actions": [
             "view",

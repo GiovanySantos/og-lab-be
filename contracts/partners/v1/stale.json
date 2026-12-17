@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /partners/mine/{id}, POST /partners/mine/{id}/submission, POST /partners/reviews/{id}/decision, PUT /partners/reviews/{id}/pause",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The partner space changed since it was read."
+  }
+}

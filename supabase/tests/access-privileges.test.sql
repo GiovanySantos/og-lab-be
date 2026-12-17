@@ -1,7 +1,8 @@
 -- Privileges of the auth layer's tables, sequence and functions (auth layer
 -- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
 -- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
--- feed changes' and since 2026-12-14 Discussões'. Read with the has_*_privilege
+-- feed changes', since 2026-12-14 Discussões' and since 2026-12-17
+-- Parceiros'. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -50,6 +51,14 @@ insert into expected_tables values
   ('public.discussion_reports'),
   ('public.discussion_feed_heads'),
   ('public.discussion_feed_deletions'),
+  ('public.partner_sections'),
+  ('public.partner_spaces'),
+  ('public.partner_contents'),
+  ('public.partner_tags'),
+  ('public.partner_links'),
+  ('public.partner_coupons'),
+  ('public.partner_products'),
+  ('public.partner_reports'),
   ('public.member_activity_days'),
   ('public.content_views');
 
@@ -234,6 +243,47 @@ insert into expected_functions values
   ('public.report_admin_ignore(uuid,uuid)', true, 'v'),
   ('public.report_admin_delete_message(uuid,uuid)', true, 'v'),
   ('public.report_admin_suspend(uuid,uuid,text,text,boolean)', true, 'v'),
+  ('public.partner_allows(uuid,text,text)', false, 's'),
+  ('public.partner_moderates(uuid)', false, 's'),
+  ('public.partner_require_moderate(uuid)', false, 's'),
+  ('public.partner_require_section(uuid,text)', false, 's'),
+  ('public.partner_check_limit(integer)', false, 'i'),
+  ('public.partner_check_reason(text)', false, 'i'),
+  ('public.partner_today()', false, 's'),
+  ('public.partner_next_updated_at(timestamptz)', false, 'v'),
+  ('public.partner_section_json(text)', false, 's'),
+  ('public.partner_coupon_json(public.partner_coupons)', false, 's'),
+  ('public.partner_content_json(uuid,text,boolean)', false, 's'),
+  ('public.partner_changes_json(uuid)', false, 's'),
+  ('public.partner_has_changes(uuid)', false, 's'),
+  ('public.partner_summary_json(public.partner_spaces)', false, 's'),
+  ('public.partner_coupon_listing_json(public.partner_coupons)', false, 's'),
+  ('public.partner_own_json(public.partner_spaces)', false, 's'),
+  ('public.partner_review_name(public.partner_spaces)', false, 's'),
+  ('public.partner_owner_json(uuid)', false, 's'),
+  ('public.partner_review_item_json(public.partner_spaces)', false, 's'),
+  ('public.partner_review_json(public.partner_spaces)', false, 's'),
+  ('public.partner_find_listed(uuid,uuid)', false, 's'),
+  ('public.partner_find_own_for_update(uuid,uuid)', false, 'v'),
+  ('public.partner_find_sent(uuid,boolean)', false, 'v'),
+  ('public.partner_write_content(uuid,text,jsonb,text,text)', false, 'v'),
+  ('public.partner_copy_content(uuid,text,text)', false, 'v'),
+  ('public.partner_listed(text)', false, 's'),
+  ('public.partner_overview(uuid)', true, 's'),
+  ('public.partner_list(uuid,text,text,text,uuid,integer)', true, 's'),
+  ('public.partner_list_coupons(uuid,text,smallint,text,text,uuid,integer)', true, 's'),
+  ('public.partner_get(uuid,uuid)', true, 's'),
+  ('public.partner_report(uuid,uuid,text)', true, 'v'),
+  ('public.partner_mine(uuid)', true, 's'),
+  ('public.partner_create(uuid,text,jsonb,text,text)', true, 'v'),
+  ('public.partner_find_own_writable(uuid,uuid,timestamptz)', false, 'v'),
+  ('public.partner_save_draft(uuid,uuid,jsonb,text,text,timestamptz)', true, 'v'),
+  ('public.partner_submit(uuid,uuid,timestamptz)', true, 'v'),
+  ('public.partner_discard_draft(uuid,uuid)', true, 'v'),
+  ('public.partner_reviews(uuid,text,timestamptz,text,uuid,integer)', true, 's'),
+  ('public.partner_review_get(uuid,uuid)', true, 's'),
+  ('public.partner_decide(uuid,uuid,text,text,timestamptz)', true, 'v'),
+  ('public.partner_set_pause(uuid,uuid,boolean,text,timestamptz)', true, 'v'),
   ('public.insights_check_days(integer)', false, 'i'),
   ('public.insights_k(bigint)', false, 'i'),
   ('public.insights_community(integer)', true, 's'),

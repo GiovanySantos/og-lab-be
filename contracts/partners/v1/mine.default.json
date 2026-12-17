@@ -1,0 +1,168 @@
+{
+  "endpoint": "GET /partners/mine",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "spaces": [
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a01",
+        "section": {
+          "id": "oficiais",
+          "name": "Parceiros OG Lab"
+        },
+        "published": {
+          "name": "Growbox Sul",
+          "headline": "Tendas, exaustores e kits completos para indoor.",
+          "description": "Tendas, exaustores e kits completos para indoor. Montamos com você por chat e enviamos em embalagem discreta.",
+          "location": "Porto Alegre, RS",
+          "delivery": "Todo o Brasil",
+          "tags": [
+            "Espaço de cultivo",
+            "Iluminação",
+            "Ventilação"
+          ],
+          "imageUrl": null,
+          "links": [
+            {
+              "label": "Site",
+              "url": "https://growboxsul.example"
+            },
+            {
+              "label": "Instagram",
+              "url": "https://instagram.com/growboxsul.example"
+            },
+            {
+              "label": "WhatsApp",
+              "url": "https://wa.me/5500000000000"
+            }
+          ],
+          "coupons": [
+            {
+              "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b04",
+              "percent": 10,
+              "code": "OGLAB10",
+              "scope": "Em todo o site",
+              "validUntil": null
+            }
+          ],
+          "products": [
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c01",
+              "name": "Tenda 80×80",
+              "description": "Com janela lateral e piso impermeável.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c02",
+              "name": "Exaustor 150 mm",
+              "description": "Silencioso, com controle de velocidade.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c03",
+              "name": "Kit iniciante",
+              "description": "Tenda, LED, exaustor e timer, montado.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c04",
+              "name": "Filtro de carvão",
+              "description": "150 mm, para cheiro zero.",
+              "photoUrl": null
+            }
+          ]
+        },
+        "draft": {
+          "name": "Growbox Sul",
+          "headline": "Tendas, exaustores e kits completos para indoor.",
+          "description": "Tendas, exaustores e kits completos para indoor. Montamos com você por chat e enviamos em embalagem discreta.",
+          "location": "Porto Alegre, RS",
+          "delivery": "Todo o Brasil",
+          "tags": [
+            "Espaço de cultivo",
+            "Iluminação",
+            "Ventilação"
+          ],
+          "imageUrl": null,
+          "links": [
+            {
+              "label": "Site",
+              "url": "https://growboxsul.example"
+            },
+            {
+              "label": "Instagram",
+              "url": "https://instagram.com/growboxsul.example"
+            },
+            {
+              "label": "WhatsApp",
+              "url": "https://wa.me/5500000000000"
+            }
+          ],
+          "coupons": [
+            {
+              "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b04",
+              "percent": 10,
+              "code": "OGLAB10",
+              "scope": "Em todo o site",
+              "validUntil": null
+            },
+            {
+              "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b01",
+              "percent": 15,
+              "code": "TENDA15",
+              "scope": "Em tendas 80×80 e 100×100",
+              "validUntil": "2026-12-31"
+            }
+          ],
+          "products": [
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c01",
+              "name": "Tenda 80×80",
+              "description": "Com janela lateral e piso impermeável.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c02",
+              "name": "Exaustor 150 mm",
+              "description": "Silencioso, com controle de velocidade.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c03",
+              "name": "Kit iniciante",
+              "description": "Tenda, LED, exaustor e timer, montado.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c04",
+              "name": "Filtro de carvão",
+              "description": "150 mm, para cheiro zero.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c05",
+              "name": "Tenda 120×120",
+              "description": "Para até 4 plantas, com duas portas.",
+              "photoUrl": null
+            },
+            {
+              "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c06",
+              "name": "Timer digital",
+              "description": "Programação semanal, duas tomadas.",
+              "photoUrl": null
+            }
+          ]
+        },
+        "reviewState": "pending",
+        "submittedAt": "2026-12-14T14:28:00.000Z",
+        "refusalReason": null,
+        "paused": false,
+        "pauseReason": null,
+        "updatedAt": "2026-12-14T14:28:00.000Z"
+      }
+    ],
+    "canCreateIn": []
+  }
+}

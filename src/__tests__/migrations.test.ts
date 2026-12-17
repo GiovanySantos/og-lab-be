@@ -139,6 +139,8 @@ describe('migration privileges', () => {
       '20261214120000_open_discussions_access_and_audit.sql',
       '20261214120100_create_discussions.sql',
       '20261214130000_create_report_queue.sql',
+      '20261217120000_open_partners_access_and_audit.sql',
+      '20261217120100_create_partners.sql',
     ]);
   });
 
@@ -1113,6 +1115,180 @@ describe('the report queue migration (2026-12-14)', () => {
     expect(body).toContain('perform public.discussion_remove(p_actor, v_message.discussion_id, p_reason);');
     expect(body).toContain('perform public.discussion_remove_message(p_actor, v_message.discussion_id, p_message, p_reason);');
     expect(functionBody('report_admin_delete_message')).toContain("'Removida em «Denúncias».'");
+  });
+});
+
+describe('the partners migrations (2026-12-17)', () => {
+  const ACCESS = '20261217120000_open_partners_access_and_audit.sql';
+  const PARTNERS = '20261217120100_create_partners.sql';
+  const TABLES = [
+    'partner_sections',
+    'partner_spaces',
+    'partner_contents',
+    'partner_tags',
+    'partner_links',
+    'partner_coupons',
+    'partner_products',
+    'partner_reports',
+  ];
+  const HELPERS = [
+    'partner_allows(uuid, text, text)',
+    'partner_moderates(uuid)',
+    'partner_require_moderate(uuid)',
+    'partner_require_section(uuid, text)',
+    'partner_check_limit(integer)',
+    'partner_check_reason(text)',
+    'partner_today()',
+    'partner_next_updated_at(timestamptz)',
+    'partner_section_json(text)',
+    'partner_coupon_json(public.partner_coupons)',
+    'partner_content_json(uuid, text, boolean)',
+    'partner_changes_json(uuid)',
+    'partner_has_changes(uuid)',
+    'partner_summary_json(public.partner_spaces)',
+    'partner_coupon_listing_json(public.partner_coupons)',
+    'partner_own_json(public.partner_spaces)',
+    'partner_review_name(public.partner_spaces)',
+    'partner_owner_json(uuid)',
+    'partner_review_item_json(public.partner_spaces)',
+    'partner_review_json(public.partner_spaces)',
+    'partner_find_listed(uuid, uuid)',
+    'partner_find_own_for_update(uuid, uuid)',
+    'partner_find_sent(uuid, boolean)',
+    'partner_write_content(uuid, text, jsonb, text, text)',
+    'partner_copy_content(uuid, text, text)',
+    'partner_listed(text)',
+    'partner_find_own_writable(uuid, uuid, timestamptz)',
+  ];
+  const MEMBER = [
+    'partner_overview(uuid)',
+    'partner_list(uuid, text, text, text, uuid, integer)',
+    'partner_list_coupons(uuid, text, smallint, text, text, uuid, integer)',
+    'partner_get(uuid, uuid)',
+    'partner_report(uuid, uuid, text)',
+  ];
+  const OWNER = [
+    'partner_mine(uuid)',
+    'partner_create(uuid, text, jsonb, text, text)',
+    'partner_save_draft(uuid, uuid, jsonb, text, text, timestamptz)',
+    'partner_submit(uuid, uuid, timestamptz)',
+    'partner_discard_draft(uuid, uuid)',
+  ];
+  const MODERATION = [
+    'partner_reviews(uuid, text, timestamptz, text, uuid, integer)',
+    'partner_review_get(uuid, uuid)',
+    'partner_decide(uuid, uuid, text, text, timestamptz)',
+    'partner_set_pause(uuid, uuid, boolean, text, timestamptz)',
+  ];
+  const BACKEND = [...MEMBER, ...OWNER, ...MODERATION];
+
+  /** The migration without its comments. */
+  function code(name: string): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, up to its closing `$$;`. */
+  function functionBody(name: string): string {
+    const sql: string = code(PARTNERS);
+    const body: string = sql.slice(sql.indexOf(`create function public.${name}(`));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  function nameOf(signature: string): string {
+    return signature.slice(0, signature.indexOf('('));
+  }
+
+  it('only widens the audit actions, keeping every earlier one, and grants nothing', () => {
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(actions(audit(code(ACCESS)))).toEqual([
+      ...actions(audit(code('20261214130000_create_report_queue.sql'))),
+      'partner_approved',
+      'partner_refused',
+      'partner_paused',
+      'partner_unpaused',
+    ]);
+  });
+
+  it('seeds the rules alone, keeping any rule already set, and leaves the catalogue as it is', () => {
+    const sql: string = code(ACCESS);
+
+    expect(sql.match(/on conflict \([a-z_, ]+\) do nothing;/g)).toHaveLength(2);
+    expect(sql).not.toMatch(/public\.access_(areas|pages)|delete from|update public\./);
+  });
+
+  it.each([ACCESS, PARTNERS])('%s only adds: no drop of a table, column or function, no rename, no type change', (name) => {
+    expect(code(name)).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+
+  it('pins every table for select, every function revoked, then execute on the backend ones alone', () => {
+    expect(privilegeLines(PARTNERS)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(code(PARTNERS)).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it("keeps the contract's limits in the tables, as the backend checks them", () => {
+    const sql: string = code(PARTNERS);
+
+    expect(sql).toContain("check (id in ('oficiais', 'empreendedores', 'criadores'))");
+    expect(sql).toContain("check (review_state in ('editing', 'pending', 'refused', 'approved'))");
+    expect(sql).toContain('constraint partner_spaces_one_per_section unique (owner_id, section_id)');
+    expect(sql).toContain('check (char_length(name) between 2 and 60)');
+    expect(sql).toContain('check (char_length(headline) between 2 and 80)');
+    expect(sql).toContain('check (char_length(description) between 1 and 600)');
+    expect(sql).toContain('check (position between 1 and 5)');
+    expect(sql).toContain('check (position between 1 and 4)');
+    expect(sql).toContain('check (position between 1 and 10)');
+    expect(sql).toContain('check (position between 1 and 30)');
+    expect(sql).toContain('check (percent between 1 and 100)');
+    expect(sql).toContain("check (code ~ '^[A-Z0-9]{3,20}$')");
+    expect(sql).toContain('constraint partner_coupons_code_distinct unique (space_id, version, code)');
+    expect(sql).toContain('check (char_length(text) between 1 and 500)');
+    expect(sql).toContain('create unique index partner_reports_one_open_idx on public.partner_reports (space_id, reporter_id)\n  where resolved_at is null;');
+  });
+
+  it('gives a product no price and no photo, and the content no image', () => {
+    expect(code(PARTNERS)).not.toMatch(/price|photo_url|image_url/);
+  });
+
+  it('decides the access again in every backend function, as it reads or writes', () => {
+    for (const signature of MEMBER) {
+      expect(functionBody(nameOf(signature))).toMatch(/public\.partner_(find_listed|require_section|allows)\(p_user, /);
+    }
+    expect(functionBody('partner_overview')).toContain("public.partner_allows(p_user, s.id, 'view')");
+    expect(functionBody('partner_mine')).toContain("public.partner_allows(p_user, x.id, 'create-space')");
+    expect(functionBody('partner_create')).toContain("public.partner_allows(p_user, p_section, 'create-space')");
+    expect(functionBody('partner_find_own_writable')).toContain("public.partner_allows(p_user, v_space.section_id, 'create-space')");
+    for (const name of ['partner_save_draft', 'partner_submit']) {
+      expect(functionBody(name)).toContain('public.partner_find_own_writable(p_user, p_space, p_expected)');
+    }
+    expect(functionBody('partner_discard_draft')).toContain('public.partner_find_own_for_update(p_user, p_space)');
+    for (const signature of MODERATION) {
+      expect(functionBody(nameOf(signature))).toContain('perform public.partner_require_moderate(p_user);');
+    }
+  });
+
+  it('writes an audit row for each decision and each pause', () => {
+    expect(functionBody('partner_decide')).toContain("case when p_decision = 'approve' then 'partner_approved' else 'partner_refused' end");
+    expect(functionBody('partner_set_pause')).toContain("case when p_paused then 'partner_paused' else 'partner_unpaused' end");
   });
 });
 

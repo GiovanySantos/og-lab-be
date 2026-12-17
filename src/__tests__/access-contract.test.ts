@@ -7,8 +7,8 @@ import rulesFixture from '../../contracts/access/v1/rules.default.json';
  * contracts/access/v1 is og-lab-fe's copy of the access catalogue and its
  * default rules. Only GET /access/me serves part of it so far, so this test keeps it honest against
  * the database instead: replaying the migrations' top-level seeds must give
- * the catalogue in catalog.default.json, and every seeded rule must appear in
- * rules.default.json as the migrations set it.
+ * the catalogue in catalog.default.json, and the seeded rules must be exactly
+ * the rules of rules.default.json, as the migrations set them.
  */
 
 const ROOT = join(__dirname, '..', '..');
@@ -201,6 +201,22 @@ describe('contracts/access/v1 against the migrations', () => {
     for (const seeded of seeds.rules.values()) {
       expect(rules.filter((rule) => rule.targetId === seeded.targetId && rule.action === seeded.action)).toEqual([seeded]);
     }
+  });
+
+  it('seeds every rule the fixture lists, so the contract promises no rule the database lacks', () => {
+    for (const listed of rules) {
+      expect(seeds.rules.get(ruleKey(listed.targetId, listed.action))).toEqual(listed);
+    }
+    expect(rules).toHaveLength(seeds.rules.size);
+  });
+
+  it('opens Parceiros as 20261217120000 seeds it: view to every member, a space to each section\'s function, moderate to Moderador', () => {
+    const roleIds = (targetId: string, action: string): string[] | undefined => seeds.rules.get(ruleKey(targetId, action))?.rule.roleIds;
+    expect(seeds.rules.get(ruleKey('parceiros', 'view'))?.rule.levelAndPlan).toEqual({ minLevelId: 'novato', minPlanId: 'basic' });
+    expect(roleIds('parceiros', 'moderate')).toEqual(['00000000-0000-4000-8000-000000000302']);
+    expect(roleIds('parceiros.oficiais', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000304']);
+    expect(roleIds('parceiros.empreendedores', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000305']);
+    expect(roleIds('parceiros.criadores', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000306']);
   });
 
   it('seeds no moderate rule for Diários, so only admins moderate', () => {

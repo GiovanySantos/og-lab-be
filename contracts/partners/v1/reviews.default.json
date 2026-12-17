@@ -1,0 +1,137 @@
+{
+  "endpoint": "GET /partners/reviews",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "reviews": [
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a01",
+        "section": {
+          "id": "oficiais",
+          "name": "Parceiros OG Lab"
+        },
+        "name": "Growbox Sul",
+        "owner": {
+          "nickname": "growboxsul"
+        },
+        "reviewState": "pending",
+        "submittedAt": "2026-12-14T14:28:00.000Z",
+        "paused": false,
+        "updatedAt": "2026-12-14T14:28:00.000Z",
+        "changes": {
+          "isNew": false,
+          "profile": false,
+          "links": false,
+          "coupons": {
+            "added": 1,
+            "changed": 0,
+            "removed": 0
+          },
+          "products": {
+            "added": 2,
+            "changed": 0,
+            "removed": 0
+          }
+        }
+      },
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a05",
+        "section": {
+          "id": "empreendedores",
+          "name": "Empreendedores"
+        },
+        "name": "Lâmpada Certa",
+        "owner": {
+          "nickname": "lampadacerta"
+        },
+        "reviewState": "pending",
+        "submittedAt": "2026-12-14T13:40:00.000Z",
+        "paused": false,
+        "updatedAt": "2026-12-14T13:40:00.000Z",
+        "changes": {
+          "isNew": false,
+          "profile": true,
+          "links": false,
+          "coupons": {
+            "added": 0,
+            "changed": 0,
+            "removed": 0
+          },
+          "products": {
+            "added": 0,
+            "changed": 0,
+            "removed": 0
+          }
+        }
+      },
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a09",
+        "section": {
+          "id": "criadores",
+          "name": "Criadores de conteúdo"
+        },
+        "name": "@canal.do.cultivo",
+        "owner": {
+          "nickname": "canal.do.cultivo"
+        },
+        "reviewState": "pending",
+        "submittedAt": "2026-12-14T11:40:00.000Z",
+        "paused": false,
+        "updatedAt": "2026-12-14T11:40:00.000Z",
+        "changes": {
+          "isNew": false,
+          "profile": false,
+          "links": true,
+          "coupons": {
+            "added": 0,
+            "changed": 0,
+            "removed": 0
+          },
+          "products": {
+            "added": 0,
+            "changed": 0,
+            "removed": 0
+          }
+        }
+      },
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a06",
+        "section": {
+          "id": "empreendedores",
+          "name": "Empreendedores"
+        },
+        "name": "Marcenaria Raiz",
+        "owner": {
+          "nickname": "marcenaria.raiz"
+        },
+        "reviewState": "pending",
+        "submittedAt": "2026-12-13T18:20:00.000Z",
+        "paused": false,
+        "updatedAt": "2026-12-13T18:20:00.000Z",
+        "changes": {
+          "isNew": false,
+          "profile": false,
+          "links": false,
+          "coupons": {
+            "added": 0,
+            "changed": 1,
+            "removed": 0
+          },
+          "products": {
+            "added": 0,
+            "changed": 0,
+            "removed": 0
+          }
+        }
+      }
+    ],
+    "counts": {
+      "pending": 4,
+      "paused": 1,
+      "all": 28
+    },
+    "nextCursor": null
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "endpoint": "GET /partners/reviews",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "reviews": [],
+    "counts": {
+      "pending": 0,
+      "paused": 0,
+      "all": 0
+    },
+    "nextCursor": null
+  }
+}

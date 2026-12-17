@@ -7,6 +7,79 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-17: Parceiros, round 2: the database
+
+Decided by: owner (the screens C1, P1, E2 and M1 and «every change goes
+through review», 2026-12-14), recorded in og-lab-fe's `docs/specs/partners.md`,
+its decision of 2026-12-17 and `contracts/partners/v1/` (copied here byte for
+byte from og-lab-fe `30a94d1`, og-lab-fe PR #62, with `contracts/access/v1/`'s
+`README.md`, `me.default.json` and `rules.default.json`). The readings marked
+technical are the implementer's. Migrations `20261217120000` and
+`20261217120100`, applied by «Deploy main» like any other; no route serves
+them yet (round 3).
+
+- **Access.** The catalogue already had the area `parceiros` (`view`,
+  `create-space`, `moderate`), its page `parceiros` (`view`, `moderate`) and
+  the section pages `parceiros.oficiais`, `parceiros.empreendedores` and
+  `parceiros.criadores` (`view`, `create-space`) since `20261208140000`; it
+  does not change. The seeded rules open `view` on the area to Novato on
+  Básico, `moderate` on the page `parceiros` to Moderador (`…0302`), and
+  `create-space` on each section's page to its function: Parceiro OG Lab
+  (`…0304`), Empreendedor (`…0305`) and Criador de conteúdo (`…0306`), each
+  `on conflict do nothing`. The access contract already listed
+  `parceiros.empreendedores` for Empreendedor, but no migration had seeded
+  it: this one does, and `src/__tests__/access-contract.test.ts` now also
+  checks the other way, that every rule of `rules.default.json` is seeded.
+- **Sections are rows** (`partner_sections`), fixed and seeded with their
+  catalogue pages; nothing creates one from a screen (reading 1).
+- **Draft and published content: two versions of the same rows**
+  (technical). Each space has a `draft` and, from its first approval, a
+  `published` row in `partner_contents`, each with its own rows in
+  `partner_tags`, `partner_links`, `partner_coupons` and `partner_products`,
+  keyed by `(space_id, version)`. Approving copies the draft over the
+  published version; «Descartar» copies the published version back over the
+  draft, or deletes a space never published. A coupon or product keeps its id
+  in both versions, so the review's `changes` are matched by id, and the
+  members' reads never touch the draft. Rejected: a revision history (one row
+  per sending, the space pointing at its published and draft revisions),
+  which keeps what nobody reads in v1 and makes every read follow a pointer;
+  and a JSON document per version, which would move the contract's limits out
+  of CHECK constraints.
+- **The limits are constraints.** Lengths and forms are CHECKs; each list's
+  cap is its position's range (tags 1 to 5, links 1 to 4, coupons 1 to 10,
+  products 1 to 30), so a sixth tag cannot be stored; tags and coupon codes
+  are unique within a version; a link starts with `https://`; a code is
+  `^[A-Z0-9]{3,20}$`. The review state, the refusal reason, the pause and its
+  reason and instant are kept consistent by CHECKs on `partner_spaces`. No
+  product has a price, and no image or photo column exists until image
+  storage does: the functions write `null`.
+- **What counts as a change** (technical): `profile` when the name,
+  headline, description, location, delivery or tags differ; `links` when the
+  ordered links differ; a coupon or product is changed when any of its
+  fields or its position differ. A draft with no change answers
+  `nothing-to-submit` (`OGP02`). A new space's coupons and products count as
+  added.
+- **Functions** (technical, as Discussões'): every route of round 3 has a
+  `partner_*` SECURITY DEFINER function that decides the access again through
+  `access_decide` and answers the contract's body, so the save, the sending,
+  the decision, the pause and «Descartar» are each one transaction under the
+  space's row lock. New error codes: `OGP01` (space-exists), `OGP02`
+  (nothing-to-submit) and `OGP03` (not-pending). The backend folds the name
+  (`name_sort`, the lists' order) and the name, headline and tags
+  (`search_text`) as it folds Discussões' titles, and passes them in.
+- **Readings of the contract** (technical): a sending stamps `submittedAt`
+  and `updatedAt` with the same instant; a pause asked for a space already
+  paused (or an unpause of one that is not) changes nothing and writes no
+  audit row; in the queue's «Todos» a space refused before any approval goes
+  by its draft's name; a stale `expectedUpdatedAt` is checked before
+  `not-pending`.
+- **Moderation** writes `access_audit_log` rows with four new actions:
+  `partner_approved`, `partner_refused`, `partner_paused` and
+  `partner_unpaused`, with the space, its section and the reason.
+- **Reports** (`partner_reports`) hold a text of 1 to 500 characters; a
+  partial unique index keeps one open report per reader and space. Closing
+  them belongs to «Gestão» › «Denúncias», in a later round.
+
 ## 2026-12-17: Auth e-mail subjects without emoji
 
 Decided by: owner (2026-12-14, approved removing the emoji from the e-mail

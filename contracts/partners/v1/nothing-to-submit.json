@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /partners/mine/{id}/submission",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "There are no changes to submit."
+  }
+}

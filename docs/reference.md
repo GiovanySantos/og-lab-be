@@ -363,6 +363,33 @@ public routes.
   with row level security on; every write goes through a `discussion_*`
   function or its triggers.
 
+## Parceiros
+
+Parceiros (`contracts/partners/v1/`, og-lab-fe `docs/specs/partners.md`,
+2026-12-17) are partner spaces in three fixed sections, «Parceiros OG Lab»,
+«Empreendedores» and «Criadores de conteúdo»: a profile, links, coupons and a
+showcase of products with no price. Every change goes through review. No
+route serves them yet (round 3); the database does (`20261217120000` and
+`20261217120100`).
+
+- Access: `view` on a section's page `parceiros.<section>` (seeded on the
+  area for Novato on Básico), `create-space` on it to keep a space there
+  (seeded for the section's function), `moderate` on the page `parceiros`
+  (seeded for Moderador). Every `partner_*` function decides through
+  `access_decide` on each call.
+- The tables are `partner_sections`, `partner_spaces` (one per account and
+  section; review state `editing`, `pending`, `refused` or `approved`, the
+  pause), `partner_contents` with `partner_tags`, `partner_links`,
+  `partner_coupons` and `partner_products` (each in a `draft` and, from the
+  first approval, a `published` version), and `partner_reports` (one open
+  per reader and space), with row level security on and no grant beyond the
+  service role's `select`; every write goes through a `partner_*` function.
+  The contract's limits are CHECK constraints.
+- Errors beyond the shared ones: `OGP01` space-exists, `OGP02`
+  nothing-to-submit, `OGP03` not-pending. Approving, refusing, pausing and
+  unpausing write `access_audit_log` rows (`partner_approved`,
+  `partner_refused`, `partner_paused`, `partner_unpaused`).
+
 ### Dados (data v1)
 
 The staff screen «Dados» reads the app's health through six admin routes

@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /partners/reviews/{id}/decision",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The partner space has nothing waiting for review."
+  }
+}

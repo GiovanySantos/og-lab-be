@@ -1,0 +1,65 @@
+{
+  "endpoint": "GET /partners",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "partners": [
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a05",
+        "section": {
+          "id": "empreendedores",
+          "name": "Empreendedores"
+        },
+        "name": "Lâmpada Certa",
+        "headline": "LEDs full spectrum revisados, com garantia.",
+        "imageUrl": null,
+        "bestCoupon": {
+          "percent": 8,
+          "code": "LUZOG8"
+        }
+      },
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a06",
+        "section": {
+          "id": "empreendedores",
+          "name": "Empreendedores"
+        },
+        "name": "Marcenaria Raiz",
+        "headline": "Secadores e caixas de cura sob medida.",
+        "imageUrl": null,
+        "bestCoupon": {
+          "percent": 5,
+          "code": "RAIZOG"
+        }
+      },
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a07",
+        "section": {
+          "id": "empreendedores",
+          "name": "Empreendedores"
+        },
+        "name": "Tabacaria Ponto",
+        "headline": "Sedas, piteiras e vaporizadores.",
+        "imageUrl": null,
+        "bestCoupon": {
+          "percent": 10,
+          "code": "PONTO10"
+        }
+      },
+      {
+        "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a08",
+        "section": {
+          "id": "empreendedores",
+          "name": "Empreendedores"
+        },
+        "name": "Vidro Fino",
+        "headline": "Peças de vidro feitas à mão.",
+        "imageUrl": null,
+        "bestCoupon": null
+      }
+    ],
+    "nextCursor": "p4"
+  }
+}
