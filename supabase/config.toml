@@ -256,11 +256,11 @@ otp_expiry = 3600
 # The hosted projects take the same subject and body by hand, in the
 # dashboard; signups are off, so there is no `confirmation` template.
 [auth.email.template.invite]
-subject = "OG Lab: defina sua senha para entrar"
+subject = "OG Lab: seu convite chegou, dedo verde"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
-subject = "OG Lab: redefinição de senha"
+subject = "OG Lab: bora recuperar seu acesso, dedo verde"
 content_path = "./supabase/templates/recovery.html"
 
 [auth.email.template.magic_link]
