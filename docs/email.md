@@ -21,8 +21,8 @@ The owner decided on 2026-12-08 that:
 
 | Supabase template | File | Subject | Status |
 |---|---|---|---|
-| Invite user | `invite.html` | `OG Lab: defina sua senha para entrar` | **In use**: the admin's invite, and the reset or «Esqueci minha senha» of an account that never set a password |
-| Reset Password | `recovery.html` | `OG Lab: redefinição de senha` | **In use**: «Esqueci minha senha» and the admin's reset, for an account that has set a password |
+| Invite user | `invite.html` | `OG Lab: seu convite chegou, dedo verde` | **In use**: the admin's invite, and the reset or «Esqueci minha senha» of an account that never set a password |
+| Reset Password | `recovery.html` | `OG Lab: bora recuperar seu acesso, dedo verde` | **In use**: «Esqueci minha senha» and the admin's reset, for an account that has set a password |
 | Magic Link | `magic_link.html` | `OG Lab: pedido de acesso por link` | Unused; carries no link and no code |
 | Change Email Address | `email_change.html` | `OG Lab: pedido de troca de e-mail` | Unused; carries no link and no code |
 | Reauthentication | `reauthentication.html` | `OG Lab: pedido de confirmação de identidade` | Unused; carries no link and no code |

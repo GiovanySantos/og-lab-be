@@ -7,6 +7,21 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-17: Auth e-mail subjects without emoji
+
+Decided by: owner (2026-12-14, approved removing the emoji from the e-mail
+subjects; 2026-12-17, asked for the new subjects in the repository).
+
+- **The subjects.** Invite: «OG Lab: seu convite chegou, dedo verde».
+  Recovery: «OG Lab: bora recuperar seu acesso, dedo verde». Both were set in
+  the dashboard of the prod and beta projects on 2026-12-17, without the 🌱
+  that ended them, and `supabase/config.toml` and [email.md](email.md) now
+  record them. They replace the subjects of 2026-12-08 («OG Lab: defina sua
+  senha para entrar» and «OG Lab: redefinição de senha»), which the hosted
+  projects no longer used.
+- **The other three subjects** (magic link, e-mail change,
+  reauthentication) had no emoji and did not change.
+
 ## 2026-12-14: Discussões, phase 5: one report queue for Diários and Discussões
 
 Decided by: owner (plan, 2026-12-13: discussion reports join «Gestão» ›
