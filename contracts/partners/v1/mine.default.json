@@ -52,24 +52,28 @@
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c01",
               "name": "Tenda 80×80",
               "description": "Com janela lateral e piso impermeável.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c02",
               "name": "Exaustor 150 mm",
               "description": "Silencioso, com controle de velocidade.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c03",
               "name": "Kit iniciante",
               "description": "Tenda, LED, exaustor e timer, montado.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c04",
               "name": "Filtro de carvão",
               "description": "150 mm, para cheiro zero.",
+              "url": null,
               "photoUrl": null
             }
           ]
@@ -121,36 +125,42 @@
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c01",
               "name": "Tenda 80×80",
               "description": "Com janela lateral e piso impermeável.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c02",
               "name": "Exaustor 150 mm",
               "description": "Silencioso, com controle de velocidade.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c03",
               "name": "Kit iniciante",
               "description": "Tenda, LED, exaustor e timer, montado.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c04",
               "name": "Filtro de carvão",
               "description": "150 mm, para cheiro zero.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c05",
               "name": "Tenda 120×120",
               "description": "Para até 4 plantas, com duas portas.",
+              "url": null,
               "photoUrl": null
             },
             {
               "id": "9c3e2a4b-5d6f-4a71-8c8d-2e3f4a5b6c06",
               "name": "Timer digital",
               "description": "Programação semanal, duas tomadas.",
+              "url": null,
               "photoUrl": null
             }
           ]

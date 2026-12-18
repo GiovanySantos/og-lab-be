@@ -7,6 +7,28 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-18: A space per section, by function
+
+Decided by: owner (each section's card offers its own «Criar meu espaço» to
+holders of that section's function, with a form of its own), recorded in
+og-lab-fe's `contracts/partners/v1/` (reading 11), copied here byte for byte
+from og-lab-fe `29b338d` (branch `claude/parceiros-criar-por-cargo`). Migration
+`20261218150000`.
+
+- **A product's link.** A product has `url`, `null` or an `https://` URL of
+  at most 300 characters (`parseLinkUrl`), the creators' «Em destaque» link.
+  The request's products carry it, and a product without the key is
+  `invalid-input.json`, so the app and this backend ship together.
+  `partner_products.url` is a nullable column with the same CHECK as a
+  link's; `partner_content_json`, `partner_changes_json` (a new link counts
+  as a change), `partner_write_content` and `partner_copy_content` are
+  replaced with the same signatures and grants to carry it.
+- **Six links.** A space takes up to 6 links (4 before): `isWholeContent`
+  and the `partner_links_position_range` CHECK (1 to 6).
+- **Additive** (technical). The column is nullable and the CHECK only
+  widens, so the Worker before this one keeps writing products without a
+  link and reads the content as before (it ignores the new key).
+
 ## 2026-12-18: A partner space needs a nickname
 
 Decided by: owner (a space is created only by an account with an

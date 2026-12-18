@@ -47,8 +47,16 @@ export type PartnerCoupon = {
   readonly validUntil: string | null;
 };
 
-/** A showcase product; it has no price, and no photo until image storage exists. */
-export type PartnerProduct = { readonly id: string; readonly name: string; readonly description: string };
+/**
+ * A showcase product («Em destaque» for the creators); it has no price, and no
+ * photo until image storage exists. `url` is an optional `https://` link.
+ */
+export type PartnerProduct = {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly url: string | null;
+};
 
 /** What a space shows (partners v1, «The model»); its image and photos are `null` in v1. */
 export type PartnerContent = {
@@ -349,7 +357,7 @@ export function isWholeContent(content: ContentInput): boolean {
   const ids: string[] = [...content.coupons, ...content.products].flatMap((item) => (item.id === null ? [] : [item.id]));
 
   return (
-    content.links.length <= 4 &&
+    content.links.length <= 6 &&
     content.coupons.length <= 10 &&
     content.products.length <= 30 &&
     new Set(codes).size === codes.length &&

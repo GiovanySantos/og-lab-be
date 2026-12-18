@@ -7,7 +7,7 @@
 
 begin;
 
-select plan(97);
+select plan(100);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -35,7 +35,7 @@ as $$
     'coupons', jsonb_build_array(
       jsonb_build_object('id', null, 'percent', p_percent, 'code', p_code, 'scope', 'Em todo o site', 'validUntil', p_valid_until)
     ),
-    'products', jsonb_build_array(jsonb_build_object('id', null, 'name', 'Tenda 80×80', 'description', 'Com janela.'))
+    'products', jsonb_build_array(jsonb_build_object('id', null, 'name', 'Tenda 80×80', 'description', 'Com janela.', 'url', 'https://exemplo.example/tenda'))
   );
 $$;
 
@@ -152,7 +152,7 @@ select is(
 select ok(
   (select (body #>> '{draft,coupons,0,id}') is not null
       and (body #> '{draft,coupons,0}') - 'id' = '{"percent": 10, "code": "OGLAB10", "scope": "Em todo o site", "validUntil": null}'::jsonb
-      and (body #> '{draft,products,0}') - 'id' = '{"name": "Tenda 80×80", "description": "Com janela.", "photoUrl": null}'::jsonb
+      and (body #> '{draft,products,0}') - 'id' = '{"name": "Tenda 80×80", "description": "Com janela.", "url": "https://exemplo.example/tenda", "photoUrl": null}'::jsonb
    from spaces where name = 'growbox'),
   'a new coupon and product get an id; the product has no price and a null photo'
 );
@@ -288,11 +288,19 @@ select throws_ok(
 select throws_ok(
   $$ select public.partner_save_draft('e3000000-0000-4000-8000-000000000002', (select id from spaces where name = 'growbox'),
        jsonb_set(pg_temp.content('Growbox Sul', 10, 'OGLAB10', null), '{links}',
-         (select jsonb_agg(jsonb_build_object('label', 'L' || i, 'url', 'https://l' || i || '.example')) from generate_series(1, 5) i)),
+         (select jsonb_agg(jsonb_build_object('label', 'L' || i, 'url', 'https://l' || i || '.example')) from generate_series(1, 7) i)),
        'growbox sul', 'growbox sul', (select (body ->> 'updatedAt')::timestamptz from spaces where name = 'growbox')) $$,
   '23514',
   null,
-  'at most 4 links'
+  'at most 6 links'
+);
+select throws_ok(
+  $$ select public.partner_save_draft('e3000000-0000-4000-8000-000000000002', (select id from spaces where name = 'growbox'),
+       jsonb_set(pg_temp.content('Growbox Sul', 10, 'OGLAB10', null), '{products,0,url}', '"http://exemplo.example/tenda"'),
+       'growbox sul', 'growbox sul', (select (body ->> 'updatedAt')::timestamptz from spaces where name = 'growbox')) $$,
+  '23514',
+  null,
+  'a product''s link is an https:// address'
 );
 select throws_ok(
   $$ select public.partner_save_draft('e3000000-0000-4000-8000-000000000002', (select id from spaces where name = 'growbox'),
@@ -484,8 +492,8 @@ select public.partner_save_draft(
        jsonb_build_object('id', null, 'percent', 30, 'code', 'HOJE30', 'scope', 'Hoje', 'validUntil', to_char(public.partner_today(), 'YYYY-MM-DD'))
      ),
      'products', jsonb_build_array(
-       jsonb_build_object('id', body #>> '{draft,products,0,id}', 'name', 'Tenda 80×80', 'description', 'Com duas janelas.'),
-       jsonb_build_object('id', null, 'name', 'Timer', 'description', '')
+       jsonb_build_object('id', body #>> '{draft,products,0,id}', 'name', 'Tenda 80×80', 'description', 'Com janela.', 'url', 'https://exemplo.example/tenda-80'),
+       jsonb_build_object('id', null, 'name', 'Timer', 'description', '', 'url', null)
      )
    ) from spaces where name = 'growbox'),
   'growbox sul',
@@ -504,6 +512,11 @@ select is(
   'and members still see the published version'
 );
 select is(
+  public.partner_get('e3000000-0000-4000-8000-000000000001', (select id from spaces where name = 'growbox')) #>> '{partner,products,0,url}',
+  'https://exemplo.example/tenda',
+  'the published product keeps its link'
+);
+select is(
   (select jsonb_array_length(body #> '{draft,coupons}') from edited),
   3,
   'the owner''s draft keeps the expired coupon'
@@ -516,7 +529,12 @@ select is(
 select is(
   public.partner_review_get('e3000000-0000-4000-8000-000000000004', (select id from spaces where name = 'growbox')) #> '{review,changes}',
   '{"isNew": false, "profile": true, "links": false, "coupons": {"added": 2, "changed": 1, "removed": 0}, "products": {"added": 1, "changed": 1, "removed": 0}}'::jsonb,
-  'the review says what changed, matched by id'
+  'the review says what changed, matched by id, a new link counting as a change'
+);
+select is(
+  public.partner_review_get('e3000000-0000-4000-8000-000000000004', (select id from spaces where name = 'growbox')) #> '{review,proposed,products}' -> 0 ->> 'url',
+  'https://exemplo.example/tenda-80',
+  'the proposed product carries its new link'
 );
 select is(
   public.partner_review_get('e3000000-0000-4000-8000-000000000004', (select id from spaces where name = 'growbox')) #>> '{review,proposed,headline}',

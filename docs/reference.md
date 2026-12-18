@@ -438,6 +438,8 @@ guard (E2) and take 64 kB bodies. There are no public routes.
   `partner_create` since `20261218140000`. Approving, refusing, pausing and
   unpausing write `access_audit_log` rows (`partner_approved`,
   `partner_refused`, `partner_paused`, `partner_unpaused`).
+  `20261218150000` adds `partner_products.url` (a product's optional
+  `https://` link) and lets a space keep up to 6 links.
   `20261218120000` adds `pausedAt` to each entry of `partner_reviews`, which
   the queue's «Pausados» cursor needs and the API never answers.
   `20261218130000` brings the reports to the admins' queue

@@ -48,7 +48,7 @@ function requestOf(content: FixtureContent): object {
     tags: content.tags,
     links: content.links,
     coupons: content.coupons,
-    products: content.products.map((product) => ({ id: product.id, name: product.name, description: product.description })),
+    products: content.products.map((product) => ({ id: product.id, name: product.name, description: product.description, url: product.url })),
   };
 }
 
@@ -65,7 +65,7 @@ const PARSED: ContentInput = {
   tags: DRAFT.tags,
   links: DRAFT.links,
   coupons: DRAFT.coupons,
-  products: DRAFT.products.map((product) => ({ id: product.id, name: product.name, description: product.description })),
+  products: DRAFT.products.map((product) => ({ id: product.id, name: product.name, description: product.description, url: product.url })),
 };
 
 function done<T>(value: T): Promise<PartnerResult<T>> {
@@ -325,7 +325,7 @@ describe('the partner routes (partners v1)', () => {
         tags: [' Iluminação'],
         links: [{ label: ' Site', url: ' https://growboxsul.example ' }],
         coupons: [{ id: null, percent: 10, code: ' OGLAB10 ', scope: 'Em todo o site', validUntil: null }],
-        products: [{ id: null, name: 'Tenda', description: '' }],
+        products: [{ id: null, name: 'Tenda', description: '', url: ' https://growboxsul.example/tenda ' }],
       };
 
       await write(app, 'post', '/partners/mine').send({ section: 'oficiais', content });
@@ -340,7 +340,7 @@ describe('the partner routes (partners v1)', () => {
           tags: ['Iluminação'],
           links: [{ label: 'Site', url: 'https://growboxsul.example' }],
           coupons: [{ id: null, percent: 10, code: 'OGLAB10', scope: 'Em todo o site', validUntil: null }],
-          products: [{ id: null, name: 'Tenda', description: '' }],
+          products: [{ id: null, name: 'Tenda', description: '', url: 'https://growboxsul.example/tenda' }],
         },
         expect.anything(),
       );
@@ -379,7 +379,7 @@ describe('the partner routes (partners v1)', () => {
       ['a short tag', { section: 'oficiais', content: { ...CONTENT, tags: ['a'] } }],
       ['tags not a list', { section: 'oficiais', content: { ...CONTENT, tags: 'aa' } }],
       ['links not a list', { section: 'oficiais', content: { ...CONTENT, links: {} } }],
-      ['five links', { section: 'oficiais', content: { ...CONTENT, links: Array.from({ length: 5 }, () => DRAFT.links[0]) } }],
+      ['seven links of the draft', { section: 'oficiais', content: { ...CONTENT, links: Array.from({ length: 7 }, () => DRAFT.links[0]) } }],
       ['a link with another key', { section: 'oficiais', content: { ...CONTENT, links: [{ label: 'a', url: 'https://a.example', x: 1 }] } }],
       ['a link not an object', { section: 'oficiais', content: { ...CONTENT, links: ['https://a.example'] } }],
       ['an http link', { section: 'oficiais', content: { ...CONTENT, links: [{ label: 'a', url: 'http://a.example' }] } }],
@@ -410,11 +410,15 @@ describe('the partner routes (partners v1)', () => {
       ],
       ['a repeated id', { section: 'oficiais', content: { ...CONTENT, coupons: [DRAFT.coupons[0], { ...DRAFT.coupons[1], id: COUPON_ID }] } }],
       ['eleven coupons', { section: 'oficiais', content: { ...CONTENT, coupons: Array.from({ length: 11 }, (_x, i) => ({ id: null, percent: 1, code: `CODE${String(i)}`, scope: 'a', validUntil: null })) } }],
-      ['31 products', { section: 'oficiais', content: { ...CONTENT, products: Array.from({ length: 31 }, () => ({ id: null, name: 'a', description: '' })) } }],
-      ['a product id not a UUID', { section: 'oficiais', content: { ...CONTENT, products: [{ id: 'x', name: 'a', description: '' }] } }],
-      ['an empty product name', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: '', description: '' }] } }],
-      ['a long product description', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: 'a'.repeat(201) }] } }],
-      ['a product with photoUrl', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', photoUrl: null }] } }],
+      ['31 products', { section: 'oficiais', content: { ...CONTENT, products: Array.from({ length: 31 }, () => ({ id: null, name: 'a', description: '', url: null })) } }],
+      ['a product id not a UUID', { section: 'oficiais', content: { ...CONTENT, products: [{ id: 'x', name: 'a', description: '', url: null }] } }],
+      ['an empty product name', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: '', description: '', url: null }] } }],
+      ['a long product description', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: 'a'.repeat(201), url: null }] } }],
+      ['a product with photoUrl', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', url: null, photoUrl: null }] } }],
+      ['a product without url', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '' }] } }],
+      ['a product url over http', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', url: 'http://a.example' }] } }],
+      ['a product url not a string', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', url: 1 }] } }],
+      ['seven links', { section: 'oficiais', content: { ...CONTENT, links: Array.from({ length: 7 }, (_x, i) => ({ label: `L${String(i)}`, url: 'https://a.example' })) } }],
       ['another key', { section: 'oficiais', content: CONTENT, x: 1 }],
     ])('POST /partners/mine refuses %s before any store call', async (_name, body) => {
       expectErrorFixture(await write(app, 'post', '/partners/mine').send(body), fixtures.partnersInvalidInput);
