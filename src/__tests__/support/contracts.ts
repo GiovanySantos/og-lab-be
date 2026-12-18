@@ -145,6 +145,7 @@ import partnersInvalidInput from '../../../contracts/partners/v1/invalid-input.j
 import partnersMineDefault from '../../../contracts/partners/v1/mine.default.json';
 import partnersMineNone from '../../../contracts/partners/v1/mine.none.json';
 import partnersNoContent from '../../../contracts/partners/v1/no-content.json';
+import partnersNicknameRequired from '../../../contracts/partners/v1/nickname-required.json';
 import partnersNotFound from '../../../contracts/partners/v1/not-found.json';
 import partnersNotPending from '../../../contracts/partners/v1/not-pending.json';
 import partnersNothingToSubmit from '../../../contracts/partners/v1/nothing-to-submit.json';
@@ -352,6 +353,7 @@ export const fixtures = {
   partnersMineDefault,
   partnersMineNone,
   partnersNoContent,
+  partnersNicknameRequired,
   partnersNotFound,
   partnersNotPending,
   partnersNothingToSubmit,
