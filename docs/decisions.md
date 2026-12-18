@@ -12,7 +12,7 @@ keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 Decided by: owner (each section's card offers its own «Criar meu espaço» to
 holders of that section's function, with a form of its own), recorded in
 og-lab-fe's `contracts/partners/v1/` (reading 11), copied here byte for byte
-from og-lab-fe `29b338d` (branch `claude/parceiros-criar-por-cargo`). Migration
+from og-lab-fe PR #70 (branch `claude/parceiros-criar-por-cargo`). Migration
 `20261218150000`.
 
 - **A product's link.** A product has `url`, `null` or an `https://` URL of
