@@ -118,8 +118,9 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `account-access.created.json`): the level thresholds times 20, XP that only
   goes up and an adjustment `delta` from 1 to 1000000, from og-lab-fe
   `ffdeb18` ("Scale the XP thresholds by 20 and allow only positive XP
-  adjustments", branch `feature/xp-progression`). Every file of `access/v1/`
-  matches `ffdeb18` byte for byte (`cmp`).
+  adjustments", branch `feature/xp-progression`), and `README.md` again from
+  `90ac288` (reading 6: an adjustment only adds). Every file of `access/v1/`
+  matches `90ac288` byte for byte (`cmp`).
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
