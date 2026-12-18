@@ -245,6 +245,7 @@ describe('SupabasePartnerStore', () => {
     ['OGA02', 'not-found'],
     ['OGA05', 'stale'],
     ['OGA06', 'invalid'],
+    ['OGD01', 'nickname-required'],
     ['OGP01', 'space-exists'],
     ['OGP02', 'nothing-to-submit'],
     ['OGP03', 'not-pending'],

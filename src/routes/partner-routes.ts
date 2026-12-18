@@ -85,6 +85,7 @@ const REFUSED: Readonly<Record<PartnerRefusal, { readonly status: number; readon
   'not-found': { status: 404, body: PARTNER_BODIES.notFound },
   stale: { status: 409, body: PARTNER_BODIES.stale },
   invalid: { status: 400, body: PARTNER_BODIES.invalidInput },
+  'nickname-required': { status: 409, body: PARTNER_BODIES.nicknameRequired },
   'space-exists': { status: 409, body: PARTNER_BODIES.spaceExists },
   'nothing-to-submit': { status: 409, body: PARTNER_BODIES.nothingToSubmit },
   'not-pending': { status: 409, body: PARTNER_BODIES.notPending },

@@ -143,6 +143,7 @@ describe('migration privileges', () => {
       '20261217120100_create_partners.sql',
       '20261218120000_add_paused_at_to_partner_queue.sql',
       '20261218130000_add_partner_reports_to_report_queue.sql',
+      '20261218140000_require_nickname_to_create_partner_space.sql',
     ]);
   });
 

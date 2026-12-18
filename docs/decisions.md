@@ -7,6 +7,26 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-18: A partner space needs a nickname
+
+Decided by: owner (a space is created only by an account with an
+`@apelido`), recorded in og-lab-fe's `contracts/partners/v1/` (reading 2),
+copied here byte for byte from og-lab-fe `6577e57` (og-lab-fe PR #67).
+Migration `20261218140000`.
+
+- **The refusal.** `partner_create` is replaced with the same signature and
+  checks, and calls `diary_require_nickname` after the access check and
+  before the insert, so an account without a nickname gets `OGD01`, which
+  `SupabasePartnerStore` turns into `nickname-required` and the route into
+  `nickname-required.json` (409), as `POST /diaries` and `POST /discussions`
+  do. `space-exists` still comes after it.
+- **Additive** (technical). The Worker before this one maps `OGD01` to no
+  partner refusal and answers 503 to such an account alone; every other
+  answer is unchanged.
+- **`sem-apelido` stays as a guard.** The review's and the report queue's
+  owner still read `sem-apelido` when no nickname is found, since a nickname
+  can never be cleared but a space created before this rule may lack one.
+
 ## 2026-12-18: Parceiros, round 4: partner reports in «Denúncias»
 
 Decided by: owner (partner reports join «Gestão» › «Denúncias», with

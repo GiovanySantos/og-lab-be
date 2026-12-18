@@ -7,7 +7,7 @@
 
 begin;
 
-select plan(96);
+select plan(97);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -46,12 +46,14 @@ select pg_temp.make_user('e3000000-0000-4000-8000-000000000002', 'gil.partners@e
 select pg_temp.make_user('e3000000-0000-4000-8000-000000000003', 'edu.partners@example.com', 'lampadacerta');
 select pg_temp.make_user('e3000000-0000-4000-8000-000000000004', 'mara.partners@example.com', 'mara');
 select pg_temp.make_user('e3000000-0000-4000-8000-000000000005', 'alice.partners@example.com', 'alice');
+select pg_temp.make_user('e3000000-0000-4000-8000-000000000006', 'nina.partners@example.com', null);
 
 insert into public.user_roles (user_id, role_id) values
   ('e3000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000304'),
   ('e3000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000305'),
   ('e3000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000302'),
-  ('e3000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000001');
+  ('e3000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000001'),
+  ('e3000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000304');
 
 -- The access and the sections.
 
@@ -113,6 +115,12 @@ select throws_ok(
   'OGA06',
   null,
   'an unknown section is invalid input'
+);
+select throws_ok(
+  $$ select public.partner_create('e3000000-0000-4000-8000-000000000006', 'oficiais', pg_temp.content('Sem Nome', 10, 'OGLAB10', null), 'sem nome', 'sem nome') $$,
+  'OGD01',
+  null,
+  'an account without a nickname cannot create a space (nickname-required.json)'
 );
 
 create temporary table spaces (name text primary key, id uuid, body jsonb) on commit drop;

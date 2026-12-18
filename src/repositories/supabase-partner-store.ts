@@ -33,12 +33,13 @@ import { instantOf, objectOf, type AccessFunctions } from './supabase-access-sto
 import { flagOf, idOf, listOf, textOf } from './supabase-diary-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the partner functions raise for a refusal: the access functions' own and OGP01-03. */
+/** The SQLSTATEs the partner functions raise for a refusal: the access functions' own, OGD01 and OGP01-03. */
 const REFUSALS: ReadonlyMap<string, PartnerRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
   ['OGA05', 'stale'],
   ['OGA06', 'invalid'],
+  ['OGD01', 'nickname-required'],
   ['OGP01', 'space-exists'],
   ['OGP02', 'nothing-to-submit'],
   ['OGP03', 'not-pending'],

@@ -53,11 +53,12 @@ begin
 end;
 $$;
 
--- Alice: admin. Gil: Parceiro OG Lab. Edu: Empreendedor, no nickname. Mara:
+-- Alice: admin. Gil: Parceiro OG Lab. Edu: Empreendedor, whose nickname is
+-- gone once his space exists (below). Mara:
 -- Moderador. Ana and Zé (no nickname): Novato members.
 select pg_temp.make_user('f4000000-0000-4000-8000-000000000001', 'alice.preports@example.com', 'alice');
 select pg_temp.make_user('f4000000-0000-4000-8000-000000000002', 'gil.preports@example.com', 'growboxsul');
-select pg_temp.make_user('f4000000-0000-4000-8000-000000000003', 'edu.preports@example.com', null);
+select pg_temp.make_user('f4000000-0000-4000-8000-000000000003', 'edu.preports@example.com', 'tabacaria.ponto');
 select pg_temp.make_user('f4000000-0000-4000-8000-000000000004', 'mara.preports@example.com', 'mara');
 select pg_temp.make_user('f4000000-0000-4000-8000-000000000005', 'ana.preports@example.com', 'aninha');
 select pg_temp.make_user('f4000000-0000-4000-8000-000000000006', 'ze.preports@example.com', null);
@@ -72,6 +73,11 @@ create temporary table spaces (name text primary key, id uuid) on commit drop;
 insert into spaces values
   ('growbox', pg_temp.publish('f4000000-0000-4000-8000-000000000002', 'oficiais', 'Growbox Sul')),
   ('ponto', pg_temp.publish('f4000000-0000-4000-8000-000000000003', 'empreendedores', 'Tabacaria Ponto'));
+
+-- A space needs a nickname to be created (20261218140000); Edu's profile is
+-- removed afterwards, as for a space created before that rule, so the queue
+-- still shows how it names an owner without one.
+delete from public.profiles where user_id = 'f4000000-0000-4000-8000-000000000003';
 
 -- A diary message, reported too, now (the newest).
 create temporary table diary (id uuid) on commit drop;

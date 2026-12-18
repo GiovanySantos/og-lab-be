@@ -220,6 +220,7 @@ export type PartnerRefusal =
   | 'not-found'
   | 'stale'
   | 'invalid'
+  | 'nickname-required'
   | 'space-exists'
   | 'nothing-to-submit'
   | 'not-pending';

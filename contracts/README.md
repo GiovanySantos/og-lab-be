@@ -107,6 +107,12 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   of `diaries/v1/` and `partners/v1/` matches `40785ff` byte for byte
   (`cmp`).
 
+- `partners/v1/README.md` and the new `partners/v1/nickname-required.json`,
+  from og-lab-fe `6577e57` (og-lab-fe PR #67, "Require a nickname to create
+  a partner space"): `POST /partners/mine` from an account without a
+  nickname answers `nickname-required.json` (reading 2). Every file of
+  `partners/v1/` matches `6577e57` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

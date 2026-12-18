@@ -347,6 +347,7 @@ describe('the partner routes (partners v1)', () => {
     });
 
     it.each<[PartnerRefusal, ErrorFixture]>([
+      ['nickname-required', fixtures.partnersNicknameRequired],
       ['space-exists', fixtures.partnersSpaceExists],
       ['forbidden', fixtures.partnersForbidden],
       ['invalid', fixtures.partnersInvalidInput],

@@ -434,7 +434,8 @@ guard (E2) and take 64 kB bodies. There are no public routes.
   service role's `select`; every write goes through a `partner_*` function.
   The contract's limits are CHECK constraints.
 - Errors beyond the shared ones: `OGP01` space-exists, `OGP02`
-  nothing-to-submit, `OGP03` not-pending. Approving, refusing, pausing and
+  nothing-to-submit, `OGP03` not-pending, and `OGD01` nickname-required from
+  `partner_create` since `20261218140000`. Approving, refusing, pausing and
   unpausing write `access_audit_log` rows (`partner_approved`,
   `partner_refused`, `partner_paused`, `partner_unpaused`).
   `20261218120000` adds `pausedAt` to each entry of `partner_reviews`, which
