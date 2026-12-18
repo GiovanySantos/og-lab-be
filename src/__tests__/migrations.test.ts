@@ -144,6 +144,7 @@ describe('migration privileges', () => {
       '20261218120000_add_paused_at_to_partner_queue.sql',
       '20261218130000_add_partner_reports_to_report_queue.sql',
       '20261218140000_require_nickname_to_create_partner_space.sql',
+      '20261218150000_award_xp_for_actions.sql',
     ]);
   });
 
@@ -1428,6 +1429,82 @@ describe('the partner reports migration (2026-12-18)', () => {
     expect(body).toContain('if not v_was_paused then');
     expect(body).toContain("'partner_paused',");
     expect(body).toContain("'space-paused',");
+  });
+});
+
+describe('the XP migration (2026-12-18)', () => {
+  const XP = '20261218150000_award_xp_for_actions.sql';
+  const FUNCTIONS = [
+    'xp_award(uuid, text, integer, text)',
+    'xp_on_rules_accepted()',
+    'xp_on_diary_created()',
+    'xp_on_diary_message()',
+    'xp_on_discussion_opened()',
+    'xp_on_discussion_message()',
+    'xp_on_partner_space_approved()',
+  ];
+
+  /** The migration without its comments. */
+  function code(name: string = XP): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, from its `create` up to its closing `$$;`. */
+  function functionBody(sql: string, header: string): string {
+    const body: string = sql.slice(sql.indexOf(header));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only adds: sources, a nullable column, indexes, triggers, new functions and the adjustment replaced with its signature', () => {
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create table/i);
+    expect(code().match(/drop constraint [a-z_]+/g)).toEqual(['drop constraint xp_events_source_known']);
+    expect(code().match(/create or replace function public\.[a-z_]+/g)).toEqual(['create or replace function public.admin_adjust_account_xp']);
+    expect(code()).toContain('alter table public.xp_events add column item_key text\n');
+  });
+
+  it('keeps every earlier XP source', () => {
+    const sources = (text: string): string[] => {
+      const from: string = text.slice(text.indexOf('xp_events_source_known check'));
+
+      return [...from.slice(0, from.indexOf(')')).matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    };
+
+    expect(sources(code())).toEqual(expect.arrayContaining(sources(code('20261208140100_create_account_access.sql'))));
+  });
+
+  it('scales the thresholds only while they hold the seeded values', () => {
+    expect(code()).toContain('set min_xp = l.min_xp * 20\n');
+    expect(code()).toContain('= array[0, 100, 300, 700, 1500, 3000];');
+  });
+
+  it('revokes every new function from everyone and grants none, and reloads PostgREST', () => {
+    expect(privilegeLines(XP)).toEqual(FUNCTIONS.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`));
+    expect(migration(XP).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = migration(XP).split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(FUNCTIONS.length + 1);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it('keeps admin_adjust_account_xp as 20261208140300 wrote it, but for a positive delta and no floor at 0', () => {
+    const before: string = functionBody(code('20261208140300_create_access_rule_functions.sql'), 'create function public.admin_adjust_account_xp(');
+    const after: string = functionBody(code(), 'create or replace function public.admin_adjust_account_xp(');
+
+    expect(
+      before
+        .replace('create function', 'create or replace function')
+        .replace('if p_delta is null or p_delta = 0 or p_delta not between -1000000 and 1000000 then', 'if p_delta is null or p_delta not between 1 and 1000000 then')
+        .replace('set xp = least(greatest(xp + p_delta, 0), 2000000000)', 'set xp = least(xp + p_delta, 2000000000)'),
+    ).toBe(after);
   });
 });
 

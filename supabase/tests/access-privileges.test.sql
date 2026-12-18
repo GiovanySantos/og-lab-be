@@ -299,7 +299,14 @@ insert into expected_functions values
   ('public.content_view_record(uuid,text,text,smallint)', true, 'v'),
   ('public.access_my_access_today(uuid)', true, 'v'),
   ('public.insights_activity(integer)', true, 's'),
-  ('public.insights_retention(integer)', true, 's');
+  ('public.insights_retention(integer)', true, 's'),
+  ('public.xp_award(uuid,text,integer,text)', false, 'v'),
+  ('public.xp_on_rules_accepted()', false, 'v'),
+  ('public.xp_on_diary_created()', false, 'v'),
+  ('public.xp_on_diary_message()', false, 'v'),
+  ('public.xp_on_discussion_opened()', false, 'v'),
+  ('public.xp_on_discussion_message()', false, 'v'),
+  ('public.xp_on_partner_space_approved()', false, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

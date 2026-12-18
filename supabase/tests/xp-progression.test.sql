@@ -113,7 +113,7 @@ select is(pg_temp.xp('e9000000-0000-4000-8000-000000000003'), 100, 'a second rep
 
 insert into public.xp_events (user_id, source, delta, occurred_at)
 select 'e9000000-0000-4000-8000-000000000004', 'reply', 100, pg_temp.today() from generate_series(1, 5);
-update public.account_access set xp = 500 where user_id = 'e9000000-0000-4000-8000-000000000004';
+insert into public.account_access (user_id, xp) values ('e9000000-0000-4000-8000-000000000004', 500);
 
 select public.diary_post_message('e9000000-0000-4000-8000-000000000004', (select id from diaries_made where name = 'first'), 'Sexta resposta.');
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000004'), 500, 'a sixth reply in a day earns nothing');
@@ -176,7 +176,7 @@ select is(
 select is(has_function_privilege('service_role', 'public.xp_award(uuid, text, integer, text)', 'execute'), false, 'the API cannot award XP directly');
 select is(has_function_privilege('anon', 'public.xp_award(uuid, text, integer, text)', 'execute'), false, 'nor can anon');
 select is(
-  (select count(*)::integer from pg_trigger where tgname like 'xp\_%' and not tgisinternal),
+  (select count(*)::integer from pg_trigger t join pg_proc f on f.oid = t.tgfoid where f.proname like 'xp\_on\_%' and not t.tgisinternal),
   6,
   'six tables award XP'
 );
