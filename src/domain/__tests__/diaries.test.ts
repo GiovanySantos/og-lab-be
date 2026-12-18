@@ -108,6 +108,10 @@ function storeDouble(): MockOf<DiaryStore> {
     suspendAuthor: jest.fn<ReturnType<DiaryStore['suspendAuthor']>, Parameters<DiaryStore['suspendAuthor']>>(() =>
       Promise.resolve(),
     ),
+    pauseReportedPartner: jest.fn<
+      ReturnType<DiaryStore['pauseReportedPartner']>,
+      Parameters<DiaryStore['pauseReportedPartner']>
+    >(() => Promise.resolve()),
   };
 }
 
@@ -385,6 +389,10 @@ describe('DiaryService', () => {
       kind: 'done',
       value: null,
     });
+    await expect(service.pauseReportedPartner(ADMIN, ID, 'Cupom vencido.', DEADLINE)).resolves.toEqual({
+      kind: 'done',
+      value: null,
+    });
 
     const stored = { ...settings, searchText: 'organico\njack herer' };
 
@@ -403,6 +411,7 @@ describe('DiaryService', () => {
     expect(store.ignoreReports).toHaveBeenCalledWith(ADMIN.id, MESSAGE_ID, DEADLINE);
     expect(store.deleteReportedMessage).toHaveBeenCalledWith(ADMIN.id, MESSAGE_ID, DEADLINE);
     expect(store.suspendAuthor).toHaveBeenCalledWith(ADMIN.id, MESSAGE_ID, suspension, DEADLINE);
+    expect(store.pauseReportedPartner).toHaveBeenCalledWith(ADMIN.id, ID, 'Cupom vencido.', DEADLINE);
   });
 
   it('turns the database\'s refusal into the result', async () => {

@@ -77,6 +77,17 @@ function messageOf(fixture: FixtureMessage | (typeof fixtures.diariesMessagesDef
 }
 
 function reportOf(fixture: FixtureReport): ReportEntry {
+  if (fixture.partner !== undefined) {
+    return {
+      source: 'partner',
+      partner: fixture.partner,
+      owner: fixture.owner,
+      firstReportedAt: Date.parse(fixture.firstReportedAt),
+      lastReportedAt: Date.parse(fixture.lastReportedAt),
+      reports: fixture.reports.map((report) => ({ ...report, reportedAt: Date.parse(report.reportedAt) })),
+    };
+  }
+
   const base = {
     messageId: fixture.messageId,
     author: fixture.author,
@@ -163,6 +174,10 @@ function memberDoubles() {
     suspendAuthor: jest.fn<ReturnType<DiaryUseCases['suspendAuthor']>, Parameters<DiaryUseCases['suspendAuthor']>>(() =>
       done(null),
     ),
+    pauseReportedPartner: jest.fn<
+      ReturnType<DiaryUseCases['pauseReportedPartner']>,
+      Parameters<DiaryUseCases['pauseReportedPartner']>
+    >(() => done(null)),
   };
 }
 
@@ -712,6 +727,96 @@ describe('the diary routes (diaries v1)', () => {
       expectErrorFixture(
         await write(app, 'post', '/admin/reports/x/suspend').send({ duration: '7d', reason: 'Spam', deleteMessage: false }),
         fixtures.diariesInvalidInput,
+      );
+    });
+
+    it('GET /admin/reports writes sem-apelido for an owner or a reporter without a nickname', async () => {
+      const partner = fixtures.diariesReportsDefault.body.reports
+        .map(reportOf)
+        .find((entry) => entry.source === 'partner');
+
+      if (partner?.source !== 'partner') {
+        throw new Error('reports.default.json lists a partner report entry');
+      }
+      members.reports.mockImplementation(() =>
+        done<readonly ReportEntry[]>([
+          {
+            ...partner,
+            owner: { nickname: null },
+            reports: partner.reports.map((report, index) => (index === 0 ? { ...report, reporter: null } : report)),
+          },
+        ]),
+      );
+
+      const response = await read(app, '/admin/reports');
+      const [listed] = fixtures.diariesReportsDefault.body.reports.filter((entry) => entry.source === 'partner');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        reports: [
+          {
+            ...listed,
+            owner: { nickname: 'sem-apelido' },
+            reports: listed?.reports?.map((report, index) => (index === 0 ? { ...report, reporter: 'sem-apelido' } : report)),
+          },
+        ],
+      });
+    });
+
+    it('POST /admin/reports/{messageId}/pause answers no-content.json (204) with the parsed reason', async () => {
+      const response = await write(app, 'post', `/admin/reports/${MESSAGE_ID}/pause`).send({
+        reason: ' Cupom vencido. ',
+      });
+
+      expectSuccess(response, fixtures.diariesNoContent);
+      expect(members.admit).toHaveBeenCalledWith('access-1', 'admin-write', expect.anything());
+      expect(members.pauseReportedPartner).toHaveBeenCalledWith(ADMIN, MESSAGE_ID, 'Cupom vencido.', expect.anything());
+    });
+
+    it('POST /admin/reports/{messageId}/pause normalizes the reason to NFC', async () => {
+      await write(app, 'post', `/admin/reports/${MESSAGE_ID}/pause`).send({ reason: 'Cafe\u0301' });
+
+      expect(members.pauseReportedPartner).toHaveBeenCalledWith(ADMIN, MESSAGE_ID, 'Caf\u00e9', expect.anything());
+    });
+
+    it.each<object | undefined>([
+      undefined,
+      {},
+      { reason: '' },
+      { reason: '   ' },
+      { reason: 'Linha\noutra' },
+      { reason: 'Com\u200bzero' },
+      { reason: 'a'.repeat(501) },
+      { reason: 7 },
+      { reason: null },
+      { reason: 'Ok', paused: true },
+    ])('POST /admin/reports/{messageId}/pause refuses %p', async (body) => {
+      const pending = write(app, 'post', `/admin/reports/${MESSAGE_ID}/pause`);
+
+      expectErrorFixture(await (body === undefined ? pending : pending.send(body)), fixtures.diariesInvalidInput);
+      expect(members.pauseReportedPartner).not.toHaveBeenCalled();
+    });
+
+    it('POST /admin/reports/{messageId}/pause takes a reason of 500 characters', async () => {
+      expectSuccess(
+        await write(app, 'post', `/admin/reports/${MESSAGE_ID}/pause`).send({ reason: 'a'.repeat(500) }),
+        fixtures.diariesNoContent,
+      );
+    });
+
+    it('POST /admin/reports/{messageId}/pause refuses a malformed id', async () => {
+      expectErrorFixture(
+        await write(app, 'post', '/admin/reports/x/pause').send({ reason: 'Golpe.' }),
+        fixtures.diariesInvalidInput,
+      );
+    });
+
+    it('POST /admin/reports/{messageId}/pause answers not-found.json for a message or a space with no open report', async () => {
+      members.pauseReportedPartner.mockResolvedValue({ kind: 'refused', refusal: 'not-found' });
+
+      expectErrorFixture(
+        await write(app, 'post', `/admin/reports/${MESSAGE_ID}/pause`).send({ reason: 'Golpe.' }),
+        fixtures.diariesNotFound,
       );
     });
 

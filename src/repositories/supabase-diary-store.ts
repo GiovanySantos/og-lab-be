@@ -9,6 +9,8 @@ import {
   type DiaryStore,
   type FeedChanges,
   type Message,
+  type PartnerReport,
+  type PartnerReportEntry,
   type PublicDiary,
   type PublicDiaryStore,
   type PublicMessage,
@@ -166,7 +168,7 @@ export class SupabaseDiaryStore implements DiaryStore {
   }
 
   public async reports(actor: string, deadline: Deadline): Promise<readonly ReportEntry[]> {
-    return listOf(await this.call('report_admin_queue', { p_actor: actor }, deadline), 'reports').map(reportOf);
+    return listOf(await this.call('report_admin_list', { p_actor: actor }, deadline), 'reports').map(reportOf);
   }
 
   public async ignoreReports(actor: string, messageId: string, deadline: Deadline): Promise<void> {
@@ -191,6 +193,10 @@ export class SupabaseDiaryStore implements DiaryStore {
         deadline,
       ),
     );
+  }
+
+  public async pauseReportedPartner(actor: string, partnerId: string, reason: string, deadline: Deadline): Promise<void> {
+    done(await this.call('report_admin_pause', { p_actor: actor, p_space: partnerId, p_reason: reason }, deadline));
   }
 
   private call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
@@ -440,9 +446,14 @@ export function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonVal
   };
 }
 
-/** An entry of `report_admin_queue`, or the read fails. */
+/** An entry of `report_admin_list`, or the read fails. */
 function reportOf(value: JsonValue): ReportEntry {
   const object: JsonObject = objectOf(value);
+
+  if (object['source'] === 'partner') {
+    return partnerReportOf(object);
+  }
+
   const author: JsonObject = objectOf(object['author'] ?? null);
   const base = {
     messageId: idOf(object, 'messageId'),
@@ -481,4 +492,42 @@ function reportOf(value: JsonValue): ReportEntry {
   const diary: JsonObject = objectOf(object['diary'] ?? null);
 
   return { ...base, source: 'diary', diary: { id: idOf(diary, 'id'), title: textOf(diary, 'title') }, discussion: null, isOpening: false };
+}
+
+/** A partner report entry of `report_admin_list` (readings chosen 17), or the read fails. */
+function partnerReportOf(object: JsonObject): PartnerReportEntry {
+  const partner: JsonObject = objectOf(object['partner'] ?? null);
+  const section: JsonObject = objectOf(partner['section'] ?? null);
+  const reports: PartnerReport[] = listOf(object, 'reports').map((item) => {
+    const report: JsonObject = objectOf(item);
+
+    return {
+      reporter: optionalNicknameOf(report, 'reporter'),
+      text: textOf(report, 'text'),
+      reportedAt: instantOf(report['reportedAt']),
+    };
+  });
+
+  if (reports.length === 0) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    source: 'partner',
+    partner: {
+      id: idOf(partner, 'id'),
+      name: textOf(partner, 'name'),
+      section: { id: textOf(section, 'id'), name: textOf(section, 'name') },
+      paused: flagOf(partner, 'paused'),
+    },
+    owner: { nickname: optionalNicknameOf(objectOf(object['owner'] ?? null), 'nickname') },
+    firstReportedAt: instantOf(object['firstReportedAt']),
+    lastReportedAt: instantOf(object['lastReportedAt']),
+    reports,
+  };
+}
+
+/** A nickname under `key`, `null` for an account that never chose one. */
+function optionalNicknameOf(object: JsonObject, key: string): string | null {
+  return object[key] === null ? null : textOf(object, key);
 }

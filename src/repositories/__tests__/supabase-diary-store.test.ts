@@ -26,9 +26,10 @@ function first<T>(items: readonly T[]): T {
 /** The fixtures' bodies are what the database functions write, key for key. */
 const DIARY: JsonObject = fixtures.diariesDiaryDefault.body.diary;
 const MESSAGE: JsonObject = fixtures.diariesMessageDefault.body.message;
-/** The fixture's entries: a discussion reply's report, then a diary message's. */
+/** The fixture's entries: a discussion reply's report, a diary message's, then a partner space's. */
 const DISCUSSION_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
 const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(1));
+const PARTNER_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(2));
 const PUBLIC_DIARY: JsonObject = fixtures.diariesPublicDiaryDefault.body.diary;
 const PUBLIC_MESSAGE: JsonObject = first(fixtures.diariesPublicMessagesDefault.body.messages);
 
@@ -85,6 +86,30 @@ const MAPPED_DISCUSSION_REPORT: ReportEntry = {
   firstReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
   lastReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
   reporters: ['zion'],
+};
+const MAPPED_PARTNER_REPORT: ReportEntry = {
+  source: 'partner',
+  partner: {
+    id: '7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a07',
+    name: 'Tabacaria Ponto',
+    section: { id: 'empreendedores', name: 'Empreendedores' },
+    paused: false,
+  },
+  owner: { nickname: 'tabacaria.ponto' },
+  firstReportedAt: Date.parse('2026-12-04T15:20:00.000Z'),
+  lastReportedAt: Date.parse('2026-12-04T18:05:00.000Z'),
+  reports: [
+    {
+      reporter: 'zion',
+      text: 'O cupom PONTO10 não funciona no site: aparece como expirado.',
+      reportedAt: Date.parse('2026-12-04T15:20:00.000Z'),
+    },
+    {
+      reporter: 'aninha',
+      text: 'O link do WhatsApp leva para uma página que não existe.',
+      reportedAt: Date.parse('2026-12-04T18:05:00.000Z'),
+    },
+  ],
 };
 const MAPPED_PUBLIC: PublicDiary = {
   id: ID,
@@ -269,6 +294,7 @@ describe('SupabaseDiaryStore', () => {
     await store.ignoreReports(READER, MESSAGE_ID, DEADLINE);
     await store.deleteReportedMessage(READER, MESSAGE_ID, DEADLINE);
     await store.suspendAuthor(READER, MESSAGE_ID, { duration: 'none', reason: 'Spam', deleteMessage: true }, DEADLINE);
+    await store.pauseReportedPartner(READER, ID, 'Cupom vencido.', DEADLINE);
 
     expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
       ['diary_delete', { p_user: READER, p_diary: ID }],
@@ -281,6 +307,7 @@ describe('SupabaseDiaryStore', () => {
         'report_admin_suspend',
         { p_actor: READER, p_message: MESSAGE_ID, p_duration: 'none', p_reason: 'Spam', p_delete_message: true },
       ],
+      ['report_admin_pause', { p_actor: READER, p_space: ID, p_reason: 'Cupom vencido.' }],
     ]);
   });
 
@@ -289,16 +316,53 @@ describe('SupabaseDiaryStore', () => {
   });
 
   it('reads the report queue', async () => {
-    const { store, rpc } = storeAnswering({ reports: [DISCUSSION_REPORT, REPORT] });
+    const { store, rpc } = storeAnswering({ reports: [DISCUSSION_REPORT, REPORT, PARTNER_REPORT] });
 
-    await expect(store.reports(READER, DEADLINE)).resolves.toEqual([MAPPED_DISCUSSION_REPORT, MAPPED_REPORT]);
+    await expect(store.reports(READER, DEADLINE)).resolves.toEqual([
+      MAPPED_DISCUSSION_REPORT,
+      MAPPED_REPORT,
+      MAPPED_PARTNER_REPORT,
+    ]);
     await expect(
       storeAnswering({ reports: [{ ...DISCUSSION_REPORT, isOpening: true }] }).store.reports(READER, DEADLINE),
     ).resolves.toEqual([{ ...MAPPED_DISCUSSION_REPORT, isOpening: true }]);
-    expect(rpc).toHaveBeenCalledWith('report_admin_queue', { p_actor: READER }, DEADLINE);
+    expect(rpc).toHaveBeenCalledWith('report_admin_list', { p_actor: READER }, DEADLINE);
     await expect(storeAnswering({ reports: [{ ...REPORT, reporters: [] }] }).store.reports(READER, DEADLINE)).resolves.toEqual([
       { ...MAPPED_REPORT, reporters: [] },
     ]);
+  });
+
+  it('reads a partner entry\'s missing nicknames as null', async () => {
+    const reports: JsonValue = [{ reporter: null, text: 'Sem resposta.', reportedAt: '2026-12-04T15:20:00.000Z' }];
+
+    await expect(
+      storeAnswering({ reports: [{ ...PARTNER_REPORT, owner: { nickname: null }, reports }] }).store.reports(READER, DEADLINE),
+    ).resolves.toEqual([
+      {
+        ...MAPPED_PARTNER_REPORT,
+        owner: { nickname: null },
+        reports: [{ reporter: null, text: 'Sem resposta.', reportedAt: Date.parse('2026-12-04T15:20:00.000Z') }],
+      },
+    ]);
+  });
+
+  it.each<[string, JsonValue]>([
+    ['no partner', { ...PARTNER_REPORT, partner: null }],
+    ['a partner with a malformed id', { ...PARTNER_REPORT, partner: { ...MAPPED_PARTNER_REPORT.partner, id: 'x' } }],
+    ['a partner with no section', { ...PARTNER_REPORT, partner: { id: ID, name: 'x', paused: false } }],
+    ['a partner with no paused flag', { ...PARTNER_REPORT, partner: { id: ID, name: 'x', section: { id: 'oficiais', name: 'x' } } }],
+    ['no owner', { ...PARTNER_REPORT, owner: null }],
+    ['an owner with an empty nickname', { ...PARTNER_REPORT, owner: { nickname: '' } }],
+    ['no report', { ...PARTNER_REPORT, reports: [] }],
+    ['reports not a list', { ...PARTNER_REPORT, reports: 'x' }],
+    ['a report with no text', { ...PARTNER_REPORT, reports: [{ reporter: 'zion', reportedAt: '2026-12-04T15:20:00.000Z' }] }],
+    ['a report with no instant', { ...PARTNER_REPORT, reports: [{ reporter: 'zion', text: 'x' }] }],
+    ['a report not an object', { ...PARTNER_REPORT, reports: ['x'] }],
+    ['no lastReportedAt', { ...PARTNER_REPORT, lastReportedAt: null }],
+  ])('fails a partner entry with %s', async (_name, value) => {
+    await expect(storeAnswering({ reports: [value] }).store.reports(READER, DEADLINE)).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
   });
 
   const withoutAuthor: JsonObject = Object.fromEntries(Object.entries(REPORT).filter(([key]) => key !== 'author'));

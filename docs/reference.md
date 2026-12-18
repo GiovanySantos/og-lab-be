@@ -275,12 +275,20 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
 - Admins: `GET /admin/reports` (open reports grouped by message, from Diários
-  and Discussões, each entry with its `source`), `POST
+  and Discussões, each entry with its `source`, and since 2026-12-18 one
+  `source: "partner"` entry per published partner space with open reports,
+  its reports oldest first; all by `lastReportedAt`, newest first), `POST
   /admin/reports/{messageId}/ignore`, `…/delete-message` and `…/suspend`
-  (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional).
-  On a discussion message, deleting is the moderation's removal (reason
-  «Removida em «Denúncias».», or the suspension's), and on an opening message
-  it removes the whole discussion (`report_admin_*` functions).
+  (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional),
+  and `…/pause` (`{ reason }`, 1 to 500 characters, no line break; a partner
+  space alone). On a discussion message, deleting is the moderation's removal
+  (reason «Removida em «Denúncias».», or the suspension's), and on an opening
+  message it removes the whole discussion (`report_admin_*` functions). On a
+  partner space, `ignore` closes its reports and `pause` pauses it as the
+  moderation's pause does (`partner_paused`, with the admin and the reason),
+  unless it is already paused, then closes them; `delete-message` and
+  `suspend` on a space, and `pause` on a message, answer 404. An owner or a
+  reporter without a nickname reads `sem-apelido`.
   An admin cannot suspend themself or another admin (409). Suspending goes
   through `admin_set_account_standing`, which ends every session of the
   account. Editing a message keeps its reports; deleting it closes them. Every
@@ -421,7 +429,8 @@ guard (E2) and take 64 kB bodies. There are no public routes.
   pause), `partner_contents` with `partner_tags`, `partner_links`,
   `partner_coupons` and `partner_products` (each in a `draft` and, from the
   first approval, a `published` version), and `partner_reports` (one open
-  per reader and space), with row level security on and no grant beyond the
+  per reader and space; closed from «Denúncias» with a `resolution`,
+  `ignored` or `space-paused`), with row level security on and no grant beyond the
   service role's `select`; every write goes through a `partner_*` function.
   The contract's limits are CHECK constraints.
 - Errors beyond the shared ones: `OGP01` space-exists, `OGP02`
@@ -430,6 +439,10 @@ guard (E2) and take 64 kB bodies. There are no public routes.
   `partner_refused`, `partner_paused`, `partner_unpaused`).
   `20261218120000` adds `pausedAt` to each entry of `partner_reviews`, which
   the queue's «Pausados» cursor needs and the API never answers.
+  `20261218130000` brings the reports to the admins' queue
+  (`report_admin_list`, `report_admin_pause`, and `report_admin_ignore` with a
+  partner branch); closing them writes `partner_report_ignored` or
+  `partner_report_paused`.
 
 ### Dados (data v1)
 

@@ -142,6 +142,7 @@ describe('migration privileges', () => {
       '20261217120000_open_partners_access_and_audit.sql',
       '20261217120100_create_partners.sql',
       '20261218120000_add_paused_at_to_partner_queue.sql',
+      '20261218130000_add_partner_reports_to_report_queue.sql',
     ]);
   });
 
@@ -1330,6 +1331,102 @@ describe('the partner queue migration (2026-12-18)', () => {
         )`,
       'jsonb_agg(public.partner_review_item_json(page.s) order by page.ordinal)',
     )).toBe(before);
+  });
+});
+
+describe('the partner reports migration (2026-12-18)', () => {
+  const REPORTS = '20261218130000_add_partner_reports_to_report_queue.sql';
+  const HELPERS = [
+    'partner_lock_open_reports(uuid)',
+    'partner_close_reports(uuid, public.partner_spaces, integer, text, jsonb)',
+  ];
+  const BACKEND = ['report_admin_list(uuid)', 'report_admin_ignore(uuid, uuid)', 'report_admin_pause(uuid, uuid, text)'];
+
+  /** The migration without its comments. */
+  function code(name: string = REPORTS): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, from its `create` up to its closing `$$;`. */
+  function functionBody(sql: string, header: string): string {
+    const body: string = sql.slice(sql.indexOf(header));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(code()))).toEqual([
+      ...actions(audit(code('20261217120000_open_partners_access_and_audit.sql'))),
+      'partner_report_ignored',
+      'partner_report_paused',
+    ]);
+  });
+
+  it('only adds: a nullable column, a check, new functions, and report_admin_ignore replaced with its signature', () => {
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create table/i);
+    expect(code().match(/create or replace function public\.[a-z_]+/g)).toEqual(['create or replace function public.report_admin_ignore']);
+    expect(code()).not.toMatch(/function public\.report_admin_queue\(/);
+    expect(code()).toContain('alter table public.partner_reports\n  add column resolution text\n');
+    expect(code()).toContain("check (resolution in ('ignored', 'space-paused'))");
+    expect(code()).toContain('check ((resolution is null) = (resolved_at is null))');
+  });
+
+  it('keeps report_admin_ignore as 20261214130000 wrote it, before its partner branch', () => {
+    const before: string = functionBody(code('20261214130000_create_report_queue.sql'), 'create function public.report_admin_ignore(');
+    const after: string = functionBody(code(), 'create or replace function public.report_admin_ignore(');
+    const branch: string = after.slice(after.indexOf('  if exists (select 1 from public.partner_spaces'), after.indexOf('  if not exists'));
+
+    expect(branch).toContain("perform public.partner_close_reports(p_actor, v_space, v_count, 'ignored', '{}'::jsonb);");
+    expect(
+      after
+        .replace('create or replace function', 'create function')
+        .replace(branch, '')
+        .replace('  v_space public.partner_spaces;\n', ''),
+    ).toBe(before);
+  });
+
+  it('revokes every function, then grants execute on the backend ones alone, and reloads PostgREST', () => {
+    expect(privilegeLines(REPORTS)).toEqual([
+      ...[...HELPERS, ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(REPORTS).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = migration(REPORTS).split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(HELPERS.length + BACKEND.length);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it('re-checks the admin role in every backend function', () => {
+    for (const signature of BACKEND) {
+      expect(functionBody(code(), `function public.${signature.slice(0, signature.indexOf('('))}(`)).toContain(
+        'perform public.access_require_admin(p_actor);',
+      );
+    }
+  });
+
+  it('pauses as the moderation does, with partner_paused, only when the space is not paused yet', () => {
+    const body: string = functionBody(code(), 'create function public.report_admin_pause(');
+
+    expect(body).toContain('perform public.partner_check_reason(p_reason);');
+    expect(body).toContain('if not v_was_paused then');
+    expect(body).toContain("'partner_paused',");
+    expect(body).toContain("'space-paused',");
   });
 });
 
