@@ -263,6 +263,7 @@ function contentArgs(stored: StoredContent): JsonObject {
         id: product.id,
         name: product.name,
         description: product.description,
+        url: product.url,
       })),
     },
     p_name_sort: stored.nameSort,
@@ -374,7 +375,12 @@ function contentOf(value: JsonValue | undefined): PartnerContent {
     products: listOf(object, 'products').map((product) => {
       const item: JsonObject = objectOf(product);
 
-      return { id: idOf(item, 'id'), name: textOf(item, 'name'), description: stringOf(item, 'description') };
+      return {
+        id: idOf(item, 'id'),
+        name: textOf(item, 'name'),
+        description: stringOf(item, 'description'),
+        url: optionalTextOf(item, 'url'),
+      };
     }),
   };
 }
