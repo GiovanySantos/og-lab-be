@@ -1462,7 +1462,10 @@ describe('the XP migration (2026-12-18)', () => {
   it('only adds: sources, a nullable column, indexes, triggers, new functions and the adjustment replaced with its signature', () => {
     expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create table/i);
     expect(code().match(/drop constraint [a-z_]+/g)).toEqual(['drop constraint xp_events_source_known']);
-    expect(code().match(/create or replace function public\.[a-z_]+/g)).toEqual(['create or replace function public.admin_adjust_account_xp']);
+    expect(code().match(/create or replace function public\.[a-z_]+/g)).toEqual([
+      'create or replace function public.diary_admin_suspend',
+      'create or replace function public.admin_adjust_account_xp',
+    ]);
     expect(code()).toContain('alter table public.xp_events add column item_key text\n');
   });
 
@@ -1489,10 +1492,25 @@ describe('the XP migration (2026-12-18)', () => {
   it('declares every function SECURITY DEFINER with an empty search_path', () => {
     const bodies: string[] = migration(XP).split(/create (?:or replace )?function /).slice(1);
 
-    expect(bodies).toHaveLength(FUNCTIONS.length + 1);
+    expect(bodies).toHaveLength(FUNCTIONS.length + 2);
     for (const body of bodies) {
       expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
     }
+  });
+
+  it('keeps diary_admin_suspend as 20261211120100 wrote it, but locking the diary before the author\'s account', () => {
+    const lockReports = '  perform public.diary_lock_open_reports(p_message);\n';
+    const before: string = functionBody(code('20261211120100_create_diaries.sql'), 'create function public.diary_admin_suspend(');
+    const after: string = functionBody(code(), 'create or replace function public.diary_admin_suspend(');
+
+    expect(
+      before
+        .replace('create function', 'create or replace function')
+        .replace(
+          lockReports,
+          `${lockReports}  perform 1 from public.diaries where id = (select diary_id from public.diary_messages where id = p_message) for update;\n`,
+        ),
+    ).toBe(after);
   });
 
   it('keeps admin_adjust_account_xp as 20261208140300 wrote it, but for a positive delta and no floor at 0', () => {

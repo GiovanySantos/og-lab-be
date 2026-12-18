@@ -6,7 +6,10 @@
 
 begin;
 
-select plan(27);
+select plan(32);
+
+-- The limits must not depend on the session's time zone.
+set local timezone = 'UTC';
 
 create function pg_temp.outcome(p_sql text)
 returns text
@@ -52,12 +55,14 @@ as $$
   select date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
 $$;
 
--- Ada: admin. Nina, Otto and Pia: Novato members. Rui: a partner.
+-- Ada: admin. Nina, Otto, Pia and Lia: Novato members. Rui and Tito: partners.
 select pg_temp.make_user('e9000000-0000-4000-8000-000000000001', 'ada.xp@example.com', 'ada');
 select pg_temp.make_user('e9000000-0000-4000-8000-000000000002', 'nina.xp@example.com', 'ninaxp');
 select pg_temp.make_user('e9000000-0000-4000-8000-000000000003', 'otto.xp@example.com', 'ottoxp');
 select pg_temp.make_user('e9000000-0000-4000-8000-000000000004', 'pia.xp@example.com', 'piaxp');
 select pg_temp.make_user('e9000000-0000-4000-8000-000000000005', 'rui.xp@example.com', 'ruixp');
+select pg_temp.make_user('e9000000-0000-4000-8000-000000000006', 'lia.xp@example.com', 'liaxp');
+select pg_temp.make_user('e9000000-0000-4000-8000-000000000007', 'tito.xp@example.com', 'titoxp');
 
 insert into public.user_roles (user_id, role_id) values
   ('e9000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001');
@@ -145,6 +150,25 @@ delete from public.diaries where owner_id = 'e9000000-0000-4000-8000-00000000000
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000002'), 1200, 'deleting diaries and their messages keeps the XP');
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000003'), 500, 'and keeps the XP of the replies in them');
 
+-- The day starts at midnight in America/Sao_Paulo, and a reply a minute later counts.
+
+insert into public.xp_events (user_id, source, delta, occurred_at)
+values ('e9000000-0000-4000-8000-000000000003', 'diary_created', 300, pg_temp.today() - interval '1 second');
+select public.diary_create('e9000000-0000-4000-8000-000000000003', 'Do Otto', array['Skunk'], 'members', 'do otto');
+select is(pg_temp.xp('e9000000-0000-4000-8000-000000000003'), 800, 'a diary created before midnight does not count against today''s');
+
+insert into public.xp_events (user_id, source, delta, occurred_at)
+values ('e9000000-0000-4000-8000-000000000006', 'reply', 100, now() - interval '61 seconds');
+select public.discussion_post_message('e9000000-0000-4000-8000-000000000006', (select id from discussions_made where name = 'otto'), 'Pode ser ácaro.');
+select is(pg_temp.xp('e9000000-0000-4000-8000-000000000006'), 100, 'a reply 61 seconds after the last one earns 100');
+
+-- A frozen progression earns XP and does not promote.
+
+update public.account_access set progression_frozen = true, xp = 1950 where user_id = 'e9000000-0000-4000-8000-000000000006';
+select public.diary_create('e9000000-0000-4000-8000-000000000006', 'Da Lia', array['Skunk'], 'members', 'da lia');
+select is(pg_temp.xp('e9000000-0000-4000-8000-000000000006'), 2250, 'a frozen account still earns XP');
+select is((select level_id from public.account_access where user_id = 'e9000000-0000-4000-8000-000000000006'), 'novato', 'and keeps its level');
+
 -- A partner space approved: 1000 once per account, ever.
 
 insert into public.partner_spaces (id, section_id, owner_id, review_state, submitted_at)
@@ -154,6 +178,15 @@ update public.partner_spaces set review_state = 'pending' where id = 'e9100000-0
 update public.partner_spaces set review_state = 'approved' where id = 'e9100000-0000-4000-8000-000000000001';
 
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000005'), 1000, 'an approved space earns 1000 once, not on a second approval');
+
+-- Discarding a draft of a published space returns it to approved, with no decision: no XP.
+
+insert into public.partner_spaces (id, section_id, owner_id, review_state, submitted_at, published_at)
+values ('e9100000-0000-4000-8000-000000000002', 'oficiais', 'e9000000-0000-4000-8000-000000000007', 'approved', now(), now());
+update public.partner_spaces set review_state = 'editing' where id = 'e9100000-0000-4000-8000-000000000002';
+update public.partner_spaces set review_state = 'approved' where id = 'e9100000-0000-4000-8000-000000000002';
+
+select is(pg_temp.xp('e9000000-0000-4000-8000-000000000007'), 0, 'discarding a draft earns nothing');
 
 -- The admin's adjustment only adds, and XP promotes.
 
@@ -176,9 +209,17 @@ select is(
 select is(has_function_privilege('service_role', 'public.xp_award(uuid, text, integer, text)', 'execute'), false, 'the API cannot award XP directly');
 select is(has_function_privilege('anon', 'public.xp_award(uuid, text, integer, text)', 'execute'), false, 'nor can anon');
 select is(
-  (select count(*)::integer from pg_trigger t join pg_proc f on f.oid = t.tgfoid where f.proname like 'xp\_on\_%' and not t.tgisinternal),
-  6,
-  'six tables award XP'
+  (select array_agg(event_object_table || ' ' || event_manipulation order by event_object_table)
+   from information_schema.triggers where action_statement like '%xp\_on\_%'),
+  array[
+    'diaries INSERT',
+    'diary_messages INSERT',
+    'discussion_messages INSERT',
+    'discussions INSERT',
+    'home_rules_acceptances INSERT',
+    'partner_spaces UPDATE'
+  ],
+  'six tables award XP, on an insert or the approval alone, never on a delete'
 );
 
 select * from finish();
