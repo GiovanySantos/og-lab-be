@@ -181,7 +181,17 @@ access by area", 2026-12-08) lives in the database: the catalogue of levels
 (Novato to Breeder), plans, areas, pages and actions, fixed by migration; the
 rules «Acesso» edits; each account's level, plan, standing, progression and
 XP (`account_access`, defaults when it has no row); per-account exceptions
-(`account_overrides`); and the append-only `xp_events`. The six functions
+(`account_overrides`); and the append-only `xp_events`. XP only goes up
+(migration `20261218150000_award_xp_for_actions.sql`): the levels need 0,
+2000, 6000, 14000, 30000 and 60000; after-row triggers award it in the action's
+own transaction through `xp_award`, which locks the account's row, applies the
+limits counted from `xp_events` and promotes: accepting the house rules 500
+once per account, a diary created 300 once a day, a post in one's own diary
+100 three times a day, a discussion opened 200 twice a day, a post in another
+person's diary or discussion 100 five times a day and a minute apart, a
+partner space approved 1000 once per account (a day in America/Sao_Paulo).
+Deleting or removing content keeps its XP, and `admin_adjust_account_xp`
+takes a delta from 1 to 1000000. The six functions
 (Mestre, Moderador, COOP, Parceiro OG Lab, Empreendedor, Criador de conteúdo)
 are ordinary roles with the fixed ids `00000000-0000-4000-8000-000000000301`
 to `…306`. `access_decide` gives the decision for one account, target and

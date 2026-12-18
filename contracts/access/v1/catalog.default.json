@@ -245,31 +245,31 @@
         "id": "aluno",
         "name": "Aluno",
         "rank": 2,
-        "minXp": 100
+        "minXp": 2000
       },
       {
         "id": "grower",
         "name": "Grower",
         "rank": 3,
-        "minXp": 300
+        "minXp": 6000
       },
       {
         "id": "crosser",
         "name": "Crosser",
         "rank": 4,
-        "minXp": 700
+        "minXp": 14000
       },
       {
         "id": "polen-chucker",
         "name": "Pólen Chucker",
         "rank": 5,
-        "minXp": 1500
+        "minXp": 30000
       },
       {
         "id": "breeder",
         "name": "Breeder",
         "rank": 6,
-        "minXp": 3000
+        "minXp": 60000
       }
     ],
     "plans": [

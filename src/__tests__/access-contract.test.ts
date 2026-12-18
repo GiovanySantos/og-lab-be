@@ -157,6 +157,18 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     }
     return true;
   }
+  // The scale times a factor, only while every threshold still holds the listed values.
+  const scale = /^update public\.access_levels l\s+set min_xp = l\.min_xp \* (\d+)\s+where \(select array_agg\(min_xp order by rank\) from public\.access_levels\) = array\[([\d, ]+)\]$/.exec(statement);
+  if (scale) {
+    const [, factor, expected = ''] = scale;
+    const current = [...seeds.levels].sort((a, b) => a.rank - b.rank);
+    if (current.map((level) => level.minXp).join(',') === expected.replace(/ /g, '')) {
+      for (const level of current) {
+        level.minXp *= Number(factor);
+      }
+    }
+    return true;
+  }
   return false;
 }
 

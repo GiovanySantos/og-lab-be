@@ -13,7 +13,7 @@ The admin v1 conventions apply: one fixture per response and scenario, camelCase
 - **Catalogue.** Areas, pages and actions are fixed in og-lab-be's code and migrations, never edited from a screen. Ids are lower-case slugs: an area id (`academia`), a page id equal to its area's id or the area's id, a dot and a slug (`parceiros.empreendedores`), or the id of a page outside every area (`entrar`).
 - **Actions.** `view`, `participate`, `create-content`, `create-space` and `moderate`. Each area lists the ones it has; each of its pages lists a subset.
 - **Page gates.** `public` (anyone, signed in or not), `signed-in` (any signed-in account, even one that must change its password), `admin` (the `admin` role only) or `rules` (the rules below). Only an area or a `rules` page is a rule target.
-- **Levels.** Exactly one per account, ordered by `rank`: `novato` 1, `aluno` 2, `grower` 3, `crosser` 4, `polen-chucker` 5, `breeder` 6. Each has `minXp`, the XP at which progression reaches it; `novato`'s is always 0. A new account starts at `novato` with 0 XP.
+- **Levels.** Exactly one per account, ordered by `rank`: `novato` 1, `aluno` 2, `grower` 3, `crosser` 4, `polen-chucker` 5, `breeder` 6. Each has `minXp`, the XP at which progression reaches it; `novato`'s is always 0. A new account starts at `novato` with 0 XP. XP and levels only go up: no action and no adjustment takes XP away.
 - **Plans.** Exactly one per account, ordered by `rank`: `basic` 1, `intermediate` 2, `advanced` 3. A new account starts on `basic`. Until payments exist, only an admin changes it.
 - **Functions.** Ordinary, non-system roles of admin v1, cumulative and given or taken only by an admin. Six are seeded with fixed ids, and may be renamed in «Cargos» like any role:
 
@@ -60,7 +60,7 @@ Inputs, checked before any store call; anything else gets `invalid-input.json`:
 - `state`, `expectedState`: `ok`, `suspended` or `banned`. With `suspended`, `until` is an instant and `reason` a text; with `banned`, `until` is `null` and `reason` a text; with `ok`, both are `null`.
 - `until`, `expiresAt`: a UTC instant as `toISOString()` writes it, later than now and at most 366 days ahead; `expiresAt` may be `null` (no expiry).
 - `reason`: NFC, trimmed, 1 to 500 characters, no character of the Unicode categories Cc or Cf. It is admin-written text and may hold no e-mail or password.
-- `delta`: a whole number from -1000000 to 1000000, never 0. `effect`: `allow` or `deny`.
+- `delta`: a whole number from 1 to 1000000: an adjustment only adds XP, never takes it away. `effect`: `allow` or `deny`.
 - The check's query has exactly the three keys, each once. Bodies have exactly the keys above.
 
 ## Responses

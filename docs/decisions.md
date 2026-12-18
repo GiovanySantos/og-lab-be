@@ -690,3 +690,13 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 - **Two more routes.** `GET /admin/data/insights/activity` (active today, in 7 and 30 days, each day of the period, members at risk, views by kind) and `/retention` (each week of entry's share active in its weeks 0 to 8). The journey ends with «came back in the second week» (`returned-week-two`) and the academy adds `joinTiming`, when accounts first came into each class against its start. Groups of fewer than five accounts read `null` as before.
 - **The numbers start now.** Neither table is backfilled: active days, retention and members at risk count from the deploy on, and the second-week step reads 0 for accounts whose second week came before it.
 
+## 2026-12-18: XP earned by actions, and nothing takes it away
+
+Decided by: owner (the scale, the actions, their points and limits, XP that only goes up; og-lab-fe `docs/decisions.md`, «XP progression, its scale and the actions that earn XP»), Tech Lead (how). Recorded in `contracts/access/v1/`, [reference.md](reference.md) («Access by area») and the migration `20261218150000_award_xp_for_actions.sql`.
+
+- **Triggers, not the area functions.** Each action is a row: `home_rules_acceptances`, `diaries`, `diary_messages`, `discussions`, `discussion_messages`, and `partner_spaces` turning `approved`. An after-row trigger on each calls `xp_award`, so the XP is written in the action's own transaction (the decision of 2026-12-08: no queue, no cron) and no function the deployed API calls changes. A trigger that fails rolls the action back, so the award does nothing that can fail but the row lock.
+- **The limits live in `xp_events`.** `xp_award` locks the account's `account_access` row first, which serialises one account's awards, then counts its events of the source since midnight in America/Sao_Paulo, or any event at all for the once-per-account sources, which a partial unique index also holds. `item_key` names what earned the XP.
+- **Nothing is taken away.** No trigger fires on a delete or a removal, and `admin_adjust_account_xp`, replaced with its signature, refuses a delta below 1 with `OGA06`, as it refused 0. No route calls it yet.
+- **The thresholds** change by migration only while all six hold the seeded values, so a scale an admin set is kept. No account's XP is rescaled: nothing awarded XP before this migration.
+- **The Academia actions** (a lesson or a course completed, a live class joined) follow once the courses and the live classes reach `dev`.
+
