@@ -91,7 +91,7 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `discussions/v1/` matches `fcbfaea` byte for byte (`cmp`).
 
 - `partners/v1/`: the whole folder, its `README.md` included, for the
-  `/partners` routes (round 3; until then only the database serves it), and
+  `/partners` routes (served since 2026-12-18, round 3), and
   `access/v1/` again (`README.md`, `me.default.json`, `rules.default.json`):
   `view` on `parceiros` for every member, `moderate` for Moderador and
   `create-space` on each section's page for its function, all from og-lab-fe

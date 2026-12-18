@@ -1098,6 +1098,13 @@ describe('composeApplication without configuration', () => {
           fixtures.discussionsUnavailable,
         );
       }
+
+      for (const path of ['/partners', '/partners/overview', '/partners/mine']) {
+        expectErrorFixture(
+          await request(composed).get(path).set('x-env-id', environment),
+          fixtures.partnersUnavailable,
+        );
+      }
     }
 
     await request(composed).get('/health').expect(200, { status: 'ok' });

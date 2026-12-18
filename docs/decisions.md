@@ -7,6 +7,74 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-18: Parceiros, round 3: the API
+
+Decided by: the implementer, for every reading marked technical, under the
+owner's plan for round 3 (the `/partners` API, its limits in the family of the
+other areas, and an answer for an owner without a nickname).
+`contracts/partners/v1/` is served as written (og-lab-fe `30a94d1`); no
+contract change.
+
+- **Routes.** The fourteen routes of partners v1 under `/partners`
+  (`src/routes/partner-routes.ts`): `PartnerService` and its `PartnerStore`
+  port (`src/domain/partners.ts`), `SupabasePartnerStore`, and the router
+  with its error bodies. Each passes the origin guard (E2) and the 64 kB body
+  parser, then `admitMember`, the limits and the input, before any database
+  call; the section's access, the ownership and the moderation are decided
+  again inside each `partner_*` function. `OGA06` from a function (a coupon
+  or product id that names nothing of the space) answers
+  `invalid-input.json`; `OGP01`, `OGP02` and `OGP03` answer
+  `space-exists.json`, `nothing-to-submit.json` and `not-pending.json`.
+- **Limits of their own** (technical). Per account: `partnerReads` 120 and
+  `partnerWrites` 60 per minute, as every other area, plus `partnerCreates`
+  10 and `partnerReports` 30 per hour; Durable Objects on Workers, process
+  memory on Node, as the others. They are not Diários' instances: the owner
+  joined Discussões to Diários because both are member talk, while a
+  partner space is a separate showcase whose owners edit in bursts. Moderation
+  counts against the writes.
+- **An owner without a nickname** (technical, the question round 2 left open).
+  The contract's `owner.nickname` is a non-empty string, and nothing stops an
+  account without a nickname from owning a space (creating one needs only
+  `create-space`). Discussões never meets the case, since it refuses a post
+  from such an account (`nickname-required`) and reads a null author as a
+  broken answer; partners v1 has no `nickname-required` answer, and failing
+  the whole queue for one owner would block the moderation. So the database
+  keeps answering `null`, the store reads it as `null`, and the routes write
+  the fixed word `sem-apelido`, which the nickname rule
+  (`^[a-z0-9][a-z0-9_.]{2,19}$`) can never produce, so it names no real
+  account. Nothing else about the owner is answered. If og-lab-fe prefers a
+  `nickname-required` answer on `POST /partners/mine`, that is a contract
+  change made there first.
+- **Folding** (technical). `name_sort` is the name folded as Discussões'
+  titles (`foldForSearch`: decomposed, combining marks dropped, lower-cased),
+  and `search_text` is the name, headline and tags folded the same way, one
+  per line. `q` is folded alike and keeps a leading `@`, since a creator's
+  name may start with one. A name of combining marks alone folds to nothing
+  and answers `invalid-input.json`, since the lists cannot order it.
+- **Cursors in the clear** (technical). 20 per page for the partners, the
+  coupons and the queue. A cursor carries what the function compares: the
+  folded name and the id; the percent, the code, the partner's id and its
+  folded name; or the filter with the instant (sent or paused) and the id, or
+  the folded name and the id for «Todos». They are opaque to the app but not
+  base64: a folded name of 60 code points may take 240 bytes of UTF-8, which
+  base64 would carry past the contract's 200 characters, while the clear form
+  never passes 182. A cursor is taken only if this server would write it back
+  exactly, and a queue cursor only with its own filter.
+- **`pausedAt` in the queue** (technical, migration `20261218120000`). The
+  «Pausados» filter pages by the instant each space was paused, which a
+  review item does not carry. The migration replaces `partner_reviews`, same
+  signature and order, so that each entry also holds `pausedAt`; the store
+  reads it for the cursor and the routes never answer it. Additive: no route
+  called the function before.
+- **Headers** (technical): `/partners` is `Cache-Control: no-store`, like
+  every API folder, and carries `X-Robots-Tag` like `/diaries` and
+  `/discussions`, since nothing of OG Lab may be indexed; request records
+  group an unmatched path under `/partners/*`.
+- **Not in this round**: partner reports in «Gestão» › «Denúncias» (a
+  contract amendment being written in og-lab-fe), and the `/partners` prefix
+  in the hosting Worker and the dev proxy, which belong to og-lab-fe
+  (reading 9).
+
 ## 2026-12-17: Parceiros, round 2: the database
 
 Decided by: owner (the screens C1, P1, E2 and M1 and «every change goes

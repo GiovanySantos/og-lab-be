@@ -7,7 +7,7 @@
 
 begin;
 
-select plan(93);
+select plan(96);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -367,11 +367,16 @@ select is(
   'the queue counts the sending'
 );
 select is(
-  (public.partner_reviews('e3000000-0000-4000-8000-000000000004', 'pending', null, null, null, 21) #> '{reviews,0}') - '{id,submittedAt,updatedAt}'::text[],
+  (public.partner_reviews('e3000000-0000-4000-8000-000000000004', 'pending', null, null, null, 21) #> '{reviews,0}') - '{id,submittedAt,updatedAt,pausedAt}'::text[],
   '{"section": {"id": "oficiais", "name": "Parceiros OG Lab"}, "name": "Growbox Sul", "owner": {"nickname": "growboxsul"},
     "reviewState": "pending", "paused": false,
     "changes": {"isNew": true, "profile": false, "links": false, "coupons": {"added": 1, "changed": 0, "removed": 0}, "products": {"added": 1, "changed": 0, "removed": 0}}}'::jsonb,
   'a review item names the owner by nickname and says what the sending adds'
+);
+select is(
+  public.partner_reviews('e3000000-0000-4000-8000-000000000004', 'pending', null, null, null, 21) #> '{reviews,0,pausedAt}',
+  'null'::jsonb,
+  'an entry of the queue holds pausedAt, null while the space is not paused (20261218120000)'
 );
 select throws_ok(
   $$ select public.partner_decide('e3000000-0000-4000-8000-000000000004', (select id from spaces where name = 'growbox'), 'approve', 'Motivo.', (select (body ->> 'updatedAt')::timestamptz from spaces where name = 'growbox')) $$,
@@ -650,6 +655,18 @@ select is(
   public.partner_reviews('e3000000-0000-4000-8000-000000000004', 'paused', null, null, null, 21) -> 'counts',
   '{"pending": 0, "paused": 1, "all": 2}'::jsonb,
   'the queue counts it as paused'
+);
+select is(
+  public.partner_reviews('e3000000-0000-4000-8000-000000000004', 'paused', null, null, null, 21) #>> '{reviews,0,pausedAt}',
+  (select public.access_instant(paused_at) from public.partner_spaces where id = (select id from spaces where name = 'lampada')),
+  'a paused entry holds the instant it was paused, which the cursor carries'
+);
+select is(
+  jsonb_array_length(public.partner_reviews('e3000000-0000-4000-8000-000000000004', 'paused',
+    (select paused_at from public.partner_spaces where id = (select id from spaces where name = 'lampada')), null,
+    (select id from spaces where name = 'lampada'), 21) -> 'reviews'),
+  0,
+  'and the page after that cursor leaves it out'
 );
 select is(
   public.partner_set_pause('e3000000-0000-4000-8000-000000000004', (select id from spaces where name = 'lampada'), false, null,

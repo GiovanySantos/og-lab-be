@@ -1045,6 +1045,10 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:diaryReports:30/3600000:refuse',
       'local:discussionCreates:5/3600000:refuse',
       'local:diaryPublicPerAddress:60/60000:evict',
+      'local:partnerReads:120/60000:refuse',
+      'local:partnerWrites:60/60000:refuse',
+      'local:partnerCreates:10/3600000:refuse',
+      'local:partnerReports:30/3600000:refuse',
       'local:profileReads:120/60000:refuse',
       'local:profileWrites:60/60000:refuse',
       'local:profilePasswordPerAccount:5/900000:refuse',
@@ -1072,6 +1076,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       request(composed).get('/diaries').set('Authorization', bearer),
       request(composed).get('/admin/reports').set('Authorization', bearer),
       request(composed).get('/discussions/forums').set('Authorization', bearer),
+      request(composed).get('/partners/overview').set('Authorization', bearer),
     ]) {
       expectErrorFixture(await pending, fixtures.passwordChangeRequired);
     }

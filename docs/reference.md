@@ -368,15 +368,54 @@ public routes.
 Parceiros (`contracts/partners/v1/`, og-lab-fe `docs/specs/partners.md`,
 2026-12-17) are partner spaces in three fixed sections, «Parceiros OG Lab»,
 «Empreendedores» and «Criadores de conteúdo»: a profile, links, coupons and a
-showcase of products with no price. Every change goes through review. No
-route serves them yet (round 3); the database does (`20261217120000` and
-`20261217120100`).
+showcase of products with no price. Every change goes through review. The
+`/partners` routes serve them since 2026-12-18 (round 3,
+`src/routes/partner-routes.ts`). Each route needs an active account in standing
+`ok` with no pending change (401, or the auth contract's 403) and is decided
+inside its `partner_*` function on every call. A space the reader may not
+reach answers the same 404 as one that does not exist. Writes pass the origin
+guard (E2) and take 64 kB bodies. There are no public routes.
 
 - Access: `view` on a section's page `parceiros.<section>` (seeded on the
   area for Novato on Básico), `create-space` on it to keep a space there
   (seeded for the section's function), `moderate` on the page `parceiros`
   (seeded for Moderador). Every `partner_*` function decides through
   `access_decide` on each call.
+- Members: `GET /partners/overview` (each viewable section with its count and
+  four newest partners, and the four best coupons), `GET /partners`
+  (`section`, search `q` over the name, headline and tags, case and accents
+  ignored; by name, 20 per page with an opaque `cursor`), `GET
+  /partners/coupons` (`section`, `cursor`; unexpired coupons, the highest
+  percent first), `GET /partners/{id}` and `POST /partners/{id}/reports` (a
+  `text` of 1 to 500 characters; one open report per reader and space; the
+  owner answers 403).
+- Owners: `GET /partners/mine` (the reader's spaces and `canCreateIn`), `POST
+  /partners/mine` (`section` and `content`; 409 `space-exists.json`), `PUT
+  /partners/mine/{id}` (`content`, `expectedUpdatedAt`; 409 `stale.json`),
+  `POST …/submission` (`expectedUpdatedAt`; 409 `stale.json` or
+  `nothing-to-submit.json`) and `DELETE …/draft`.
+- Moderation: `GET /partners/reviews` (`filter` `pending`, the default,
+  `paused` or `all`, with `counts` and a cursor of that filter), `GET
+  /partners/reviews/{id}`, `POST …/decision` (`approve` with a `null`
+  reason or `refuse` with one; 409 `stale.json` or `not-pending.json`) and
+  `PUT …/pause` (`true` with a reason or `false` with `null`; 409
+  `stale.json`). A review names its owner by nickname alone, and `sem-apelido`
+  for an owner who never chose one (a hyphen no nickname can hold).
+- Input: every text NFC and trimmed with the contract's lengths, no Cc or Cf
+  character (the description keeps line feeds), bodies with exactly the
+  contract's keys, each query key once, ids and coupon and product ids lower
+  case UUIDs, coupon codes `A-Z0-9` and distinct, dates `YYYY-MM-DD`, links
+  `https://` up to 300 characters, cursors this server wrote of at most 200
+  characters; anything else answers 400 `invalid-input.json` before any
+  database call. The backend folds the name (`name_sort`) and the name,
+  headline and tags (`search_text`) and passes them to the functions.
+- Every response under `/partners` carries `Cache-Control: no-store` and
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`, and
+  no route sets a cookie.
+- Limits per account, of Parceiros' own: 120 reads and 60 writes per minute,
+  plus 10 new spaces and 30 reports per hour (`partnerReads`,
+  `partnerWrites`, `partnerCreates`, `partnerReports`); 429
+  `rate-limited.json` with `Retry-After`.
 - The tables are `partner_sections`, `partner_spaces` (one per account and
   section; review state `editing`, `pending`, `refused` or `approved`, the
   pause), `partner_contents` with `partner_tags`, `partner_links`,
@@ -389,6 +428,8 @@ route serves them yet (round 3); the database does (`20261217120000` and
   nothing-to-submit, `OGP03` not-pending. Approving, refusing, pausing and
   unpausing write `access_audit_log` rows (`partner_approved`,
   `partner_refused`, `partner_paused`, `partner_unpaused`).
+  `20261218120000` adds `pausedAt` to each entry of `partner_reviews`, which
+  the queue's «Pausados» cursor needs and the API never answers.
 
 ### Dados (data v1)
 
