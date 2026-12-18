@@ -36,7 +36,7 @@ describe('the request record', () => {
   it('groups an unmatched request by its folder, or calls it unmatched', async () => {
     const { app, records } = recordingApp(Router());
 
-    for (const path of ['/session', '/session/whatever', '/admin/x/y', '/academy', '/diaries/public/x', '/discussions/forums', '/diariesx', '/sessionx', '/']) {
+    for (const path of ['/session', '/session/whatever', '/admin/x/y', '/academy', '/diaries/public/x', '/discussions/forums', '/partners/mine/x', '/diariesx', '/sessionx', '/']) {
       await request(app).get(path).expect(404);
     }
 
@@ -47,6 +47,7 @@ describe('the request record', () => {
       '/academy/*',
       '/diaries/*',
       '/discussions/*',
+      '/partners/*',
       'unmatched',
       'unmatched',
       'unmatched',

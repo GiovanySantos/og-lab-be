@@ -141,6 +141,7 @@ describe('migration privileges', () => {
       '20261214130000_create_report_queue.sql',
       '20261217120000_open_partners_access_and_audit.sql',
       '20261217120100_create_partners.sql',
+      '20261218120000_add_paused_at_to_partner_queue.sql',
     ]);
   });
 
@@ -1289,6 +1290,46 @@ describe('the partners migrations (2026-12-17)', () => {
   it('writes an audit row for each decision and each pause', () => {
     expect(functionBody('partner_decide')).toContain("case when p_decision = 'approve' then 'partner_approved' else 'partner_refused' end");
     expect(functionBody('partner_set_pause')).toContain("case when p_paused then 'partner_paused' else 'partner_unpaused' end");
+  });
+});
+
+describe('the partner queue migration (2026-12-18)', () => {
+  const QUEUE = '20261218120000_add_paused_at_to_partner_queue.sql';
+  const SIGNATURE = 'partner_reviews(uuid, text, timestamptz, text, uuid, integer)';
+
+  /** A migration's code without its comments or its first `create`/`create or replace`, for comparing bodies. */
+  function body(name: string, from: string): string {
+    const sql: string = migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+    const start: string = sql.slice(sql.indexOf(from));
+
+    return start.slice(start.indexOf('('), start.indexOf('$$;'));
+  }
+
+  it('replaces partner_reviews alone, with the same signature, revoked and granted to the service role again', () => {
+    expect(privilegeLines(QUEUE)).toEqual([
+      `revoke all on function public.${SIGNATURE} from ${EVERYONE};`,
+      `grant execute on function public.${SIGNATURE} to service_role;`,
+    ]);
+    expect(migration(QUEUE).match(/create (or replace )?function/g)).toEqual(['create or replace function']);
+    expect(migration(QUEUE)).not.toMatch(/drop |alter table|create table/i);
+  });
+
+  it('changes nothing in it but the pausedAt each queue entry carries for the cursor', () => {
+    const before: string = body('20261217120100_create_partners.sql', 'create function public.partner_reviews(');
+    const after: string = body(QUEUE, 'create or replace function public.partner_reviews(');
+
+    expect(after.replace(
+      `jsonb_agg(
+          public.partner_review_item_json(page.s) || jsonb_build_object(
+            'pausedAt', case when (page.s).paused then public.access_instant((page.s).paused_at) end
+          )
+          order by page.ordinal
+        )`,
+      'jsonb_agg(public.partner_review_item_json(page.s) order by page.ordinal)',
+    )).toBe(before);
   });
 });
 

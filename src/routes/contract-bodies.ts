@@ -1,6 +1,6 @@
 /**
  * The fixed error bodies of the contracts in `contracts/` (og-lab-fe 895efa5,
- * 3811a9c, for profile v1 and home v1, 8416fc1 and, for diaries v1, fa3765d). The route tests compare each one with its fixture. They are
+ * 3811a9c, for profile v1 and home v1, 8416fc1, for diaries v1, fa3765d, and, for partners v1, 30a94d1). The route tests compare each one with its fixture. They are
  * never shown to the person and never name a cause.
  */
 export type ErrorBody = { readonly error: string };
@@ -249,4 +249,37 @@ export const DISCUSSION_BODIES: Readonly<Record<DiscussionBodyName, ErrorBody>> 
   stale: { error: 'The discussion changed since it was read.' },
   /** unavailable.json */
   unavailable: { error: 'Discussions are temporarily unavailable.' },
+};
+
+export type PartnerBodyName =
+  | 'forbidden'
+  | 'invalidInput'
+  | 'notFound'
+  | 'notPending'
+  | 'nothingToSubmit'
+  | 'rateLimited'
+  | 'spaceExists'
+  | 'stale'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/partners/v1 (og-lab-fe 30a94d1). */
+export const PARTNER_BODIES: Readonly<Record<PartnerBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use partners.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid partner request.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** not-pending.json */
+  notPending: { error: 'The partner space has nothing waiting for review.' },
+  /** nothing-to-submit.json */
+  nothingToSubmit: { error: 'There are no changes to submit.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many partner requests for this account.' },
+  /** space-exists.json */
+  spaceExists: { error: 'This account already has a space in this section.' },
+  /** stale.json */
+  stale: { error: 'The partner space changed since it was read.' },
+  /** unavailable.json */
+  unavailable: { error: 'Partners are temporarily unavailable.' },
 };

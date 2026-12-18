@@ -139,6 +139,29 @@ import discussionsPinsFull from '../../../contracts/discussions/v1/pins-full.jso
 import discussionsRateLimited from '../../../contracts/discussions/v1/rate-limited.json';
 import discussionsStale from '../../../contracts/discussions/v1/stale.json';
 import discussionsUnavailable from '../../../contracts/discussions/v1/unavailable.json';
+import partnersCouponsDefault from '../../../contracts/partners/v1/coupons.default.json';
+import partnersForbidden from '../../../contracts/partners/v1/forbidden.json';
+import partnersInvalidInput from '../../../contracts/partners/v1/invalid-input.json';
+import partnersMineDefault from '../../../contracts/partners/v1/mine.default.json';
+import partnersMineNone from '../../../contracts/partners/v1/mine.none.json';
+import partnersNoContent from '../../../contracts/partners/v1/no-content.json';
+import partnersNotFound from '../../../contracts/partners/v1/not-found.json';
+import partnersNotPending from '../../../contracts/partners/v1/not-pending.json';
+import partnersNothingToSubmit from '../../../contracts/partners/v1/nothing-to-submit.json';
+import partnersOverviewDefault from '../../../contracts/partners/v1/overview.default.json';
+import partnersOverviewEmpty from '../../../contracts/partners/v1/overview.empty.json';
+import partnersOwnSpaceCreated from '../../../contracts/partners/v1/own-space.created.json';
+import partnersOwnSpaceDefault from '../../../contracts/partners/v1/own-space.default.json';
+import partnersPartnerDefault from '../../../contracts/partners/v1/partner.default.json';
+import partnersPartnersDefault from '../../../contracts/partners/v1/partners.default.json';
+import partnersPartnersEmpty from '../../../contracts/partners/v1/partners.empty.json';
+import partnersRateLimited from '../../../contracts/partners/v1/rate-limited.json';
+import partnersReviewDefault from '../../../contracts/partners/v1/review.default.json';
+import partnersReviewsDefault from '../../../contracts/partners/v1/reviews.default.json';
+import partnersReviewsEmpty from '../../../contracts/partners/v1/reviews.empty.json';
+import partnersSpaceExists from '../../../contracts/partners/v1/space-exists.json';
+import partnersStale from '../../../contracts/partners/v1/stale.json';
+import partnersUnavailable from '../../../contracts/partners/v1/unavailable.json';
 import homeForbidden from '../../../contracts/home/v1/forbidden.json';
 import homeInvalidInput from '../../../contracts/home/v1/invalid-input.json';
 import homeNoContent from '../../../contracts/home/v1/no-content.json';
@@ -175,7 +198,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, discussions v1 as of og-lab-fe fa83d87, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   telemetryAccepted,
   telemetryClientErrorRequest,
@@ -323,6 +346,29 @@ export const fixtures = {
   discussionsRateLimited,
   discussionsStale,
   discussionsUnavailable,
+  partnersCouponsDefault,
+  partnersForbidden,
+  partnersInvalidInput,
+  partnersMineDefault,
+  partnersMineNone,
+  partnersNoContent,
+  partnersNotFound,
+  partnersNotPending,
+  partnersNothingToSubmit,
+  partnersOverviewDefault,
+  partnersOverviewEmpty,
+  partnersOwnSpaceCreated,
+  partnersOwnSpaceDefault,
+  partnersPartnerDefault,
+  partnersPartnersDefault,
+  partnersPartnersEmpty,
+  partnersRateLimited,
+  partnersReviewDefault,
+  partnersReviewsDefault,
+  partnersReviewsEmpty,
+  partnersSpaceExists,
+  partnersStale,
+  partnersUnavailable,
   dataAvailabilityDefault,
   dataAvailabilityEmpty,
   dataForbidden,
