@@ -1,0 +1,7 @@
+{
+  "endpoint": "POST /partners/{id}/reports, DELETE /partners/mine/{id}/draft",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

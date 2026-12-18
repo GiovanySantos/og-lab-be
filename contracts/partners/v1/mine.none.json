@@ -1,0 +1,16 @@
+{
+  "endpoint": "GET /partners/mine",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "spaces": [],
+    "canCreateIn": [
+      {
+        "id": "empreendedores",
+        "name": "Empreendedores"
+      }
+    ]
+  }
+}

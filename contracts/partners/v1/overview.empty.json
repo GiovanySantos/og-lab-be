@@ -1,0 +1,31 @@
+{
+  "endpoint": "GET /partners/overview",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "sections": [
+      {
+        "id": "oficiais",
+        "name": "Parceiros OG Lab",
+        "partnerCount": 0,
+        "partners": []
+      },
+      {
+        "id": "empreendedores",
+        "name": "Empreendedores",
+        "partnerCount": 0,
+        "partners": []
+      },
+      {
+        "id": "criadores",
+        "name": "Criadores de conteúdo",
+        "partnerCount": 0,
+        "partners": []
+      }
+    ],
+    "couponCount": 0,
+    "coupons": []
+  }
+}

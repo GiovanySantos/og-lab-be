@@ -90,6 +90,15 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   discussions v1 reading 12 points to it. Every file of `diaries/v1/` and
   `discussions/v1/` matches `fcbfaea` byte for byte (`cmp`).
 
+- `partners/v1/`: the whole folder, its `README.md` included, for the
+  `/partners` routes (round 3; until then only the database serves it), and
+  `access/v1/` again (`README.md`, `me.default.json`, `rules.default.json`):
+  `view` on `parceiros` for every member, `moderate` for Moderador and
+  `create-space` on each section's page for its function, all from og-lab-fe
+  `30a94d1` (og-lab-fe PR #62, "Write the Parceiros contract, its validator
+  and mocks"). Every file of `partners/v1/` and `access/v1/` matches
+  `30a94d1` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

@@ -1,0 +1,248 @@
+{
+  "endpoint": "GET /partners/overview",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "sections": [
+      {
+        "id": "oficiais",
+        "name": "Parceiros OG Lab",
+        "partnerCount": 6,
+        "partners": [
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a01",
+            "section": {
+              "id": "oficiais",
+              "name": "Parceiros OG Lab"
+            },
+            "name": "Growbox Sul",
+            "headline": "Tendas, exaustores e kits completos para indoor.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 15,
+              "code": "TENDA15"
+            }
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a02",
+            "section": {
+              "id": "oficiais",
+              "name": "Parceiros OG Lab"
+            },
+            "name": "Banco de Notas",
+            "headline": "Testes de laboratório para extratos e flores.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 15,
+              "code": "NOTAS15"
+            }
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a03",
+            "section": {
+              "id": "oficiais",
+              "name": "Parceiros OG Lab"
+            },
+            "name": "Solo Vivo",
+            "headline": "Substrato orgânico vivo e adubos de cobertura.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 12,
+              "code": "SOLOVIVO12"
+            }
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a04",
+            "section": {
+              "id": "oficiais",
+              "name": "Parceiros OG Lab"
+            },
+            "name": "Semente Fina",
+            "headline": "Bancos de sementes com envio discreto.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 10,
+              "code": "FINAOG10"
+            }
+          }
+        ]
+      },
+      {
+        "id": "empreendedores",
+        "name": "Empreendedores",
+        "partnerCount": 14,
+        "partners": [
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a05",
+            "section": {
+              "id": "empreendedores",
+              "name": "Empreendedores"
+            },
+            "name": "Lâmpada Certa",
+            "headline": "LEDs full spectrum revisados, com garantia.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 8,
+              "code": "LUZOG8"
+            }
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a06",
+            "section": {
+              "id": "empreendedores",
+              "name": "Empreendedores"
+            },
+            "name": "Marcenaria Raiz",
+            "headline": "Secadores e caixas de cura sob medida.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 5,
+              "code": "RAIZOG"
+            }
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a07",
+            "section": {
+              "id": "empreendedores",
+              "name": "Empreendedores"
+            },
+            "name": "Tabacaria Ponto",
+            "headline": "Sedas, piteiras e vaporizadores.",
+            "imageUrl": null,
+            "bestCoupon": {
+              "percent": 10,
+              "code": "PONTO10"
+            }
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a08",
+            "section": {
+              "id": "empreendedores",
+              "name": "Empreendedores"
+            },
+            "name": "Vidro Fino",
+            "headline": "Peças de vidro feitas à mão.",
+            "imageUrl": null,
+            "bestCoupon": null
+          }
+        ]
+      },
+      {
+        "id": "criadores",
+        "name": "Criadores de conteúdo",
+        "partnerCount": 8,
+        "partners": [
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a09",
+            "section": {
+              "id": "criadores",
+              "name": "Criadores de conteúdo"
+            },
+            "name": "@canal.do.cultivo",
+            "headline": "Vídeos semanais de cultivo orgânico, do clone à cura.",
+            "imageUrl": null,
+            "bestCoupon": null
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0a",
+            "section": {
+              "id": "criadores",
+              "name": "Criadores de conteúdo"
+            },
+            "name": "Laura Verde",
+            "headline": "Podcast sobre política de drogas e redução de danos.",
+            "imageUrl": null,
+            "bestCoupon": null
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0b",
+            "section": {
+              "id": "criadores",
+              "name": "Criadores de conteúdo"
+            },
+            "name": "@flor.de.resina",
+            "headline": "Macros de flores e resina, semana a semana.",
+            "imageUrl": null,
+            "bestCoupon": null
+          },
+          {
+            "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0c",
+            "section": {
+              "id": "criadores",
+              "name": "Criadores de conteúdo"
+            },
+            "name": "Diego Extrai",
+            "headline": "Vídeos de extração caseira sem solvente.",
+            "imageUrl": null,
+            "bestCoupon": null
+          }
+        ]
+      }
+    ],
+    "couponCount": 11,
+    "coupons": [
+      {
+        "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b01",
+        "percent": 15,
+        "code": "TENDA15",
+        "scope": "Em tendas 80×80 e 100×100",
+        "validUntil": "2026-12-31",
+        "partner": {
+          "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a01",
+          "name": "Growbox Sul",
+          "section": {
+            "id": "oficiais",
+            "name": "Parceiros OG Lab"
+          }
+        }
+      },
+      {
+        "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b02",
+        "percent": 15,
+        "code": "NOTAS15",
+        "scope": "No primeiro teste de laboratório",
+        "validUntil": null,
+        "partner": {
+          "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a02",
+          "name": "Banco de Notas",
+          "section": {
+            "id": "oficiais",
+            "name": "Parceiros OG Lab"
+          }
+        }
+      },
+      {
+        "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b03",
+        "percent": 12,
+        "code": "SOLOVIVO12",
+        "scope": "Em todo o site",
+        "validUntil": null,
+        "partner": {
+          "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a03",
+          "name": "Solo Vivo",
+          "section": {
+            "id": "oficiais",
+            "name": "Parceiros OG Lab"
+          }
+        }
+      },
+      {
+        "id": "8b2d1f3a-4c5e-4f60-9b7c-1d2e3f4a5b04",
+        "percent": 10,
+        "code": "OGLAB10",
+        "scope": "Em todo o site",
+        "validUntil": null,
+        "partner": {
+          "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a01",
+          "name": "Growbox Sul",
+          "section": {
+            "id": "oficiais",
+            "name": "Parceiros OG Lab"
+          }
+        }
+      }
+    ]
+  }
+}
