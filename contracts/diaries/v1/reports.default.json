@@ -54,6 +54,35 @@
           "aninha",
           "zion"
         ]
+      },
+      {
+        "source": "partner",
+        "partner": {
+          "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a07",
+          "name": "Tabacaria Ponto",
+          "section": {
+            "id": "empreendedores",
+            "name": "Empreendedores"
+          },
+          "paused": false
+        },
+        "owner": {
+          "nickname": "tabacaria.ponto"
+        },
+        "firstReportedAt": "2026-12-04T15:20:00.000Z",
+        "lastReportedAt": "2026-12-04T18:05:00.000Z",
+        "reports": [
+          {
+            "reporter": "zion",
+            "text": "O cupom PONTO10 não funciona no site: aparece como expirado.",
+            "reportedAt": "2026-12-04T15:20:00.000Z"
+          },
+          {
+            "reporter": "aninha",
+            "text": "O link do WhatsApp leva para uma página que não existe.",
+            "reportedAt": "2026-12-04T18:05:00.000Z"
+          }
+        ]
       }
     ]
   }

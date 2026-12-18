@@ -7,6 +7,60 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-18: Parceiros, round 4: partner reports in «Denúncias»
+
+Decided by: owner (partner reports join «Gestão» › «Denúncias», with
+«Ignorar» and «Pausar espaço»), recorded in og-lab-fe's
+`contracts/diaries/v1/` (readings chosen 17) and `contracts/partners/v1/`
+(reading 7), copied here byte for byte from og-lab-fe `40785ff` (og-lab-fe PR
+#65). The readings marked technical are the implementer's. Migration
+`20261218130000`.
+
+- **One queue, a second kind of entry.** `GET /admin/reports` now reads
+  `report_admin_list`: `report_admin_queue`'s message entries, unchanged, and
+  one `source: "partner"` entry per published space with an open report,
+  its reports oldest first, all ordered by `lastReportedAt`, newest first
+  (ties by the entry's id, technical). A paused space stays in the queue
+  while it has open reports, with `paused: true`.
+- **Additive** (technical). `report_admin_queue` keeps its body, since the
+  Worker before this one reads it and fails on an entry of an unknown source;
+  the new list has a new name, as `report_admin_*` had beside `diary_admin_*`
+  on 2026-12-14. `report_admin_ignore` is replaced with the same signature and
+  a partner branch first, its message branches word for word (pinned by
+  `src/__tests__/migrations.test.ts`); the Worker before never names a space,
+  so nothing it does changes. `report_admin_delete_message` and
+  `report_admin_suspend` do not change: on a space's id they reach the diary
+  functions, which find no message and answer `not-found`, as the contract
+  asks.
+- **`POST /admin/reports/{messageId}/pause`** (`{ "reason" }`, the
+  suspension's reason rule: NFC, trimmed, 1 to 500 characters, no Cc or Cf, no
+  line break) calls `report_admin_pause`: in one transaction under the
+  space's row lock, then its open reports' locks, it pauses the space as
+  `partner_set_pause` does (`paused_at` and `updated_at` move, and the
+  `partner_paused` audit row names the admin and the reason), unless the space
+  is already paused, which keeps its pause and its reason; then it closes the
+  reports. Any id but a published space with open reports answers
+  `not-found`, so `pause` on a message does too.
+- **Closing a space's reports** (technical). `partner_reports` gains
+  `resolution` (`ignored` or `space-paused`, null exactly while the report is
+  open; every row was open before, since nothing closed them), beside the
+  existing `resolved_at` and `resolved_by`. Each resolution writes one audit
+  row, `partner_report_ignored` or `partner_report_paused`, with the space,
+  its section, the count of reports closed and, for a pause, whether the
+  space was already paused; a pause that pauses also writes `partner_paused`,
+  as a suspension from the queue writes both the standing change and the
+  resolution. A closed report frees its reader to report the space again
+  (the one-open index).
+- **No nickname** (technical, as round 3's owner). The database answers a
+  `null` nickname for an owner or a reporter who never chose one; the store
+  keeps it, and the route writes `sem-apelido` in its place, since the
+  contract's `owner.nickname` and `reports[].reporter` are non-empty strings.
+  A diary or discussion entry still leaves such a reporter out of
+  `reporters`, as before.
+- **Limits and gate**: the queue's routes as before (`admin-read` and
+  `admin-write`, the admin role checked by the gate and again in each
+  function). «Dados» › «Insights» still counts Diários' reports alone.
+
 ## 2026-12-18: Parceiros, round 3: the API
 
 Decided by: the implementer, for every reading marked technical, under the

@@ -23,6 +23,7 @@ import {
   type FeedChanges,
   type Message,
   type Page,
+  type PartnerReportEntry,
   type PublicDiary,
   type PublicDiaryService,
   type PublicMessage,
@@ -30,6 +31,7 @@ import {
   type Suspension,
 } from '../domain/diaries.js';
 import type { Admission } from '../domain/limits.js';
+import { OWNER_WITHOUT_NICKNAME } from '../domain/partners.js';
 import type { MemberGate } from '../domain/members.js';
 import type { ClientAddress } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
@@ -73,6 +75,7 @@ export type DiaryUseCases = Pick<
   | 'ignoreReports'
   | 'deleteReportedMessage'
   | 'suspendAuthor'
+  | 'pauseReportedPartner'
 >;
 
 /** The public use cases the routes call. */
@@ -580,6 +583,25 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
     }),
   );
 
+  router.post(
+    '/admin/reports/:messageId/pause',
+    route('admin-write', [], async (member, request, _query, response, deadline) => {
+      const partnerId: string | null = idParam(request, 'messageId');
+      const rawReason: string | null = wellFormedString(exactObject(request.body, ['reason'])?.['reason']);
+      const reason: string | null = rawReason === null ? null : parseReason(rawReason);
+
+      if (partnerId === null || reason === null) {
+        return null;
+      }
+
+      const result = await diaries.pauseReportedPartner(member, partnerId, reason, deadline);
+
+      return () => {
+        answer(response, result, 204, null);
+      };
+    }),
+  );
+
   router.use('/diaries/public', publicErrorHandler);
   router.use(
     ['/diaries', '/admin/reports'],
@@ -780,6 +802,10 @@ function changesBody<T>(changes: FeedChanges<T>, body: (message: T) => object): 
 }
 
 function reportBody(entry: ReportEntry): object {
+  if (entry.source === 'partner') {
+    return partnerReportBody(entry);
+  }
+
   return {
     messageId: entry.messageId,
     source: entry.source,
@@ -799,5 +825,26 @@ function reportBody(entry: ReportEntry): object {
     firstReportedAt: instant(entry.firstReportedAt),
     lastReportedAt: instant(entry.lastReportedAt),
     reporters: entry.reporters,
+  };
+}
+
+/** A partner report entry (readings chosen 17); a missing nickname reads `OWNER_WITHOUT_NICKNAME`. */
+function partnerReportBody(entry: PartnerReportEntry): object {
+  return {
+    source: entry.source,
+    partner: {
+      id: entry.partner.id,
+      name: entry.partner.name,
+      section: { id: entry.partner.section.id, name: entry.partner.section.name },
+      paused: entry.partner.paused,
+    },
+    owner: { nickname: entry.owner.nickname ?? OWNER_WITHOUT_NICKNAME },
+    firstReportedAt: instant(entry.firstReportedAt),
+    lastReportedAt: instant(entry.lastReportedAt),
+    reports: entry.reports.map((report) => ({
+      reporter: report.reporter ?? OWNER_WITHOUT_NICKNAME,
+      text: report.text,
+      reportedAt: instant(report.reportedAt),
+    })),
   };
 }

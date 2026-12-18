@@ -73,7 +73,7 @@ export type ReportedDiscussion = {
  * a discussion's, which says whether it opens the discussion (diaries v1,
  * readings chosen 16).
  */
-export type ReportEntry = {
+export type MessageReportEntry = {
   readonly messageId: string;
   readonly author: { readonly accountId: string; readonly nickname: string; readonly isAdmin: boolean };
   readonly text: string;
@@ -95,6 +95,35 @@ export type ReportEntry = {
       readonly isOpening: boolean;
     }
 );
+
+/** One open report of a partner space: who sent it (`null`: no nickname), what and when. */
+export type PartnerReport = {
+  readonly reporter: string | null;
+  readonly text: string;
+  readonly reportedAt: number;
+};
+
+/**
+ * A published partner space with open reports, as the admins' queue lists
+ * it (diaries v1, readings chosen 17): its reports oldest first, at least
+ * one. The owner's nickname is `null` for an owner who never chose one.
+ */
+export type PartnerReportEntry = {
+  readonly source: 'partner';
+  readonly partner: {
+    readonly id: string;
+    readonly name: string;
+    readonly section: { readonly id: string; readonly name: string };
+    readonly paused: boolean;
+  };
+  readonly owner: { readonly nickname: string | null };
+  readonly firstReportedAt: number;
+  readonly lastReportedAt: number;
+  readonly reports: readonly PartnerReport[];
+};
+
+/** An entry of the admins' queue: a reported message, or a reported partner space. */
+export type ReportEntry = MessageReportEntry | PartnerReportEntry;
 
 /**
  * What changed in a feed since a `feedVersion` (diaries v1, readings chosen
@@ -189,6 +218,8 @@ export interface DiaryStore {
   ignoreReports(actor: string, messageId: string, deadline: Deadline): Promise<void>;
   deleteReportedMessage(actor: string, messageId: string, deadline: Deadline): Promise<void>;
   suspendAuthor(actor: string, messageId: string, suspension: Suspension, deadline: Deadline): Promise<void>;
+  /** Pauses a reported partner space (unless already paused) and closes its reports (readings chosen 17). */
+  pauseReportedPartner(actor: string, partnerId: string, reason: string, deadline: Deadline): Promise<void>;
 }
 
 /** The public functions: read-only, public diaries alone; `not-found` for any other id. */
@@ -572,6 +603,19 @@ export class DiaryService {
   ): Promise<DiaryResult<null>> {
     return refusable(async () => {
       await this.dependencies.store.suspendAuthor(actor.id, messageId, suspension, deadline);
+      return null;
+    });
+  }
+
+  /** Pauses a reported partner space with the reason and closes its reports (readings chosen 17). */
+  public pauseReportedPartner(
+    actor: AccessContext,
+    partnerId: string,
+    reason: string,
+    deadline: Deadline,
+  ): Promise<DiaryResult<null>> {
+    return refusable(async () => {
+      await this.dependencies.store.pauseReportedPartner(actor.id, partnerId, reason, deadline);
       return null;
     });
   }
