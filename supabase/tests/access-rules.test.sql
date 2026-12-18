@@ -267,22 +267,22 @@ select public.admin_set_account_plan('a4000000-0000-4000-8000-000000000001', 'a4
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'comunidade', 'view'), 'true area-rule comunidade', 'Aluno on Médio now reaches the rule');
 
 select is(
-  public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 350, 'Ajuste.')
+  public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 7000, 'Ajuste.')
     -> 'accountAccess' ->> 'levelId',
   'grower',
   'XP promotes to the highest level it reaches'
 );
 
 select is(
-  public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', -1000, 'Ajuste.')
-    -> 'accountAccess' ->> 'xp' || ' ' || (select level_id from public.account_access where user_id = 'a4000000-0000-4000-8000-000000000003'),
-  '0 grower',
-  'XP never goes below 0 and the level never goes down'
+  pg_temp.outcome($$ select public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', -1000, 'Ajuste.') $$)
+    || ' ' || (select xp || ' ' || level_id from public.account_access where user_id = 'a4000000-0000-4000-8000-000000000003'),
+  'OGA06 7000 grower',
+  'an adjustment never takes XP away, and the level never goes down'
 );
 
 select is(
   (select count(*)::integer from public.xp_events where user_id = 'a4000000-0000-4000-8000-000000000003'),
-  2,
+  1,
   'each adjustment writes an XP event'
 );
 
@@ -293,7 +293,7 @@ select is(
 );
 
 select public.admin_set_account_progression('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', true, false);
-select public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 5000, 'Ajuste.');
+select public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 60000, 'Ajuste.');
 
 select is(
   (select level_id from public.account_access where user_id = 'a4000000-0000-4000-8000-000000000003'),
@@ -310,13 +310,13 @@ select is(
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_level_thresholds('a4000000-0000-4000-8000-000000000001', '{0,300,100,700,1500,3000}', '{0,100,300,700,1500,3000}') $$),
+  pg_temp.outcome($$ select public.admin_set_level_thresholds('a4000000-0000-4000-8000-000000000001', '{0,6000,2000,14000,30000,60000}', '{0,2000,6000,14000,30000,60000}') $$),
   'OGA06',
   'thresholds out of order are refused'
 );
 
-select public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000005', 150, 'Ajuste.');
-select public.admin_set_level_thresholds('a4000000-0000-4000-8000-000000000001', '{0,100,120,700,1500,3000}', '{0,100,300,700,1500,3000}');
+select public.admin_adjust_account_xp('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000005', 3000, 'Ajuste.');
+select public.admin_set_level_thresholds('a4000000-0000-4000-8000-000000000001', '{0,2000,2400,14000,30000,60000}', '{0,2000,6000,14000,30000,60000}');
 
 select is(
   (select level_id from public.account_access where user_id = 'a4000000-0000-4000-8000-000000000005'),

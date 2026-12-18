@@ -70,7 +70,7 @@ insert into write_calls values
   ('admin_rename_role', $$ select public.admin_rename_role('a3000000-0000-4000-8000-000000000001', 'b3000000-0000-4000-8000-000000000001', 'Trava renomeada') $$),
   ('admin_delete_role', $$ select public.admin_delete_role('a3000000-0000-4000-8000-000000000001', 'b3000000-0000-4000-8000-000000000001') $$),
   ('admin_set_access_rule', $$ select public.admin_set_access_rule('a3000000-0000-4000-8000-000000000001', 'comunidade', 'view', null, null) $$),
-  ('admin_set_level_thresholds', $$ select public.admin_set_level_thresholds('a3000000-0000-4000-8000-000000000001', '{0,100,300,700,1500,3000}', '{0,100,300,700,1500,3000}') $$),
+  ('admin_set_level_thresholds', $$ select public.admin_set_level_thresholds('a3000000-0000-4000-8000-000000000001', '{0,2000,6000,14000,30000,60000}', '{0,2000,6000,14000,30000,60000}') $$),
   ('admin_set_account_level', $$ select public.admin_set_account_level('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'aluno', 'novato') $$),
   ('admin_set_account_plan', $$ select public.admin_set_account_plan('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'advanced', 'basic') $$),
   ('admin_set_account_standing', $$ select public.admin_set_account_standing('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'banned', null, 'Teste.', 'ok') $$),

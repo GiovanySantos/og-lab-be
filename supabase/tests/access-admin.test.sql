@@ -137,7 +137,7 @@ insert into admin_calls values
   ('admin_access_check', 'select public.admin_access_check(%L, ''a2000000-0000-4000-8000-000000000004'', ''academia'', ''view'')'),
   ('admin_get_account_access', 'select public.admin_get_account_access(%L, ''a2000000-0000-4000-8000-000000000004'')'),
   ('admin_set_access_rule', 'select public.admin_set_access_rule(%L, ''comunidade'', ''view'', null, null)'),
-  ('admin_set_level_thresholds', 'select public.admin_set_level_thresholds(%L, ''{0,100,300,700,1500,3000}'', ''{0,100,300,700,1500,3000}'')'),
+  ('admin_set_level_thresholds', 'select public.admin_set_level_thresholds(%L, ''{0,2000,6000,14000,30000,60000}'', ''{0,2000,6000,14000,30000,60000}'')'),
   ('admin_set_account_level', 'select public.admin_set_account_level(%L, ''a2000000-0000-4000-8000-000000000004'', ''aluno'', ''novato'')'),
   ('admin_set_account_plan', 'select public.admin_set_account_plan(%L, ''a2000000-0000-4000-8000-000000000004'', ''advanced'', ''basic'')'),
   ('admin_set_account_standing', 'select public.admin_set_account_standing(%L, ''a2000000-0000-4000-8000-000000000004'', ''banned'', null, ''Teste.'', ''ok'')'),
