@@ -10,8 +10,11 @@
 -- Additive: xp_events gains sources and a nullable item_key; the awards are
 -- after-row triggers, so no function the deployed API calls changes its
 -- signature or answers. admin_adjust_account_xp keeps its signature, and no
--- route calls it yet. The thresholds change only while all six still hold
--- the seeded values.
+-- route calls it yet. diary_admin_suspend keeps its signature and answers and
+-- now locks the diary before the author's account, the order a post takes
+-- with its award, so a suspension and a post in the same diary cannot
+-- deadlock. The thresholds change only while all six still hold the seeded
+-- values.
 
 -- The sources and the item each award is for.
 
@@ -74,6 +77,11 @@ begin
       when 'discussion_opened' then 2
       when 'reply' then 5
     end;
+
+    -- A source with no limit here earns nothing rather than earning without one.
+    if v_daily is null then
+      return;
+    end if;
 
     if (
       select count(*) from public.xp_events
@@ -219,11 +227,85 @@ create trigger xp_discussion_message
   after insert on public.discussion_messages
   for each row execute function public.xp_on_discussion_message();
 
+-- Only a moderator's approval publishes (partner_decide sets published_at);
+-- discarding a draft returns a space to approved without publishing it again.
 create trigger xp_partner_space_approved
-  after update of review_state on public.partner_spaces
+  after update of published_at on public.partner_spaces
   for each row
-  when (new.review_state = 'approved' and old.review_state is distinct from 'approved')
+  when (new.review_state = 'approved' and new.published_at is distinct from old.published_at)
   execute function public.xp_on_partner_space_approved();
+
+-- diary_admin_suspend as 20261211120100 wrote it, but taking the diary's row
+-- right after the reports, before admin_set_account_standing locks the
+-- author's account: a post holds the diary and then, through its award, the
+-- account, so both now take them in that order.
+create or replace function public.diary_admin_suspend(
+  p_actor uuid,
+  p_message uuid,
+  p_duration text,
+  p_reason text,
+  p_delete_message boolean
+)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_message public.diary_messages;
+  v_state text;
+  v_until timestamptz;
+begin
+  perform pg_advisory_xact_lock(1869048930, 1);
+  perform public.access_require_admin(p_actor);
+
+  if p_duration = '7d' then
+    v_state := 'suspended';
+    v_until := now() + interval '7 days';
+  elsif p_duration = '30d' then
+    v_state := 'suspended';
+    v_until := now() + interval '30 days';
+  elsif p_duration = 'none' then
+    v_state := 'banned';
+    v_until := null;
+  else
+    raise exception 'the duration is invalid'
+      using errcode = 'OGA06';
+  end if;
+
+  if p_delete_message is null then
+    raise exception 'the request is invalid'
+      using errcode = 'OGA06';
+  end if;
+
+  perform public.diary_lock_open_reports(p_message);
+  perform 1 from public.diaries where id = (select diary_id from public.diary_messages where id = p_message) for update;
+  select * into v_message from public.diary_messages where id = p_message;
+  perform public.access_require_other_member(p_actor, v_message.author_id);
+  perform public.admin_set_account_standing(
+    p_actor,
+    v_message.author_id,
+    v_state,
+    v_until,
+    p_reason,
+    (public.access_account_row(v_message.author_id)).standing
+  );
+  perform public.diary_resolve_reports(
+    p_actor,
+    p_message,
+    'author-suspended',
+    jsonb_build_object('duration', p_duration, 'messageDeleted', p_delete_message)
+  );
+
+  if p_delete_message then
+    delete from public.diary_messages where id = p_message;
+    perform public.diary_touch(v_message.diary_id);
+  end if;
+
+  return 1;
+end;
+$$;
 
 -- The admin's adjustment only adds (contracts/access/v1: delta 1 to 1000000).
 create or replace function public.admin_adjust_account_xp(p_actor uuid, p_user uuid, p_delta integer, p_reason text)
