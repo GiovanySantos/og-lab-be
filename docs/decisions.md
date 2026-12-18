@@ -7,6 +7,28 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-18: A space per section, by function
+
+Decided by: owner (each section's card offers its own «Criar meu espaço» to
+holders of that section's function, with a form of its own), recorded in
+og-lab-fe's `contracts/partners/v1/` (reading 11), copied here byte for byte
+from og-lab-fe PR #70 (branch `claude/parceiros-criar-por-cargo`). Migration
+`20261218150000`.
+
+- **A product's link.** A product has `url`, `null` or an `https://` URL of
+  at most 300 characters (`parseLinkUrl`), the creators' «Em destaque» link.
+  The request's products carry it, and a product without the key is
+  `invalid-input.json`, so the app and this backend ship together.
+  `partner_products.url` is a nullable column with the same CHECK as a
+  link's; `partner_content_json`, `partner_changes_json` (a new link counts
+  as a change), `partner_write_content` and `partner_copy_content` are
+  replaced with the same signatures and grants to carry it.
+- **Six links.** A space takes up to 6 links (4 before): `isWholeContent`
+  and the `partner_links_position_range` CHECK (1 to 6).
+- **Additive** (technical). The column is nullable and the CHECK only
+  widens, so the Worker before this one keeps writing products without a
+  link and reads the content as before (it ignores the new key).
+
 ## 2026-12-18: A partner space needs a nickname
 
 Decided by: owner (a space is created only by an account with an
@@ -692,7 +714,7 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 
 ## 2026-12-18: XP earned by actions, and nothing takes it away
 
-Decided by: owner (the scale, the actions, their points and limits, XP that only goes up; og-lab-fe `docs/decisions.md`, «XP progression, its scale and the actions that earn XP»), Tech Lead (how). Recorded in `contracts/access/v1/`, [reference.md](reference.md) («Access by area») and the migration `20261218150000_award_xp_for_actions.sql`.
+Decided by: owner (the scale, the actions, their points and limits, XP that only goes up; og-lab-fe `docs/decisions.md`, «XP progression, its scale and the actions that earn XP»), Tech Lead (how). Recorded in `contracts/access/v1/`, [reference.md](reference.md) («Access by area») and the migration `20261218160000_award_xp_for_actions.sql`.
 
 - **Triggers, not the area functions.** Each action is a row: `home_rules_acceptances`, `diaries`, `diary_messages`, `discussions`, `discussion_messages`, and `partner_spaces` published by a moderator's approval (`published_at` changes; discarding a draft returns a space to `approved` without it, and earns nothing). An after-row trigger on each calls `xp_award`, so the XP is written in the action's own transaction (the decision of 2026-12-08: no queue, no cron) and no answer of the deployed API changes. A trigger that fails rolls the action back, so the award does nothing that can fail but the row lock.
 - **One lock order.** A post locks its diary or discussion and then, through its award, the author's `account_access` row. `diary_admin_suspend`, replaced with its signature, now locks the diary right after the reports and before `admin_set_account_standing` locks the account, so a suspension from a report and a post in the same diary cannot deadlock; `report_admin_suspend` already locks the discussion first.

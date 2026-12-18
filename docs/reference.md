@@ -182,7 +182,7 @@ access by area", 2026-12-08) lives in the database: the catalogue of levels
 rules «Acesso» edits; each account's level, plan, standing, progression and
 XP (`account_access`, defaults when it has no row); per-account exceptions
 (`account_overrides`); and the append-only `xp_events`. XP only goes up
-(migration `20261218150000_award_xp_for_actions.sql`): the levels need 0,
+(migration `20261218160000_award_xp_for_actions.sql`): the levels need 0,
 2000, 6000, 14000, 30000 and 60000; after-row triggers award it in the action's
 own transaction through `xp_award`, which locks the account's row, applies the
 limits counted from `xp_events` and promotes: accepting the house rules 500
@@ -448,6 +448,8 @@ guard (E2) and take 64 kB bodies. There are no public routes.
   `partner_create` since `20261218140000`. Approving, refusing, pausing and
   unpausing write `access_audit_log` rows (`partner_approved`,
   `partner_refused`, `partner_paused`, `partner_unpaused`).
+  `20261218150000` adds `partner_products.url` (a product's optional
+  `https://` link) and lets a space keep up to 6 links.
   `20261218120000` adds `pausedAt` to each entry of `partner_reviews`, which
   the queue's «Pausados» cursor needs and the API never answers.
   `20261218130000` brings the reports to the admins' queue

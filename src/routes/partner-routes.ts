@@ -521,8 +521,11 @@ function productOf(object: Readonly<Record<string, BodyValue>>): ProductInput | 
   const id: string | null | undefined = itemId(object['id']);
   const name: string | null = textValue(object['name'], 1, 60);
   const description: string | null = textValue(object['description'], 0, 200);
+  const rawUrl: BodyValue = object['url'];
+  const url: string | null | undefined =
+    rawUrl === null ? null : (parseLinkUrl(wellFormedString(rawUrl) ?? '') ?? undefined);
 
-  return id === undefined || name === null || description === null ? null : { id, name, description };
+  return id === undefined || name === null || description === null || url === undefined ? null : { id, name, description, url };
 }
 
 /** The content of a request (partners v1, «Requests»), every text and list checked, or `null`. */
@@ -542,7 +545,7 @@ function contentOf(value: BodyValue): ContentInput | null {
   const tags: string[] | null = rawTags === null ? null : parseTags(rawTags);
   const links: PartnerLink[] | null = listOf(object['links'], ['label', 'url'], linkOf);
   const coupons: CouponInput[] | null = listOf(object['coupons'], ['id', 'percent', 'code', 'scope', 'validUntil'], couponOf);
-  const products: ProductInput[] | null = listOf(object['products'], ['id', 'name', 'description'], productOf);
+  const products: ProductInput[] | null = listOf(object['products'], ['id', 'name', 'description', 'url'], productOf);
 
   if (
     name === null ||
@@ -654,6 +657,7 @@ function contentBody(content: PartnerContent): object {
       id: product.id,
       name: product.name,
       description: product.description,
+      url: product.url,
       photoUrl: null,
     })),
   };

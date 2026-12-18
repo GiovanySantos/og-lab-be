@@ -144,7 +144,8 @@ describe('migration privileges', () => {
       '20261218120000_add_paused_at_to_partner_queue.sql',
       '20261218130000_add_partner_reports_to_report_queue.sql',
       '20261218140000_require_nickname_to_create_partner_space.sql',
-      '20261218150000_award_xp_for_actions.sql',
+      '20261218150000_add_partner_product_url_and_six_links.sql',
+      '20261218160000_award_xp_for_actions.sql',
     ]);
   });
 
@@ -1433,7 +1434,7 @@ describe('the partner reports migration (2026-12-18)', () => {
 });
 
 describe('the XP migration (2026-12-18)', () => {
-  const XP = '20261218150000_award_xp_for_actions.sql';
+  const XP = '20261218160000_award_xp_for_actions.sql';
   const FUNCTIONS = [
     'xp_award(uuid, text, integer, text)',
     'xp_on_rules_accepted()',

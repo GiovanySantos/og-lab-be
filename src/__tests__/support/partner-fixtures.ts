@@ -40,7 +40,7 @@ export type FixtureContent = {
   readonly imageUrl: null;
   readonly links: readonly { readonly label: string; readonly url: string }[];
   readonly coupons: readonly FixtureCoupon[];
-  readonly products: readonly { readonly id: string; readonly name: string; readonly description: string; readonly photoUrl: null }[];
+  readonly products: readonly { readonly id: string; readonly name: string; readonly description: string; readonly url: string | null; readonly photoUrl: null }[];
 };
 
 type FixtureSummary = {
@@ -117,7 +117,7 @@ export function contentOf(content: FixtureContent): PartnerContent {
     tags: content.tags,
     links: content.links,
     coupons: content.coupons,
-    products: content.products.map((product) => ({ id: product.id, name: product.name, description: product.description })),
+    products: content.products.map((product) => ({ id: product.id, name: product.name, description: product.description, url: product.url })),
   };
 }
 

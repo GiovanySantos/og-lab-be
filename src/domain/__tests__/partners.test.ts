@@ -50,7 +50,7 @@ const CONTENT: ContentInput = {
   tags: ['Iluminação', 'LED'],
   links: [{ label: 'Site', url: 'https://lampadacerta.example' }],
   coupons: [{ id: null, percent: 8, code: 'LUZOG8', scope: 'Em todo o site', validUntil: null }],
-  products: [{ id: null, name: 'LED 240 W', description: '' }],
+  products: [{ id: null, name: 'LED 240 W', description: '', url: null }],
 };
 
 function id(index: number): string {
@@ -219,11 +219,12 @@ describe('the partners inputs (partners v1, «Requests»)', () => {
     const coupon = { id: null, percent: 1, code: 'ABC', scope: 'a', validUntil: null };
 
     expect(isWholeContent(CONTENT)).toBe(true);
-    expect(isWholeContent({ ...CONTENT, links: Array.from({ length: 5 }, () => CONTENT.links[0] ?? { label: '', url: '' }) })).toBe(false);
+    expect(isWholeContent({ ...CONTENT, links: Array.from({ length: 6 }, () => CONTENT.links[0] ?? { label: '', url: '' }) })).toBe(true);
+    expect(isWholeContent({ ...CONTENT, links: Array.from({ length: 7 }, () => CONTENT.links[0] ?? { label: '', url: '' }) })).toBe(false);
     expect(isWholeContent({ ...CONTENT, coupons: Array.from({ length: 11 }, (_x, i) => ({ ...coupon, code: `C${String(i)}AB` })) })).toBe(false);
-    expect(isWholeContent({ ...CONTENT, products: Array.from({ length: 31 }, () => ({ id: null, name: 'a', description: '' })) })).toBe(false);
+    expect(isWholeContent({ ...CONTENT, products: Array.from({ length: 31 }, () => ({ id: null, name: 'a', description: '', url: null })) })).toBe(false);
     expect(isWholeContent({ ...CONTENT, coupons: [coupon, coupon] })).toBe(false);
-    expect(isWholeContent({ ...CONTENT, coupons: [{ ...coupon, id: ID }], products: [{ id: ID, name: 'a', description: '' }] })).toBe(false);
+    expect(isWholeContent({ ...CONTENT, coupons: [{ ...coupon, id: ID }], products: [{ id: ID, name: 'a', description: '', url: null }] })).toBe(false);
     expect(isWholeContent({ ...CONTENT, name: '\u0301\u0301' })).toBe(false);
   });
 
