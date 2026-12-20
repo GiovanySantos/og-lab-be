@@ -98,6 +98,9 @@ function reportOf(fixture: FixtureReport): ReportEntry {
     reporters: fixture.reporters,
   };
 
+  if (fixture.room !== undefined) {
+    return { ...base, source: 'room', room: fixture.room };
+  }
   if (fixture.discussion !== null) {
     return { ...base, source: 'discussion', diary: null, discussion: fixture.discussion, isOpening: fixture.isOpening };
   }

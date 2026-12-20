@@ -27,7 +27,8 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, PublicDiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { DiscussionService } from './domain/discussions.js';
-import { PartnerService } from './domain/partners.js';
+import { PartnerService, type PartnerLimiters } from './domain/partners.js';
+import { CreatorRoomService } from './domain/creator-rooms.js';
 import { HealthService } from './domain/health.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
@@ -57,6 +58,7 @@ import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
+import { SupabaseCreatorRoomStore } from './repositories/supabase-creator-room-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
 import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
@@ -83,6 +85,7 @@ import { createDataRouter, type DataRouteDependencies } from './routes/data-rout
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createDiscussionRouter, type DiscussionRouteDependencies } from './routes/discussion-routes.js';
 import { createPartnerRouter, type PartnerRouteDependencies } from './routes/partner-routes.js';
+import { createCreatorRoomRouter, type CreatorRoomRouteDependencies } from './routes/creator-room-routes.js';
 import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
@@ -698,9 +701,37 @@ export function composeDiscussionServices(
 }
 
 /**
+ * Parceiros' own limits per account (2026-12-18): 120 reads and 60 writes per
+ * minute, as the other areas, plus 10 new spaces and 30 reports of a space
+ * per hour. One set per limiter factory, so the creators' rooms count their
+ * reads and writes against the very instances (2026-12-20).
+ */
+const PARTNER_LIMITERS = new WeakMap<LimiterFactory, PartnerLimiters>();
+
+function partnerLimiters(limiters: LimiterFactory): PartnerLimiters {
+  const built: PartnerLimiters | undefined = PARTNER_LIMITERS.get(limiters);
+
+  if (built !== undefined) {
+    return built;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const created: PartnerLimiters = {
+    reads: limiter('partnerReads', 120, MINUTE),
+    writes: limiter('partnerWrites', 60, MINUTE),
+    creates: limiter('partnerCreates', 10, 60 * MINUTE),
+    reports: limiter('partnerReports', 30, 60 * MINUTE),
+  };
+
+  PARTNER_LIMITERS.set(limiters, created);
+
+  return created;
+}
+
+/**
  * Parceiros' routes need what the session BFF needs; without it they answer
- * 503. Their own limits per account (2026-12-18): 120 reads and 60 writes per
- * minute, as the other areas, plus 10 new spaces and 30 reports per hour.
+ * 503. Per account, Parceiros' own limits (`partnerLimiters`).
  */
 export function composePartnerServices(
   configuration: SessionConfiguration,
@@ -712,19 +743,46 @@ export function composePartnerServices(
     return null;
   }
 
-  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
-    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
-
   return {
     appOrigin: configuration.appOrigin,
     partners: new PartnerService({
       authentication: shared.authentication,
       store: new SupabasePartnerStore(shared.postgrest),
+      limiters: partnerLimiters(scope.limiters),
+    }),
+  };
+}
+
+/**
+ * The creators' rooms need what Parceiros needs; without it they answer 503.
+ * Per account they count reads and writes against Parceiros' own limits, the
+ * very instances, plus 30 messages per minute and 30 reports per hour of
+ * their own (2026-12-20).
+ */
+export function composeCreatorRoomServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): CreatorRoomRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { reads, writes } = partnerLimiters(scope.limiters);
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    rooms: new CreatorRoomService({
+      authentication: shared.authentication,
+      store: new SupabaseCreatorRoomStore(shared.postgrest),
       limiters: {
-        reads: limiter('partnerReads', 120, MINUTE),
-        writes: limiter('partnerWrites', 60, MINUTE),
-        creates: limiter('partnerCreates', 10, 60 * MINUTE),
-        reports: limiter('partnerReports', 30, 60 * MINUTE),
+        reads,
+        writes,
+        messages: limiter('roomMessages', 30, MINUTE),
+        reports: limiter('roomReports', 30, 60 * MINUTE),
       },
     }),
   };
@@ -765,6 +823,12 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeDiscussionServices(session, infrastructure, shared, scope),
+    }),
+    // Before Parceiros' router, so /partners/{id}/messages answers with the rooms' bodies.
+    createCreatorRoomRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeCreatorRoomServices(session, infrastructure, shared, scope),
     }),
     createPartnerRouter({
       clock: infrastructure.clock,

@@ -806,6 +806,24 @@ function reportBody(entry: ReportEntry): object {
     return partnerReportBody(entry);
   }
 
+  const message = {
+    author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
+    text: entry.text,
+    sentAt: instant(entry.sentAt),
+    firstReportedAt: instant(entry.firstReportedAt),
+    lastReportedAt: instant(entry.lastReportedAt),
+    reporters: entry.reporters,
+  };
+
+  if (entry.source === 'room') {
+    return {
+      messageId: entry.messageId,
+      source: entry.source,
+      room: { id: entry.room.id, name: entry.room.name },
+      ...message,
+    };
+  }
+
   return {
     messageId: entry.messageId,
     source: entry.source,
@@ -819,12 +837,7 @@ function reportBody(entry: ReportEntry): object {
             forum: { id: entry.discussion.forum.id, name: entry.discussion.forum.name },
           },
     isOpening: entry.isOpening,
-    author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
-    text: entry.text,
-    sentAt: instant(entry.sentAt),
-    firstReportedAt: instant(entry.firstReportedAt),
-    lastReportedAt: instant(entry.lastReportedAt),
-    reporters: entry.reporters,
+    ...message,
   };
 }
 

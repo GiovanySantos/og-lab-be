@@ -1,0 +1,22 @@
+{
+  "endpoint": "POST /partners/{id}/messages",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b06",
+      "author": {
+        "nickname": "aninha"
+      },
+      "isCreator": false,
+      "text": "Vou testar com água descansada também.",
+      "createdAt": "2026-12-15T20:12:00.000Z",
+      "editedAt": null,
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false
+    }
+  }
+}

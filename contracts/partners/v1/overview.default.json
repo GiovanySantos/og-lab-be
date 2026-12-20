@@ -23,7 +23,8 @@
             "bestCoupon": {
               "percent": 15,
               "code": "TENDA15"
-            }
+            },
+            "lastMessage": null
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a02",
@@ -37,7 +38,8 @@
             "bestCoupon": {
               "percent": 15,
               "code": "NOTAS15"
-            }
+            },
+            "lastMessage": null
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a03",
@@ -51,7 +53,8 @@
             "bestCoupon": {
               "percent": 12,
               "code": "SOLOVIVO12"
-            }
+            },
+            "lastMessage": null
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a04",
@@ -65,7 +68,8 @@
             "bestCoupon": {
               "percent": 10,
               "code": "FINAOG10"
-            }
+            },
+            "lastMessage": null
           }
         ]
       },
@@ -86,7 +90,8 @@
             "bestCoupon": {
               "percent": 8,
               "code": "LUZOG8"
-            }
+            },
+            "lastMessage": null
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a06",
@@ -100,7 +105,8 @@
             "bestCoupon": {
               "percent": 5,
               "code": "RAIZOG"
-            }
+            },
+            "lastMessage": null
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a07",
@@ -114,7 +120,8 @@
             "bestCoupon": {
               "percent": 10,
               "code": "PONTO10"
-            }
+            },
+            "lastMessage": null
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a08",
@@ -125,7 +132,8 @@
             "name": "Vidro Fino",
             "headline": "Peças de vidro feitas à mão.",
             "imageUrl": null,
-            "bestCoupon": null
+            "bestCoupon": null,
+            "lastMessage": null
           }
         ]
       },
@@ -143,7 +151,11 @@
             "name": "@canal.do.cultivo",
             "headline": "Vídeos semanais de cultivo orgânico, do clone à cura.",
             "imageUrl": null,
-            "bestCoupon": null
+            "bestCoupon": null,
+            "lastMessage": {
+              "text": "Uso um punhado para 5 litros, 24 horas com bomba de ar. Mostro no minuto 6 do episódio.",
+              "createdAt": "2026-12-15T19:55:00.000Z"
+            }
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0a",
@@ -154,7 +166,11 @@
             "name": "Laura Verde",
             "headline": "Podcast sobre política de drogas e redução de danos.",
             "imageUrl": null,
-            "bestCoupon": null
+            "bestCoupon": null,
+            "lastMessage": {
+              "text": "Episódio novo amanhã às 20h.",
+              "createdAt": "2026-12-15T18:10:00.000Z"
+            }
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0b",
@@ -165,7 +181,11 @@
             "name": "@flor.de.resina",
             "headline": "Macros de flores e resina, semana a semana.",
             "imageUrl": null,
-            "bestCoupon": null
+            "bestCoupon": null,
+            "lastMessage": {
+              "text": "Mandem fotos dos tricomas de vocês.",
+              "createdAt": "2026-12-14T21:30:00.000Z"
+            }
           },
           {
             "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a0c",
@@ -176,7 +196,8 @@
             "name": "Diego Extrai",
             "headline": "Vídeos de extração caseira sem solvente.",
             "imageUrl": null,
-            "bestCoupon": null
+            "bestCoupon": null,
+            "lastMessage": null
           }
         ]
       }

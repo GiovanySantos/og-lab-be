@@ -15,6 +15,7 @@ import {
   encodeCouponCursor,
   encodeNameCursor,
   encodeReviewCursor,
+  fitsSection,
   isPartnerId,
   isPercent,
   isWholeContent,
@@ -64,6 +65,7 @@ function summary(index: number): PartnerSummary {
     name: `Parceiro Ã${String(index)}`,
     headline: 'Uma linha.',
     bestCoupon: null,
+    lastMessage: null,
   };
 }
 
@@ -226,6 +228,14 @@ describe('the partners inputs (partners v1, «Requests»)', () => {
     expect(isWholeContent({ ...CONTENT, coupons: [coupon, coupon] })).toBe(false);
     expect(isWholeContent({ ...CONTENT, coupons: [{ ...coupon, id: ID }], products: [{ id: ID, name: 'a', description: '', url: null }] })).toBe(false);
     expect(isWholeContent({ ...CONTENT, name: '\u0301\u0301' })).toBe(false);
+  });
+
+  it("takes no coupon and no product in a creator's content, and both elsewhere (readings chosen 12)", () => {
+    expect(fitsSection('oficiais', CONTENT)).toBe(true);
+    expect(fitsSection('empreendedores', CONTENT)).toBe(true);
+    expect(fitsSection('criadores', { ...CONTENT, coupons: [], products: [] })).toBe(true);
+    expect(fitsSection('criadores', { ...CONTENT, products: [] })).toBe(false);
+    expect(fitsSection('criadores', { ...CONTENT, coupons: [] })).toBe(false);
   });
 
   it('folds the name for the order and the name, headline and tags for the search', () => {

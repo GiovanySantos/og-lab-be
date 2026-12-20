@@ -163,6 +163,20 @@ import partnersReviewsEmpty from '../../../contracts/partners/v1/reviews.empty.j
 import partnersSpaceExists from '../../../contracts/partners/v1/space-exists.json';
 import partnersStale from '../../../contracts/partners/v1/stale.json';
 import partnersUnavailable from '../../../contracts/partners/v1/unavailable.json';
+import roomsChangesDefault from '../../../contracts/creator-rooms/v1/changes.default.json';
+import roomsChangesNone from '../../../contracts/creator-rooms/v1/changes.none.json';
+import roomsChangesReset from '../../../contracts/creator-rooms/v1/changes.reset.json';
+import roomsForbidden from '../../../contracts/creator-rooms/v1/forbidden.json';
+import roomsInvalidInput from '../../../contracts/creator-rooms/v1/invalid-input.json';
+import roomsMessageCreated from '../../../contracts/creator-rooms/v1/message.created.json';
+import roomsMessageDefault from '../../../contracts/creator-rooms/v1/message.default.json';
+import roomsMessagesDefault from '../../../contracts/creator-rooms/v1/messages.default.json';
+import roomsMessagesEmpty from '../../../contracts/creator-rooms/v1/messages.empty.json';
+import roomsNicknameRequired from '../../../contracts/creator-rooms/v1/nickname-required.json';
+import roomsNoContent from '../../../contracts/creator-rooms/v1/no-content.json';
+import roomsNotFound from '../../../contracts/creator-rooms/v1/not-found.json';
+import roomsRateLimited from '../../../contracts/creator-rooms/v1/rate-limited.json';
+import roomsUnavailable from '../../../contracts/creator-rooms/v1/unavailable.json';
 import homeForbidden from '../../../contracts/home/v1/forbidden.json';
 import homeInvalidInput from '../../../contracts/home/v1/invalid-input.json';
 import homeNoContent from '../../../contracts/home/v1/no-content.json';
@@ -371,6 +385,20 @@ export const fixtures = {
   partnersSpaceExists,
   partnersStale,
   partnersUnavailable,
+  roomsChangesDefault,
+  roomsChangesNone,
+  roomsChangesReset,
+  roomsForbidden,
+  roomsInvalidInput,
+  roomsMessageCreated,
+  roomsMessageDefault,
+  roomsMessagesDefault,
+  roomsMessagesEmpty,
+  roomsNicknameRequired,
+  roomsNoContent,
+  roomsNotFound,
+  roomsRateLimited,
+  roomsUnavailable,
   dataAvailabilityDefault,
   dataAvailabilityEmpty,
   dataForbidden,

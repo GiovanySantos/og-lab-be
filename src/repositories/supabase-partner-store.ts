@@ -393,7 +393,9 @@ function summaryOf(value: JsonValue): PartnerSummary {
   const object: JsonObject = objectOf(value);
   const best: JsonObject | null = asObject(object['bestCoupon']);
 
-  if (best === null && object['bestCoupon'] !== null) {
+  const last: JsonObject | null = asObject(object['lastMessage']);
+
+  if ((best === null && object['bestCoupon'] !== null) || (last === null && object['lastMessage'] !== null)) {
     throw new SupabaseResponseError();
   }
 
@@ -403,6 +405,7 @@ function summaryOf(value: JsonValue): PartnerSummary {
     name: textOf(object, 'name'),
     headline: textOf(object, 'headline'),
     bestCoupon: best === null ? null : { percent: countOf(best, 'percent'), code: textOf(best, 'code') },
+    lastMessage: last === null ? null : { text: textOf(last, 'text'), createdAt: instantOf(last['createdAt']) },
   };
 }
 

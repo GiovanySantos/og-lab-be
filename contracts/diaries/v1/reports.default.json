@@ -7,6 +7,26 @@
   "body": {
     "reports": [
       {
+        "messageId": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b03",
+        "source": "room",
+        "room": {
+          "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a09",
+          "name": "@canal.do.cultivo"
+        },
+        "author": {
+          "accountId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "nickname": "cobalo",
+          "isAdmin": false
+        },
+        "text": "Qual a proporção de composto por litro de água?",
+        "sentAt": "2026-12-15T19:41:00.000Z",
+        "firstReportedAt": "2026-12-15T20:30:00.000Z",
+        "lastReportedAt": "2026-12-15T20:30:00.000Z",
+        "reporters": [
+          "zion"
+        ]
+      },
+      {
         "messageId": "9f0a1b2c-3d4e-4f5a-9b6c-7d8e9f0a1b27",
         "source": "discussion",
         "diary": null,

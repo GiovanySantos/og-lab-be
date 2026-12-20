@@ -122,8 +122,18 @@ export type PartnerReportEntry = {
   readonly reports: readonly PartnerReport[];
 };
 
-/** An entry of the admins' queue: a reported message, or a reported partner space. */
-export type ReportEntry = MessageReportEntry | PartnerReportEntry;
+/**
+ * A reported message of a creator's room (diaries v1, readings chosen 18):
+ * the message entry's keys, with the room, its space's id and published
+ * name, instead of the diary or discussion.
+ */
+export type RoomReportEntry = Omit<MessageReportEntry, 'source' | 'diary' | 'discussion' | 'isOpening'> & {
+  readonly source: 'room';
+  readonly room: { readonly id: string; readonly name: string };
+};
+
+/** An entry of the admins' queue: a reported message, a reported room message, or a reported partner space. */
+export type ReportEntry = MessageReportEntry | RoomReportEntry | PartnerReportEntry;
 
 /**
  * What changed in a feed since a `feedVersion` (diaries v1, readings chosen
@@ -395,7 +405,7 @@ function pageOf<T>(rows: readonly T[], size: number, cursorOf: (item: T) => Curs
 }
 
 /** A feed page from a newest-first read of `size + 1`: oldest first, `next` before its oldest. */
-function feedPageOf<T extends PublicMessage>(rows: readonly T[]): Page<T> {
+export function feedPageOf<T extends { readonly id: string; readonly createdAt: number }>(rows: readonly T[]): Page<T> {
   const page: Page<T> = pageOf(rows, MESSAGE_PAGE_SIZE, (message) => ({ at: message.createdAt, id: message.id }));
 
   return { items: [...page.items].reverse(), next: page.next };

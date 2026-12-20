@@ -95,6 +95,8 @@ export type PartnerSummary = {
   readonly name: string;
   readonly headline: string;
   readonly bestCoupon: { readonly percent: number; readonly code: string } | null;
+  /** A creator's room's newest message; `null` outside `criadores` or in a room with none (readings chosen 12). */
+  readonly lastMessage: { readonly text: string; readonly createdAt: number } | null;
 };
 
 /** A coupon in a list, with its partner. */
@@ -364,6 +366,15 @@ export function isWholeContent(content: ContentInput): boolean {
     new Set(ids).size === ids.length &&
     nameSortOf(content.name) !== ''
   );
+}
+
+/**
+ * A creator's space is a room, not a showcase (partners v1, readings chosen
+ * 12): its content has no coupon and no product. Every other section takes
+ * both. A draft of a creator's space saved by id is refused by the database.
+ */
+export function fitsSection(section: SectionId, content: ContentInput): boolean {
+  return section !== 'criadores' || (content.coupons.length === 0 && content.products.length === 0);
 }
 
 /** The lists' order: the name folded for pt-BR, case and accents ignored (reading 5). */
