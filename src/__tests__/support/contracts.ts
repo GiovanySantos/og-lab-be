@@ -75,6 +75,9 @@ import joinNotFound from '../../../contracts/live/v1/join.not-found.json';
 import joinNotLive from '../../../contracts/live/v1/join.not-live.json';
 import joinRateLimited from '../../../contracts/live/v1/join.rate-limited.json';
 import joinUnavailable from '../../../contracts/live/v1/join.unavailable.json';
+import profileErasureAdmin from '../../../contracts/profile/v1/erasure.admin.json';
+import profileErasureDefault from '../../../contracts/profile/v1/erasure.default.json';
+import profileErasurePasswordWrong from '../../../contracts/profile/v1/erasure.password-wrong.json';
 import profileForbidden from '../../../contracts/profile/v1/forbidden.json';
 import profileInvalidInput from '../../../contracts/profile/v1/invalid-input.json';
 import profileNicknameTaken from '../../../contracts/profile/v1/nickname-taken.json';
@@ -288,6 +291,9 @@ export const fixtures = {
   profilePasswordCurrentWrong,
   profilePasswordDefault,
   profilePasswordWeak,
+  profileErasureAdmin,
+  profileErasureDefault,
+  profileErasurePasswordWrong,
   profileProfileDefault,
   profileProfileNew,
   profileProfileUnnamed,

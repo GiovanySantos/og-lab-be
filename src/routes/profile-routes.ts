@@ -6,6 +6,7 @@ import {
   parseProfilePassword,
   parsePronoun,
   type Profile,
+  type ProfileErasureOutcome,
   type ProfilePasswordOutcome,
   type ProfileService,
   type Pronoun,
@@ -22,7 +23,10 @@ import { apiErrorHandler, jsonBody, writeGuard } from './request-guards.js';
 type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 
 /** The profile use cases the routes call. */
-export type ProfileUseCases = Pick<ProfileService, 'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword'>;
+export type ProfileUseCases = Pick<
+  ProfileService,
+  'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword' | 'requestErasure'
+>;
 
 export type ProfileRouteDependencies = {
   readonly clock: Clock;
@@ -177,6 +181,33 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
     }),
   );
 
+  router.post(
+    '/profile/erasure',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['password']);
+      const raw: string | null = wellFormedString(body?.['password']);
+      const password: string | null = raw === null ? null : parseProfilePassword(raw);
+
+      if (password === null) {
+        return null;
+      }
+
+      const client: ClientAddress | null = clientAddressOf(request.ip);
+
+      if (client === null) {
+        return () => {
+          response.status(503).json(PROFILE_BODIES.unavailable);
+        };
+      }
+
+      const outcome: ProfileErasureOutcome = await profiles.requestErasure(member, { password, client }, deadline);
+
+      return () => {
+        answerErasure(response, outcome);
+      };
+    }),
+  );
+
   router.use(
     '/profile',
     apiErrorHandler('[profile]', { invalidInput: PROFILE_BODIES.invalidInput, unavailable: PROFILE_BODIES.unavailable }),
@@ -201,6 +232,26 @@ function answerPassword(response: Response, outcome: ProfilePasswordOutcome): vo
       return;
     case 'unavailable':
       response.status(503).json(PROFILE_BODIES.unavailable);
+      return;
+    case 'rate-limited':
+      rateLimited(response, outcome.retryAfterSeconds);
+      return;
+  }
+}
+
+function answerErasure(response: Response, outcome: ProfileErasureOutcome): void {
+  switch (outcome.kind) {
+    case 'scheduled':
+      response.status(200).json({ erasure: { eraseAfter: outcome.eraseAfter } });
+      return;
+    case 'password-wrong':
+      response.status(422).json(PROFILE_BODIES.erasurePasswordWrong);
+      return;
+    case 'admin':
+      response.status(409).json(PROFILE_BODIES.erasureAdmin);
+      return;
+    case 'unauthorized':
+      response.status(401).json(UNAUTHORIZED_BODY);
       return;
     case 'rate-limited':
       rateLimited(response, outcome.retryAfterSeconds);

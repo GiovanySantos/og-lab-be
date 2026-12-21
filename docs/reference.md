@@ -228,6 +228,16 @@ Each has 120 reads and 60 writes per minute per account.
   caller's session, which stays while every other session ends; it also has 5
   attempts per 15 min per account. GoTrue's `secure_password_change` must
   stay off: when it asks for a reauthentication the route answers 503.
+- `POST /profile/erasure` (`{ password }`, LGPD, 2026-12-21) checks the
+  password the same way and shares the change's 5 attempts per 15 min, then
+  calls `account_erasure_request` (`20261221140000`): the account is erased 7
+  days later and every session ends now; signing in again before then cancels
+  it (a trigger on `app_sessions`). A ban schedules the same erasure and
+  revisiting it cancels it. The daily `privacy_purge` (pg_cron) runs
+  `account_erase`, which deletes the GoTrue user (cascading to every row of
+  the account), removes it from the audit log and the XP history, and leaves
+  the nil uuid where staff work must still name someone. An admin answers 409
+  and must lose the role first.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and

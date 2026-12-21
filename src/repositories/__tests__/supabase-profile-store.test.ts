@@ -98,4 +98,39 @@ describe('SupabaseProfileStore', () => {
       SupabaseResponseError,
     );
   });
+
+  it('schedules the erasure through account_erasure_request and answers its date in ISO form', async () => {
+    const { store, rpc } = storeAnswering({ eraseAfter: '2026-12-28T15:00:00+00:00' });
+
+    await expect(store.requestErasure(USER, SESSION, fixedDeadline())).resolves.toEqual({
+      kind: 'scheduled',
+      eraseAfter: '2026-12-28T15:00:00.000Z',
+    });
+    expect(rpc).toHaveBeenCalledWith('account_erasure_request', { p_user: USER, p_session: SESSION }, expect.anything());
+  });
+
+  it('maps OGA01 to session-gone and OGA10 to admin', async () => {
+    await expect(
+      storeAnswering(new SupabaseRestError(400, 'OGA01')).store.requestErasure(USER, SESSION, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'session-gone' });
+    await expect(
+      storeAnswering(new SupabaseRestError(400, 'OGA10')).store.requestErasure(USER, SESSION, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'admin' });
+  });
+
+  it.each([new SupabaseRestError(400, 'OGA06'), new SupabaseRestError(500), new Error('network')])(
+    'passes any other failure of the request on: %p',
+    async (error) => {
+      await expect(storeAnswering(error).store.requestErasure(USER, SESSION, fixedDeadline())).rejects.toBe(error);
+    },
+  );
+
+  it.each([null, {}, { eraseAfter: 3 }, { eraseAfter: 'amanhã' }])(
+    'fails a request answer off its shape: %p',
+    async (value) => {
+      await expect(storeAnswering(value).store.requestErasure(USER, SESSION, fixedDeadline())).rejects.toBeInstanceOf(
+        SupabaseResponseError,
+      );
+    },
+  );
 });

@@ -1,5 +1,5 @@
 {
-  "endpoint": "PUT /profile/identity, PUT /profile/pronoun, POST /profile/password",
+  "endpoint": "PUT /profile/identity, PUT /profile/pronoun, POST /profile/password, POST /profile/erasure",
   "status": 403,
   "headers": {
     "Cache-Control": "no-store"

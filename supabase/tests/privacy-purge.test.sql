@@ -207,7 +207,7 @@ select is(
 select is(
   (select value from result) - array[
     'memberActivityDays', 'contentViews', 'liveClassRegistrants', 'sessions', 'diaryReportResolutions',
-    'diaryFeedDeletions', 'accessAuditLog', 'partnerReports'
+    'diaryFeedDeletions', 'accessAuditLog', 'partnerReports', 'accountsErased'
   ],
   '{"discussionReportResolutions": 0, "partnerRoomReportResolutions": 0,
     "discussionFeedDeletions": 0, "partnerRoomFeedDeletions": 0}'::jsonb,
@@ -216,7 +216,7 @@ select is(
 
 select is(
   (select value from result) - array[
-    'discussionReportResolutions', 'partnerRoomReportResolutions',
+    'discussionReportResolutions', 'partnerRoomReportResolutions', 'accountsErased',
     'discussionFeedDeletions', 'partnerRoomFeedDeletions'
   ],
   '{"memberActivityDays": 1, "contentViews": 1, "liveClassRegistrants": 1, "sessions": 2,
@@ -229,7 +229,7 @@ select is(
   '{"memberActivityDays": 0, "contentViews": 0, "liveClassRegistrants": 0, "sessions": 0,
     "diaryReportResolutions": 0, "discussionReportResolutions": 0, "partnerRoomReportResolutions": 0,
     "partnerReports": 0, "diaryFeedDeletions": 0, "discussionFeedDeletions": 0,
-    "partnerRoomFeedDeletions": 0, "accessAuditLog": 0}'::jsonb,
+    "partnerRoomFeedDeletions": 0, "accessAuditLog": 0, "accountsErased": 0}'::jsonb,
   'a second run in a row erases nothing'
 );
 
