@@ -1,0 +1,22 @@
+{
+  "endpoint": "PUT /partners/{id}/messages/{messageId}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b02",
+      "author": {
+        "nickname": "aninha"
+      },
+      "isCreator": false,
+      "text": "Testei semana passada no meu solo vivo.\nAs folhas novas vieram bem mais verdes em poucos dias.",
+      "createdAt": "2026-12-15T19:20:00.000Z",
+      "editedAt": "2026-12-15T20:20:00.000Z",
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false
+    }
+  }
+}

@@ -122,6 +122,17 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `90ac288` (reading 6: an adjustment only adds). Every file of `access/v1/`
   matches `90ac288` byte for byte (`cmp`).
 
+- `creator-rooms/v1/`: the whole folder, its `README.md` included, for the
+  `/partners/{id}/messages` routes, and `partners/v1/README.md`,
+  `partners/v1/overview.default.json`, `partners/v1/partners.default.json`,
+  `diaries/v1/README.md` and `diaries/v1/reports.default.json` again, from
+  og-lab-fe `2704349` (branch `claude/project-thread-563m7w`, Parceiros
+  round 5): a creator's space is a chat room with no coupons and no products,
+  a summary gains `lastMessage` (partners v1, readings chosen 12), and the
+  admins' queue gains the room message entry (`source: "room"`, diaries v1,
+  readings chosen 18). Every file of `creator-rooms/v1/`, `partners/v1/` and
+  `diaries/v1/` matches `2704349` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

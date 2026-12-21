@@ -1049,6 +1049,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:partnerWrites:60/60000:refuse',
       'local:partnerCreates:10/3600000:refuse',
       'local:partnerReports:30/3600000:refuse',
+      'local:roomMessages:30/60000:refuse',
+      'local:roomReports:30/3600000:refuse',
       'local:profileReads:120/60000:refuse',
       'local:profileWrites:60/60000:refuse',
       'local:profilePasswordPerAccount:5/900000:refuse',

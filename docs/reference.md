@@ -182,7 +182,7 @@ access by area", 2026-12-08) lives in the database: the catalogue of levels
 rules «Acesso» edits; each account's level, plan, standing, progression and
 XP (`account_access`, defaults when it has no row); per-account exceptions
 (`account_overrides`); and the append-only `xp_events`. XP only goes up
-(migration `20261218160000_award_xp_for_actions.sql`): the levels need 0,
+(migration `20261221120000_award_xp_for_actions.sql`): the levels need 0,
 2000, 6000, 14000, 30000 and 60000; after-row triggers award it in the action's
 own transaction through `xp_award`, which locks the account's row, applies the
 limits counted from `xp_events` and promotes: accepting the house rules 500
@@ -285,9 +285,11 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
 - Admins: `GET /admin/reports` (open reports grouped by message, from Diários
-  and Discussões, each entry with its `source`, and since 2026-12-18 one
+  and Discussões, each entry with its `source`, since 2026-12-18 one
   `source: "partner"` entry per published partner space with open reports,
-  its reports oldest first; all by `lastReportedAt`, newest first), `POST
+  its reports oldest first, and since 2026-12-20 one `source: "room"` entry
+  per reported message of a creator's room, with its `room`; all by
+  `lastReportedAt`, newest first, from `report_admin_entries`), `POST
   /admin/reports/{messageId}/ignore`, `…/delete-message` and `…/suspend`
   (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional),
   and `…/pause` (`{ reason }`, 1 to 500 characters, no line break; a partner
@@ -386,7 +388,9 @@ public routes.
 Parceiros (`contracts/partners/v1/`, og-lab-fe `docs/specs/partners.md`,
 2026-12-17) are partner spaces in three fixed sections, «Parceiros OG Lab»,
 «Empreendedores» and «Criadores de conteúdo»: a profile, links, coupons and a
-showcase of products with no price. Every change goes through review. The
+showcase of products with no price. Since 2026-12-20 a creator's space has
+no coupons and no products: it is a chat room (see «The creators' rooms»
+below). Every change goes through review. The
 `/partners` routes serve them since 2026-12-18 (round 3,
 `src/routes/partner-routes.ts`). Each route needs an active account in standing
 `ok` with no pending change (401, or the auth contract's 403) and is decided
@@ -456,6 +460,34 @@ guard (E2) and take 64 kB bodies. There are no public routes.
   (`report_admin_list`, `report_admin_pause`, and `report_admin_ignore` with a
   partner branch); closing them writes `partner_report_ignored` or
   `partner_report_paused`.
+  `20261220120000` empties the creators' coupons and products and refuses new
+  ones (`OGA06`; `POST /partners/mine` refuses them first), gives each summary
+  `lastMessage` (the room's newest message, or `null`), and creates the rooms.
+
+### The creators' rooms
+
+The room of a creator's space (`contracts/creator-rooms/v1/`, 2026-12-20,
+`src/routes/creator-room-routes.ts`), mounted before Parceiros' router, with
+its own error bodies and 16 kB bodies. `{id}` is the space's id; a room is
+open while the space is of `criadores`, published and not paused, and any
+other id answers `not-found.json`. Every route needs `view` on
+`parceiros.criadores`, decided inside its `partner_room_*` function.
+
+- `GET /partners/{id}/messages` (`before`; 50 per page, the newest page
+  first, oldest first within it), `GET …/messages/changes` (`since`; as a
+  diary's feed changes), `POST …/messages` (`text`, 1 to 4000 characters;
+  409 `nickname-required.json` without a nickname), `PUT` (the author) and
+  `DELETE …/messages/{messageId}` (the author or the space's owner), and
+  `POST …/messages/{messageId}/reports` (once per reader; the author answers
+  403). A message carries `isCreator` when the owner wrote it.
+- Limits per account: reads and writes count against `partnerReads` and
+  `partnerWrites`, plus `roomMessages` (30 per minute) and `roomReports` (30
+  per hour); 429 `rate-limited.json` with `Retry-After`.
+- The tables are `partner_room_messages` (with `feed_version`),
+  `partner_room_feed_heads`, `partner_room_feed_deletions`,
+  `partner_room_reports` and `partner_room_report_resolutions`, with row
+  level security on and no grant beyond the service role's `select`.
+  Reported messages reach «Denúncias» (see Diários' admins' routes).
 
 ### Dados (data v1)
 

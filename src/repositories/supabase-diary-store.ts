@@ -168,7 +168,7 @@ export class SupabaseDiaryStore implements DiaryStore {
   }
 
   public async reports(actor: string, deadline: Deadline): Promise<readonly ReportEntry[]> {
-    return listOf(await this.call('report_admin_list', { p_actor: actor }, deadline), 'reports').map(reportOf);
+    return listOf(await this.call('report_admin_entries', { p_actor: actor }, deadline), 'reports').map(reportOf);
   }
 
   public async ignoreReports(actor: string, messageId: string, deadline: Deadline): Promise<void> {
@@ -446,7 +446,7 @@ export function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonVal
   };
 }
 
-/** An entry of `report_admin_list`, or the read fails. */
+/** An entry of `report_admin_entries` (`report_admin_list`'s, and the rooms'), or the read fails. */
 function reportOf(value: JsonValue): ReportEntry {
   const object: JsonObject = objectOf(value);
 
@@ -469,6 +469,11 @@ function reportOf(value: JsonValue): ReportEntry {
     reporters: textsOf(object['reporters']),
   };
 
+  if (object['source'] === 'room') {
+    const room: JsonObject = objectOf(object['room'] ?? null);
+
+    return { ...base, source: 'room', room: { id: idOf(room, 'id'), name: textOf(room, 'name') } };
+  }
   if (object['source'] === 'discussion') {
     const discussion: JsonObject = objectOf(object['discussion'] ?? null);
     const forum: JsonObject = objectOf(discussion['forum'] ?? null);
@@ -494,7 +499,7 @@ function reportOf(value: JsonValue): ReportEntry {
   return { ...base, source: 'diary', diary: { id: idOf(diary, 'id'), title: textOf(diary, 'title') }, discussion: null, isOpening: false };
 }
 
-/** A partner report entry of `report_admin_list` (readings chosen 17), or the read fails. */
+/** A partner report entry of `report_admin_entries` (readings chosen 17), or the read fails. */
 function partnerReportOf(object: JsonObject): PartnerReportEntry {
   const partner: JsonObject = objectOf(object['partner'] ?? null);
   const section: JsonObject = objectOf(partner['section'] ?? null);

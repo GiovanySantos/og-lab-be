@@ -317,6 +317,22 @@ describe('the partner routes (partners v1)', () => {
       expect(partners.create).toHaveBeenCalledWith(STUDENT, 'criadores', NEW_CONTENT, expect.anything());
     });
 
+    it("POST /partners/mine refuses a creator's content with a coupon or a product (readings chosen 12)", async () => {
+      const coupon = { id: null, percent: 10, code: 'CANAL10', scope: 'Em tudo', validUntil: null };
+      const product = { id: null, name: 'Ep. 13', description: '', url: null };
+
+      for (const content of [
+        { ...NEW_CONTENT, coupons: [coupon], products: [] },
+        { ...NEW_CONTENT, coupons: [], products: [product] },
+      ]) {
+        expectErrorFixture(
+          await write(app, 'post', '/partners/mine').send({ section: 'criadores', content }),
+          fixtures.partnersInvalidInput,
+        );
+      }
+      expect(partners.create).not.toHaveBeenCalled();
+    });
+
     it('POST /partners/mine normalizes every text and keeps the description\'s line breaks', async () => {
       const content = {
         ...CONTENT,

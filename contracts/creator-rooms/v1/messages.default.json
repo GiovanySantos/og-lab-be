@@ -1,0 +1,64 @@
+{
+  "endpoint": "GET /partners/{id}/messages",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "messages": [
+      {
+        "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b01",
+        "author": {
+          "nickname": "canal.do.cultivo"
+        },
+        "isCreator": true,
+        "text": "Saiu o ep. 13: rega com chá de composto. Quem já testou? Contem aqui como foi.",
+        "createdAt": "2026-12-15T19:02:00.000Z",
+        "editedAt": null,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true
+      },
+      {
+        "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b02",
+        "author": {
+          "nickname": "aninha"
+        },
+        "isCreator": false,
+        "text": "Testei semana passada no meu solo vivo.\nAs folhas novas vieram mais verdes em poucos dias.",
+        "createdAt": "2026-12-15T19:20:00.000Z",
+        "editedAt": "2026-12-15T19:22:00.000Z",
+        "canEdit": true,
+        "canDelete": true,
+        "canReport": false
+      },
+      {
+        "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b03",
+        "author": {
+          "nickname": "cobalo"
+        },
+        "isCreator": false,
+        "text": "Qual a proporção de composto por litro de água?",
+        "createdAt": "2026-12-15T19:41:00.000Z",
+        "editedAt": null,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true
+      },
+      {
+        "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b04",
+        "author": {
+          "nickname": "canal.do.cultivo"
+        },
+        "isCreator": true,
+        "text": "Uso um punhado para 5 litros, 24 horas com bomba de ar. Mostro no minuto 6 do episódio.",
+        "createdAt": "2026-12-15T19:55:00.000Z",
+        "editedAt": null,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true
+      }
+    ],
+    "nextBefore": "MTc5NzM2MTMyMDAwMC5jMWEyYjNjNC1kNWU2LTRmN2EtOGI5Yy0wZDFlMmYzYTRiMDE"
+  }
+}

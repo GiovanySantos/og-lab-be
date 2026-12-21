@@ -18,7 +18,8 @@
         "bestCoupon": {
           "percent": 8,
           "code": "LUZOG8"
-        }
+        },
+        "lastMessage": null
       },
       {
         "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a06",
@@ -32,7 +33,8 @@
         "bestCoupon": {
           "percent": 5,
           "code": "RAIZOG"
-        }
+        },
+        "lastMessage": null
       },
       {
         "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a07",
@@ -46,7 +48,8 @@
         "bestCoupon": {
           "percent": 10,
           "code": "PONTO10"
-        }
+        },
+        "lastMessage": null
       },
       {
         "id": "7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a08",
@@ -57,7 +60,8 @@
         "name": "Vidro Fino",
         "headline": "Peças de vidro feitas à mão.",
         "imageUrl": null,
-        "bestCoupon": null
+        "bestCoupon": null,
+        "lastMessage": null
       }
     ],
     "nextCursor": "p4"

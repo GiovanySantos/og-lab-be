@@ -7,6 +7,63 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-20: Parceiros, round 5: the creators' rooms
+
+Decided by: owner (a creator's space in «Criadores de conteúdo» is a chat
+room, not a showcase, and has no coupons; «Sala aberta: criador e membros»,
+2026-12-18; the screens `SalaCriador`, `SalaCriadorCelular`,
+`ParceirosC1Salas` and `PerfilCriadorSala`, approved 2026-12-18), recorded in
+og-lab-fe's `contracts/creator-rooms/v1/`, `contracts/partners/v1/` (readings
+chosen 12) and `contracts/diaries/v1/` (readings chosen 18), copied here byte
+for byte from og-lab-fe `2704349`. The readings marked technical are the
+implementer's. Migration `20261220120000`.
+
+- **The room.** `GET /partners/{id}/messages` (`before`), `GET
+  …/messages/changes` (`since`), `POST …/messages`, `PUT` and `DELETE
+  …/messages/{messageId}` and `POST …/messages/{messageId}/reports`, with
+  `{id}` the space's id (`src/routes/creator-room-routes.ts`). The creator and
+  every member with `view` on `parceiros.criadores` write in it; a message
+  carries `isCreator`. The author edits; the author or the space's owner
+  deletes; anyone else reports, once. A room is open while its space is of
+  `criadores`, published and not paused; any other id answers
+  `not-found.json`, so a pause closes the room to everyone, its owner
+  included, and keeps its messages.
+- **The feed is the diaries'** (technical). `partner_room_messages` with a
+  `feed_version` kept by triggers, `partner_room_feed_heads` and
+  `partner_room_feed_deletions` (deleted ids kept 30 days), and the changes
+  answered by `diary_feed_body`: pages of 50, newest page first and oldest
+  first within it, at most 100 changes before a reset. The domain reuses
+  `feedPageOf`, the cursor and `parseMessageText` of `src/domain/diaries.ts`.
+- **Mounted before Parceiros' router** (technical). The rooms' router answers
+  `/partners/{id}/messages…` with the rooms' error bodies and a 16 kB body
+  parser (Parceiros' takes 64 kB), so Parceiros' router never sees them.
+- **Limits** (technical). Reads and writes count against Parceiros' own
+  `partnerReads` and `partnerWrites`, the very instances; new messages also
+  against `roomMessages`, 30 per minute, and reports against `roomReports`,
+  30 per hour, per account.
+- **No coupons, no products.** The migration deletes the coupons and
+  products of every creator's space, both versions; a trigger refuses new
+  ones (`OGA06`), and `POST /partners/mine` refuses them for `criadores`
+  first (`fitsSection`), with `invalid-input.json`. `PUT /partners/mine/{id}`
+  reaches the trigger, which answers the same.
+- **The entrance.** A summary gains `lastMessage`, `{ text, createdAt }` of
+  the room's newest message, or `null` (`partner_summary_json`, replaced with
+  its signature).
+- **«Denúncias».** A reported room message is an entry with `source:
+  "room"` and `room: { id, name }`. `GET /admin/reports` now reads
+  `report_admin_entries`, which returns `report_admin_list`'s entries and the
+  rooms' together, by `lastReportedAt`, newest first. «Ignorar», «Excluir
+  mensagem» and «Suspender» reach a room message through
+  `report_admin_ignore`, `report_admin_delete_message` and
+  `report_admin_suspend`, replaced with their signatures and a room branch
+  first; they write `room_report_ignored`, `room_report_message_deleted` and
+  `room_report_author_suspended`.
+- **Additive** (technical). `report_admin_list` stays as it was, since the
+  Worker before this one refuses an entry of an unknown source; that Worker
+  never lists a room message, so it never reaches the new branches, and it
+  ignores `lastMessage`. Its `POST /partners/mine` with a creator's coupon
+  meets the trigger and answers 400, as this one does.
+
 ## 2026-12-18: A space per section, by function
 
 Decided by: owner (each section's card offers its own «Criar meu espaço» to
@@ -714,7 +771,7 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 
 ## 2026-12-18: XP earned by actions, and nothing takes it away
 
-Decided by: owner (the scale, the actions, their points and limits, XP that only goes up; og-lab-fe `docs/decisions.md`, «XP progression, its scale and the actions that earn XP»), Tech Lead (how). Recorded in `contracts/access/v1/`, [reference.md](reference.md) («Access by area») and the migration `20261218160000_award_xp_for_actions.sql`.
+Decided by: owner (the scale, the actions, their points and limits, XP that only goes up; og-lab-fe `docs/decisions.md`, «XP progression, its scale and the actions that earn XP»), Tech Lead (how). Recorded in `contracts/access/v1/`, [reference.md](reference.md) («Access by area») and the migration `20261221120000_award_xp_for_actions.sql`.
 
 - **Triggers, not the area functions.** Each action is a row: `home_rules_acceptances`, `diaries`, `diary_messages`, `discussions`, `discussion_messages`, and `partner_spaces` published by a moderator's approval (`published_at` changes; discarding a draft returns a space to `approved` without it, and earns nothing). An after-row trigger on each calls `xp_award`, so the XP is written in the action's own transaction (the decision of 2026-12-08: no queue, no cron) and no answer of the deployed API changes. A trigger that fails rolls the action back, so the award does nothing that can fail but the row lock.
 - **One lock order.** A post locks its diary or discussion and then, through its award, the author's `account_access` row. `diary_admin_suspend`, replaced with its signature, now locks the diary right after the reports and before `admin_set_account_standing` locks the account, so a suspension from a report and a post in the same diary cannot deadlock; `report_admin_suspend` already locks the discussion first.

@@ -50,6 +50,7 @@ type FixtureSummary = {
   readonly headline: string;
   readonly imageUrl: null;
   readonly bestCoupon: { readonly percent: number; readonly code: string } | null;
+  readonly lastMessage: { readonly text: string; readonly createdAt: string } | null;
 };
 
 type FixtureListing = FixtureCoupon & {
@@ -132,6 +133,10 @@ export function summaryOf(summary: FixtureSummary): PartnerSummary {
     name: summary.name,
     headline: summary.headline,
     bestCoupon: summary.bestCoupon,
+    lastMessage:
+      summary.lastMessage === null
+        ? null
+        : { text: summary.lastMessage.text, createdAt: Date.parse(summary.lastMessage.createdAt) },
   };
 }
 

@@ -26,10 +26,11 @@ function first<T>(items: readonly T[]): T {
 /** The fixtures' bodies are what the database functions write, key for key. */
 const DIARY: JsonObject = fixtures.diariesDiaryDefault.body.diary;
 const MESSAGE: JsonObject = fixtures.diariesMessageDefault.body.message;
-/** The fixture's entries: a discussion reply's report, a diary message's, then a partner space's. */
-const DISCUSSION_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
-const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(1));
-const PARTNER_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(2));
+/** The fixture's entries: a room message's report, a discussion reply's, a diary message's, then a partner space's. */
+const ROOM_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
+const DISCUSSION_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(1));
+const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(2));
+const PARTNER_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(3));
 const PUBLIC_DIARY: JsonObject = fixtures.diariesPublicDiaryDefault.body.diary;
 const PUBLIC_MESSAGE: JsonObject = first(fixtures.diariesPublicMessagesDefault.body.messages);
 
@@ -85,6 +86,17 @@ const MAPPED_DISCUSSION_REPORT: ReportEntry = {
   sentAt: Date.parse('2026-12-13T09:31:00.000Z'),
   firstReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
   lastReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
+  reporters: ['zion'],
+};
+const MAPPED_ROOM_REPORT: ReportEntry = {
+  messageId: 'c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b03',
+  source: 'room',
+  room: { id: '7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a09', name: '@canal.do.cultivo' },
+  author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
+  text: 'Qual a proporção de composto por litro de água?',
+  sentAt: Date.parse('2026-12-15T19:41:00.000Z'),
+  firstReportedAt: Date.parse('2026-12-15T20:30:00.000Z'),
+  lastReportedAt: Date.parse('2026-12-15T20:30:00.000Z'),
   reporters: ['zion'],
 };
 const MAPPED_PARTNER_REPORT: ReportEntry = {
@@ -316,9 +328,10 @@ describe('SupabaseDiaryStore', () => {
   });
 
   it('reads the report queue', async () => {
-    const { store, rpc } = storeAnswering({ reports: [DISCUSSION_REPORT, REPORT, PARTNER_REPORT] });
+    const { store, rpc } = storeAnswering({ reports: [ROOM_REPORT, DISCUSSION_REPORT, REPORT, PARTNER_REPORT] });
 
     await expect(store.reports(READER, DEADLINE)).resolves.toEqual([
+      MAPPED_ROOM_REPORT,
       MAPPED_DISCUSSION_REPORT,
       MAPPED_REPORT,
       MAPPED_PARTNER_REPORT,
@@ -326,7 +339,7 @@ describe('SupabaseDiaryStore', () => {
     await expect(
       storeAnswering({ reports: [{ ...DISCUSSION_REPORT, isOpening: true }] }).store.reports(READER, DEADLINE),
     ).resolves.toEqual([{ ...MAPPED_DISCUSSION_REPORT, isOpening: true }]);
-    expect(rpc).toHaveBeenCalledWith('report_admin_list', { p_actor: READER }, DEADLINE);
+    expect(rpc).toHaveBeenCalledWith('report_admin_entries', { p_actor: READER }, DEADLINE);
     await expect(storeAnswering({ reports: [{ ...REPORT, reporters: [] }] }).store.reports(READER, DEADLINE)).resolves.toEqual([
       { ...MAPPED_REPORT, reporters: [] },
     ]);
@@ -374,6 +387,10 @@ describe('SupabaseDiaryStore', () => {
     ['a discussion source with no discussion', { ...DISCUSSION_REPORT, discussion: null }],
     ['a discussion with no forum', { ...DISCUSSION_REPORT, discussion: { id: MESSAGE_ID, title: 'x' } }],
     ['a discussion entry with no isOpening', { ...DISCUSSION_REPORT, isOpening: null }],
+    ['a room source with no room', { ...ROOM_REPORT, room: null }],
+    ['a room with a malformed id', { ...ROOM_REPORT, room: { id: 'x', name: '@canal.do.cultivo' } }],
+    ['a room with no name', { ...ROOM_REPORT, room: { id: ID } }],
+    ['a room entry with no author', { ...ROOM_REPORT, author: null }],
     ['no author', withoutAuthor],
     ['an author with no account id', { ...REPORT, author: { nickname: 'cobalo', isAdmin: false } }],
     ['reporters not a list', { ...REPORT, reporters: 'aninha' }],

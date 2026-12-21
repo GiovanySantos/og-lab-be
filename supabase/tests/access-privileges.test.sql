@@ -2,7 +2,7 @@
 -- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
 -- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
 -- feed changes', since 2026-12-14 Discussões' and since 2026-12-17
--- Parceiros'. Read with the has_*_privilege
+-- Parceiros' and since 2026-12-20 the creators' rooms'. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -59,6 +59,11 @@ insert into expected_tables values
   ('public.partner_coupons'),
   ('public.partner_products'),
   ('public.partner_reports'),
+  ('public.partner_room_messages'),
+  ('public.partner_room_feed_heads'),
+  ('public.partner_room_feed_deletions'),
+  ('public.partner_room_report_resolutions'),
+  ('public.partner_room_reports'),
   ('public.member_activity_days'),
   ('public.content_views');
 
@@ -288,6 +293,27 @@ insert into expected_functions values
   ('public.partner_close_reports(uuid,public.partner_spaces,integer,text,jsonb)', false, 'v'),
   ('public.report_admin_list(uuid)', true, 's'),
   ('public.report_admin_pause(uuid,uuid,text)', true, 'v'),
+  ('public.partner_refuse_creator_items()', false, 'v'),
+  ('public.partner_room_feed_next(uuid)', false, 'v'),
+  ('public.partner_room_feed_stamp()', false, 'v'),
+  ('public.partner_room_feed_forget()', false, 'v'),
+  ('public.partner_room_find(uuid,uuid)', false, 's'),
+  ('public.partner_room_find_message(uuid,uuid)', false, 's'),
+  ('public.partner_room_message_json(public.partner_room_messages,uuid,uuid)', false, 's'),
+  ('public.partner_room_feed_state(uuid)', false, 's'),
+  ('public.partner_room_feed_overflows(uuid,bigint,integer)', false, 's'),
+  ('public.partner_room_lock_open_reports(uuid)', false, 'v'),
+  ('public.partner_room_resolve_reports(uuid,uuid,text,jsonb)', false, 'v'),
+  ('public.partner_room_admin_ignore(uuid,uuid)', false, 'v'),
+  ('public.partner_room_admin_delete_message(uuid,uuid)', false, 'v'),
+  ('public.partner_room_admin_suspend(uuid,uuid,text,text,boolean)', false, 'v'),
+  ('public.partner_room_messages_page(uuid,uuid,timestamptz,uuid,integer)', true, 's'),
+  ('public.partner_room_changes(uuid,uuid,bigint,integer)', true, 's'),
+  ('public.partner_room_post(uuid,uuid,text)', true, 'v'),
+  ('public.partner_room_edit(uuid,uuid,uuid,text)', true, 'v'),
+  ('public.partner_room_delete(uuid,uuid,uuid)', true, 'v'),
+  ('public.partner_room_report(uuid,uuid,uuid)', true, 'v'),
+  ('public.report_admin_entries(uuid)', true, 's'),
   ('public.insights_check_days(integer)', false, 'i'),
   ('public.insights_k(bigint)', false, 'i'),
   ('public.insights_community(integer)', true, 's'),

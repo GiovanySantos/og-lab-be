@@ -762,7 +762,7 @@ select is(
 insert into spaces
 select 'criador', (b #>> '{id}')::uuid, b
 from (
-  select public.partner_create('e3000000-0000-4000-8000-000000000005', 'criadores', pg_temp.content('Lupa Botânica', 10, 'LUPA10', null), 'lupa botanica', 'lupa botanica') as b
+  select public.partner_create('e3000000-0000-4000-8000-000000000005', 'criadores', pg_temp.content('Lupa Botânica', 10, 'LUPA10', null) || '{"coupons": [], "products": []}'::jsonb, 'lupa botanica', 'lupa botanica') as b
 ) x;
 select public.partner_discard_draft('e3000000-0000-4000-8000-000000000005', (select id from spaces where name = 'criador'));
 select is(
