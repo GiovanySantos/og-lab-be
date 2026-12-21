@@ -48,8 +48,8 @@ export type PartnerCoupon = {
 };
 
 /**
- * A showcase product («Em destaque» for the creators); it has no price, and no
- * photo until image storage exists. `url` is an optional `https://` link.
+ * A showcase product («Vitrine»; a creator's space has none); it has no price,
+ * and no photo until image storage exists. `url` is an optional `https://` link.
  */
 export type PartnerProduct = {
   readonly id: string;
