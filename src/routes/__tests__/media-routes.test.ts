@@ -293,9 +293,9 @@ function readerApp(parser: RequestHandler): express.Express {
     try {
       const body: Uint8Array = await readBody(parser, request, response);
 
-      response.status(200).send(String(body.byteLength));
+      response.status(200).json({ bytes: body.byteLength });
     } catch (error) {
-      response.status(500).send(error instanceof Error ? error.message : 'not an error');
+      response.status(500).json({ error: error instanceof Error ? error.message : 'not an error' });
     }
   });
 
@@ -306,7 +306,7 @@ describe('readBody', () => {
   it('answers the bytes the parser read', async () => {
     const response = await request(readerApp(express.raw({ type: () => true }))).post('/').send(FILE);
 
-    expect(response.text).toBe('4');
+    expect(response.body).toEqual({ bytes: 4 });
   });
 
   it('rejects with the parser error', async () => {
@@ -314,7 +314,7 @@ describe('readBody', () => {
       next(new Error('request aborted'));
     };
 
-    expect((await request(readerApp(parser)).post('/')).text).toBe('request aborted');
+    expect((await request(readerApp(parser)).post('/')).body).toEqual({ error: 'request aborted' });
   });
 
   it('rejects with an Error when the parser passes something else', async () => {
@@ -322,7 +322,7 @@ describe('readBody', () => {
       next('broken');
     };
 
-    expect((await request(readerApp(parser)).post('/')).text).toBe('The body could not be read.');
+    expect((await request(readerApp(parser)).post('/')).body).toEqual({ error: 'The body could not be read.' });
   });
 
   it('rejects a body that was not read as bytes', async () => {
@@ -331,6 +331,6 @@ describe('readBody', () => {
       next();
     };
 
-    expect((await request(readerApp(parser)).post('/')).text).toBe('The body was not read as bytes.');
+    expect((await request(readerApp(parser)).post('/')).body).toEqual({ error: 'The body was not read as bytes.' });
   });
 });
