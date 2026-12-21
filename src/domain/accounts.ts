@@ -97,7 +97,6 @@ export interface AccessAdministration {
   ): Promise<Account>;
   setActive(actor: string, userId: string, active: boolean, deadline: Deadline): Promise<Account>;
   preparePasswordReset(actor: string, userId: string, deadline: Deadline): Promise<void>;
-  confirmPasswordReset(actor: string, userId: string, deadline: Deadline): Promise<void>;
   setAccountRoles(
     actor: string,
     userId: string,

@@ -96,10 +96,6 @@ function subject(actor: AccessContext = ADMIN) {
       ReturnType<AccessAdministration['preparePasswordReset']>,
       Parameters<AccessAdministration['preparePasswordReset']>
     >(() => Promise.resolve()),
-    confirmPasswordReset: jest.fn<
-      ReturnType<AccessAdministration['confirmPasswordReset']>,
-      Parameters<AccessAdministration['confirmPasswordReset']>
-    >(() => Promise.resolve()),
     setAccountRoles: jest.fn<
       ReturnType<AccessAdministration['setAccountRoles']>,
       Parameters<AccessAdministration['setAccountRoles']>
@@ -561,7 +557,6 @@ describe('AccountAdministration accounts', () => {
     expect(s.directory.setPassword).toHaveBeenCalledWith(TARGET, password, deadline);
     expect(s.directory.sendRecovery).toHaveBeenCalledWith('ana.souza@example.com', deadline);
     expect(s.directory.invite).not.toHaveBeenCalled();
-    expect(s.store.confirmPasswordReset).not.toHaveBeenCalled();
     expect(s.store.preparePasswordReset.mock.invocationCallOrder[0]).toBeLessThan(
       s.directory.setPassword.mock.invocationCallOrder[0] ?? 0,
     );

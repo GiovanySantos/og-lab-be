@@ -63,7 +63,6 @@ insert into write_calls values
   ('admin_record_rename', $$ select public.admin_record_rename('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'Lock Student', 'Lock') $$),
   ('admin_set_active', $$ select public.admin_set_active('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', false) $$),
   ('admin_prepare_password_reset', $$ select public.admin_prepare_password_reset('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002') $$),
-  ('admin_confirm_password_reset', $$ select public.admin_confirm_password_reset('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002') $$),
   ('admin_set_account_roles', $$ select public.admin_set_account_roles('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000001', '{}', '{00000000-0000-4000-8000-000000000001}') $$),
   ('admin_set_live_class_roles', $$ select public.admin_set_live_class_roles('a3000000-0000-4000-8000-000000000001', 'lvc_pgtap_lock', '{b3000000-0000-4000-8000-000000000001}', '{}') $$),
   ('admin_create_role', $$ select public.admin_create_role('a3000000-0000-4000-8000-000000000001', 'Trava nova') $$),

@@ -5,7 +5,9 @@ com Express e TypeScript.
 
 O og-lab-be funciona junto com o frontend,
 [og-lab-fe](https://github.com/GiovanySantos/og-lab-fe): o frontend serve as
-páginas e repassa ao backend as rotas `/session`, `/admin` e `/academy`. Os dois
+páginas e repassa ao backend as rotas da API (`/session`, `/admin`, `/academy`,
+`/access`, `/profile`, `/home`, `/diaries`, `/discussions`, `/partners` e
+`/telemetry`). Os dois
 repositórios são públicos. Para contribuir, veja o
 [CONTRIBUTING.md](CONTRIBUTING.md); para reportar uma vulnerabilidade, o
 [SECURITY.md](SECURITY.md).
@@ -21,7 +23,7 @@ sessões, a Gestão e cada variável em detalhe), está em
 | --- | --- | --- |
 | Supabase local: Postgres, Kong, GoTrue (Auth) e PostgREST | Docker | API em `http://127.0.0.1:54321`, Postgres na porta `54322` |
 | Backend (este repositório) | Node.js | `http://127.0.0.1:3000` |
-| Frontend (repositório og-lab-fe) | Vite | `http://127.0.0.1:5173`, que repassa `/session`, `/admin` e `/academy` ao backend |
+| Frontend (repositório og-lab-fe) | Vite | `http://127.0.0.1:5173`, que repassa as rotas da API ao backend |
 
 O navegador abre só o frontend. Só o backend fala com o Supabase, e nenhum
 valor do Supabase vai para o frontend.
@@ -425,7 +427,9 @@ feature/*  ──PR──▶  dev  ──job «Deploy main»──▶  main
 ## 8. Com o frontend
 
 No og-lab-fe (veja o README dele), o `npm run dev:be` sobe o app em
-`http://127.0.0.1:5173` e repassa `/session`, `/admin` e `/academy` ao backend
+`http://127.0.0.1:5173` e repassa as rotas da API (`/session`, `/admin`,
+`/academy`, `/access`, `/profile`, `/home`, `/diaries`, `/discussions`,
+`/partners` e `/telemetry`) ao backend
 em `http://127.0.0.1:3000`, com o `Origin` do navegador. Por isso o
 `APP_ORIGIN` é `http://127.0.0.1:5173`, e o app abre em `127.0.0.1`, nunca em
 `localhost`.

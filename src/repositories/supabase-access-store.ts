@@ -125,10 +125,6 @@ export class SupabaseAccessStore
     countOf(await this.admin('admin_prepare_password_reset', { p_actor: actor, p_user: userId }, deadline));
   }
 
-  public async confirmPasswordReset(actor: string, userId: string, deadline: Deadline): Promise<void> {
-    countOf(await this.admin('admin_confirm_password_reset', { p_actor: actor, p_user: userId }, deadline));
-  }
-
   public async setAccountRoles(
     actor: string,
     userId: string,
