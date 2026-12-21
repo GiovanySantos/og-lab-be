@@ -124,6 +124,11 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   readings chosen 18). Every file of `creator-rooms/v1/`, `partners/v1/` and
   `diaries/v1/` matches `2704349` byte for byte (`cmp`).
 
+- `partners/v1/README.md` again, from og-lab-fe `542475b` (branch
+  `claude/project-thread-8wwph3`, the cleanup of leftovers): a creator's
+  space has no products, so the products are only «Vitrine». Every file of
+  `partners/v1/` matches `542475b` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 
