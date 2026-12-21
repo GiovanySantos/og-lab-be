@@ -2,7 +2,8 @@
 -- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
 -- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
 -- feed changes', since 2026-12-14 Discussões' and since 2026-12-17
--- Parceiros' and since 2026-12-20 the creators' rooms'. Read with the has_*_privilege
+-- Parceiros', since 2026-12-20 the creators' rooms' and since 2026-12-21
+-- the images'. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -65,7 +66,8 @@ insert into expected_tables values
   ('public.partner_room_report_resolutions'),
   ('public.partner_room_reports'),
   ('public.member_activity_days'),
-  ('public.content_views');
+  ('public.content_views'),
+  ('public.media_images');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -325,7 +327,13 @@ insert into expected_functions values
   ('public.content_view_record(uuid,text,text,smallint)', true, 'v'),
   ('public.access_my_access_today(uuid)', true, 'v'),
   ('public.insights_activity(integer)', true, 's'),
-  ('public.insights_retention(integer)', true, 's');
+  ('public.insights_retention(integer)', true, 's'),
+  ('public.media_require_member(uuid)', false, 's'),
+  ('public.media_image_create(uuid,uuid,text,text,integer,integer,integer)', true, 'v'),
+  ('public.media_image_readable(uuid,uuid)', true, 's'),
+  ('public.media_image_discard(uuid,uuid)', true, 'v'),
+  ('public.media_images_due(integer)', true, 's'),
+  ('public.media_image_forget(uuid[])', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

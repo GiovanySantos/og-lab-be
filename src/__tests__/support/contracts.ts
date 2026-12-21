@@ -25,6 +25,16 @@ import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
 import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
 import dataClientErrorsDefault from '../../../contracts/data/v1/client-errors.default.json';
 import dataClientErrorsEmpty from '../../../contracts/data/v1/client-errors.empty.json';
+import mediaForbidden from '../../../contracts/media/v1/forbidden.json';
+import mediaImageDefault from '../../../contracts/media/v1/image.default.json';
+import mediaInvalidImage from '../../../contracts/media/v1/invalid-image.json';
+import mediaInvalidInput from '../../../contracts/media/v1/invalid-input.json';
+import mediaNotFound from '../../../contracts/media/v1/not-found.json';
+import mediaRateLimited from '../../../contracts/media/v1/rate-limited.json';
+import mediaTooLarge from '../../../contracts/media/v1/too-large.json';
+import mediaUnavailable from '../../../contracts/media/v1/unavailable.json';
+import mediaUploadAvatar from '../../../contracts/media/v1/upload.avatar.json';
+import mediaUploadDefault from '../../../contracts/media/v1/upload.default.json';
 import telemetryAccepted from '../../../contracts/telemetry/v1/accepted.json';
 import telemetryClientErrorRequest from '../../../contracts/telemetry/v1/client-error.request.json';
 import telemetryForbidden from '../../../contracts/telemetry/v1/forbidden.json';
@@ -215,6 +225,16 @@ import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
 /** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
+  mediaForbidden,
+  mediaImageDefault,
+  mediaInvalidImage,
+  mediaInvalidInput,
+  mediaNotFound,
+  mediaRateLimited,
+  mediaTooLarge,
+  mediaUnavailable,
+  mediaUploadAvatar,
+  mediaUploadDefault,
   telemetryAccepted,
   telemetryClientErrorRequest,
   telemetryForbidden,

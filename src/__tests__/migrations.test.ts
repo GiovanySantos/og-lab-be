@@ -146,6 +146,7 @@ describe('migration privileges', () => {
       '20261218140000_require_nickname_to_create_partner_space.sql',
       '20261218150000_add_partner_product_url_and_six_links.sql',
       '20261220120000_create_creator_rooms.sql',
+      '20261221120000_create_media_images.sql',
     ]);
   });
 
@@ -1598,6 +1599,54 @@ describe('the creator rooms migration (2026-12-20)', () => {
 
     expect(branch).toContain(`return public.partner_room_admin_`);
     expect(after.replace('create or replace function', 'create function').replace(branch, '')).toBe(before);
+  });
+});
+
+describe('the media images migration (2026-12-21)', () => {
+  const MEDIA = '20261221120000_create_media_images.sql';
+  const BACKEND = [
+    'media_image_create(uuid, uuid, text, text, integer, integer, integer)',
+    'media_image_readable(uuid, uuid)',
+    'media_image_discard(uuid, uuid)',
+    'media_images_due(integer)',
+    'media_image_forget(uuid[])',
+  ];
+
+  function code(): string {
+    return migration(MEDIA)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the table and every function, then grants select on the table and execute on the backend functions alone', () => {
+    expect(privilegeLines(MEDIA)).toEqual([
+      revokeTable('media_images'),
+      grantSelect('media_images'),
+      ...['media_require_member(uuid)', ...BACKEND].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(MEDIA).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('enables row level security and declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(code()).toContain('alter table public.media_images enable row level security;');
+    expect(bodies).toHaveLength(BACKEND.length + 1);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it("keeps the contract's limits in the table and lets an erased account's images fall due", () => {
+    expect(code()).toContain('check (bytes between 1 and 5242880)');
+    expect(code()).toContain('check (width between 1 and 4096)');
+    expect(code()).toContain('check (height between 1 and 4096)');
+    expect(code()).toContain('references auth.users (id) on delete set null');
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
   });
 });
 

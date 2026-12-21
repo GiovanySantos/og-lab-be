@@ -1,0 +1,10 @@
+{
+  "endpoint": "GET /media/images/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "private, max-age=86400",
+    "Content-Type": "image/jpeg",
+    "Content-Disposition": "inline",
+    "X-Content-Type-Options": "nosniff"
+  }
+}

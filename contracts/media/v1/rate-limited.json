@@ -1,0 +1,11 @@
+{
+  "endpoint": "any /media route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "600"
+  },
+  "body": {
+    "error": "Too many image requests for this account."
+  }
+}

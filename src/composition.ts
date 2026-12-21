@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import { CircuitBreaker } from './clients/circuit-breaker.js';
@@ -42,10 +42,11 @@ import {
   type CaptchaVerifier,
   type SessionLimiters,
 } from './domain/sessions.js';
+import { MediaService, sweepImages } from './domain/media.js';
 import { ProfileService } from './domain/profiles.js';
 import type { PasswordBlocklist } from './domain/passwords.js';
 import type { AuthenticationDependencies } from './domain/students.js';
-import type { Clock } from './domain/time.js';
+import { startDeadline, type Clock } from './domain/time.js';
 import type { AttemptLimiter } from './domain/limits.js';
 import {
   FilePasswordBlocklist,
@@ -62,6 +63,9 @@ import { SupabaseCreatorRoomStore } from './repositories/supabase-creator-room-s
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
 import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
+import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
+import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
+import { SupabaseImageRecords } from './repositories/supabase-image-records.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseContentViews } from './repositories/supabase-content-views.js';
@@ -90,6 +94,7 @@ import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
+import { createMediaRouter, type MediaRouteDependencies } from './routes/media-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -136,6 +141,14 @@ export type Infrastructure = {
   readonly cloudflareApiUrl?: string;
   /** The floor of a failed sign-in's answer time; `FAILED_SIGN_IN_FLOOR_MS` when absent (L-4). */
   readonly failedSignInFloorMs?: number;
+  /**
+   * Each environment's image bucket (media v1): the Worker's R2 binding.
+   * Absent, or `null` for an environment, its `/media` routes answer 503
+   * (Node has no bucket yet).
+   */
+  readonly imageBuckets?: (environment: string) => ObjectBucket | null;
+  /** An image's id; `crypto.randomUUID` when absent. */
+  readonly newImageId?: () => string;
 };
 
 /** Node keeps running a detached promise after the answer; the work handles its own failures. */
@@ -788,6 +801,79 @@ export function composeCreatorRoomServices(
   };
 }
 
+/**
+ * The images (media v1) need what the session BFF needs and the
+ * environment's bucket; without either they answer 503. 300 reads per
+ * minute and 30 images per hour per account.
+ */
+export function composeMediaServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): MediaRouteDependencies['service'] {
+  const bucket: ObjectBucket | null = infrastructure.imageBuckets?.(scope.id) ?? null;
+
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null || bucket === null) {
+    return null;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    media: new MediaService({
+      authentication: shared.authentication,
+      records: new SupabaseImageRecords(shared.postgrest),
+      store: new R2ImageStore(bucket),
+      sanitizer: new StrippingImageSanitizer(),
+      limiters: { reads: limiter('mediaReads', 300, MINUTE), uploads: limiter('mediaUploads', 30, 60 * MINUTE) },
+      newId: infrastructure.newImageId ?? randomUUID,
+    }),
+  };
+}
+
+/** How long one environment's hourly removal of image files may run. */
+export const IMAGE_SWEEP_DEADLINE_MS = 20_000;
+
+/**
+ * The hourly removal of image files that fell due (media v1, readings
+ * chosen 3), one run per environment with a Supabase project and a bucket.
+ * A failed run is logged by its class name alone and tried again next hour.
+ */
+export async function sweepEnvironmentImages(
+  environment: NodeJS.ProcessEnv,
+  infrastructure: Infrastructure,
+): Promise<void> {
+  const configuration: ApplicationConfiguration = readApplicationConfiguration(environment);
+
+  await Promise.all(
+    configuration.environments.map(async (entry): Promise<void> => {
+      const bucket: ObjectBucket | null = infrastructure.imageBuckets?.(entry.id) ?? null;
+
+      if (entry.live.supabase === null || bucket === null) {
+        return;
+      }
+
+      const deadline = startDeadline(infrastructure.clock, IMAGE_SWEEP_DEADLINE_MS);
+
+      try {
+        const removed: number = await sweepImages(
+          { records: new SupabaseImageRecords(composeSupabase(entry.live.supabase, infrastructure).postgrest), store: new R2ImageStore(bucket) },
+          deadline,
+        );
+
+        console.info(`[${entry.id}] [media] removed ${String(removed)} image files`);
+      } catch (error) {
+        console.error(`[${entry.id}] [media] the removal failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`);
+      } finally {
+        deadline.stop();
+      }
+    }),
+  );
+}
+
 /** One environment's routers, built from its own configuration and Supabase project. */
 export function composeEnvironment(
   configuration: EnvironmentConfiguration,
@@ -850,6 +936,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeProfileServices(session, infrastructure, shared, scope),
+    }),
+    createMediaRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeMediaServices(session, infrastructure, shared, scope),
     }),
     createHomeRouter({
       clock: infrastructure.clock,

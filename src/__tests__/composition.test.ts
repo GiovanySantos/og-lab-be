@@ -3,7 +3,7 @@ import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject } from '../clients/json.js';
-import { composeApplication, composeLiveClassServices, detached, logClientError } from '../composition.js';
+import { composeApplication, composeLiveClassServices, detached, logClientError, sweepEnvironmentImages } from '../composition.js';
 import { readLiveConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
@@ -1293,5 +1293,103 @@ describe('composeLiveClassServices', () => {
     expect(calls).toHaveLength(7);
     await clock.advance(15_000);
     await outcome;
+  });
+});
+
+describe('the images (media v1)', () => {
+  const IMAGE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    APP_ORIGIN_PROD: 'https://oglab.example.com',
+    TRUST_PROXY: '1',
+  };
+
+  function bucket() {
+    return {
+      put: jest.fn(() => Promise.resolve({})),
+      get: jest.fn(() => Promise.resolve(null)),
+      delete: jest.fn<Promise<void>, [string[]]>(() => Promise.resolve()),
+    };
+  }
+
+  /** PostgREST answering the two sweep functions; every call recorded by its function name. */
+  function postgrest(due: JsonObject | JsonObject[] | string[] | number, status = 200) {
+    const calls: string[] = [];
+    const fetchDouble: HttpFetch = (url) => {
+      const name: string = url.replace(/^.*\/rpc\//, '');
+
+      calls.push(name);
+
+      return Promise.resolve(name === 'media_images_due' ? fakeResponse(status, due) : fakeResponse(200, 1));
+    };
+
+    return { calls, fetch: fetchDouble };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('serves /media with the bucket, and answers 503 without one', async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const environment = {
+      NODE_ENV: 'development',
+      SUPABASE_URL: 'https://local.supabase.example.com',
+      SUPABASE_SERVICE_ROLE_KEY: SECRETS.SUPABASE_SERVICE_ROLE_KEY,
+      APP_ORIGIN: 'http://127.0.0.1:5173',
+    };
+    const withBucket = composeApplication(environment, {
+      fetch,
+      clock: new ManualClock(NOW),
+      imageBuckets: () => bucket(),
+      newImageId: () => IMAGE_ID,
+    });
+    const withDefaultId = composeApplication(environment, { fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+    const withoutBucket = composeApplication(environment, { fetch, clock: new ManualClock(NOW) });
+
+    expectErrorFixture(await request(withBucket).get(`/media/images/${IMAGE_ID}`), fixtures.unauthorized);
+    expectErrorFixture(await request(withDefaultId).get(`/media/images/${IMAGE_ID}`), fixtures.unauthorized);
+    expectErrorFixture(await request(withoutBucket).get(`/media/images/${IMAGE_ID}`), fixtures.mediaUnavailable);
+  });
+
+  it('removes the due files, then their rows, in each environment with a project and a bucket', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const prod = bucket();
+    const { calls, fetch: fetchDouble } = postgrest([IMAGE_ID]);
+
+    await sweepEnvironmentImages(
+      { ...PRODUCTION, SUPABASE_URL_BETA: 'https://beta.supabase.example.com', SUPABASE_SERVICE_ROLE_KEY_BETA: 'sb_secret_beta-key-0001' },
+      { fetch: fetchDouble, clock: new ManualClock(NOW), imageBuckets: (id) => (id === 'prod' ? prod : null) },
+    );
+
+    expect(prod.delete).toHaveBeenCalledWith([`img/${IMAGE_ID}`]);
+    expect(calls).toEqual(['media_images_due', 'media_image_forget']);
+    expect(info.mock.calls).toEqual([['[prod] [media] removed 1 image files']]);
+  });
+
+  it('does nothing without buckets or a project', async () => {
+    const { calls, fetch: fetchDouble } = postgrest([IMAGE_ID]);
+
+    await sweepEnvironmentImages(PRODUCTION, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+    await sweepEnvironmentImages({}, { fetch: fetchDouble, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+    expect(calls).toEqual([]);
+  });
+
+  it('logs a failed run by its class name alone, and keeps the rows', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failing = postgrest({ message: 'down' }, 500);
+
+    await sweepEnvironmentImages(PRODUCTION, { fetch: failing.fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+    expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[prod\] \[media\] the removal failed: Supabase\w*Error$/)]]);
+
+    const odd = postgrest([IMAGE_ID]);
+    const refusing = bucket();
+
+    refusing.delete.mockRejectedValue({ reason: 'down' });
+    await sweepEnvironmentImages(PRODUCTION, { fetch: odd.fetch, clock: new ManualClock(NOW), imageBuckets: () => refusing });
+    expect(error.mock.calls.at(-1)).toEqual(['[prod] [media] the removal failed: NonError']);
+    expect(odd.calls).toEqual(['media_images_due']);
   });
 });

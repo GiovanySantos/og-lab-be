@@ -515,6 +515,36 @@ guard and the member gate apply, then 20 reports per minute per account; it
 answers 204 and the Worker writes the report to the Analytics Engine dataset
 `oglab_client_errors` (`CLIENT_ERRORS` binding; Node logs one line).
 
+### Images (media v1)
+
+`POST /media/images?use=avatar|message` and `GET /media/images/{id}`
+(`contracts/media/v1/`, 2026-12-21, `src/routes/media-routes.ts`) store and
+serve the photos members send, in the environment's private R2 bucket
+(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` answers 503).
+
+- The upload's body is the image itself, `image/jpeg`, `image/png` or
+  `image/webp`, with `Content-Length`: at most 1 MB for `avatar` and 5 MB for
+  `message`, 4096 pixels a side, not animated. The write guard checks the
+  exact `Origin`, `Sec-Fetch-Site` and an `image/…` type; then the member
+  gate, 30 uploads per hour per account, the query and the declared size,
+  and only then the body is read. It answers 201 with the image's `id`,
+  `use`, type, size, sides and `expiresAt`.
+- **No metadata is ever stored.** The backend rebuilds the file from the
+  parts that draw it and drops EXIF (GPS included), XMP, IPTC, comments, ICC
+  profiles, thumbnails and anything after the image's end, before the bytes
+  reach R2 (`src/repositories/stripping-image-sanitizer.ts`). A file that is
+  not what it declares answers 422 `invalid-image.json`.
+- A sent image is pending: its sender alone reads it, for 24 hours, until an
+  area (the profile photo, a message) attaches it. Any member reads an
+  attached profile photo. Anything else answers 404 `not-found.json`, an
+  unknown id included. Reads are 300 per minute per account; an image's 200
+  carries `Cache-Control: private, max-age=86400`.
+- The table is `media_images` (`20261221120000`), with row level security on
+  and no grant beyond the service role's `select`; its `media_*` functions
+  decide every read. Erasing an account sets its images' `user_id` to null:
+  they become unreadable at once, and the hourly Cron Trigger removes their
+  files, then their rows, with the deleted and expired ones.
+
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
