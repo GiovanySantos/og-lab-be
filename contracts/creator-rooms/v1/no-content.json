@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /partners/{id}/messages/{messageId}, POST /partners/{id}/messages/{messageId}/reports",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

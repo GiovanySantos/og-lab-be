@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /partners/{id}/messages route",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Room or message not found."
+  }
+}

@@ -1,6 +1,6 @@
 /**
  * The fixed error bodies of the contracts in `contracts/` (og-lab-fe 895efa5,
- * 3811a9c, for profile v1 and home v1, 8416fc1, for diaries v1, fa3765d, and, for partners v1, 30a94d1 and 6577e57). The route tests compare each one with its fixture. They are
+ * 3811a9c, for profile v1 and home v1, 8416fc1, for diaries v1, fa3765d, and, for partners v1, 30a94d1 and 6577e57, and 2704349 for creator rooms v1). The route tests compare each one with its fixture. They are
  * never shown to the person and never name a cause.
  */
 export type ErrorBody = { readonly error: string };
@@ -285,4 +285,22 @@ export const PARTNER_BODIES: Readonly<Record<PartnerBodyName, ErrorBody>> = {
   stale: { error: 'The partner space changed since it was read.' },
   /** unavailable.json */
   unavailable: { error: 'Partners are temporarily unavailable.' },
+};
+
+export type RoomBodyName = 'forbidden' | 'invalidInput' | 'nicknameRequired' | 'notFound' | 'rateLimited' | 'unavailable';
+
+/** The fixed error bodies of contracts/creator-rooms/v1 (og-lab-fe 2704349). */
+export const ROOM_BODIES: Readonly<Record<RoomBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This account cannot do that in this room.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'The request is invalid.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'This account needs a nickname first.' },
+  /** not-found.json */
+  notFound: { error: 'Room or message not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many room requests for this account.' },
+  /** unavailable.json */
+  unavailable: { error: 'The rooms are unavailable right now.' },
 };

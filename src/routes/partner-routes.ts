@@ -6,6 +6,7 @@ import {
   decodeCouponCursor,
   decodeNameCursor,
   decodeReviewCursor,
+  fitsSection,
   isPartnerId,
   isPercent,
   isWholeContent,
@@ -260,7 +261,7 @@ export function createPartnerRouter(dependencies: PartnerRouteDependencies): Rou
       const section: SectionId | null = rawSection === null ? null : parseSection(rawSection);
       const content: ContentInput | null = contentOf(body?.['content']);
 
-      if (section === null || content === null) {
+      if (section === null || content === null || !fitsSection(section, content)) {
         return null;
       }
 
@@ -675,6 +676,10 @@ function summaryBody(summary: PartnerSummary): object {
     headline: summary.headline,
     imageUrl: null,
     bestCoupon: summary.bestCoupon === null ? null : { percent: summary.bestCoupon.percent, code: summary.bestCoupon.code },
+    lastMessage:
+      summary.lastMessage === null
+        ? null
+        : { text: summary.lastMessage.text, createdAt: instant(summary.lastMessage.createdAt) },
   };
 }
 

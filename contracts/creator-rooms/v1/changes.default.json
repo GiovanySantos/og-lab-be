@@ -1,0 +1,42 @@
+{
+  "endpoint": "GET /partners/{id}/messages/changes",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "feedVersion": "57",
+    "reset": false,
+    "messages": [
+      {
+        "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b03",
+        "author": {
+          "nickname": "cobalo"
+        },
+        "isCreator": false,
+        "text": "Qual a proporção de composto por litro de água sem cloro?",
+        "createdAt": "2026-12-15T19:41:00.000Z",
+        "editedAt": "2026-12-15T19:43:00.000Z",
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true
+      },
+      {
+        "id": "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b05",
+        "author": {
+          "nickname": "zion"
+        },
+        "isCreator": false,
+        "text": "Aqui uso melaço junto e dá muita espuma, normal?",
+        "createdAt": "2026-12-15T20:05:00.000Z",
+        "editedAt": null,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true
+      }
+    ],
+    "deletedIds": [
+      "c1a2b3c4-d5e6-4f7a-8b9c-0d1e2f3a4b02"
+    ]
+  }
+}

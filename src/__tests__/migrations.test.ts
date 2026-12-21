@@ -145,6 +145,7 @@ describe('migration privileges', () => {
       '20261218130000_add_partner_reports_to_report_queue.sql',
       '20261218140000_require_nickname_to_create_partner_space.sql',
       '20261218150000_add_partner_product_url_and_six_links.sql',
+      '20261220120000_create_creator_rooms.sql',
     ]);
   });
 
@@ -1429,6 +1430,174 @@ describe('the partner reports migration (2026-12-18)', () => {
     expect(body).toContain('if not v_was_paused then');
     expect(body).toContain("'partner_paused',");
     expect(body).toContain("'space-paused',");
+  });
+});
+
+describe('the creator rooms migration (2026-12-20)', () => {
+  const ROOMS = '20261220120000_create_creator_rooms.sql';
+  const TABLES = [
+    'partner_room_messages',
+    'partner_room_feed_heads',
+    'partner_room_feed_deletions',
+    'partner_room_report_resolutions',
+    'partner_room_reports',
+  ];
+  const HELPERS = [
+    'partner_refuse_creator_items()',
+    'partner_room_feed_next(uuid)',
+    'partner_room_feed_stamp()',
+    'partner_room_feed_forget()',
+    'partner_room_find(uuid, uuid)',
+    'partner_room_find_message(uuid, uuid)',
+    'partner_room_message_json(public.partner_room_messages, uuid, uuid)',
+    'partner_room_feed_state(uuid)',
+    'partner_room_feed_overflows(uuid, bigint, integer)',
+    'partner_room_lock_open_reports(uuid)',
+    'partner_room_resolve_reports(uuid, uuid, text, jsonb)',
+  ];
+  const MEMBER = [
+    'partner_room_messages_page(uuid, uuid, timestamptz, uuid, integer)',
+    'partner_room_changes(uuid, uuid, bigint, integer)',
+    'partner_room_post(uuid, uuid, text)',
+    'partner_room_edit(uuid, uuid, uuid, text)',
+    'partner_room_delete(uuid, uuid, uuid)',
+    'partner_room_report(uuid, uuid, uuid)',
+  ];
+  const ADMIN_HELPERS = [
+    'partner_room_admin_ignore(uuid, uuid)',
+    'partner_room_admin_delete_message(uuid, uuid)',
+    'partner_room_admin_suspend(uuid, uuid, text, text, boolean)',
+    'partner_summary_json(public.partner_spaces)',
+  ];
+  const REPLACED = [
+    'report_admin_ignore(uuid, uuid)',
+    'report_admin_delete_message(uuid, uuid)',
+    'report_admin_suspend(uuid, uuid, text, text, boolean)',
+  ];
+  const BACKEND = [...MEMBER, 'report_admin_entries(uuid)', ...REPLACED];
+
+  /** A migration without its comments. */
+  function code(name: string = ROOMS): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  /** The body of one function, from its `create` up to its closing `$$;`. */
+  function functionBody(sql: string, header: string): string {
+    const body: string = sql.slice(sql.indexOf(header));
+
+    return body.slice(0, body.indexOf('$$;'));
+  }
+
+  function nameOf(signature: string): string {
+    return signature.slice(0, signature.indexOf('('));
+  }
+
+  it('revokes every table and function, then grants select on the tables and execute on the backend functions alone', () => {
+    expect(privilegeLines(ROOMS)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[
+        ...HELPERS,
+        ...MEMBER,
+        'report_admin_entries(uuid)',
+        ...ADMIN_HELPERS,
+        ...REPLACED,
+      ].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(ROOMS).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('enables row level security on every new table', () => {
+    for (const table of TABLES) {
+      expect(code()).toContain(`alter table public.${table} enable row level security;`);
+    }
+  });
+
+  it('declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(HELPERS.length + MEMBER.length + 1 + ADMIN_HELPERS.length + REPLACED.length);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log\n  add constraint'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(code()))).toEqual([
+      ...actions(audit(code('20261218130000_add_partner_reports_to_report_queue.sql'))),
+      'room_report_ignored',
+      'room_report_message_deleted',
+      'room_report_author_suspended',
+    ]);
+  });
+
+  it('is additive: no table, column or function dropped, and only four functions replaced with their signatures', () => {
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column/i);
+    expect(code().match(/create or replace function public\.[a-z_]+/g)).toEqual([
+      'create or replace function public.partner_summary_json',
+      'create or replace function public.report_admin_ignore',
+      'create or replace function public.report_admin_delete_message',
+      'create or replace function public.report_admin_suspend',
+    ]);
+    expect(code()).not.toMatch(/function public\.report_admin_list\(/);
+  });
+
+  it('empties the creators\' coupons and products and refuses new ones', () => {
+    expect(code()).toContain("delete from public.partner_coupons\nwhere space_id in (select id from public.partner_spaces where section_id = 'criadores');");
+    expect(code()).toContain("delete from public.partner_products\nwhere space_id in (select id from public.partner_spaces where section_id = 'criadores');");
+    expect(functionBody(code(), 'create function public.partner_refuse_creator_items(')).toContain("using errcode = 'OGA06'");
+    expect(code()).toContain('before insert on public.partner_coupons');
+    expect(code()).toContain('before insert on public.partner_products');
+  });
+
+  it("keeps a message's limit in the table, as the backend checks it", () => {
+    expect(code()).toContain('check (char_length(body) between 1 and 4000)');
+  });
+
+  it('decides the room again in every member function', () => {
+    for (const signature of MEMBER) {
+      expect(functionBody(code(), `create function public.${nameOf(signature)}(`)).toContain(
+        'public.partner_room_find(p_user, p_space)',
+      );
+    }
+    expect(functionBody(code(), 'create function public.partner_room_find(')).toContain(
+      'public.partner_find_listed(p_user, p_space)',
+    );
+  });
+
+  it('re-checks the admin role in every admin function', () => {
+    for (const signature of ['report_admin_entries(uuid)', ...ADMIN_HELPERS.slice(0, 3), ...REPLACED]) {
+      const body: string = functionBody(code(), `function public.${nameOf(signature)}(`);
+
+      expect(body.includes('perform public.access_require_admin(p_actor);') || body.includes('return public.partner_room_admin_')).toBe(true);
+    }
+    for (const signature of ['report_admin_entries(uuid)', ...ADMIN_HELPERS.slice(0, 3)]) {
+      expect(functionBody(code(), `function public.${nameOf(signature)}(`)).toContain('perform public.access_require_admin(p_actor);');
+    }
+  });
+
+  it.each([
+    ['report_admin_ignore', '20261218130000_add_partner_reports_to_report_queue.sql', 'create or replace function public.report_admin_ignore('],
+    ['report_admin_delete_message', '20261214130000_create_report_queue.sql', 'create function public.report_admin_delete_message('],
+    ['report_admin_suspend', '20261214130000_create_report_queue.sql', 'create function public.report_admin_suspend('],
+  ])('keeps %s as it was, but for the room branch first', (name, earlier, header) => {
+    const before: string = functionBody(code(earlier), header).replace('create or replace function', 'create function');
+    const after: string = functionBody(code(), `create or replace function public.${name}(`);
+    const start: number = after.indexOf('  if exists (select 1 from public.partner_room_messages where id = p_message) then');
+    const branch: string = after.slice(start, after.indexOf('  end if;\n\n', start) + '  end if;\n\n'.length);
+
+    expect(branch).toContain(`return public.partner_room_admin_`);
+    expect(after.replace('create or replace function', 'create function').replace(branch, '')).toBe(before);
   });
 });
 
