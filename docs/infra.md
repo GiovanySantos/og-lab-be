@@ -168,6 +168,11 @@ from the Worker.
 - The first «Deploy main» applies every migration to both projects and creates
   the Worker with its Durable Objects; nothing reaches it until the frontend
   Workers bind it.
+- Each project runs the extension `pg_cron`, created by the migration
+  `20261221130000`, with one job, `privacy-purge`, that erases every day at
+  06:17 UTC the data past its retention period (LGPD; see
+  [decisions.md](decisions.md), 2026-12-21). Its runs are in
+  `cron.job_run_details`; nothing outside the database takes part.
 - The first admin of each project is granted with
   `supabase/scripts/grant-first-admin.sql` (its header shows how), after the
   migrations. Never run `supabase/seed.sql` against a hosted project: it plants

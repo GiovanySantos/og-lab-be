@@ -147,6 +147,7 @@ describe('migration privileges', () => {
       '20261218150000_add_partner_product_url_and_six_links.sql',
       '20261220120000_create_creator_rooms.sql',
       '20261221120000_hide_public_content_and_gate_edits.sql',
+      '20261221130000_create_privacy_purge.sql',
     ]);
   });
 

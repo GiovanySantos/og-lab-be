@@ -3,7 +3,7 @@
 -- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
 -- feed changes', since 2026-12-14 Discussões' and since 2026-12-17
 -- Parceiros', since 2026-12-20 the creators' rooms' and since 2026-12-21 the
--- public-author check. Read with the has_*_privilege
+-- public-author check and the retention purge. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -174,6 +174,7 @@ insert into expected_functions values
   ('public.diary_resolve_reports(uuid,uuid,text,jsonb)', false, 'v'),
   ('public.diary_public_find(uuid)', false, 's'),
   ('public.diary_public_author(uuid)', false, 's'),
+  ('public.privacy_purge()', false, 'v'),
   ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_get(uuid,uuid)', true, 's'),
   ('public.diary_create(uuid,text,text[],text,text)', true, 'v'),

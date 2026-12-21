@@ -503,7 +503,10 @@ steps. They need no Cloudflare setting. Active members and retention read
 `member_activity_days`, one row per account per day it opened the app (the
 date alone, written by `GET /access/me`); the views of content read
 `content_views`, one row per account, item and day, written when a diary is
-marked read and when an account joins a live class.
+marked read and when an account joins a live class. Both keep 120 days: the daily
+purge (`privacy_purge`, pg_cron, `20261221130000`) erases older rows, and
+the sessions, resolved reports and audit rows past their own periods
+(see [decisions.md](decisions.md), 2026-12-21).
 
 ### Browser errors (telemetry v1)
 
