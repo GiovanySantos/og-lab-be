@@ -769,3 +769,12 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 - **Two more routes.** `GET /admin/data/insights/activity` (active today, in 7 and 30 days, each day of the period, members at risk, views by kind) and `/retention` (each week of entry's share active in its weeks 0 to 8). The journey ends with «came back in the second week» (`returned-week-two`) and the academy adds `joinTiming`, when accounts first came into each class against its start. Groups of fewer than five accounts read `null` as before.
 - **The numbers start now.** Neither table is backfilled: active days, retention and members at risk count from the deploy on, and the second-week step reads 0 for accounts whose second week came before it.
 
+
+
+## 2026-12-21: Public diaries show only listed accounts, and edits need the right to write
+
+Decided by: owner (asked to carry out the security audit of 2026-12-11 and the LGPD plan, 2026-12-21), Tech Lead (how). Recorded in the migration `20261221120000_hide_public_content_and_gate_edits.sql` and its pgTAP tests.
+
+- **Public reads hide unlisted accounts (audit M5).** `diary_public_list`, `diary_public_get`, `diary_public_messages` and `diary_public_feed_changes` show a diary only while its owner is active and in standing `ok` (an expired suspension counts as `ok`), and a message only while its author is. Anything else reads as a diary that never existed (`OGA02`, the same 404) or as a message that is not there. Members' routes are unchanged: moderation still sees everything. The check is `diary_public_author(uuid)`, executable by no API role.
+- **Editing needs the right to write (audit B2).** `diary_edit_message` now needs `participate` on `diarios`, and `discussion_edit_message` `participate` or `moderate` on the forum, as writing does. Without it the edit answers `forbidden`, as a post would. Creators' rooms already check the same gate for both.
+- **No contract change.** The public bodies keep their shape; only which rows appear changes.
