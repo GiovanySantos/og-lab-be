@@ -1032,21 +1032,6 @@ export class FakeSupabase {
 
         return { status: 200, body: 1 };
       }
-      case 'admin_confirm_password_reset': {
-        const status: FakeStatus | undefined = this.status.get(user);
-
-        if (user !== actor && this.holdsAdmin(user)) {
-          return refusal('OGA10');
-        }
-
-        if (status?.mustChange !== true) {
-          return { status: 400, body: { code: 'P0001' } };
-        }
-
-        status.expiresAt = this.clock.now() + SEVEN_DAYS;
-
-        return { status: 200, body: 1 };
-      }
       case 'admin_set_account_roles': {
         const ids: string[] | null = roleIds('p_role_ids');
         const expected: string[] = roleIds('p_expected_role_ids') ?? [];

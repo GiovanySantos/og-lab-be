@@ -146,7 +146,8 @@ describe('migration privileges', () => {
       '20261218140000_require_nickname_to_create_partner_space.sql',
       '20261218150000_add_partner_product_url_and_six_links.sql',
       '20261220120000_create_creator_rooms.sql',
-      '20261221120000_create_media_images.sql',
+      '20261221120000_contract_superseded_admin_functions.sql',
+      '20261221130000_create_media_images.sql',
     ]);
   });
 
@@ -1602,8 +1603,67 @@ describe('the creator rooms migration (2026-12-20)', () => {
   });
 });
 
+describe('the contract of superseded admin functions (2026-12-21)', () => {
+  const CONTRACT = '20261221120000_contract_superseded_admin_functions.sql';
+
+  /** The migration's statements, without its comments. */
+  function statements(): string[] {
+    return migration(CONTRACT)
+      .split('\n')
+      .filter((line) => line.trim() !== '' && !line.startsWith('--'));
+  }
+
+  it('drops the two functions no Worker calls and takes EXECUTE from the service role on five helpers', () => {
+    expect(statements()).toEqual([
+      'drop function public.admin_confirm_password_reset(uuid, uuid);',
+      'drop function public.diary_admin_reports(uuid);',
+      'revoke all on function public.diary_admin_ignore(uuid, uuid) from service_role;',
+      'revoke all on function public.diary_admin_delete_message(uuid, uuid) from service_role;',
+      'revoke all on function public.diary_admin_suspend(uuid, uuid, text, text, boolean) from service_role;',
+      'revoke all on function public.report_admin_queue(uuid) from service_role;',
+      'revoke all on function public.report_admin_list(uuid) from service_role;',
+      'revoke all on function public.access_my_access(uuid) from service_role;',
+      'revoke all on function public.access_decide(uuid, text, text) from service_role;',
+      "notify pgrst, 'reload schema';",
+    ]);
+  });
+
+  it('touches no function the backend calls', () => {
+    const backend: string = readdirSync(join(ROOT, 'src', 'repositories'))
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => readFileSync(join(ROOT, 'src', 'repositories', name), 'utf8'))
+      .join('\n');
+
+    for (const name of [
+      'admin_confirm_password_reset',
+      'diary_admin_reports',
+      'diary_admin_ignore',
+      'diary_admin_delete_message',
+      'diary_admin_suspend',
+      'report_admin_queue',
+      'report_admin_list',
+      'access_decide',
+    ]) {
+      expect(backend).not.toContain(`'${name}'`);
+    }
+
+    expect(backend).not.toMatch(/'access_my_access'/);
+  });
+});
+
+describe('grant-first-admin.sql', () => {
+  it('runs one statement, the operator grant, with the e-mail variable', () => {
+    const script = readFileSync(join(ROOT, 'supabase', 'scripts', 'grant-first-admin.sql'), 'utf8');
+    const statements = script
+      .split('\n')
+      .filter((line) => !line.startsWith('--') && line.trim() !== '');
+
+    expect(statements).toEqual(["select public.operator_grant_admin(:'email');"]);
+  });
+});
+
 describe('the media images migration (2026-12-21)', () => {
-  const MEDIA = '20261221120000_create_media_images.sql';
+  const MEDIA = '20261221130000_create_media_images.sql';
   const BACKEND = [
     'media_image_create(uuid, uuid, text, text, integer, integer, integer)',
     'media_image_readable(uuid, uuid)',
@@ -1647,16 +1707,5 @@ describe('the media images migration (2026-12-21)', () => {
     expect(code()).toContain('check (height between 1 and 4096)');
     expect(code()).toContain('references auth.users (id) on delete set null');
     expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
-  });
-});
-
-describe('grant-first-admin.sql', () => {
-  it('runs one statement, the operator grant, with the e-mail variable', () => {
-    const script = readFileSync(join(ROOT, 'supabase', 'scripts', 'grant-first-admin.sql'), 'utf8');
-    const statements = script
-      .split('\n')
-      .filter((line) => !line.startsWith('--') && line.trim() !== '');
-
-    expect(statements).toEqual(["select public.operator_grant_admin(:'email');"]);
   });
 });

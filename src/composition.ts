@@ -223,9 +223,10 @@ export function composeSupabase(
 }
 
 /**
- * The composition root: builds every adapter once per process and wires the
- * use cases. The list needs only Supabase; the join needs Supabase and Zoom.
- * The limiter, the queue and the breaker live here, one per process.
+ * Builds the live class's adapters and wires its use cases. The list needs
+ * only Supabase; the join needs Supabase and Zoom. The join limiter comes
+ * from the environment's scope (a Durable Object on Workers); the queue and
+ * the breaker live here.
  */
 export function composeLiveClassServices(
   configuration: LiveConfiguration,

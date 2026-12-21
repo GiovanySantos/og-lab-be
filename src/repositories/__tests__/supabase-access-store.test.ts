@@ -327,14 +327,6 @@ describe('SupabaseAccessStore as the staff panel\'s functions', () => {
       result: null,
     },
     {
-      label: 'confirmPasswordReset',
-      answer: 1,
-      call: (store, deadline) => store.confirmPasswordReset(ACTOR, USER, deadline).then(() => null),
-      fn: 'admin_confirm_password_reset',
-      args: { p_actor: ACTOR, p_user: USER },
-      result: null,
-    },
-    {
       label: 'setAccountRoles',
       answer: ACCOUNT_JSON,
       call: (store, deadline) => store.setAccountRoles(ACTOR, USER, [COHORT], [], deadline),

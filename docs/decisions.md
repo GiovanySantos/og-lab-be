@@ -17,7 +17,7 @@ per hour per account and one image per message; the roadmap's rule that the
 backend removes every metadata before a photo is stored), recorded in
 og-lab-fe's `contracts/media/v1/` and `docs/specs/media.md`, copied here byte
 for byte from og-lab-fe `830ad32`. The readings marked technical are the
-implementer's. Migration `20261221120000`.
+implementer's. Migration `20261221130000`.
 
 - **Buckets.** `oglab-media-prod` and `oglab-media-beta`, bound to
   `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`, with no public URL, no
@@ -63,6 +63,14 @@ implementer's. Migration `20261221120000`.
 - **Not served yet.** `GET /admin/data/health/storage` (the «Saúde» tile
   «Imagens», data v1) comes in its own change, and the tile's screen waits
   for a prototype the owner approves.
+
+## 2026-12-21: Contract step for the superseded admin functions
+
+Decided by: Tech Lead (the cleanup the owner asked for on 2026-12-21: remove what old implementations left behind). Recorded in the migration `20261221120000_contract_superseded_admin_functions.sql`.
+
+- **Dropped.** `admin_confirm_password_reset`, whose last caller left in #25 when the admin's reset became a random password nobody sees plus a recovery e-mail, and `diary_admin_reports`, which nothing has read since #45 moved Diários and Discussões to one report queue. The backend's `confirmPasswordReset` port and adapter go with it.
+- **Helpers only.** `diary_admin_ignore`, `diary_admin_delete_message`, `diary_admin_suspend`, `report_admin_queue`, `report_admin_list`, `access_my_access` and `access_decide` stay, because newer security definer functions call them, but the service role no longer executes them. They were kept callable only for Worker versions before #53 (the expand steps of 20261214130000, 20261218130000, 20261220120000 and the 2026-12-12 «Dados» phase 4 entry), and none is deployed.
+- **The cost.** A rollback of the Worker to before #53 would lose `GET /admin/reports`, and to before #25 the admin's reset; every deploy moves all traffic to the new version, so no such Worker serves requests.
 
 ## 2026-12-20: Parceiros, round 5: the creators' rooms
 

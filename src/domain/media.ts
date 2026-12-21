@@ -56,7 +56,7 @@ export interface ImageStore {
   remove(ids: readonly string[], deadline: Deadline): Promise<void>;
 }
 
-/** The media functions of `20261221120000`, under the service role. */
+/** The media functions of `20261221130000`, under the service role. */
 export interface ImageRecords {
   create(userId: string, id: string, use: ImageUse, image: CleanImage, deadline: Deadline): Promise<StoredImage>;
   /** The image's type when the account may read it now, else `null`. */

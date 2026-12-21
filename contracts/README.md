@@ -63,8 +63,8 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   and page `diarios` list `view`, `participate`, `create-space` and
   `moderate`, and the default rules open `view`, `participate` and
   `create-space` to `novato` on `basic`, with no `moderate` rule. The folder
-  was not here before, so every file is new. No `/access` or
-  `/admin/access` route serves it yet; until one does,
+  was not here before, so every file is new. `GET /access/me` is served
+  since og-lab-be #32; no `/admin/access` route serves the rest yet, so
   `src/__tests__/access-contract.test.ts` replays the migrations' seeds and
   checks the catalogue and the seeded rules against these fixtures. Every
   file of `access/v1/` matches `2f8591a` byte for byte (`cmp`).
@@ -123,6 +123,11 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   admins' queue gains the room message entry (`source: "room"`, diaries v1,
   readings chosen 18). Every file of `creator-rooms/v1/`, `partners/v1/` and
   `diaries/v1/` matches `2704349` byte for byte (`cmp`).
+
+- `partners/v1/README.md` again, from og-lab-fe `542475b` (branch
+  `claude/project-thread-8wwph3`, the cleanup of leftovers): a creator's
+  space has no products, so the products are only «Vitrine». Every file of
+  `partners/v1/` matches `542475b` byte for byte (`cmp`).
 
 - `media/v1/`: the whole folder, its `README.md` included, for the `/media`
   routes, and `data/v1/README.md` again with the new

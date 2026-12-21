@@ -1,4 +1,4 @@
--- Images (20261221120000): who reads an image and when, the hourly removal's
+-- Images (20261221130000): who reads an image and when, the hourly removal's
 -- list, the erased account's images falling due, and the privileges.
 -- Everything rolls back. Runs with `supabase test db`.
 

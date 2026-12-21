@@ -26,7 +26,9 @@ operational settings stay outside the repository.
 ```
 browser ──https──▶ oglab.app.br       (Worker oglab-app-prod) ─┐
 browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ service binding
-                                                               │ /session, /admin, /academy
+                                                               │ /session /admin /academy /access
+                                                               │ /profile /home /diaries /discussions
+                                                               │ /partners /telemetry
                                                                │ x-env-id: prod | beta
                                                                │ X-Forwarded-For: <CF-Connecting-IP>
                                                                ▼
@@ -50,7 +52,10 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
 ```
 
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
-  `/session`, `/admin` and `/academy` to `oglab-api` through its service
+  the API paths (`/session`, `/admin`, `/academy`, `/access`, `/profile`,
+  `/home`, `/diaries`, `/discussions`, `/partners` and `/telemetry`; `/media`
+  joins them with the profile photo's change in og-lab-fe) to
+  `oglab-api` through its service
   binding, **strips any `x-env-id` the browser sent and sets its own**, and
   sets `X-Forwarded-For` to the request's `CF-Connecting-IP`, replacing any
   value the browser sent. The browser keeps talking to its own origin, so the

@@ -279,7 +279,7 @@ select is(
   (select count(*)::integer from jsonb_array_elements(public.report_admin_list('f5000000-0000-4000-8000-000000000001') -> 'reports') e
    where e ->> 'source' = 'room'),
   0,
-  'report_admin_list stays as the Worker before reads it'
+  'report_admin_list, now a helper of report_admin_entries, lists no room message'
 );
 select is(
   public.report_admin_ignore('f5000000-0000-4000-8000-000000000001', (select (body ->> 'id')::uuid from messages where name = 'ana')),
