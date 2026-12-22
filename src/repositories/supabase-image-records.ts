@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from '../clients/json.js';
+import type { ImageCleanup, ImageCleanupReadings } from '../domain/health.js';
 import type { CleanImage, ImageRecords, ImageType, ImageUse, StoredImage } from '../domain/media.js';
 import type { Deadline } from '../domain/time.js';
 import type { AccessFunctions } from './supabase-access-store.js';
@@ -123,4 +124,24 @@ function storedImageOf(value: JsonValue | null): StoredImage {
     height: whole(object['height']),
     expiresAt: text(object['expiresAt']),
   };
+}
+
+/** The images' removal backlog of one environment, `media_cleanup_counts` of `20261222150000`. */
+export class SupabaseImageCleanupReadings implements ImageCleanupReadings {
+  public constructor(private readonly functions: AccessFunctions) {}
+
+  public async counts(deadline: Deadline): Promise<ImageCleanup> {
+    const object: JsonObject = objectOf(await this.functions.rpc('media_cleanup_counts', {}, deadline));
+
+    return { awaitingRemoval: tally(object['awaitingRemoval']), expiredPending: tally(object['expiredPending']) };
+  }
+}
+
+/** A count of rows: a whole number, zero included. */
+function tally(value: JsonValue | undefined): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
 }

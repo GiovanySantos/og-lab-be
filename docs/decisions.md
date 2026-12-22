@@ -7,6 +7,16 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-22: «Saúde» reads the images' storage
+
+Decided by: owner (asked for R2 on «Saúde», 2026-12-21), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) («Dados»), [reference.md](reference.md) («Dados») and the migration `20261222150000_add_media_cleanup_counts.sql`.
+
+- **`GET /admin/data/health/storage?env=&range=`** (data v1) serves the contract's `storage.default.json`: the account's R2 storage, writes and reads since the 1st of the month (UTC) against the free plan (10 GB-month, 1 million Class A, 10 million Class B operations), the environment's bucket (its newest stored size and objects, and the object operations that failed in the range), the uploads by answer from `oglab_requests` (201, 413, 422, 429) and the removal backlog. Same staff gate, read limit and no server cache as the other data routes.
+- **R2 numbers come from GraphQL** (`r2OperationsAdaptiveGroups`, `r2StorageAdaptiveGroups`), one call per request with the Account Analytics Read token «Saúde» already has; no R2 token is added. Storage samples arrive about every 30 minutes, so the size lags that much. Operations are sorted into Class A and Class B by Cloudflare's published lists; the free ones (deletes, aborts) count in neither.
+- **The removal backlog** comes from the environment's own database, through `media_cleanup_counts()` (service role alone, counts only): deleted images still stored two hours after their deletion, and pending images still stored an hour past their expiry. Either above zero means the hourly removal has stopped. The route reads the database of the environment asked for (`env=beta` from prod reads beta's), so «Saúde» answers 503 for an environment whose database the Worker cannot reach.
+- **An erased account's images are deleted when the account goes.** A trigger marks them `deleted` with that moment when the foreign key sets their owner to null, and the migration marks those already there, so the backlog counts them from then. The removal's rule (`media_images_due`) is unchanged.
+- **The tile waits** for its prototype, as every new screen does.
+
 ## 2026-12-21: Images: private R2 buckets, metadata removed before storing
 
 Decided by: owner (the design «Imagens no OG Lab: desenho da infraestrutura»,
@@ -61,7 +71,7 @@ implementer's. Migration `20261221130000`.
   `mediaReads`). The upload's size is checked from `Content-Length` before
   the body is read, and the body is read raw with `inflate: false`.
 - **Not served yet.** `GET /admin/data/health/storage` (the «Saúde» tile
-  «Imagens», data v1) comes in its own change, and the tile's screen waits
+  «Imagens», data v1; served since 2026-12-22) comes in its own change, and the tile's screen waits
   for a prototype the owner approves.
 
 ## 2026-12-21: Contract step for the superseded admin functions

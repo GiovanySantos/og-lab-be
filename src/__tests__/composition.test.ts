@@ -3,8 +3,15 @@ import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject } from '../clients/json.js';
-import { composeApplication, composeLiveClassServices, detached, logClientError, sweepEnvironmentImages } from '../composition.js';
-import { readLiveConfiguration } from '../config.js';
+import {
+  composeApplication,
+  composeImageCleanups,
+  composeLiveClassServices,
+  detached,
+  logClientError,
+  sweepEnvironmentImages,
+} from '../composition.js';
+import { readApplicationConfiguration, readLiveConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
@@ -155,6 +162,8 @@ async function answerSupabase(
     sendJson(response, 200, context());
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
+  } else if (path === '/rest/v1/rpc/media_cleanup_counts') {
+    sendJson(response, 200, { awaitingRemoval: 2, expiredPending: 1 });
   } else if (path === '/rest/v1/rpc/content_view_record') {
     response.writeHead(204).end();
   } else if (path === '/rest/v1/live_classes') {
@@ -970,11 +979,15 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     try {
       cloudflare.handle((recorded, response) => {
         if (recorded.url.endsWith('/graphql')) {
-          sendJson(response, 200, { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } } });
+          sendJson(response, 200, {
+            data: { viewer: { accounts: [{ workersInvocationsAdaptive: [], month: [], range: [], storage: [] }] } },
+          });
           return;
         }
 
-        sendJson(response, 200, { meta: [], data: [{ points: '7' }], rows: 1 });
+        const rows = recorded.body.includes('/media/images') ? [{ status: 201, requests: 3 }] : [{ points: '7' }];
+
+        sendJson(response, 200, { meta: [], data: rows, rows: rows.length });
       });
       context = openContext({ roleIds: [ADMIN_ROLE_ID] });
 
@@ -1002,6 +1015,19 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         ]),
       );
       expect(cloudflare.requests[0]?.headers.authorization).toBe('Bearer analytics-read-token-0001');
+
+      for (const env of ['prod', 'beta']) {
+        const storage = await request(composed)
+          .get(`/admin/data/health/storage?env=${env}&range=24h`)
+          .set('Authorization', `Bearer ${await token()}`);
+
+        expect(storage.status).toBe(200);
+        expect(storage.body).toMatchObject({
+          storage: { env, uploads: { accepted: 3 }, cleanup: { awaitingRemoval: 2, expiredPending: 1 } },
+        });
+      }
+
+      expect(vendorCalls().filter((call) => call.endsWith('/media_cleanup_counts'))).toHaveLength(2);
 
       const closed = await request(app())
         .get('/admin/data/health/usage')
@@ -1367,6 +1393,16 @@ describe('the images (media v1)', () => {
     expect(prod.delete).toHaveBeenCalledWith([`img/${IMAGE_ID}`]);
     expect(calls).toEqual(['media_images_due', 'media_image_forget']);
     expect(info.mock.calls).toEqual([['[prod] [media] removed 1 image files']]);
+  });
+
+  it('reads each environment\'s removal backlog from its own project only', () => {
+    const cleanups = composeImageCleanups(readApplicationConfiguration(PRODUCTION), {
+      fetch: postgrest([]).fetch,
+      clock: new ManualClock(NOW),
+    });
+
+    expect(cleanups('prod')).not.toBeNull();
+    expect(cleanups('beta')).toBeNull();
   });
 
   it('does nothing without buckets or a project', async () => {

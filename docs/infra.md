@@ -270,15 +270,18 @@ main moves («Deploy main»)
   `oglab-media-prod` and `oglab-media-beta` in the Cloudflare panel (R2,
   location hint near São Paulo, Standard storage), with the public URL off
   and no CORS policy, and deletes `og-lab` after turning its r2.dev URL off.
+  Done on 2026-12-22 for the two buckets: created private, Standard storage,
+  with no CORS policy, at Cloudflare's automatic location (Eastern North
+  America; R2 offers no South America hint). `og-lab` is still there.
   `wrangler deploy` refuses a binding to a bucket that does not exist, so the
   deploy stops before the new version serves.
 - Nothing else is configured: the bindings need no secret and no variable.
   Without a binding (on Node, in development, or for an environment that has
   none), `/media` answers 503.
 - **Free plan.** R2 gives 10 GB-month of storage, 1 million writes and
-  10 million reads a month for free, with no egress charge; the «Saúde» tile
-  «Imagens» will show the month's use against those (data v1, not served
-  yet). An upload costs one write and one row; a read one read, and the
+  10 million reads a month for free, with no egress charge; `GET /admin/data/health/storage`
+  (data v1, 2026-12-22) reads the month's use against those for the «Saúde»
+  tile «Imagens», whose screen waits for its prototype. An upload costs one write and one row; a read one read, and the
   browser keeps an image for a day. The metadata stripper walks the bytes
   without decoding, a few milliseconds for a 5 MB photo, inside the plan's
   10 ms of CPU per request.

@@ -6,12 +6,17 @@ import {
   HEALTH_ENVIRONMENTS,
   HEALTH_RANGES,
   HealthService,
+  ImageCleanupUnavailableError,
+  R2_FREE_MONTHLY,
   RANGE_MINUTES,
   parseHealthEnvironment,
   parseHealthRange,
   utcDayStart,
+  utcMonthStart,
+  utcNextMonthStart,
   type DailyUsage,
   type HealthReadings,
+  type StorageReading,
 } from '../health.js';
 
 const USAGE: DailyUsage = {
@@ -19,6 +24,12 @@ const USAGE: DailyUsage = {
   scripts: [{ script: 'oglab-api', requests: 10, errors: 1 }],
   failures: { exceededResources: 0, scriptThrewException: 1, internalError: 0 },
   analyticsEngineWrites: 12,
+};
+
+const STORAGE: StorageReading = {
+  account: { storedBytes: 100, writes: 5, reads: 9 },
+  bucket: { storedBytes: 80, objects: 3, operationErrors: 0 },
+  uploads: { accepted: 2, tooLarge: 1, invalidImage: 0, rateLimited: 0 },
 };
 
 type FakeReadings = Record<keyof HealthReadings, jest.Mock>;
@@ -39,6 +50,7 @@ function readings(): FakeReadings {
     clientErrors: jest.fn(() => Promise.resolve([])),
     availability: jest.fn(() => Promise.resolve([])),
     usage: jest.fn(() => Promise.resolve(USAGE)),
+    storage: jest.fn(() => Promise.resolve(STORAGE)),
   };
 }
 
@@ -103,5 +115,46 @@ describe('HealthService', () => {
     expect(source.clientErrors).toHaveBeenCalledWith('beta', '30d', deadline);
     expect(source.availability).toHaveBeenCalledWith('30d', deadline);
     expect(source.usage).toHaveBeenCalledWith(new Date('2026-12-12T00:00:00.000Z'), now, deadline);
+  });
+});
+
+describe('the images\' storage', () => {
+  it('starts the month at 00:00 UTC of its first day, and resets at the next one', () => {
+    expect(utcMonthStart(new Date('2026-12-22T17:00:00.000Z')).toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(utcNextMonthStart(new Date('2026-12-22T17:00:00.000Z')).toISOString()).toBe('2027-01-01T00:00:00.000Z');
+    expect(utcNextMonthStart(new Date('2027-01-31T23:59:59.999Z')).toISOString()).toBe('2027-02-01T00:00:00.000Z');
+    expect(R2_FREE_MONTHLY).toEqual({ storedBytes: 10_737_418_240, writes: 1_000_000, reads: 10_000_000 });
+  });
+
+  it('reads Cloudflare from the month start and the environment\'s own backlog together', async () => {
+    const source = readings();
+    const counts = jest.fn(() => Promise.resolve({ awaitingRemoval: 1, expiredPending: 0 }));
+    const cleanup = jest.fn(() => ({ counts }));
+    const service = new HealthService({ admission: { admit: jest.fn() }, readings: source, cleanup });
+    const deadline = fixedDeadline();
+    const now = new Date('2026-12-22T17:00:00.000Z');
+
+    await expect(service.storage('beta', '24h', now, deadline)).resolves.toEqual({
+      ...STORAGE,
+      monthStart: new Date('2026-12-01T00:00:00.000Z'),
+      resetsAt: new Date('2027-01-01T00:00:00.000Z'),
+      cleanup: { awaitingRemoval: 1, expiredPending: 0 },
+    });
+    expect(cleanup).toHaveBeenCalledWith('beta');
+    expect(source.storage).toHaveBeenCalledWith('beta', '24h', new Date('2026-12-01T00:00:00.000Z'), now, deadline);
+    expect(counts).toHaveBeenCalledWith(deadline);
+  });
+
+  it('fails before reading Cloudflare when no database reaches the environment', async () => {
+    const source = readings();
+    const now = new Date('2026-12-22T17:00:00.000Z');
+
+    await expect(
+      new HealthService({ admission: { admit: jest.fn() }, readings: source, cleanup: () => null }).storage('prod', '1h', now, fixedDeadline()),
+    ).rejects.toBeInstanceOf(ImageCleanupUnavailableError);
+    await expect(
+      new HealthService({ admission: { admit: jest.fn() }, readings: source }).storage('prod', '1h', now, fixedDeadline()),
+    ).rejects.toThrow('The environment has no image database to read.');
+    expect(source.storage).not.toHaveBeenCalled();
   });
 });

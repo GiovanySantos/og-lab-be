@@ -151,6 +151,7 @@ describe('migration privileges', () => {
       '20261222120000_hide_public_content_and_gate_edits.sql',
       '20261222130000_create_privacy_purge.sql',
       '20261222140000_create_account_erasure.sql',
+      '20261222150000_add_media_cleanup_counts.sql',
     ]);
   });
 
@@ -1709,6 +1710,37 @@ describe('the media images migration (2026-12-21)', () => {
     expect(code()).toContain('check (width between 1 and 4096)');
     expect(code()).toContain('check (height between 1 and 4096)');
     expect(code()).toContain('references auth.users (id) on delete set null');
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+});
+
+describe('the images\' removal backlog (20261222150000)', () => {
+  const CLEANUP = '20261222150000_add_media_cleanup_counts.sql';
+
+  function code(): string {
+    return migration(CLEANUP)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes both functions and grants the counts alone to the service role', () => {
+    expect(privilegeLines(CLEANUP)).toEqual([
+      `revoke all on function public.media_images_forget_owner() from ${EVERYONE};`,
+      `revoke all on function public.media_cleanup_counts() from ${EVERYONE};`,
+      'grant execute on function public.media_cleanup_counts() to service_role;',
+    ]);
+    expect(migration(CLEANUP).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares both functions SECURITY DEFINER with an empty search_path, and stays additive', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(code()).toContain('before update of user_id on public.media_images');
     expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
   });
 });
