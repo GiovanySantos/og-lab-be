@@ -164,6 +164,15 @@ async function answerSupabase(
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
   } else if (path === '/rest/v1/rpc/media_cleanup_counts') {
     sendJson(response, 200, { awaitingRemoval: 2, expiredPending: 1 });
+  } else if (path === '/rest/v1/rpc/profile_get') {
+    // The nickname the join gives Zoom; `nickname` in the stand-in context, `aninha` by default.
+    const answer: JsonObject = context();
+    sendJson(response, 200, {
+      displayName: answer['displayName'] ?? '',
+      email: answer['email'] ?? '',
+      nickname: 'nickname' in answer ? (answer['nickname'] ?? null) : 'aninha',
+      pronoun: null,
+    });
   } else if (path === '/rest/v1/rpc/content_view_record') {
     response.writeHead(204).end();
   } else if (path === '/rest/v1/live_classes') {
@@ -305,6 +314,12 @@ function slowFetch(clock: ManualClock, calls: string[]): HttpFetch {
             }),
           ),
         );
+        return;
+      }
+
+      // So does the nickname, read before Zoom is called.
+      if (url.includes('/rest/v1/rpc/profile_get')) {
+        resolve(fakeResponse(200, { displayName: 'Ana Souza', email: 'ana@example.com', nickname: 'aninha', pronoun: null }));
         return;
       }
 
@@ -459,6 +474,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       PSEUDONYMOUS_EMAIL,
       'ana@example.com',
       'Ana Souza',
+      'aninha',
       'registrant-0001',
       ZOOM_TOKEN,
       'zoom.test',
@@ -498,7 +514,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         meetingNumber: MEETING,
         passcode: PASSCODE,
         signature,
-        userName: 'Ana Souza',
+        userName: '@aninha',
         userEmail: PSEUDONYMOUS_EMAIL,
         registrantToken: REGISTRANT_TOKEN,
       },
@@ -523,6 +539,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
       'GET /rest/v1/live_class_registrants',
@@ -538,7 +555,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
     expect(JSON.parse(registration?.body ?? '{}')).toEqual({
       email: PSEUDONYMOUS_EMAIL,
-      first_name: 'Ana Souza',
+      first_name: '@aninha',
       auto_approve: true,
     });
     expect(registration?.headers['authorization']).toBe(`Bearer ${ZOOM_TOKEN}`);
@@ -582,6 +599,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
       'GET /rest/v1/live_class_registrants',
@@ -643,22 +661,22 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       label: 'an unknown class',
       id: 'lvc_unknown',
       fixture: fixtures.joinNotFound,
-      displayName: 'Ana Souza',
+      nickname: undefined,
     },
     {
       label: 'a class that is not live',
       id: 'lvc_8n2w5t',
       fixture: fixtures.joinNotLive,
-      displayName: 'Ana Souza',
+      nickname: undefined,
     },
     {
-      label: 'an account with no display name',
+      label: 'an account with no nickname',
       id: 'lvc_4h7q1r',
       fixture: fixtures.joinForbidden,
-      displayName: null,
+      nickname: null,
     },
-  ])('refuses $label with no Zoom call', async ({ id, fixture, displayName }) => {
-    context = openContext({ displayName });
+  ])('refuses $label with no Zoom call', async ({ id, fixture, nickname }) => {
+    context = openContext(nickname === undefined ? {} : { nickname });
     // The token's own claim is never read: the name comes from the database.
     const accessToken = await token();
     const response = await request(app())
@@ -702,18 +720,19 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual(['POST /rest/v1/rpc/access_context']);
   });
 
-  it("forbids a display name longer than Zoom's first_name allows, with no registrant POST", async () => {
-    const longName = `Ana ${'Souza'.repeat(13)}`;
-    context = openContext({ displayName: longName });
+  it("forbids a nickname longer than Zoom's first_name allows, with no registrant POST", async () => {
+    const longName = `ana${'souza'.repeat(13)}`;
+    context = openContext({ nickname: longName });
     const response = await request(app())
       .post('/academy/live-classes/lvc_4h7q1r/join')
       .set('Authorization', `Bearer ${await token()}`);
 
-    expect(longName).toHaveLength(69);
+    expect(`@${longName}`).toHaveLength(69);
     expectErrorFixture(response, fixtures.joinForbidden);
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
       'GET /rest/v1/live_class_registrants',
@@ -860,6 +879,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(calls).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
       'GET /rest/v1/live_class_registrants',
@@ -918,6 +938,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       PSEUDONYMOUS_EMAIL,
       'ana@example.com',
       'Ana Souza',
+      'aninha',
       'registrant-0001',
       ZOOM_TOKEN,
       'zoom.test',
@@ -1300,6 +1321,7 @@ describe('composeLiveClassServices', () => {
     expect(calls).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
       'GET /rest/v1/live_class_registrants',
@@ -1314,9 +1336,9 @@ describe('composeLiveClassServices', () => {
     const second = join(accessToken, 'lvc_4h7q1r', startDeadline(clock, 15_000));
     const outcome = expect(second).rejects.toBeInstanceOf(DeadlineExceededError);
 
-    await until(() => calls.length > 6);
+    await until(() => calls.length > 7);
 
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
     await clock.advance(15_000);
     await outcome;
   });

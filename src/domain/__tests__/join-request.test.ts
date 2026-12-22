@@ -40,6 +40,7 @@ function doubles(): Doubles {
   return {
     dependencies: {
       authentication,
+      nicknames: { nicknameOf: () => Promise.resolve('aninha') },
       limiter: { admit },
       queue: { enter },
       catalog: { findById, listNotEndedAt: jest.fn() },

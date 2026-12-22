@@ -66,6 +66,7 @@ import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.j
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
+import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseContentViews } from './repositories/supabase-content-views.js';
@@ -272,6 +273,7 @@ export function composeLiveClassServices(
       joinDeadlineMs: REQUEST_DEADLINE_MS,
     }),
     queue: new InMemoryJoinQueue(clock),
+    nicknames: new SupabaseNicknameDirectory(new SupabaseProfileStore(postgrest)),
     views: new SupabaseContentViews(postgrest),
     signer: new ZoomSdkSigner({
       clientId: zoom.sdkClientId,
