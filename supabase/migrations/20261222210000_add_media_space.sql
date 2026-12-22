@@ -93,6 +93,7 @@ alter table public.access_audit_log
       'room_report_message_deleted',
       'room_report_author_suspended',
       'privacy_activity_metrics_changed',
+      'legal_accepted',
       'media.space'
     )
   );

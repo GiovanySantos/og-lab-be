@@ -12,6 +12,8 @@ import {
   type PrivacyChoices,
   type ProfilePhoto,
   type ProfilePhotoOutcome,
+  type LegalAcceptOutcome,
+  type LegalStanding,
   type ProfilePasswordOutcome,
   type ProfileService,
   type Pronoun,
@@ -41,6 +43,8 @@ export type ProfileUseCases = Pick<
   | 'setActivityMetrics'
   | 'readPhoto'
   | 'setPhoto'
+  | 'readLegal'
+  | 'acceptLegal'
 >;
 
 export type ProfileRouteDependencies = {
@@ -174,6 +178,17 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
     }),
   );
 
+  router.get(
+    '/profile/legal',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const legal: LegalStanding = await profiles.readLegal(member, deadline);
+
+      return () => {
+        response.status(200).json({ legal });
+      };
+    }),
+  );
+
   router.put(
     '/profile/photo',
     route('write', async (member, _token, request, response, deadline) => {
@@ -191,6 +206,30 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
           response.status(422).json(PROFILE_BODIES.photoUnusable);
         } else {
           response.status(200).json({ photo: outcome.photo });
+        }
+      };
+    }),
+  );
+
+  router.put(
+    '/profile/legal',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['termsVersion', 'privacyVersion', 'adult']);
+      const termsVersion: BodyValue | undefined = body?.['termsVersion'];
+      const privacyVersion: BodyValue | undefined = body?.['privacyVersion'];
+
+      // The 18+ declaration is part of the acceptance: anything but `true` is refused (reading 14).
+      if (typeof termsVersion !== 'string' || typeof privacyVersion !== 'string' || body?.['adult'] !== true) {
+        return null;
+      }
+
+      const outcome: LegalAcceptOutcome = await profiles.acceptLegal(member, { termsVersion, privacyVersion }, deadline);
+
+      return () => {
+        if (outcome.kind === 'outdated') {
+          response.status(409).json(PROFILE_BODIES.legalOutdated);
+        } else {
+          response.status(200).json({ legal: outcome.legal });
         }
       };
     }),

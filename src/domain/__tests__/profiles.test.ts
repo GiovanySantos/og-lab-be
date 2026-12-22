@@ -3,6 +3,7 @@ import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
 import type { PasswordBlocklist } from '../passwords.js';
 import {
+  currentLegalVersions,
   NicknameTakenError,
   parseProfileName,
   parseProfilePassword,
@@ -63,6 +64,12 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     ),
     setPhoto: jest.fn<ReturnType<ProfileStore['setPhoto']>, Parameters<ProfileStore['setPhoto']>>((_user, imageId) =>
       Promise.resolve({ imageId }),
+    ),
+    readLegalAcceptance: jest.fn<ReturnType<ProfileStore['readLegalAcceptance']>, Parameters<ProfileStore['readLegalAcceptance']>>(
+      () => Promise.resolve(false),
+    ),
+    acceptLegal: jest.fn<ReturnType<ProfileStore['acceptLegal']>, Parameters<ProfileStore['acceptLegal']>>(() =>
+      Promise.resolve(),
     ),
   };
   const directory: MockOf<Pick<AccountDirectory, 'rename'>> = {
@@ -406,6 +413,41 @@ describe('ProfileService', () => {
 
       store.setPhoto.mockResolvedValueOnce(null);
       await expect(service.setPhoto(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', fixedDeadline())).resolves.toEqual({ kind: 'unusable' });
+    });
+  });
+
+  describe('the terms and the privacy notice', () => {
+    const CURRENT = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+
+    it('pins the versions the app shows', () => {
+      expect(currentLegalVersions).toEqual(CURRENT);
+    });
+
+    it('reads whether the account accepted the versions in force', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readLegal(STUDENT, fixedDeadline())).resolves.toEqual({ ...CURRENT, accepted: false });
+      expect(store.readLegalAcceptance).toHaveBeenCalledWith(STUDENT.id, CURRENT, expect.anything());
+    });
+
+    it('records an acceptance of the versions in force', async () => {
+      const { service, store } = setup();
+
+      await expect(service.acceptLegal(STUDENT, CURRENT, fixedDeadline())).resolves.toEqual({
+        kind: 'done',
+        legal: { ...CURRENT, accepted: true },
+      });
+      expect(store.acceptLegal).toHaveBeenCalledWith(STUDENT.id, CURRENT, expect.anything());
+    });
+
+    it.each([
+      { termsVersion: '2026-12-01', privacyVersion: '2026-12-22' },
+      { termsVersion: '2026-12-22', privacyVersion: '2026-12-01' },
+    ])('answers outdated for other versions, before any store call (%j)', async (versions) => {
+      const { service, store } = setup();
+
+      await expect(service.acceptLegal(STUDENT, versions, fixedDeadline())).resolves.toEqual({ kind: 'outdated' });
+      expect(store.acceptLegal).not.toHaveBeenCalled();
     });
   });
 

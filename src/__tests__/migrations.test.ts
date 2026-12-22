@@ -155,6 +155,7 @@ describe('migration privileges', () => {
       '20261222160000_create_account_export.sql',
       '20261222170000_create_privacy_preferences.sql',
       '20261222180000_add_profile_photo.sql',
+      '20261222190000_create_legal_acceptances.sql',
       '20261222210000_add_media_space.sql',
     ]);
   });
@@ -1826,7 +1827,7 @@ describe('the space for images (20261222210000)', () => {
       return from.slice(0, from.indexOf('\n  );'));
     };
 
-    expect(actions(audit(code()))).toEqual([...actions(audit(code('20261222170000_create_privacy_preferences.sql'))), 'media.space']);
+    expect(actions(audit(code()))).toEqual([...actions(audit(code('20261222190000_create_legal_acceptances.sql'))), 'media.space']);
   });
 
   it('is additive: nothing dropped but the audit constraint it widens, nothing replaced', () => {

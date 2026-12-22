@@ -5,7 +5,7 @@
 -- Parceiros', since 2026-12-20 the creators' rooms', since 2026-12-21
 -- the images' and since 2026-12-22 the public-author check, the retention
 -- purge, account erasure, the export of one's own data, the privacy
--- choices and the space for images. Read with the has_*_privilege
+-- choices, the acceptance of the terms and the space for images. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -32,6 +32,7 @@ insert into expected_tables values
   ('public.xp_events'),
   ('public.account_erasures'),
   ('public.privacy_preferences'),
+  ('public.legal_acceptances'),
   ('public.profiles'),
   ('public.home_notices'),
   ('public.home_rules_versions'),
@@ -191,6 +192,8 @@ insert into expected_functions values
   ('public.privacy_set_activity_metrics(uuid,boolean)', true, 'v'),
   ('public.profile_photo_get(uuid)', true, 's'),
   ('public.profile_photo_set(uuid,uuid)', true, 'v'),
+  ('public.legal_get(uuid,text,text)', true, 's'),
+  ('public.legal_accept(uuid,text,text)', true, 'v'),
   ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_get(uuid,uuid)', true, 's'),
   ('public.diary_create(uuid,text,text[],text,text)', true, 'v'),

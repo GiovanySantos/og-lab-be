@@ -262,6 +262,14 @@ Each has 120 reads and 60 writes per minute per account.
   `photo.unusable.json` (422). The photo is attached at once, so any active
   member reads it under `/media/images/{id}`; a new photo or `null` marks the
   previous one deleted, and the hourly removal takes its file. No audit row.
+- `GET /profile/legal` and `PUT /profile/legal` (`{ termsVersion,
+  privacyVersion, adult }`, LGPD, 2026-12-22) read and record the account's
+  acceptance of the terms of use and the privacy notice in force
+  (`currentLegalVersions` in `src/domain/profiles.ts`, the same dates
+  og-lab-fe shows), with the declaration of being 18 or older
+  (`legal_get`, `legal_accept`, `20261222190000`). `adult` must be `true`;
+  other versions answer 409 `legal.outdated.json` before any database call.
+  The first acceptance of a pair writes the audit action `legal_accepted`.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and

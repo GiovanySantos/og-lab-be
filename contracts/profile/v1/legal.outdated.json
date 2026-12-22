@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /profile/legal",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "These are not the current versions of the terms and the privacy notice."
+  }
+}
