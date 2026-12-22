@@ -220,6 +220,14 @@ Observability**, filtered on `type = probe` and `up = false`.
   request, which is what the free plan counts, so the backend reads
   Cloudflare on every request; the app keeps each answer for 60 seconds and
   refreshes only on opening, a new period or «Atualizar» (data v1, «Freshness»).
+- **Images (planned, owner 2026-12-21).** A seventh route,
+  `GET /admin/data/health/storage?env=&range=`, is in the contract
+  (`storage.default.json`, `storage.empty.json`) but not served yet: the
+  month's R2 storage, writes and reads against the free plan (GraphQL
+  `r2StorageAdaptiveGroups` and `r2OperationsAdaptiveGroups`), the uploads
+  refused by `oglab_requests`, and the images still awaiting removal from the
+  database. Until then the hourly removal's own lines are in Workers Logs:
+  `[prod] [media] removed N image files`, or the failure's class name.
 
 ## Browser errors
 

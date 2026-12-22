@@ -1,4 +1,4 @@
--- The retention purge (migration 20261221130000, LGPD plan): what
+-- The retention purge (migration 20261222130000, LGPD plan): what
 -- privacy_purge erases, what it keeps, the audit log's narrow exception and
 -- the daily job. Everything rolls back. Runs with `supabase test db`.
 

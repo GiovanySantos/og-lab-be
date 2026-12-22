@@ -310,3 +310,23 @@ export const ROOM_BODIES: Readonly<Record<RoomBodyName, ErrorBody>> = {
   /** unavailable.json */
   unavailable: { error: 'The rooms are unavailable right now.' },
 };
+
+export type MediaBodyName = 'forbidden' | 'invalidImage' | 'invalidInput' | 'notFound' | 'rateLimited' | 'tooLarge' | 'unavailable';
+
+/** The fixed error bodies of contracts/media/v1. */
+export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot send images.' },
+  /** invalid-image.json */
+  invalidImage: { error: 'The file is not an accepted image.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid media request.' },
+  /** not-found.json */
+  notFound: { error: 'Image not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many image requests for this account.' },
+  /** too-large.json */
+  tooLarge: { error: 'The image is too large.' },
+  /** unavailable.json */
+  unavailable: { error: 'Images are temporarily unavailable.' },
+};

@@ -230,7 +230,7 @@ Each has 120 reads and 60 writes per minute per account.
   stay off: when it asks for a reauthentication the route answers 503.
 - `POST /profile/erasure` (`{ password }`, LGPD, 2026-12-21) checks the
   password the same way and shares the change's 5 attempts per 15 min, then
-  calls `account_erasure_request` (`20261221140000`): the account is erased 7
+  calls `account_erasure_request` (`20261222140000`): the account is erased 7
   days later and every session ends now; signing in again before then cancels
   it (a trigger on `app_sessions`). A ban schedules the same erasure and
   revisiting it cancels it. The daily `privacy_purge` (pg_cron) runs
@@ -514,7 +514,7 @@ steps. They need no Cloudflare setting. Active members and retention read
 date alone, written by `GET /access/me`); the views of content read
 `content_views`, one row per account, item and day, written when a diary is
 marked read and when an account joins a live class. Both keep 120 days: the daily
-purge (`privacy_purge`, pg_cron, `20261221130000`) erases older rows, and
+purge (`privacy_purge`, pg_cron, `20261222130000`) erases older rows, and
 the sessions, resolved reports and audit rows past their own periods
 (see [decisions.md](decisions.md), 2026-12-21).
 
@@ -527,6 +527,36 @@ each in a fixed shape, and never a message, URL or anything typed. The write
 guard and the member gate apply, then 20 reports per minute per account; it
 answers 204 and the Worker writes the report to the Analytics Engine dataset
 `oglab_client_errors` (`CLIENT_ERRORS` binding; Node logs one line).
+
+### Images (media v1)
+
+`POST /media/images?use=avatar|message` and `GET /media/images/{id}`
+(`contracts/media/v1/`, 2026-12-21, `src/routes/media-routes.ts`) store and
+serve the photos members send, in the environment's private R2 bucket
+(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` answers 503).
+
+- The upload's body is the image itself, `image/jpeg`, `image/png` or
+  `image/webp`, with `Content-Length`: at most 1 MB for `avatar` and 5 MB for
+  `message`, 4096 pixels a side, not animated. The write guard checks the
+  exact `Origin`, `Sec-Fetch-Site` and an `image/…` type; then the member
+  gate, 30 uploads per hour per account, the query and the declared size,
+  and only then the body is read. It answers 201 with the image's `id`,
+  `use`, type, size, sides and `expiresAt`.
+- **No metadata is ever stored.** The backend rebuilds the file from the
+  parts that draw it and drops EXIF (GPS included), XMP, IPTC, comments, ICC
+  profiles, thumbnails and anything after the image's end, before the bytes
+  reach R2 (`src/repositories/stripping-image-sanitizer.ts`). A file that is
+  not what it declares answers 422 `invalid-image.json`.
+- A sent image is pending: its sender alone reads it, for 24 hours, until an
+  area (the profile photo, a message) attaches it. Any member reads an
+  attached profile photo. Anything else answers 404 `not-found.json`, an
+  unknown id included. Reads are 300 per minute per account; an image's 200
+  carries `Cache-Control: private, max-age=86400`.
+- The table is `media_images` (`20261221130000`), with row level security on
+  and no grant beyond the service role's `select`; its `media_*` functions
+  decide every read. Erasing an account sets its images' `user_id` to null:
+  they become unreadable at once, and the hourly Cron Trigger removes their
+  files, then their rows, with the deleted and expired ones.
 
 ### Environment
 

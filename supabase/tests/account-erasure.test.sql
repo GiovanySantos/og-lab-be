@@ -1,11 +1,11 @@
--- Erasing an account (migration 20261221140000, LGPD plan): the request
+-- Erasing an account (migration 20261222140000, LGPD plan): the request
 -- and its 7 days, cancelling by signing in again, the ban that schedules
 -- and the revisited ban that cancels, and what account_erase leaves
 -- behind. Everything rolls back. Runs with `supabase test db`.
 
 begin;
 
-select plan(31);
+select plan(32);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -182,6 +182,10 @@ from public.roles where id <> '00000000-0000-4000-8000-000000000001' limit 1;
 
 select pg_temp.set_standing('e3000000-0000-4000-8000-000000000003', 'banned');
 
+insert into public.media_images (id, user_id, use, state, content_type, bytes, width, height, expires_at)
+values ('e3300000-0000-4000-8000-000000000001', 'e3000000-0000-4000-8000-000000000001', 'avatar', 'attached',
+        'image/webp', 100, 10, 10, now() + interval '1 day');
+
 -- Outside account_erase the audit log and the XP history still refuse.
 select throws_ok(
   $$ update public.access_audit_log set actor_id = null where actor_id = 'e3000000-0000-4000-8000-000000000001' $$,
@@ -297,6 +301,12 @@ select is(
   (select count(*)::integer from public.user_roles where granted_by = 'e3000000-0000-4000-8000-000000000001'),
   0,
   'the roles they granted no longer name them'
+);
+
+select is(
+  (select user_id::text from public.media_images where id = 'e3300000-0000-4000-8000-000000000001'),
+  null,
+  'their photos lose their owner, so the hourly media removal deletes them'
 );
 
 select ok(

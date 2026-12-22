@@ -1,6 +1,6 @@
 # Data contract v1
 
-The contract between the app and og-lab-be for «Dados», the staff screen of the app's data (plan approved by the owner on 2026-12-12). Version 1 holds the «Saúde» tab: the golden signals, the routes, the errors, the availability and the free plan's daily usage, read from the metrics the backend and `oglab-monitor` already write to Cloudflare (og-lab-be `docs/monitoring.md`). It also holds the «Insights» tab: what the community does, read as aggregates from the environment's own database (the plan's phases 3 and 4). The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`).
+The contract between the app and og-lab-be for «Dados», the staff screen of the app's data (plan approved by the owner on 2026-12-12). Version 1 holds the «Saúde» tab: the golden signals, the routes, the errors, the availability, the free plan's daily usage and the image storage (owner, 2026-12-21), read from the metrics the backend and `oglab-monitor` already write to Cloudflare (og-lab-be `docs/monitoring.md`). It also holds the «Insights» tab: what the community does, read as aggregates from the environment's own database (the plan's phases 3 and 4). The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`).
 
 ## Format
 
@@ -18,6 +18,7 @@ Every route is a `GET` with no body and needs `Authorization: Bearer <access tok
 | `GET /admin/data/health/client-errors` | `env`, `range` | `client-errors.default.json`, `client-errors.empty.json` |
 | `GET /admin/data/health/availability` | `range` | `availability.default.json`, `availability.empty.json` |
 | `GET /admin/data/health/usage` | none | `usage.default.json` |
+| `GET /admin/data/health/storage` | `env`, `range` | `storage.default.json`, `storage.empty.json` |
 | `GET /admin/data/insights/community` | `range` (`7d`, `30d`, `90d`) | `insights-community.default.json`, `insights-community.empty.json` |
 | `GET /admin/data/insights/journey` | `range` | `insights-journey.default.json`, `insights-journey.hidden.json` |
 | `GET /admin/data/insights/diaries` | `range` | `insights-diaries.default.json`, `insights-diaries.empty.json` |
@@ -39,6 +40,7 @@ Errors: auth v1's `unauthorized.json` (401) and `password-change-required.json` 
 - **`clientErrors.groups`**: the errors members' browsers reported (`contracts/telemetry/v1/`), grouped by `kind` (`error` or `rejection`), `errorClass`, `frames` (the app bundle's own positions, or empty) and `page` (a route template), most first, at most 50, with their `count` and `lastSeenAt`.
 - **`availability.targets`**: one per probe target that ran in the range (`api-health`, `site-prod`, `site-beta`). `up` of `probes` answered 2xx within 10 s; `lastDownAt` is the newest failed probe in the range, or `null`.
 - **`usage`**: today, from `dayStart` (00:00 UTC, when the free plan's allowances reset) to `generatedAt`; `resetsAt` is the next reset. `workerRequests.used` sums every Worker of the account; `scripts` splits it by Worker with their errors, most requests first. `failures` counts invocations that ended before the app could answer (`exceededResources`, mostly CPU; `scriptThrewException`; `internalError`). `analyticsEngineWrites.used` counts the data points written today to `oglab_requests` and `oglab_probes`. Each `limit` is the Workers Free daily allowance.
+- **`storage`**: the image storage of `contracts/media/v1/` (og-lab-be's R2 buckets, one per environment). `account` is the whole Cloudflare account's R2 this calendar month (UTC), from `monthStart` to `generatedAt`, against the R2 free tier's monthly allowances: `storedBytes` (the newest stored size of every bucket, against 10 GiB), `writes` (Class A operations, against 1,000,000) and `reads` (Class B operations, against 10,000,000); `resetsAt` is the next month's start. `bucket` is `env`'s own bucket: its newest `storedBytes` and `objects`, and the `operationErrors` it answered in `range`. `uploads` counts `POST /media/images` in `range` for `env`: `accepted` (201), `tooLarge` (413), `invalidImage` (422) and `rateLimited` (429). `cleanup` reads `env`'s database now: `awaitingRemoval` counts deleted images whose file is still stored two hours after the deletion, and `expiredPending` pending images still stored more than an hour past their `expiresAt`; either above zero means the hourly removal has stopped. The app warns at 80% of an allowance, at any `operationErrors` and at any `cleanup` count above zero.
 
 ## Insights
 

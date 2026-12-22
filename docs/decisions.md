@@ -7,6 +7,71 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-21: Images: private R2 buckets, metadata removed before storing
+
+Decided by: owner (the design «Imagens no OG Lab: desenho da infraestrutura»,
+approved 2026-12-21 with its recommendations: two new private buckets, the
+old `og-lab` bucket deleted, a browser cache of one day, no images on public
+diaries in v1, 5 MB per message image and 1 MB per profile photo, 30 images
+per hour per account and one image per message; the roadmap's rule that the
+backend removes every metadata before a photo is stored), recorded in
+og-lab-fe's `contracts/media/v1/` and `docs/specs/media.md`, copied here byte
+for byte from og-lab-fe `830ad32`. The readings marked technical are the
+implementer's. Migration `20261221130000`.
+
+- **Buckets.** `oglab-media-prod` and `oglab-media-beta`, bound to
+  `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`, with no public URL, no
+  custom domain and no CORS: only the Worker reads or writes them, and the
+  app reads an image through `GET /media/images/{id}`. A file's key is
+  `img/<id>`, the image's random UUID alone, so no key names an account, a
+  file name or a date. The owner creates the buckets in the Cloudflare panel;
+  the deploy needs them.
+- **Metadata** (technical: how). `StrippingImageSanitizer` rebuilds each JPEG,
+  PNG and WebP from the parts that draw it (JPEG: the frame, tables, scans
+  and Adobe's colour transform; PNG: `IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND`
+  and the four colour chunks; WebP: `VP8`/`VP8L`, `ALPH` with `VP8X`) and
+  drops every other segment or chunk: EXIF with GPS, XMP, IPTC, comments, ICC
+  profiles, thumbnails and data after the end. It walks the bytes with no
+  image library and does not decode, so a 5 MB photo costs a few
+  milliseconds of CPU within the free plan's 10 ms. An animated file, a file
+  it cannot read to its end, and one whose real type is not the declared one
+  answer `invalid-image.json`. Cloudflare Images stays the alternative behind
+  the same port.
+- **Row before bytes** (technical). `media_image_create` writes a pending row
+  before the bytes go to R2, so a stored file always has a row that removes
+  it; when R2 fails the row is marked deleted. A pending image is readable by
+  its sender alone and falls due 24 hours after it was sent unless an area
+  attaches it (the profile photo and the messages: their own changes).
+- **Who reads** (media v1, readings chosen 1). `media_image_readable`
+  decides on every request, with no cache: the sender reads a pending image,
+  any active member reads an attached profile photo; anything else, an
+  unknown id included, answers the same `not-found.json`. An image's 200 is
+  `Cache-Control: private, max-age=86400`, `Content-Disposition: inline` and
+  `nosniff`; every other `/media` answer is `no-store`, and all carry
+  `X-Robots-Tag`.
+- **Removal and erasure** (technical). `media_images.user_id` references
+  `auth.users` with `on delete set null`: erasing an account makes every
+  image of it unreadable at once and due for removal. An hourly Cron Trigger
+  (`17 * * * *`) lists up to 200 due ids per environment
+  (`media_images_due`), deletes their files from R2, then their rows
+  (`media_image_forget`, which keeps a row attached meanwhile); a failed run
+  is logged by its class name and tried again the next hour.
+- **Limits** (technical for the reads). 30 uploads per hour and 300 reads per
+  minute per account, in limiters of their own (`mediaUploads`,
+  `mediaReads`). The upload's size is checked from `Content-Length` before
+  the body is read, and the body is read raw with `inflate: false`.
+- **Not served yet.** `GET /admin/data/health/storage` (the «Saúde» tile
+  «Imagens», data v1) comes in its own change, and the tile's screen waits
+  for a prototype the owner approves.
+
+## 2026-12-21: Contract step for the superseded admin functions
+
+Decided by: Tech Lead (the cleanup the owner asked for on 2026-12-21: remove what old implementations left behind). Recorded in the migration `20261221120000_contract_superseded_admin_functions.sql`.
+
+- **Dropped.** `admin_confirm_password_reset`, whose last caller left in #25 when the admin's reset became a random password nobody sees plus a recovery e-mail, and `diary_admin_reports`, which nothing has read since #45 moved Diários and Discussões to one report queue. The backend's `confirmPasswordReset` port and adapter go with it.
+- **Helpers only.** `diary_admin_ignore`, `diary_admin_delete_message`, `diary_admin_suspend`, `report_admin_queue`, `report_admin_list`, `access_my_access` and `access_decide` stay, because newer security definer functions call them, but the service role no longer executes them. They were kept callable only for Worker versions before #53 (the expand steps of 20261214130000, 20261218130000, 20261220120000 and the 2026-12-12 «Dados» phase 4 entry), and none is deployed.
+- **The cost.** A rollback of the Worker to before #53 would lose `GET /admin/reports`, and to before #25 the admin's reset; every deploy moves all traffic to the new version, so no such Worker serves requests.
+
 ## 2026-12-20: Parceiros, round 5: the creators' rooms
 
 Decided by: owner (a creator's space in «Criadores de conteúdo» is a chat
@@ -773,7 +838,7 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 
 ## 2026-12-21: Public diaries show only listed accounts, and edits need the right to write
 
-Decided by: owner (asked to carry out the security audit of 2026-12-11 and the LGPD plan, 2026-12-21), Tech Lead (how). Recorded in the migration `20261221120000_hide_public_content_and_gate_edits.sql` and its pgTAP tests.
+Decided by: owner (asked to carry out the security audit of 2026-12-11 and the LGPD plan, 2026-12-21), Tech Lead (how). Recorded in the migration `20261222120000_hide_public_content_and_gate_edits.sql` and its pgTAP tests.
 
 - **Public reads hide unlisted accounts (audit M5).** `diary_public_list`, `diary_public_get`, `diary_public_messages` and `diary_public_feed_changes` show a diary only while its owner is active and in standing `ok` (an expired suspension counts as `ok`), and a message only while its author is. Anything else reads as a diary that never existed (`OGA02`, the same 404) or as a message that is not there. Members' routes are unchanged: moderation still sees everything. The check is `diary_public_author(uuid)`, executable by no API role.
 - **Editing needs the right to write (audit B2).** `diary_edit_message` now needs `participate` on `diarios`, and `discussion_edit_message` `participate` or `moderate` on the forum, as writing does. Without it the edit answers `forbidden`, as a post would. Creators' rooms already check the same gate for both.
@@ -782,7 +847,7 @@ Decided by: owner (asked to carry out the security audit of 2026-12-11 and the L
 
 ## 2026-12-21: A daily purge erases data past its retention period (LGPD)
 
-Decided by: owner (asked to carry out the LGPD plan, 2026-12-21: «podemos abrir mão de features, mas não da lgpd»), Tech Lead (periods and how). Recorded in the migration `20261221130000_create_privacy_purge.sql` and its pgTAP tests.
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21: «podemos abrir mão de features, mas não da lgpd»), Tech Lead (periods and how). Recorded in the migration `20261222130000_create_privacy_purge.sql` and its pgTAP tests.
 
 - **What goes, and when.** `member_activity_days` and `content_views` after 120 days, and the `live_class_registrants` of a class 120 days after it ended: «Dados» looks back 90 days at most, so its charts stay whole. `app_sessions` 6 months after they ended or expired, the period art. 15 of the Marco Civil da Internet sets for access records. Reports, with their resolutions, a year after they were resolved; an open report stays whatever its age. Feed tombstones after 30 days, raising the feed's floor as the delete triggers already do. `access_audit_log` rows after 5 years.
 - **The audit log stays append-only.** Its refusal now lets a delete through only inside `privacy_purge` (the transaction-local setting `oglab.privacy_purge`) and only for a row older than 5 years. Every update, truncate and other delete is refused as before, and the API roles still hold no write privilege on the table.
@@ -792,10 +857,10 @@ Decided by: owner (asked to carry out the LGPD plan, 2026-12-21: «podemos abrir
 
 ## 2026-12-21: An account can ask to be erased, and a banned one is erased after 7 days (LGPD)
 
-Decided by: owner («tem que deixar fácil a opção de apagar a própria conta e todos os dados de fotos e etc»; «quando a pessoa exclui a própria conta ou é banida, após 7 dias a conta deve ser apagada se não for revisto o ban ou se não for logado novamente», 2026-12-21), Tech Lead (how). Recorded in `contracts/profile/v1/` (reading 10), [reference.md](reference.md) («Profile and Início») and the migration `20261221140000_create_account_erasure.sql`.
+Decided by: owner («tem que deixar fácil a opção de apagar a própria conta e todos os dados de fotos e etc»; «quando a pessoa exclui a própria conta ou é banida, após 7 dias a conta deve ser apagada se não for revisto o ban ou se não for logado novamente», 2026-12-21), Tech Lead (how). Recorded in `contracts/profile/v1/` (reading 10), [reference.md](reference.md) («Profile and Início») and the migration `20261222140000_create_account_erasure.sql`.
 
 - **Asking.** `POST /profile/erasure` with the password, checked as a sign-in (the change's limits). The account is erased 7 days later and every session ends at once. Signing in again before then cancels the request. An admin cannot ask until another admin removes the role, so the community never loses its last admin this way.
 - **A ban.** Setting the standing to `banned` schedules the erasure 7 days ahead, and any change away from `banned` cancels it. The run checks again that the account is still banned.
 - **What is erased.** The GoTrue user and, by cascade, every row of the account: profile, sessions, diaries (with the messages others wrote in them), messages, discussions, rooms, reads, pins, reports it sent, activity, views and roles. The XP history of the account is deleted. The audit log keeps its rows, but those about the account lose their target and details, and those it wrote as staff lose their actor. Where staff work must name someone (who resolved a report, who adjusted XP) the nil uuid takes its place. Resolutions of reports against the account's messages are deleted. The two append-only tables let these changes through only inside `account_erase` (`oglab.account_erase`).
 - **No e-mail hash of banned people.** Sign-ups are closed (accounts are created by admins), so a banned person cannot come back alone and nothing of theirs is kept.
-- **Still to do.** Zoom keeps a past class's registrant (the pseudonymous e-mail and the first name) until the meeting is deleted there; the app stores no photo or file today, and any that comes must be erased in `account_erase`. Erasing accounts inactive for 24 months needs the warning e-mail first.
+- **Still to do.** Zoom keeps a past class's registrant (the pseudonymous e-mail and the first name) until the meeting is deleted there; the account's photos (`media_images`, 20261221130000) lose their `user_id` when the GoTrue user is deleted, so they are unreadable at once and the hourly media removal deletes their files from R2 and then their rows; any other stored file that comes later must be erased the same way. Erasing accounts inactive for 24 months needs the warning e-mail first.

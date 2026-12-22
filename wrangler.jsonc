@@ -30,6 +30,15 @@
     { "binding": "METRICS", "dataset": "oglab_requests" },
     { "binding": "CLIENT_ERRORS", "dataset": "oglab_client_errors" }
   ],
+  // Each environment's private image bucket (media v1, docs/infra.md): no
+  // public URL and no CORS; only this Worker reads or writes them.
+  "r2_buckets": [
+    { "binding": "MEDIA_PROD", "bucket_name": "oglab-media-prod" },
+    { "binding": "MEDIA_BETA", "bucket_name": "oglab-media-beta" }
+  ],
+  // Hourly: removes the image files that fell due (deleted, of an erased
+  // account, or never attached within a day).
+  "triggers": { "crons": ["17 * * * *"] },
   // The running version's id, written with each request's metrics so a
   // «Dados» error names its deploy (docs/monitoring.md).
   "version_metadata": { "binding": "CF_VERSION_METADATA" },

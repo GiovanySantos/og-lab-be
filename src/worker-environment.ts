@@ -4,6 +4,7 @@ import type {
   RateLimiterRpc,
 } from './clients/durable-object-limiters.js';
 import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
+import type { ObjectBucket } from './repositories/r2-image-store.js';
 import {
   ANALYTICS_VARIABLES,
   ENVIRONMENT_IDS,
@@ -40,11 +41,16 @@ export type WorkerBindings = {
   readonly CLIENT_ERRORS?: AnalyticsEngineDataset;
   /** The deployed version's id, so a «Dados» error names the deploy it came from. */
   readonly CF_VERSION_METADATA?: VersionMetadata;
+  /** The production images' bucket, `oglab-media-prod` (media v1); absent, prod's `/media` answers 503. */
+  readonly MEDIA_PROD?: ObjectBucket;
+  /** The beta images' bucket, `oglab-media-beta`; absent, beta's `/media` answers 503. */
+  readonly MEDIA_BETA?: ObjectBucket;
   readonly [variable: string]:
     | string
     | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc>
     | AnalyticsEngineDataset
     | VersionMetadata
+    | ObjectBucket
     | undefined;
 };
 
@@ -71,4 +77,17 @@ export function processEnvironmentOf(bindings: WorkerBindings): NodeJS.ProcessEn
   }
 
   return { ...environment, NODE_ENV: 'production', TRUST_PROXY: '1' };
+}
+
+/** Each environment's image bucket binding (media v1); `null` for an environment without one. */
+export function imageBucketOf(bindings: WorkerBindings, environment: string): ObjectBucket | null {
+  if (environment === 'prod') {
+    return bindings.MEDIA_PROD ?? null;
+  }
+
+  if (environment === 'beta') {
+    return bindings.MEDIA_BETA ?? null;
+  }
+
+  return null;
 }

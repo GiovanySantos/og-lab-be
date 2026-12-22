@@ -1,4 +1,4 @@
--- The security audit of 2026-12-11 (migration 20261221120000): the public
+-- The security audit of 2026-12-11 (migration 20261222120000): the public
 -- diary functions hide the diaries and messages of accounts that are
 -- inactive, suspended or banned (M5), and editing a message needs the same
 -- right as writing one (B2). Everything rolls back. Runs with

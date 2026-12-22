@@ -15,7 +15,7 @@
 --     banned. A banned account cannot open a session, so only an admin who
 --     revisits the ban stops it.
 --
--- privacy_purge (20261221130000) now ends by erasing every account whose
+-- privacy_purge (20261222130000) now ends by erasing every account whose
 -- time has come and whose reason still holds. account_erase:
 --
 --   - removes the account's own XP history and keeps no trace of it in the
@@ -33,8 +33,10 @@
 --
 -- An admin account cannot ask to be erased (OGA10): another admin must take
 -- the role away first, so the community never loses its last admin this
--- way. The app stores no photo or file today; any that comes later must be
--- erased here too. Additive: no table the Worker reads changes shape.
+-- way. The account's photos (media_images, 20261221130000) lose their
+-- user_id with the GoTrue user (on delete set null), so they are unreadable
+-- at once and the Worker's hourly removal deletes their files from R2 and
+-- then their rows. Additive: no table the Worker reads changes shape.
 
 create table public.account_erasures (
   user_id uuid primary key references auth.users (id) on delete cascade,

@@ -5,7 +5,9 @@ com Express e TypeScript.
 
 O og-lab-be funciona junto com o frontend,
 [og-lab-fe](https://github.com/GiovanySantos/og-lab-fe): o frontend serve as
-páginas e repassa ao backend as rotas `/session`, `/admin` e `/academy`. Os dois
+páginas e repassa ao backend as rotas da API (`/session`, `/admin`, `/academy`,
+`/access`, `/profile`, `/home`, `/diaries`, `/discussions`, `/partners` e
+`/telemetry`). Os dois
 repositórios são públicos. Para contribuir, veja o
 [CONTRIBUTING.md](CONTRIBUTING.md); para reportar uma vulnerabilidade, o
 [SECURITY.md](SECURITY.md).
@@ -21,7 +23,7 @@ sessões, a Gestão e cada variável em detalhe), está em
 | --- | --- | --- |
 | Supabase local: Postgres, Kong, GoTrue (Auth) e PostgREST | Docker | API em `http://127.0.0.1:54321`, Postgres na porta `54322` |
 | Backend (este repositório) | Node.js | `http://127.0.0.1:3000` |
-| Frontend (repositório og-lab-fe) | Vite | `http://127.0.0.1:5173`, que repassa `/session`, `/admin` e `/academy` ao backend |
+| Frontend (repositório og-lab-fe) | Vite | `http://127.0.0.1:5173`, que repassa as rotas da API ao backend |
 
 O navegador abre só o frontend. Só o backend fala com o Supabase, e nenhum
 valor do Supabase vai para o frontend.
@@ -34,6 +36,7 @@ Em produção, tudo roda na Cloudflare (plano gratuito):
 | Backend (este repositório) | Um único Worker, `oglab-api`, para os dois ambientes | Nenhum endereço público: só os Workers do frontend chegam nele, por service binding, com o cabeçalho `x-env-id: prod` ou `x-env-id: beta` |
 | Monitor (este repositório) | Worker `oglab-monitor`, disparado a cada 5 minutos por um Cron Trigger | Nenhum endereço público: testa os dois sites e o `/health` do `oglab-api` e grava o resultado no Workers Analytics Engine (veja [docs/monitoring.md](docs/monitoring.md), em inglês) |
 | Supabase | Projetos `oglab-prod` e `oglab-beta`, em São Paulo | Um por ambiente, escolhido pelo `x-env-id` |
+| Imagens | Buckets R2 privados `oglab-media-prod` e `oglab-media-beta`, ligados ao `oglab-api`; um Cron Trigger de hora em hora apaga os arquivos vencidos | Nenhum endereço público: só o `oglab-api` lê e grava, depois de tirar todos os metadados da foto |
 
 A arquitetura, as variáveis e os segredos de cada ambiente e os passos únicos
 antes do primeiro deploy estão em [docs/infra.md](docs/infra.md) (em inglês).
@@ -425,7 +428,9 @@ feature/*  ──PR──▶  dev  ──job «Deploy main»──▶  main
 ## 8. Com o frontend
 
 No og-lab-fe (veja o README dele), o `npm run dev:be` sobe o app em
-`http://127.0.0.1:5173` e repassa `/session`, `/admin` e `/academy` ao backend
+`http://127.0.0.1:5173` e repassa as rotas da API (`/session`, `/admin`,
+`/academy`, `/access`, `/profile`, `/home`, `/diaries`, `/discussions`,
+`/partners` e `/telemetry`) ao backend
 em `http://127.0.0.1:3000`, com o `Origin` do navegador. Por isso o
 `APP_ORIGIN` é `http://127.0.0.1:5173`, e o app abre em `127.0.0.1`, nunca em
 `localhost`.
