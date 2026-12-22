@@ -66,3 +66,4 @@ Shared by every route:
 5. **The app reduces before sending** (2048 pixels on the long side, 512 for `avatar`) and converts HEIC to JPEG, to save the member's data; og-lab-be's own checks and its removal of metadata do not depend on it.
 6. **The proxies.** `/media` is a new backend prefix with no app page of the same name; it joins the app's API paths when the first screen uses it.
 7. **A refused image names no field.** The app tells the member, in Portuguese, that the image is too large or not an accepted image; every other refusal gets one general message.
+8. **An account reads its own attached images (LGPD, 2026-12-22).** Besides reading 1, the account that sent an image reads it under `GET /media/images/{id}` once any area attached it, so the export of its data (`contracts/profile/v1/`, reading 11) can carry the files themselves. Nobody else gains anything, and a deleted or expired image, or one of an erased account, stays `not-found.json` for everyone.

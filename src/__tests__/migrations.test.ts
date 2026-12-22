@@ -157,6 +157,7 @@ describe('migration privileges', () => {
       '20261222180000_add_profile_photo.sql',
       '20261222190000_create_legal_acceptances.sql',
       '20261223120000_erase_inactive_accounts.sql',
+      '20261223130000_let_owner_read_own_images.sql',
     ]);
   });
 

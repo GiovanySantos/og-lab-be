@@ -256,7 +256,8 @@ Each has 120 reads and 60 writes per minute per account.
   activity, views, XP, overrides, audit events by action and time, diaries,
   messages, discussions, partner spaces and room messages, reports filed,
   pins, reads, live classes and image metadata, never another person's
-  identity or words. 5 per hour per account.
+  identity or words. 5 per hour per account. The app then reads each own
+  image under `/media/images/{id}` and saves one `.zip` with the files.
 - `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
   LGPD, 2026-12-22) read and save whether «Dados» may count the account's
   active days and views (`privacy_get`, `privacy_set_activity_metrics`,
@@ -598,8 +599,9 @@ serve the photos members send, in the environment's private R2 bucket
   not what it declares answers 422 `invalid-image.json`.
 - A sent image is pending: its sender alone reads it, for 24 hours, until an
   area (the profile photo, a message) attaches it. Any member reads an
-  attached profile photo. Anything else answers 404 `not-found.json`, an
-  unknown id included. Reads are 300 per minute per account; an image's 200
+  attached profile photo, and an account reads its own attached images
+  (media v1, reading 8, `20261223130000`), for the export of its data.
+  Anything else answers 404 `not-found.json`, an unknown id included. Reads are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on
   and no grant beyond the service role's `select`; its `media_*` functions
