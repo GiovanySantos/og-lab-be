@@ -2,7 +2,7 @@
 
 > **Status: implemented on both sides.** From [`docs/specs/profile.md`](../../../docs/specs/profile.md). The app validates every answer at runtime (`src/features/perfil/api/profileContract.ts`) and mocks the routes from these fixtures (`src/mocks/profileHandlers.ts`); og-lab-be implements them and copies this folder after each change here, so `cmp` against its copy passes once it has copied the latest version.
 
-The contract between the app and og-lab-be for the signed-in person's own profile: name, nickname, pronoun, the voluntary password change and the request to erase the account. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
+The contract between the app and og-lab-be for the signed-in person's own profile: name, nickname, pronoun, the voluntary password change, the request to erase the account and the export of the account's own data. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 
@@ -19,6 +19,7 @@ Every route needs `Authorization: Bearer <access token>` of an active account in
 | Route | Body |
 |---|---|
 | `GET /profile` | none |
+| `GET /profile/export` | none |
 | `PUT /profile/identity` | `{ "displayName", "nickname" }` |
 | `PUT /profile/pronoun` | `{ "pronoun" }` |
 | `POST /profile/password` | `{ "currentPassword", "newPassword" }` |
@@ -40,6 +41,7 @@ Inputs, checked before any store call; anything else gets `invalid-input.json`:
 | `PUT /profile/pronoun` | `profile.default.json` (200) | |
 | `POST /profile/password` | `password.default.json` (204) | `password.current-wrong.json`, `password.weak.json` (422) |
 | `POST /profile/erasure` | `erasure.default.json` (200) | `erasure.password-wrong.json` (422), `erasure.admin.json` (409) |
+| `GET /profile/export` | `export.default.json` (200) | |
 
 Shared by every route:
 
@@ -49,7 +51,7 @@ Shared by every route:
 | `contracts/auth/v1/unauthorized.json` | 401 | As in access v1. Reused, with no copy here. |
 | `forbidden.json` | 403 | The origin checks (E2) refused a write. |
 | `contracts/auth/v1/password-change-required.json` | 403 | The account must change its password first (use `POST /session/password`). Reused, with no copy here. |
-| `rate-limited.json` | 429 | A per-account limit; `POST /profile/password` and `POST /profile/erasure` share one and also count toward the sign-in limits. Adds `Retry-After`. |
+| `rate-limited.json` | 429 | A per-account limit; `POST /profile/password` and `POST /profile/erasure` share one and also count toward the sign-in limits, and `GET /profile/export` has its own. Adds `Retry-After`. |
 | `unavailable.json` | 503 | The database or Supabase Auth down or timed out, a missing configuration, or an unexpected error. |
 
 ## Readings chosen
@@ -64,3 +66,4 @@ Shared by every route:
 8. **The proxies.** `/profile` is a new backend prefix; the app's page is `/perfil` (see diaries v1, reading 14).
 9. **A refused input names no field.** `invalid-input.json` says only that the request was refused; the app checks every field before sending and, when the server still refuses, shows one general message in the form or dialog that sent it (`docs/specs/profile.md`).
 10. **Erasing the account (LGPD, 2026-12-21).** `POST /profile/erasure` checks `password` as a sign-in would (a wrong one answers `erasure.password-wrong.json` and counts as a failed sign-in), then schedules the erasure 7 days ahead and ends every session of the account, this one included: the app signs out and shows `eraseAfter`, an ISO 8601 instant in UTC. Signing in again before then cancels the request; after it, the account and everything it wrote (diaries, messages, discussions, rooms, profile, history) are erased for good. An admin account answers `erasure.admin.json`: another admin must take the role away first.
+11. **Exporting one's own data (LGPD art. 18, II and V, 2026-12-22).** `GET /profile/export` answers `{ "export": { ... } }`, one JSON object with everything og-lab-be holds about the account and everything it wrote, which the app offers as a file to download. `format` is `oglab-export/1` and is the only key the app checks; the other keys are, in this order, `exportedAt`, `account` (e-mail, name, nickname, pronoun, creation and last sign-in, active, level, plan, XP, standing, roles, a pending erasure), `rulesAccepted`, `sessions` (dates only), `activityDays`, `contentViews`, `xpEvents`, `accessOverrides`, `auditEvents` (time and action only), `diaries` (with strains), `diaryMessages`, `discussions`, `discussionMessages`, `partnerSpaces`, `partnerRoomMessages`, `reportsFiled`, `pins`, `reads`, `liveClasses` and `images` (metadata, not the files). Each list is present, empty when there is nothing; instants are ISO 8601. It never carries another person's identity or words: no other account's id, name, nickname or e-mail, no message someone else wrote (not even in the account's own diaries), no staff member who acted on the account, no session id and no Zoom registrant id. A later version may add keys, never remove or rename one without a new `format`. It has its own limit of 5 per hour per account.

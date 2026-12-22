@@ -133,4 +133,17 @@ describe('SupabaseProfileStore', () => {
       );
     },
   );
+
+  it('reads account_export as it is', async () => {
+    const value: JsonObject = { format: 'oglab-export/1', account: { email: 'ana.souza@example.com' }, diaries: [] };
+    const { store, rpc } = storeAnswering(value);
+    const deadline = fixedDeadline();
+
+    await expect(store.exportData(USER, deadline)).resolves.toEqual(value);
+    expect(rpc).toHaveBeenCalledWith('account_export', { p_user: USER }, deadline);
+  });
+
+  it.each([{ format: 'oglab-export/2' }, {}, [], null])('refuses an export that is not oglab-export/1 (%j)', async (value) => {
+    await expect(storeAnswering(value).store.exportData(USER, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
 });

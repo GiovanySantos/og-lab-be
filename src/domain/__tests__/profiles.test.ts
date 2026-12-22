@@ -9,6 +9,7 @@ import {
   parsePronoun,
   ProfileAccountGoneError,
   ProfileService,
+  type AccountExport,
   type Profile,
   type ProfileDependencies,
   type ProfileStore,
@@ -36,6 +37,8 @@ function limiter(admission: Admission = ADMITTED): MockOf<AttemptLimiter> {
   };
 }
 
+const EXPORT: AccountExport = { format: 'oglab-export/1', account: { email: 'ana.souza@example.com' }, diaries: [] };
+
 function setup(overrides: Partial<ProfileDependencies> = {}) {
   const store: MockOf<ProfileStore> = {
     read: jest.fn<ReturnType<ProfileStore['read']>, Parameters<ProfileStore['read']>>(() => Promise.resolve(PROFILE)),
@@ -45,6 +48,9 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     passwordChanged: jest.fn<ReturnType<ProfileStore['passwordChanged']>, Parameters<ProfileStore['passwordChanged']>>(() => Promise.resolve(true)),
     requestErasure: jest.fn<ReturnType<ProfileStore['requestErasure']>, Parameters<ProfileStore['requestErasure']>>(() =>
       Promise.resolve({ kind: 'scheduled', eraseAfter: '2026-12-28T15:00:00.000Z' }),
+    ),
+    exportData: jest.fn<ReturnType<ProfileStore['exportData']>, Parameters<ProfileStore['exportData']>>(() =>
+      Promise.resolve(EXPORT),
     ),
   };
   const directory: MockOf<Pick<AccountDirectory, 'rename'>> = {
@@ -71,6 +77,7 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     reads: limiter(),
     writes: limiter(),
     password: limiter(),
+    exports: limiter(),
     signInPerAddress: limiter(),
     signInFailures: limiter(),
     signInFailuresPerEmail: limiter(),
@@ -355,6 +362,26 @@ describe('ProfileService', () => {
 
       await expect(service.changePassword(STUDENT, CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
       expect(log).toHaveBeenCalledWith('[profile] the password changed but the session was no longer open');
+    });
+  });
+
+  describe('exportData', () => {
+    it('takes the export limit per account, then reads the export', async () => {
+      const { service, store, limiters } = setup();
+
+      await expect(service.exportData(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'done', data: EXPORT });
+      expect(limiters.exports.take).toHaveBeenCalledWith(STUDENT.id);
+      expect(store.exportData).toHaveBeenCalledWith(STUDENT.id, expect.anything());
+    });
+
+    it('answers the export limit before reading anything', async () => {
+      const { limiters } = setup();
+      const { service, store } = setup({
+        limiters: { ...limiters, exports: limiter({ admitted: false, retryAfterSeconds: 600 }) },
+      });
+
+      await expect(service.exportData(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 600 });
+      expect(store.exportData).not.toHaveBeenCalled();
     });
   });
 
