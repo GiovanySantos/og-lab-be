@@ -9,6 +9,8 @@ import type {
   AccountExport,
   IdentityOutcome,
   PrivacyChoices,
+  ProfilePhoto,
+  ProfilePhotoOutcome,
   Profile,
   ProfileErasureOutcome,
   ProfileExportOutcome,
@@ -49,6 +51,12 @@ function doubles() {
     ),
     setActivityMetrics: jest.fn<Promise<PrivacyChoices>, Parameters<ProfileUseCases['setActivityMetrics']>>(
       (_member, activityMetrics) => Promise.resolve({ activityMetrics }),
+    ),
+    readPhoto: jest.fn<Promise<ProfilePhoto>, Parameters<ProfileUseCases['readPhoto']>>(() =>
+      Promise.resolve({ imageId: fixtures.profilePhotoDefault.body.photo.imageId }),
+    ),
+    setPhoto: jest.fn<Promise<ProfilePhotoOutcome>, Parameters<ProfileUseCases['setPhoto']>>((_member, imageId) =>
+      Promise.resolve({ kind: 'done', photo: { imageId } }),
     ),
   };
 }
@@ -275,6 +283,45 @@ describe('the profile routes (profile v1)', () => {
   ])('PUT /profile/privacy answers invalid-input.json for $label', async ({ body }) => {
     expectErrorFixture(await write(app, 'put', '/profile/privacy').send(body), fixtures.profileInvalidInput);
     expect(use.setActivityMetrics).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/photo answers photo.default.json under the read gate', async () => {
+    const response = await request(app).get('/profile/photo').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profilePhotoDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePhotoDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('PUT /profile/photo saves the image and answers photo.default.json, and null answers photo.none.json', async () => {
+    const saved = await write(app, 'put', '/profile/photo').send({ imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' });
+
+    expect(saved.status).toBe(fixtures.profilePhotoDefault.status);
+    expect(saved.body).toEqual(fixtures.profilePhotoDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(use.setPhoto).toHaveBeenCalledWith(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', expect.anything());
+
+    const removed = await write(app, 'put', '/profile/photo').send({ imageId: null });
+
+    expect(removed.status).toBe(fixtures.profilePhotoNone.status);
+    expect(removed.get('Cache-Control')).toBe('no-store');
+    expect(removed.body).toEqual(fixtures.profilePhotoNone.body);
+  });
+
+  it('PUT /profile/photo answers photo.unusable.json for an image that cannot be the photo', async () => {
+    use.setPhoto.mockResolvedValueOnce({ kind: 'unusable' });
+    expectErrorFixture(await write(app, 'put', '/profile/photo').send({ imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' }), fixtures.profilePhotoUnusable);
+  });
+
+  it.each([
+    { label: 'a missing key', body: {} },
+    { label: 'an upper-case id', body: { imageId: '9B2F1C4E-3D5A-4E8B-A1C7-0F6D2E8B4A90' } },
+    { label: 'a number', body: { imageId: 7 } },
+    { label: 'an extra key', body: { imageId: null, x: 1 } },
+  ])('PUT /profile/photo answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/photo').send(body), fixtures.profileInvalidInput);
+    expect(use.setPhoto).not.toHaveBeenCalled();
   });
 
   it('GET /profile/export answers export.default.json under the read gate', async () => {

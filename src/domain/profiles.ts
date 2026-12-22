@@ -64,7 +64,20 @@ export interface ProfileStore {
   setActivityMetrics(userId: string, activityMetrics: boolean, deadline: Deadline): Promise<PrivacyChoices>;
   /** Everything the database holds about the account and everything it wrote (`account_export`). */
   exportData(userId: string, deadline: Deadline): Promise<AccountExport>;
+  /** The account's photo (`profile_photo_get`). */
+  readPhoto(userId: string, deadline: Deadline): Promise<ProfilePhoto>;
+  /**
+   * Makes the image the photo, or removes it with `null`, deleting the
+   * previous one (`profile_photo_set`); `null` answers when the image is not
+   * the account's own pending avatar image.
+   */
+  setPhoto(userId: string, imageId: string | null, deadline: Deadline): Promise<ProfilePhoto | null>;
 }
+
+/** The profile photo (profile v1, reading 13): a media v1 image id, or `null`. */
+export type ProfilePhoto = { readonly imageId: string | null };
+
+export type ProfilePhotoOutcome = { readonly kind: 'done'; readonly photo: ProfilePhoto } | { readonly kind: 'unusable' };
 
 /** What `account_erasure_request` answers. */
 export type ErasureAnswer =
@@ -214,6 +227,17 @@ export class ProfileService {
   /** Saying no erases the recorded activity at once; a repeat changes nothing (reading 12). */
   public setActivityMetrics(member: AccessContext, activityMetrics: boolean, deadline: Deadline): Promise<PrivacyChoices> {
     return this.dependencies.store.setActivityMetrics(member.id, activityMetrics, deadline);
+  }
+
+  public readPhoto(member: AccessContext, deadline: Deadline): Promise<ProfilePhoto> {
+    return this.dependencies.store.readPhoto(member.id, deadline);
+  }
+
+  /** Only the account's own pending avatar image can become the photo; the previous one is deleted (reading 13). */
+  public async setPhoto(member: AccessContext, imageId: string | null, deadline: Deadline): Promise<ProfilePhotoOutcome> {
+    const photo: ProfilePhoto | null = await this.dependencies.store.setPhoto(member.id, imageId, deadline);
+
+    return photo === null ? { kind: 'unusable' } : { kind: 'done', photo };
   }
 
   public read(member: AccessContext, deadline: Deadline): Promise<Profile> {

@@ -188,6 +188,8 @@ insert into expected_functions values
   ('public.privacy_records_activity(uuid)', false, 's'),
   ('public.privacy_get(uuid)', true, 's'),
   ('public.privacy_set_activity_metrics(uuid,boolean)', true, 'v'),
+  ('public.profile_photo_get(uuid)', true, 's'),
+  ('public.profile_photo_set(uuid,uuid)', true, 'v'),
   ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_get(uuid,uuid)', true, 's'),
   ('public.diary_create(uuid,text,text[],text,text)', true, 'v'),

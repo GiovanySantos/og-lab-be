@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { isUuid } from '../domain/accounts.js';
 import type { MemberGate } from '../domain/members.js';
 import { parseNickname } from '../domain/nicknames.js';
 import {
@@ -9,6 +10,8 @@ import {
   type ProfileErasureOutcome,
   type ProfileExportOutcome,
   type PrivacyChoices,
+  type ProfilePhoto,
+  type ProfilePhotoOutcome,
   type ProfilePasswordOutcome,
   type ProfileService,
   type Pronoun,
@@ -27,7 +30,17 @@ type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 /** The profile use cases the routes call. */
 export type ProfileUseCases = Pick<
   ProfileService,
-  'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword' | 'requestErasure' | 'exportData' | 'readPrivacy' | 'setActivityMetrics'
+    | 'admit'
+  | 'read'
+  | 'setIdentity'
+  | 'setPronoun'
+  | 'changePassword'
+  | 'requestErasure'
+  | 'exportData'
+  | 'readPrivacy'
+  | 'setActivityMetrics'
+  | 'readPhoto'
+  | 'setPhoto'
 >;
 
 export type ProfileRouteDependencies = {
@@ -146,6 +159,39 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
 
       return () => {
         response.status(200).json({ privacy });
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/photo',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const photo: ProfilePhoto = await profiles.readPhoto(member, deadline);
+
+      return () => {
+        response.status(200).json({ photo });
+      };
+    }),
+  );
+
+  router.put(
+    '/profile/photo',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['imageId']);
+      const imageId: BodyValue | undefined = body?.['imageId'];
+
+      if (!(imageId === null || (typeof imageId === 'string' && isUuid(imageId)))) {
+        return null;
+      }
+
+      const outcome: ProfilePhotoOutcome = await profiles.setPhoto(member, imageId, deadline);
+
+      return () => {
+        if (outcome.kind === 'unusable') {
+          response.status(422).json(PROFILE_BODIES.photoUnusable);
+        } else {
+          response.status(200).json({ photo: outcome.photo });
+        }
       };
     }),
   );

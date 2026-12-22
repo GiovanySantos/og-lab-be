@@ -1,4 +1,5 @@
 import { readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import { isUuid } from '../domain/accounts.js';
 import {
   NicknameTakenError,
   parsePronoun,
@@ -6,6 +7,7 @@ import {
   type ErasureAnswer,
   type PrivacyChoices,
   type Profile,
+  type ProfilePhoto,
   type ProfileStore,
   type Pronoun,
 } from '../domain/profiles.js';
@@ -117,6 +119,20 @@ export class SupabaseProfileStore implements ProfileStore {
     );
   }
 
+  public async readPhoto(userId: string, deadline: Deadline): Promise<ProfilePhoto> {
+    const photo: ProfilePhoto | null = photoOf(await this.functions.rpc('profile_photo_get', { p_user: userId }, deadline));
+
+    if (photo === null) {
+      throw new SupabaseResponseError();
+    }
+
+    return photo;
+  }
+
+  public async setPhoto(userId: string, imageId: string | null, deadline: Deadline): Promise<ProfilePhoto | null> {
+    return photoOf(await this.functions.rpc('profile_photo_set', { p_user: userId, p_image: imageId }, deadline));
+  }
+
   public async exportData(userId: string, deadline: Deadline): Promise<AccountExport> {
     const object: JsonObject = objectOf(await this.functions.rpc('account_export', { p_user: userId }, deadline));
 
@@ -126,6 +142,27 @@ export class SupabaseProfileStore implements ProfileStore {
 
     return { ...object, format: 'oglab-export/1' };
   }
+}
+
+/**
+ * The photo as `profile_photo_get` and `profile_photo_set` write it; `null`
+ * for `{"unusable": true}`, or the read fails.
+ */
+function photoOf(value: JsonValue | null): ProfilePhoto | null {
+  const object: JsonObject = objectOf(value);
+  const keys: string[] = Object.keys(object);
+
+  if (keys.length === 1 && object['unusable'] === true) {
+    return null;
+  }
+
+  const imageId: JsonValue | undefined = object['imageId'];
+
+  if (keys.length !== 1 || !(imageId === null || (typeof imageId === 'string' && isUuid(imageId)))) {
+    throw new SupabaseResponseError();
+  }
+
+  return { imageId };
 }
 
 /** The choices as `privacy_get` and `privacy_set_activity_metrics` write them, or the read fails. */

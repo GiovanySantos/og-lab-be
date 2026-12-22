@@ -912,3 +912,13 @@ Decided by: owner («ok» to sending Zoom the nickname in place of the name, 202
 - **Who can join.** An account without a nickname gets the same 403 a missing name got. Every member must set one on first sign-in, so in practice nobody is refused.
 - **Earlier registrants.** A student already registered for a meeting keeps the name Zoom has until that meeting is deleted on Zoom's side; new meetings only ever get the nickname.
 
+## 2026-12-22: The profile photo
+
+Decided by: owner (approved the prototype: a «Foto» tile beside «Pronome», the photo in the top menu, members only), Tech Lead (how). Recorded in `contracts/profile/v1/` (reading 13), [reference.md](reference.md) («Profile») and the migration `20261222180000_add_profile_photo.sql`.
+
+- **Two routes.** `GET /profile/photo` and `PUT /profile/photo` with `{ imageId }`, a media v1 image id or `null`. The app sends the photo with `POST /media/images?use=avatar` first; only the account's own pending avatar image, before it expires, can become the photo. Any other id answers `photo.unusable.json`, the same for every reason.
+- **Attached at once, the previous one deleted at once.** `profile_photo_set` marks the image attached, so any active member reads it, and marks the previous photo deleted, so nobody does; the hourly removal takes its file. Sending the current id again changes nothing.
+- **Members only.** The photo is read under `/media`, behind the member gate; no public page shows it.
+- **No audit row.** A photo is not an access decision; the nickname and pronoun changes keep theirs.
+- Other members' photos in diaries, discussions and rooms come with those areas' contracts.
+

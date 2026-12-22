@@ -58,6 +58,12 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     setActivityMetrics: jest.fn<ReturnType<ProfileStore['setActivityMetrics']>, Parameters<ProfileStore['setActivityMetrics']>>(
       (_user, activityMetrics) => Promise.resolve({ activityMetrics }),
     ),
+    readPhoto: jest.fn<ReturnType<ProfileStore['readPhoto']>, Parameters<ProfileStore['readPhoto']>>(() =>
+      Promise.resolve({ imageId: null }),
+    ),
+    setPhoto: jest.fn<ReturnType<ProfileStore['setPhoto']>, Parameters<ProfileStore['setPhoto']>>((_user, imageId) =>
+      Promise.resolve({ imageId }),
+    ),
   };
   const directory: MockOf<Pick<AccountDirectory, 'rename'>> = {
     rename: jest.fn<Promise<DirectoryAnswer>, Parameters<AccountDirectory['rename']>>(() => Promise.resolve('done')),
@@ -379,6 +385,27 @@ describe('ProfileService', () => {
       await expect(service.setActivityMetrics(STUDENT, false, fixedDeadline())).resolves.toEqual({ activityMetrics: false });
       expect(store.readPrivacy).toHaveBeenCalledWith(STUDENT.id, expect.anything());
       expect(store.setActivityMetrics).toHaveBeenCalledWith(STUDENT.id, false, expect.anything());
+    });
+  });
+
+  describe('the photo', () => {
+    it('reads it and saves an image as the account', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readPhoto(STUDENT, fixedDeadline())).resolves.toEqual({ imageId: null });
+      await expect(service.setPhoto(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', fixedDeadline())).resolves.toEqual({
+        kind: 'done',
+        photo: { imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' },
+      });
+      expect(store.readPhoto).toHaveBeenCalledWith(STUDENT.id, expect.anything());
+      expect(store.setPhoto).toHaveBeenCalledWith(STUDENT.id, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', expect.anything());
+    });
+
+    it('answers unusable when the store refuses the image', async () => {
+      const { service, store } = setup();
+
+      store.setPhoto.mockResolvedValueOnce(null);
+      await expect(service.setPhoto(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', fixedDeadline())).resolves.toEqual({ kind: 'unusable' });
     });
   });
 

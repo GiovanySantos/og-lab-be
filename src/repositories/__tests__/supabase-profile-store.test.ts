@@ -151,6 +151,33 @@ describe('SupabaseProfileStore', () => {
     await expect(storeAnswering(value).store.readPrivacy(USER, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
   });
 
+  it('reads profile_photo_get and writes profile_photo_set', async () => {
+    const deadline = fixedDeadline();
+    const read = storeAnswering({ imageId: null });
+
+    await expect(read.store.readPhoto(USER, deadline)).resolves.toEqual({ imageId: null });
+    expect(read.rpc).toHaveBeenCalledWith('profile_photo_get', { p_user: USER }, deadline);
+
+    const write = storeAnswering({ imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' });
+
+    await expect(write.store.setPhoto(USER, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', deadline)).resolves.toEqual({ imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' });
+    expect(write.rpc).toHaveBeenCalledWith('profile_photo_set', { p_user: USER, p_image: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' }, deadline);
+    await expect(storeAnswering({ unusable: true }).store.setPhoto(USER, null, deadline)).resolves.toBeNull();
+  });
+
+  it('refuses a read that answers unusable', async () => {
+    await expect(storeAnswering({ unusable: true }).store.readPhoto(USER, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
+  it.each([{}, { imageId: 'x' }, { imageId: 7 }, { imageId: null, x: 1 }, { unusable: false }, { unusable: true, imageId: null }, null])(
+    'refuses a photo off its shape (%j)',
+    async (value) => {
+      await expect(storeAnswering(value).store.setPhoto(USER, null, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+    },
+  );
+
   it('reads account_export as it is', async () => {
     const value: JsonObject = { format: 'oglab-export/1', account: { email: 'ana.souza@example.com' }, diaries: [] };
     const { store, rpc } = storeAnswering(value);
