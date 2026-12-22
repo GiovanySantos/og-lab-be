@@ -1,0 +1,12 @@
+{
+  "endpoint": "GET /profile/privacy, PUT /profile/privacy",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "privacy": {
+      "activityMetrics": false
+    }
+  }
+}

@@ -92,6 +92,8 @@ import profileErasureDefault from '../../../contracts/profile/v1/erasure.default
 import profileErasurePasswordWrong from '../../../contracts/profile/v1/erasure.password-wrong.json';
 import profileExportDefault from '../../../contracts/profile/v1/export.default.json';
 import profileForbidden from '../../../contracts/profile/v1/forbidden.json';
+import profilePrivacyDefault from '../../../contracts/profile/v1/privacy.default.json';
+import profilePrivacyOptedOut from '../../../contracts/profile/v1/privacy.opted-out.json';
 import profileInvalidInput from '../../../contracts/profile/v1/invalid-input.json';
 import profileNicknameTaken from '../../../contracts/profile/v1/nickname-taken.json';
 import profilePasswordCurrentWrong from '../../../contracts/profile/v1/password.current-wrong.json';
@@ -317,6 +319,8 @@ export const fixtures = {
   profileErasureAdmin,
   profileErasureDefault,
   profileExportDefault,
+  profilePrivacyDefault,
+  profilePrivacyOptedOut,
   profileErasurePasswordWrong,
   profileProfileDefault,
   profileProfileNew,

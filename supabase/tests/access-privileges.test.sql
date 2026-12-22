@@ -4,7 +4,8 @@
 -- feed changes', since 2026-12-14 Discussões' and since 2026-12-17
 -- Parceiros', since 2026-12-20 the creators' rooms', since 2026-12-21
 -- the images' and since 2026-12-22 the public-author check, the retention
--- purge, account erasure and the export of one's own data. Read with the has_*_privilege
+-- purge, account erasure, the export of one's own data and the privacy
+-- choices. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -30,6 +31,7 @@ insert into expected_tables values
   ('public.account_overrides'),
   ('public.xp_events'),
   ('public.account_erasures'),
+  ('public.privacy_preferences'),
   ('public.profiles'),
   ('public.home_notices'),
   ('public.home_rules_versions'),
@@ -183,6 +185,9 @@ insert into expected_functions values
   ('public.account_erasures_follow_ban()', false, 'v'),
   ('public.account_erasures_run()', false, 'v'),
   ('public.account_export(uuid)', true, 's'),
+  ('public.privacy_records_activity(uuid)', false, 's'),
+  ('public.privacy_get(uuid)', true, 's'),
+  ('public.privacy_set_activity_metrics(uuid,boolean)', true, 'v'),
   ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_get(uuid,uuid)', true, 's'),
   ('public.diary_create(uuid,text,text[],text,text)', true, 'v'),

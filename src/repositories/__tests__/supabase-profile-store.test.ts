@@ -134,6 +134,23 @@ describe('SupabaseProfileStore', () => {
     },
   );
 
+  it('reads privacy_get and writes privacy_set_activity_metrics', async () => {
+    const deadline = fixedDeadline();
+    const read = storeAnswering({ activityMetrics: true });
+
+    await expect(read.store.readPrivacy(USER, deadline)).resolves.toEqual({ activityMetrics: true });
+    expect(read.rpc).toHaveBeenCalledWith('privacy_get', { p_user: USER }, deadline);
+
+    const write = storeAnswering({ activityMetrics: false });
+
+    await expect(write.store.setActivityMetrics(USER, false, deadline)).resolves.toEqual({ activityMetrics: false });
+    expect(write.rpc).toHaveBeenCalledWith('privacy_set_activity_metrics', { p_user: USER, p_activity_metrics: false }, deadline);
+  });
+
+  it.each([{}, { activityMetrics: null }, { activityMetrics: 'no' }, null])('refuses privacy choices off their shape (%j)', async (value) => {
+    await expect(storeAnswering(value).store.readPrivacy(USER, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
   it('reads account_export as it is', async () => {
     const value: JsonObject = { format: 'oglab-export/1', account: { email: 'ana.souza@example.com' }, diaries: [] };
     const { store, rpc } = storeAnswering(value);

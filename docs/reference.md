@@ -245,6 +245,14 @@ Each has 120 reads and 60 writes per minute per account.
   messages, discussions, partner spaces and room messages, reports filed,
   pins, reads, live classes and image metadata, never another person's
   identity or words. 5 per hour per account.
+- `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
+  LGPD, 2026-12-22) read and save whether «Dados» may count the account's
+  active days and views (`privacy_get`, `privacy_set_activity_metrics`,
+  `20261222170000`). `false` erases the recorded `member_activity_days` and
+  `content_views` of the account at once, and `access_my_access_today` and
+  `content_view_record` record nothing for it from then on; `true` records
+  again from then on. A change writes the audit action
+  `privacy_activity_metrics_changed`.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and
