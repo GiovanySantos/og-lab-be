@@ -456,6 +456,13 @@ describe('the images\' storage', () => {
     );
   });
 
+  it('orders the storage samples only by a dimension they carry, which the API requires', () => {
+    // GraphQL answers "cannot order by datetime: it is neither aggregated, nor a dimension" otherwise.
+    const storage = /storage: r2StorageAdaptiveGroups\([^)]*orderBy: \[datetime_DESC\]\) \{[^}]*\}\s*dimensions \{ ([^}]*) \}/.exec(STORAGE_QUERY);
+
+    expect(storage?.[1]?.split(' ')).toEqual(['bucketName', 'datetime']);
+  });
+
   it('reads the month\'s operations, the bucket\'s newest size and errors, and the uploads by answer', async () => {
     const source = api(
       [['/media/images', table([{ status: 201, requests: '148' }, { status: 413, requests: 3 }, { status: 422, requests: 1 }, { status: 500, requests: 4 }])]],
@@ -474,9 +481,9 @@ describe('the images\' storage', () => {
           group({ actionType: 'GetBucketCors', actionStatus: 'userError' }, { requests: 5 }),
         ],
         storage: [
-          group({ bucketName: 'oglab-media-beta' }, { objectCount: 2311, payloadSize: 1_073_000_000, metadataSize: 741_824 }, 'max'),
-          group({ bucketName: 'og-lab-poc' }, { objectCount: 52, payloadSize: 22_009_339, metadataSize: 1516 }, 'max'),
-          group({ bucketName: 'oglab-media-beta' }, { objectCount: 1, payloadSize: 10, metadataSize: 1 }, 'max'),
+          group({ bucketName: 'oglab-media-beta', datetime: '2026-12-22T16:30:00Z' }, { objectCount: 2311, payloadSize: 1_073_000_000, metadataSize: 741_824 }, 'max'),
+          group({ bucketName: 'og-lab-poc', datetime: '2026-12-22T16:30:00Z' }, { objectCount: 52, payloadSize: 22_009_339, metadataSize: 1516 }, 'max'),
+          group({ bucketName: 'oglab-media-beta', datetime: '2026-12-22T16:00:00Z' }, { objectCount: 1, payloadSize: 10, metadataSize: 1 }, 'max'),
         ],
       }),
     );
