@@ -81,10 +81,12 @@ from the list, and its join answers the unknown id's 404, whatever its status.
 `contracts/README.md`); the route tests compare the answers with them. The
 tables the routes use are created by the migrations in `supabase/migrations/`,
 and only the service role reads or writes them. A student joins only when the
-team has set `app_metadata.display_name` on their Supabase user, read from the
-database on each request. Zoom takes it as the registrant's `first_name`, at
-most 64 characters (UTF-16 code units); before registering, a longer name gets
-the same 403 as a missing one.
+account has a nickname, read from the database on each join (`profile_get`).
+Since 2026-12-22 (LGPD) Zoom takes `@` and the nickname as the registrant's
+`first_name` and the room's `userName`, never the account's name; at most 64
+characters (UTF-16 code units), and a longer one gets the same 403 as a
+missing one before registering. A registrant created earlier keeps the name
+Zoom already has until the meeting is deleted there.
 
 ## Sessions and the staff panel
 

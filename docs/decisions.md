@@ -904,3 +904,11 @@ Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; the opt-out is 
 - **Proof.** Each change is an audit row (`privacy_activity_metrics_changed`, from and to), and the export carries the current choice under `preferences`.
 - **Default.** Counted until the account says no, with no row in `privacy_preferences`; the privacy notice will say so.
 
+## 2026-12-22: Zoom gets the nickname, not the name (LGPD)
+
+Decided by: owner («ok» to sending Zoom the nickname in place of the name, 2026-12-21), Tech Lead (how). Recorded in `contracts/live/v1/` (`userName`, the 403), [reference.md](reference.md) and `src/domain/join-live-class.ts`.
+
+- **What changes.** A join reads the account's nickname (`profile_get`, through `SupabaseNicknameDirectory`) and gives Zoom `@apelido` as the registrant's `first_name` and the room's `userName`. Zoom, a processor abroad, no longer receives any real name; it already knew the student only by a pseudonymous e-mail.
+- **Who can join.** An account without a nickname gets the same 403 a missing name got. Every member must set one on first sign-in, so in practice nobody is refused.
+- **Earlier registrants.** A student already registered for a meeting keeps the name Zoom has until that meeting is deleted on Zoom's side; new meetings only ever get the nickname.
+
