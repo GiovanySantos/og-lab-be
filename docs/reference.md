@@ -481,14 +481,16 @@ other id answers `not-found.json`. Every route needs `view` on
 
 ### Dados (data v1)
 
-The staff screen «Dados» reads the app's health through six admin routes
+The staff screen «Dados» reads the app's health through seven admin routes
 (`contracts/data/v1/`): `GET /admin/data/health/summary?env=&range=`,
 `/routes?env=&range=`, `/errors?env=&range=`, `/client-errors?env=&range=`,
-`/availability?range=` and `/usage`, with `env` `prod`
+`/availability?range=`, `/usage` and `/storage?env=&range=`, with `env` `prod`
 or `beta` and `range` `1h`, `24h`, `7d` or `30d`. They share the staff gate
 and its read limit, read the Analytics Engine datasets `oglab_requests` and
-`oglab_probes` through the SQL API and the account's Worker invocations
-through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
+`oglab_probes` through the SQL API and the account's Worker invocations and
+R2 operations and storage through the GraphQL API, and keep nothing.
+`/storage` also reads the images' removal backlog from the asked
+environment's database (`media_cleanup_counts`, `20261222120000`). See [monitoring.md](monitoring.md),
 «Dados».
 
 «Insights» reads the environment's own database through seven more:

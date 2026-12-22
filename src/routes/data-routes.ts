@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { AdminGate } from '../domain/accounts.js';
 import {
   FREE_PLAN_DAILY,
+  R2_FREE_MONTHLY,
   RANGE_MINUTES,
   parseHealthEnvironment,
   parseHealthRange,
@@ -15,6 +16,7 @@ import {
   type HealthSummary,
   type Latency,
   type RouteHealth,
+  type StorageHealth,
   type TargetAvailability,
 } from '../domain/health.js';
 import { parseInsightRange, type InsightRange, type InsightsService } from '../domain/insights.js';
@@ -38,7 +40,7 @@ export const DATA_BODIES = {
 /** The «Saúde» use cases the routes call. */
 export type HealthUseCases = Pick<
   HealthService,
-  'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage'
+  'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage' | 'storage'
 >;
 
 /** The «Insights» use cases the routes call. */
@@ -348,6 +350,32 @@ function healthRoutes(
           analyticsEngineWrites: { used: usage.analyticsEngineWrites, limit: FREE_PLAN_DAILY.analyticsEngineWrites },
           scripts: usage.scripts.map((script) => ({ ...script })),
           failures: { ...usage.failures },
+        },
+      });
+    }),
+  );
+
+  router.get(
+    '/admin/data/health/storage',
+    route(admit, scopedQuery, async ({ environment: env, range: period }, response, deadline) => {
+      const now = new Date(clock.now());
+      const storage: StorageHealth = await health.storage(env, period, now, deadline);
+
+      response.status(200).json({
+        storage: {
+          env,
+          range: period,
+          generatedAt: now.toISOString(),
+          monthStart: storage.monthStart.toISOString(),
+          resetsAt: storage.resetsAt.toISOString(),
+          account: {
+            storedBytes: { used: storage.account.storedBytes, limit: R2_FREE_MONTHLY.storedBytes },
+            writes: { used: storage.account.writes, limit: R2_FREE_MONTHLY.writes },
+            reads: { used: storage.account.reads, limit: R2_FREE_MONTHLY.reads },
+          },
+          bucket: { ...storage.bucket },
+          uploads: { ...storage.uploads },
+          cleanup: { ...storage.cleanup },
         },
       });
     }),

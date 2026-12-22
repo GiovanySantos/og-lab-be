@@ -331,7 +331,9 @@ insert into expected_functions values
   ('public.media_image_readable(uuid,uuid)', true, 's'),
   ('public.media_image_discard(uuid,uuid)', true, 'v'),
   ('public.media_images_due(integer)', true, 's'),
-  ('public.media_image_forget(uuid[])', true, 'v');
+  ('public.media_image_forget(uuid[])', true, 'v'),
+  ('public.media_images_forget_owner()', false, 'v'),
+  ('public.media_cleanup_counts()', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

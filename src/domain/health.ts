@@ -32,6 +32,13 @@ export const FREE_PLAN_DAILY = {
   analyticsEngineWrites: 100_000,
 } as const;
 
+/** R2's free monthly allowances (2026-12): storage in bytes (10 GiB), Class A and Class B operations. */
+export const R2_FREE_MONTHLY = {
+  storedBytes: 10 * 1024 ** 3,
+  writes: 1_000_000,
+  reads: 10_000_000,
+} as const;
+
 /** Latencies in milliseconds; `null` when the range has no request. */
 export type Latency = {
   readonly p50: number | null;
@@ -141,6 +148,48 @@ export type DailyUsage = {
   readonly analyticsEngineWrites: number;
 };
 
+/** What Cloudflare says about the images' storage (data v1, `storage`). */
+export type StorageReading = {
+  /** The whole account's R2 this calendar month: the newest stored size, Class A and Class B operations. */
+  readonly account: { readonly storedBytes: number; readonly writes: number; readonly reads: number };
+  /** The environment's own bucket: its newest size and objects, and its failed object operations in the range. */
+  readonly bucket: { readonly storedBytes: number; readonly objects: number; readonly operationErrors: number };
+  /** `POST /media/images` in the range, by answer. */
+  readonly uploads: {
+    readonly accepted: number;
+    readonly tooLarge: number;
+    readonly invalidImage: number;
+    readonly rateLimited: number;
+  };
+};
+
+/** What the environment's database says about the hourly removal (data v1, `storage.cleanup`). */
+export type ImageCleanup = {
+  /** Deleted images still stored two hours after their deletion. */
+  readonly awaitingRemoval: number;
+  /** Pending images still stored more than an hour past their expiry. */
+  readonly expiredPending: number;
+};
+
+/** The images' removal backlog, read from one environment's database now. */
+export interface ImageCleanupReadings {
+  counts(deadline: Deadline): Promise<ImageCleanup>;
+}
+
+/** The storage reading of `GET /admin/data/health/storage`. */
+export type StorageHealth = StorageReading & {
+  readonly monthStart: Date;
+  readonly resetsAt: Date;
+  readonly cleanup: ImageCleanup;
+};
+
+/** No database reaches the requested environment's images: the route answers 503. */
+export class ImageCleanupUnavailableError extends Error {
+  public constructor() {
+    super('The environment has no image database to read.');
+  }
+}
+
 /** Where the readings come from: the Analytics Engine SQL API and Cloudflare's GraphQL API. */
 export interface HealthReadings {
   summary(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthSummary>;
@@ -152,12 +201,22 @@ export interface HealthReadings {
   availability(range: HealthRange, deadline: Deadline): Promise<readonly TargetAvailability[]>;
   /** Today's usage, from 00:00 UTC (when the free plan's allowances reset) to `now`. */
   usage(dayStart: Date, now: Date, deadline: Deadline): Promise<DailyUsage>;
+  /** The images' storage: this month's R2 from `monthStart` to `now`, and the environment's bucket and uploads in the range. */
+  storage(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    monthStart: Date,
+    now: Date,
+    deadline: Deadline,
+  ): Promise<StorageReading>;
 }
 
 export type HealthDependencies = {
   /** The staff gate: an active admin with no pending change, within the staff read limit. */
   readonly admission: { admit(accessToken: string | null, access: 'read', deadline: Deadline): Promise<AdminGate> };
   readonly readings: HealthReadings;
+  /** Each environment's image database; `null` (or absent) for one this Worker cannot reach. */
+  readonly cleanup?: (environment: HealthEnvironment) => ImageCleanupReadings | null;
 };
 
 export function parseHealthRange(value: string | null | undefined): HealthRange | null {
@@ -171,6 +230,16 @@ export function parseHealthEnvironment(value: string | null | undefined): Health
 /** 00:00 UTC of `now`'s day, when Cloudflare's daily allowances reset. */
 export function utcDayStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/** 00:00 UTC of the first day of `now`'s month, when R2's monthly allowances reset. */
+export function utcMonthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+/** 00:00 UTC of the first day of the month after `now`'s. */
+export function utcNextMonthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 }
 
 /**
@@ -214,5 +283,30 @@ export class HealthService {
 
   public usage(now: Date, deadline: Deadline): Promise<DailyUsage> {
     return this.dependencies.readings.usage(utcDayStart(now), now, deadline);
+  }
+
+  /**
+   * The images' storage (owner, 2026-12-21): Cloudflare's reading and the
+   * environment's removal backlog, read together.
+   */
+  public async storage(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    now: Date,
+    deadline: Deadline,
+  ): Promise<StorageHealth> {
+    const cleanup: ImageCleanupReadings | null = this.dependencies.cleanup?.(environment) ?? null;
+
+    if (cleanup === null) {
+      throw new ImageCleanupUnavailableError();
+    }
+
+    const monthStart: Date = utcMonthStart(now);
+    const [reading, counts] = await Promise.all([
+      this.dependencies.readings.storage(environment, range, monthStart, now, deadline),
+      cleanup.counts(deadline),
+    ]);
+
+    return { ...reading, monthStart, resetsAt: utcNextMonthStart(now), cleanup: counts };
   }
 }

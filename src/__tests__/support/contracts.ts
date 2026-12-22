@@ -45,6 +45,8 @@ import dataErrorsDefault from '../../../contracts/data/v1/errors.default.json';
 import dataErrorsEmpty from '../../../contracts/data/v1/errors.empty.json';
 import dataRoutesDefault from '../../../contracts/data/v1/routes.default.json';
 import dataRoutesEmpty from '../../../contracts/data/v1/routes.empty.json';
+import dataStorageDefault from '../../../contracts/data/v1/storage.default.json';
+import dataStorageEmpty from '../../../contracts/data/v1/storage.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
 import dataSummaryEmpty from '../../../contracts/data/v1/summary.empty.json';
 import dataUnavailable from '../../../contracts/data/v1/unavailable.json';
@@ -444,6 +446,8 @@ export const fixtures = {
   dataErrorsEmpty,
   dataRoutesDefault,
   dataRoutesEmpty,
+  dataStorageDefault,
+  dataStorageEmpty,
   dataSummaryDefault,
   dataSummaryEmpty,
   dataUnavailable,

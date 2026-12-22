@@ -2,7 +2,7 @@ import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import type { JsonObject, JsonValue } from '../../clients/json.js';
 import type { CleanImage } from '../../domain/media.js';
 import type { Deadline } from '../../domain/time.js';
-import { SupabaseImageRecords } from '../supabase-image-records.js';
+import { SupabaseImageCleanupReadings, SupabaseImageRecords } from '../supabase-image-records.js';
 import { SupabaseResponseError } from '../supabase-rest-port.js';
 
 const USER = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
@@ -93,4 +93,27 @@ describe('SupabaseImageRecords', () => {
   it.each([null, '2', 1.5, -1])('fails a forget count off its shape: %p', async (value) => {
     await expect(recordsAnswering(value).records.forget([ID], fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
   });
+});
+
+describe('SupabaseImageCleanupReadings', () => {
+  function readingsAnswering(value: JsonValue | null) {
+    const rpc = jest.fn<Promise<JsonValue | null>, [string, JsonObject, Deadline]>(() => Promise.resolve(value));
+
+    return { readings: new SupabaseImageCleanupReadings({ rpc }), rpc };
+  }
+
+  it('reads media_cleanup_counts', async () => {
+    const { readings, rpc } = readingsAnswering({ awaitingRemoval: 0, expiredPending: 4 });
+    const deadline = fixedDeadline();
+
+    await expect(readings.counts(deadline)).resolves.toEqual({ awaitingRemoval: 0, expiredPending: 4 });
+    expect(rpc).toHaveBeenCalledWith('media_cleanup_counts', {}, deadline);
+  });
+
+  it.each([null, [], { awaitingRemoval: 0 }, { awaitingRemoval: -1, expiredPending: 0 }, { awaitingRemoval: 0, expiredPending: '2' }, { awaitingRemoval: 0.5, expiredPending: 0 }])(
+    'fails counts off their shape: %p',
+    async (value) => {
+      await expect(readingsAnswering(value).readings.counts(fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+    },
+  );
 });

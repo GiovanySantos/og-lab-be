@@ -29,7 +29,7 @@ import { DiaryService, PublicDiaryService, type DiaryLimiters } from './domain/d
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
-import { HealthService } from './domain/health.js';
+import { HealthService, type HealthEnvironment, type ImageCleanupReadings } from './domain/health.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
 import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
@@ -65,7 +65,7 @@ import { SupabaseInsightReadings } from './repositories/supabase-insight-reading
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
-import { SupabaseImageRecords } from './repositories/supabase-image-records.js';
+import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseContentViews } from './repositories/supabase-content-views.js';
@@ -453,13 +453,14 @@ export function composeDataServices(
   analytics: AnalyticsSettings | null,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
+  cleanup: ImageCleanups,
 ): DataRouteDependencies['service'] {
   if (admin === null || shared === null) {
     return null;
   }
 
   return {
-    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure),
+    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure, cleanup),
     insights: new InsightsService({ admission: admin.admin, readings: new SupabaseInsightReadings(shared.postgrest) }),
   };
 }
@@ -468,6 +469,7 @@ function composeHealth(
   admin: NonNullable<AdminRouteDependencies['service']>,
   analytics: AnalyticsSettings,
   infrastructure: Infrastructure,
+  cleanup: ImageCleanups,
 ): HealthService {
   const api = new CloudflareAnalyticsClient({
     fetch: infrastructure.fetch,
@@ -480,7 +482,35 @@ function composeHealth(
   return new HealthService({
     admission: admin.admin,
     readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
+    cleanup,
   });
+}
+
+/**
+ * Each environment's image removal backlog, read by «Saúde»'s storage route
+ * whichever environment serves the request (owner, 2026-12-21): `env=beta`
+ * from the prod app reads beta's database. Counts only, under each project's
+ * own service role. In development the one `local` database answers both.
+ */
+export type ImageCleanups = (environment: HealthEnvironment) => ImageCleanupReadings | null;
+
+export function composeImageCleanups(
+  configuration: ApplicationConfiguration,
+  infrastructure: Infrastructure,
+): ImageCleanups {
+  const cleanups: Partial<Record<HealthEnvironment, ImageCleanupReadings>> = {};
+
+  for (const entry of configuration.environments) {
+    if (entry.live.supabase !== null) {
+      const readings = new SupabaseImageCleanupReadings(composeSupabase(entry.live.supabase, infrastructure).postgrest);
+
+      for (const id of entry.id === LOCAL_ENVIRONMENT ? ENVIRONMENT_IDS : [entry.id]) {
+        cleanups[id] = readings;
+      }
+    }
+  }
+
+  return (environment) => cleanups[environment] ?? null;
 }
 
 /**
@@ -880,6 +910,7 @@ export function composeEnvironment(
   configuration: EnvironmentConfiguration,
   infrastructure: Infrastructure,
   analytics: AnalyticsSettings | null = null,
+  cleanup: ImageCleanups,
 ): Router {
   const { live, session } = configuration;
   const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);
@@ -926,7 +957,7 @@ export function composeEnvironment(
     createDataRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeDataServices(admin, analytics, infrastructure, shared),
+      service: composeDataServices(admin, analytics, infrastructure, shared, cleanup),
     }),
     createAdminRouter({
       clock: infrastructure.clock,
@@ -981,9 +1012,10 @@ export function composeApplication(
   }
 
   const environments: Partial<Record<EnvironmentKey, Router>> = {};
+  const cleanup: ImageCleanups = composeImageCleanups(configuration, infrastructure);
 
   for (const entry of configuration.environments) {
-    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics);
+    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics, cleanup);
   }
 
   const local: Router | undefined = environments[LOCAL_ENVIRONMENT];
