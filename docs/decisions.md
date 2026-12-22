@@ -864,3 +864,13 @@ Decided by: owner («tem que deixar fácil a opção de apagar a própria conta 
 - **What is erased.** The GoTrue user and, by cascade, every row of the account: profile, sessions, diaries (with the messages others wrote in them), messages, discussions, rooms, reads, pins, reports it sent, activity, views and roles. The XP history of the account is deleted. The audit log keeps its rows, but those about the account lose their target and details, and those it wrote as staff lose their actor. Where staff work must name someone (who resolved a report, who adjusted XP) the nil uuid takes its place. Resolutions of reports against the account's messages are deleted. The two append-only tables let these changes through only inside `account_erase` (`oglab.account_erase`).
 - **No e-mail hash of banned people.** Sign-ups are closed (accounts are created by admins), so a banned person cannot come back alone and nothing of theirs is kept.
 - **Still to do.** Zoom keeps a past class's registrant (the pseudonymous e-mail and the first name) until the meeting is deleted there; the account's photos (`media_images`, 20261221130000) lose their `user_id` when the GoTrue user is deleted, so they are unreadable at once and the hourly media removal deletes their files from R2 and then their rows; any other stored file that comes later must be erased the same way. Erasing accounts inactive for 24 months needs the warning e-mail first.
+
+
+## 2026-12-22: Public diaries are closed until the impact assessment is done (LGPD)
+
+Decided by: owner (approved on 2026-12-21: «Desligar os diários públicos até o relatório de impacto ficar pronto e depois voltar só por link, sem lista nem busca pública»), Tech Lead (how). Recorded in [reference.md](reference.md) («Diários») and `src/composition.ts`.
+
+- **Closed at the composition root.** `composeDiaryServices` passes `publicDiaries: null`, so `GET /diaries/public`, `/diaries/public/{id}` and its `/messages` and `/changes` answer the 404 `public-not-found.json` without counting the address or reading the database. The contract does not change, because the 404 already answers a diary that is not public.
+- **Nothing is deleted.** Diaries keep their `visibility`. A diary marked public reads as members-only everywhere while the routes are closed. og-lab-fe hides «Público por link» and the public pages in its own pull request.
+- **The way back** is by link only, with no list or search, once the RIPD is approved. That needs its own decision and its own contract change.
+

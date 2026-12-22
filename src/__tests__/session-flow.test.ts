@@ -1045,7 +1045,6 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:diaryMessages:30/60000:refuse',
       'local:diaryReports:30/3600000:refuse',
       'local:discussionCreates:5/3600000:refuse',
-      'local:diaryPublicPerAddress:60/60000:evict',
       'local:partnerReads:120/60000:refuse',
       'local:partnerWrites:60/60000:refuse',
       'local:partnerCreates:10/3600000:refuse',
@@ -1082,6 +1081,14 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       request(composed).get('/partners/overview').set('Authorization', bearer),
     ]) {
       expectErrorFixture(await pending, fixtures.passwordChangeRequired);
+    }
+  });
+
+  it('answers public-not-found.json on every public diary route while public diaries are closed (LGPD)', async () => {
+    const composed = app();
+
+    for (const path of ['/diaries/public', '/diaries/public/0b7e4c2a-1d3f-4e5a-8b6c-9d0e1f2a3b4c']) {
+      expectErrorFixture(await request(composed).get(path).set('User-Agent', 'Mozilla/5.0'), fixtures.diariesPublicNotFound);
     }
   });
 

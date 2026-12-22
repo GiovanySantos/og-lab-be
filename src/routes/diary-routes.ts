@@ -87,7 +87,12 @@ export type DiaryRouteDependencies = {
   /** `null` when a variable they need is missing or invalid: every route answers 503. */
   readonly service: {
     readonly diaries: DiaryUseCases;
-    readonly publicDiaries: PublicDiaryUseCases;
+    /**
+     * `null` while public diaries are closed (owner, 2026-12-21, LGPD: until
+     * the impact assessment is done): every public route answers
+     * `public-not-found.json` without reading anything.
+     */
+    readonly publicDiaries: PublicDiaryUseCases | null;
     readonly appOrigin: string;
   } | null;
 };
@@ -112,7 +117,13 @@ type Work = (
 ) => Promise<null | (() => void)>;
 
 /** A public route's work once admitted; `null` means the input was refused (404). */
-type PublicWork = (request: ParamsRequest, query: Query, response: Response, deadline: Deadline) => Promise<null | (() => void)>;
+type PublicWork = (
+  visitors: PublicDiaryUseCases,
+  request: ParamsRequest,
+  query: Query,
+  response: Response,
+  deadline: Deadline,
+) => Promise<null | (() => void)>;
 
 /**
  * Diários' routes (diaries v1): the members' routes under `/diaries`, the
@@ -169,7 +180,9 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
   const publicRoute =
     (queryKeys: readonly string[], work: PublicWork) =>
     async (request: ParamsRequest, response: Response, next: NextFunction): Promise<void> => {
-      if (isKnownCrawler(request.get('user-agent'))) {
+      const visitors: PublicDiaryUseCases | null = publicDiaries;
+
+      if (visitors === null || isKnownCrawler(request.get('user-agent'))) {
         response.status(404).json(DIARY_BODIES.publicNotFound);
         return;
       }
@@ -184,7 +197,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
       const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
 
       try {
-        const admission: Admission = await publicDiaries.admit(client.key);
+        const admission: Admission = await visitors.admit(client.key);
 
         if (!admission.admitted) {
           response
@@ -195,7 +208,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
         }
 
         const query: Query | null = noBody(request.body) ? queryOf(request.originalUrl, queryKeys) : null;
-        const send: (() => void) | null = query === null ? null : await work(request, query, response, deadline);
+        const send: (() => void) | null = query === null ? null : await work(visitors, request, query, response, deadline);
 
         if (send === null) {
           response.status(404).json(DIARY_BODIES.publicNotFound);
@@ -264,7 +277,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public',
-    publicRoute(['q', 'cursor'], async (_request, query, response, deadline) => {
+    publicRoute(['q', 'cursor'], async (visitors, _request, query, response, deadline) => {
       const search: string | null = parseQuery(query['q'] ?? '');
       const cursor: Cursor | null | undefined = cursorOf(query['cursor']);
 
@@ -272,7 +285,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
         return null;
       }
 
-      const page: Page<PublicDiary> = await publicDiaries.list({ query: search, cursor }, deadline);
+      const page: Page<PublicDiary> = await visitors.list({ query: search, cursor }, deadline);
 
       return () => {
         response.status(200).json({ diaries: page.items.map(publicDiaryBody), nextCursor: page.next });
@@ -282,9 +295,9 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public/:id',
-    publicRoute([], async (request, _query, response, deadline) => {
+    publicRoute([], async (visitors, request, _query, response, deadline) => {
       const id: string = String(request.params['id']);
-      const diary: PublicDiary | null = isDiaryId(id) ? await publicDiaries.get(id, deadline) : null;
+      const diary: PublicDiary | null = isDiaryId(id) ? await visitors.get(id, deadline) : null;
 
       return diary === null
         ? null
@@ -296,11 +309,11 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public/:id/messages',
-    publicRoute(['before'], async (request, query, response, deadline) => {
+    publicRoute(['before'], async (visitors, request, query, response, deadline) => {
       const id: string = String(request.params['id']);
       const before: Cursor | null | undefined = cursorOf(query['before']);
       const page: Page<PublicMessage> | null =
-        isDiaryId(id) && before !== undefined ? await publicDiaries.messages(id, before, deadline) : null;
+        isDiaryId(id) && before !== undefined ? await visitors.messages(id, before, deadline) : null;
 
       return page === null
         ? null
@@ -312,11 +325,11 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public/:id/changes',
-    publicRoute(['since'], async (request, query, response, deadline) => {
+    publicRoute(['since'], async (visitors, request, query, response, deadline) => {
       const id: string = String(request.params['id']);
       const since: string | null | undefined = sinceOf(query['since']);
       const changes: FeedChanges<PublicMessage> | null =
-        isDiaryId(id) && since !== undefined ? await publicDiaries.changes(id, since, deadline) : null;
+        isDiaryId(id) && since !== undefined ? await visitors.changes(id, since, deadline) : null;
 
       return changes === null
         ? null
