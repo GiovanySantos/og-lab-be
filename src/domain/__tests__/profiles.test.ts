@@ -52,6 +52,12 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     exportData: jest.fn<ReturnType<ProfileStore['exportData']>, Parameters<ProfileStore['exportData']>>(() =>
       Promise.resolve(EXPORT),
     ),
+    readPrivacy: jest.fn<ReturnType<ProfileStore['readPrivacy']>, Parameters<ProfileStore['readPrivacy']>>(() =>
+      Promise.resolve({ activityMetrics: true }),
+    ),
+    setActivityMetrics: jest.fn<ReturnType<ProfileStore['setActivityMetrics']>, Parameters<ProfileStore['setActivityMetrics']>>(
+      (_user, activityMetrics) => Promise.resolve({ activityMetrics }),
+    ),
   };
   const directory: MockOf<Pick<AccountDirectory, 'rename'>> = {
     rename: jest.fn<Promise<DirectoryAnswer>, Parameters<AccountDirectory['rename']>>(() => Promise.resolve('done')),
@@ -362,6 +368,17 @@ describe('ProfileService', () => {
 
       await expect(service.changePassword(STUDENT, CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
       expect(log).toHaveBeenCalledWith('[profile] the password changed but the session was no longer open');
+    });
+  });
+
+  describe('the privacy choices', () => {
+    it('reads them and saves the activity choice as the account', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readPrivacy(STUDENT, fixedDeadline())).resolves.toEqual({ activityMetrics: true });
+      await expect(service.setActivityMetrics(STUDENT, false, fixedDeadline())).resolves.toEqual({ activityMetrics: false });
+      expect(store.readPrivacy).toHaveBeenCalledWith(STUDENT.id, expect.anything());
+      expect(store.setActivityMetrics).toHaveBeenCalledWith(STUDENT.id, false, expect.anything());
     });
   });
 

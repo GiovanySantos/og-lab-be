@@ -8,6 +8,7 @@ import type { MemberGate } from '../../domain/members.js';
 import type {
   AccountExport,
   IdentityOutcome,
+  PrivacyChoices,
   Profile,
   ProfileErasureOutcome,
   ProfileExportOutcome,
@@ -42,6 +43,12 @@ function doubles() {
     ),
     exportData: jest.fn<Promise<ProfileExportOutcome>, Parameters<ProfileUseCases['exportData']>>(() =>
       Promise.resolve({ kind: 'done', data: EXPORT }),
+    ),
+    readPrivacy: jest.fn<Promise<PrivacyChoices>, Parameters<ProfileUseCases['readPrivacy']>>(() =>
+      Promise.resolve({ activityMetrics: true }),
+    ),
+    setActivityMetrics: jest.fn<Promise<PrivacyChoices>, Parameters<ProfileUseCases['setActivityMetrics']>>(
+      (_member, activityMetrics) => Promise.resolve({ activityMetrics }),
     ),
   };
 }
@@ -239,6 +246,35 @@ describe('the profile routes (profile v1)', () => {
 
     expectErrorFixture(await write(app2, 'post', '/profile/password').send(PASSWORD), fixtures.profileUnavailable);
     expect(use.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/privacy answers privacy.default.json under the read gate', async () => {
+    const response = await request(app).get('/profile/privacy').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profilePrivacyDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePrivacyDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('PUT /profile/privacy saves the choice and answers privacy.opted-out.json', async () => {
+    const response = await write(app, 'put', '/profile/privacy').send({ activityMetrics: false });
+
+    expect(response.status).toBe(fixtures.profilePrivacyOptedOut.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePrivacyOptedOut.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(use.setActivityMetrics).toHaveBeenCalledWith(STUDENT, false, expect.anything());
+  });
+
+  it.each([
+    { label: 'a missing key', body: {} },
+    { label: 'null', body: { activityMetrics: null } },
+    { label: 'a string', body: { activityMetrics: 'false' } },
+    { label: 'an extra key', body: { activityMetrics: true, x: 1 } },
+  ])('PUT /profile/privacy answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/privacy').send(body), fixtures.profileInvalidInput);
+    expect(use.setActivityMetrics).not.toHaveBeenCalled();
   });
 
   it('GET /profile/export answers export.default.json under the read gate', async () => {

@@ -4,6 +4,7 @@ import {
   parsePronoun,
   type AccountExport,
   type ErasureAnswer,
+  type PrivacyChoices,
   type Profile,
   type ProfileStore,
   type Pronoun,
@@ -102,6 +103,20 @@ export class SupabaseProfileStore implements ProfileStore {
     return { kind: 'scheduled', eraseAfter: new Date(eraseAfter).toISOString() };
   }
 
+  public async readPrivacy(userId: string, deadline: Deadline): Promise<PrivacyChoices> {
+    return privacyOf(await this.functions.rpc('privacy_get', { p_user: userId }, deadline));
+  }
+
+  public async setActivityMetrics(userId: string, activityMetrics: boolean, deadline: Deadline): Promise<PrivacyChoices> {
+    return privacyOf(
+      await this.functions.rpc(
+        'privacy_set_activity_metrics',
+        { p_user: userId, p_activity_metrics: activityMetrics },
+        deadline,
+      ),
+    );
+  }
+
   public async exportData(userId: string, deadline: Deadline): Promise<AccountExport> {
     const object: JsonObject = objectOf(await this.functions.rpc('account_export', { p_user: userId }, deadline));
 
@@ -111,6 +126,17 @@ export class SupabaseProfileStore implements ProfileStore {
 
     return { ...object, format: 'oglab-export/1' };
   }
+}
+
+/** The choices as `privacy_get` and `privacy_set_activity_metrics` write them, or the read fails. */
+function privacyOf(value: JsonValue | null): PrivacyChoices {
+  const activityMetrics: JsonValue | undefined = objectOf(value)['activityMetrics'];
+
+  if (typeof activityMetrics !== 'boolean') {
+    throw new SupabaseResponseError();
+  }
+
+  return { activityMetrics };
 }
 
 /** The 1 every profile write returns, or the call fails. */

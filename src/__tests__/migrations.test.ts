@@ -153,6 +153,7 @@ describe('migration privileges', () => {
       '20261222140000_create_account_erasure.sql',
       '20261222150000_add_media_cleanup_counts.sql',
       '20261222160000_create_account_export.sql',
+      '20261222170000_create_privacy_preferences.sql',
     ]);
   });
 

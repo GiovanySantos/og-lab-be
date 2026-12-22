@@ -8,6 +8,7 @@ import {
   type Profile,
   type ProfileErasureOutcome,
   type ProfileExportOutcome,
+  type PrivacyChoices,
   type ProfilePasswordOutcome,
   type ProfileService,
   type Pronoun,
@@ -26,7 +27,7 @@ type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 /** The profile use cases the routes call. */
 export type ProfileUseCases = Pick<
   ProfileService,
-  'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword' | 'requestErasure' | 'exportData'
+  'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword' | 'requestErasure' | 'exportData' | 'readPrivacy' | 'setActivityMetrics'
 >;
 
 export type ProfileRouteDependencies = {
@@ -116,6 +117,35 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
         } else {
           response.status(200).json({ export: outcome.data });
         }
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/privacy',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const privacy: PrivacyChoices = await profiles.readPrivacy(member, deadline);
+
+      return () => {
+        response.status(200).json({ privacy });
+      };
+    }),
+  );
+
+  router.put(
+    '/profile/privacy',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['activityMetrics']);
+      const activityMetrics: BodyValue | undefined = body?.['activityMetrics'];
+
+      if (typeof activityMetrics !== 'boolean') {
+        return null;
+      }
+
+      const privacy: PrivacyChoices = await profiles.setActivityMetrics(member, activityMetrics, deadline);
+
+      return () => {
+        response.status(200).json({ privacy });
       };
     }),
   );

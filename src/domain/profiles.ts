@@ -58,6 +58,10 @@ export interface ProfileStore {
    * the account (`account_erasure_request`); a new session cancels it.
    */
   requestErasure(userId: string, sessionId: string, deadline: Deadline): Promise<ErasureAnswer>;
+  /** The account's privacy choices (`privacy_get`). */
+  readPrivacy(userId: string, deadline: Deadline): Promise<PrivacyChoices>;
+  /** Records the choice, with an audit row when it changes; `false` erases the recorded activity (`privacy_set_activity_metrics`). */
+  setActivityMetrics(userId: string, activityMetrics: boolean, deadline: Deadline): Promise<PrivacyChoices>;
   /** Everything the database holds about the account and everything it wrote (`account_export`). */
   exportData(userId: string, deadline: Deadline): Promise<AccountExport>;
 }
@@ -101,6 +105,12 @@ export type ProfileDependencies = {
 type RateLimited = { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
 export type IdentityOutcome = { readonly kind: 'done'; readonly profile: Profile } | { readonly kind: 'nickname-taken' };
+
+/**
+ * The account's privacy choices (profile v1, reading 12): `activityMetrics`
+ * is whether «Dados» may count its active days and views; true until it says no.
+ */
+export type PrivacyChoices = { readonly activityMetrics: boolean };
 
 /** A value of the export: JSON, read only. */
 export type ExportValue =
@@ -195,6 +205,15 @@ export class ProfileService {
     }
 
     return { kind: 'done', data: await store.exportData(member.id, deadline) };
+  }
+
+  public readPrivacy(member: AccessContext, deadline: Deadline): Promise<PrivacyChoices> {
+    return this.dependencies.store.readPrivacy(member.id, deadline);
+  }
+
+  /** Saying no erases the recorded activity at once; a repeat changes nothing (reading 12). */
+  public setActivityMetrics(member: AccessContext, activityMetrics: boolean, deadline: Deadline): Promise<PrivacyChoices> {
+    return this.dependencies.store.setActivityMetrics(member.id, activityMetrics, deadline);
   }
 
   public read(member: AccessContext, deadline: Deadline): Promise<Profile> {

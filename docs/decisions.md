@@ -893,3 +893,14 @@ Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; the export of o
 - **Everything about the account, nothing about anyone else.** It holds the account, its sessions by date, activity, views, XP, overrides, the audit events about it or by it (time and action only), its diaries, every message it wrote anywhere, its discussions, partner spaces and room messages, the reports it filed, pins, reads, live classes and the metadata of its images. It leaves out other accounts' ids, names, nicknames and e-mails, messages others wrote (even in its own diaries), who acted on it as staff, session ids and Zoom registrant ids: those are other people's data or security data.
 - **Not in it yet.** The image files themselves; the person can still see them in the app. Adding them needs a download that streams from R2, which is a later step.
 - **Limit.** 5 exports per hour per account (`profileExports`), since one export reads every table.
+
+
+## 2026-12-22: A member can leave the activity metrics (LGPD)
+
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; the opt-out is in it), Tech Lead (how). Recorded in `contracts/profile/v1/` (reading 12), [reference.md](reference.md) («Profile and Início») and the migration `20261222170000_create_privacy_preferences.sql`.
+
+- **Why.** «Dados» counts active days and content views per account under legitimate interest (art. 7, IX). Art. 18, § 2 lets the person object, so the opt-out must exist and be easy.
+- **What it does.** `PUT /profile/privacy` with `activityMetrics: false` erases the account's `member_activity_days` and `content_views` and stops both records; the aggregates count one account less. `true` records again from then on. Nothing else changes: access, XP and level never depend on these records.
+- **Proof.** Each change is an audit row (`privacy_activity_metrics_changed`, from and to), and the export carries the current choice under `preferences`.
+- **Default.** Counted until the account says no, with no row in `privacy_preferences`; the privacy notice will say so.
+
