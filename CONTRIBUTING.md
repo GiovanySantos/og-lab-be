@@ -33,7 +33,7 @@ dois repositórios são públicos.
    `npm audit`.)
 5. Abra o pull request contra a `dev` preenchendo o
    [modelo de pull request](.github/PULL_REQUEST_TEMPLATE.md), em inglês, com
-   a declaração de uso de IA.
+   a resposta sobre dados pessoais e a declaração de uso de IA.
 
 Código, testes, commits, documentação técnica e pull requests ficam em inglês;
 só o README, este arquivo e o [código de conduta](CODE_OF_CONDUCT.md)

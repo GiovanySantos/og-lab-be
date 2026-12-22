@@ -7,6 +7,13 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-22: Every pull request answers whether it touches personal data (LGPD)
+
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; privacy by design is in its phase 7), Tech Lead (how). Recorded in `.github/PULL_REQUEST_TEMPLATE.md`, the same template in og-lab-be and og-lab-fe.
+
+- **The question.** The section «Personal data» asks whether the change collects, shows, keeps, shares or erases personal data. «No» is enough when it does not; otherwise the answer names the data, the purpose, the period and who receives it.
+- **The rule.** A change that answers yes updates the privacy notice (og-lab-fe's `src/features/legal/legalTexts.ts`, with a new version date in both repositories) and the record of processing in the same change. No new external service receives personal data without that.
+
 ## 2026-12-22: «Saúde» reads the images' storage
 
 Decided by: owner (asked for R2 on «Saúde», 2026-12-21), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) («Dados»), [reference.md](reference.md) («Dados») and the migration `20261222150000_add_media_cleanup_counts.sql`.
