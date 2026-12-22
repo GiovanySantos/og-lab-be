@@ -306,6 +306,11 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   account. Editing a message keeps its reports; deleting it closes them. Every
   resolution, every settings change and every deletion by an admin writes one
   `access_audit_log` row.
+- **Closed since 2026-12-22 (LGPD):** every public route below answers the
+  404 `public-not-found.json` without reading anything, until the impact
+  assessment is done; they will come back by link only, with no list or
+  search (see [decisions.md](decisions.md)). `composeDiaryServices` passes
+  `publicDiaries: null`; the service and its store stay for that return.
 - Public, with no token: `GET /diaries/public`, `GET /diaries/public/{id}`
   and `GET /diaries/public/{id}/messages`, read-only and showing authors by
   `@apelido` alone, and `GET /diaries/public/{id}/changes`. A private,

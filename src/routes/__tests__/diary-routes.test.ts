@@ -216,7 +216,7 @@ type Members = ReturnType<typeof memberDoubles>;
 type Visitors = ReturnType<typeof publicDoubles>;
 
 function appWith(
-  service: { diaries: DiaryUseCases; publicDiaries: PublicDiaryUseCases } | null,
+  service: { diaries: DiaryUseCases; publicDiaries: PublicDiaryUseCases | null } | null,
   trustProxy: number | false = false,
 ): ReturnType<typeof createApp> {
   return createApp({
@@ -898,6 +898,17 @@ describe('the diary routes (diaries v1)', () => {
   });
 
   describe('the public routes', () => {
+    it('answers public-not-found.json on every public route, reading nothing, while public diaries are closed', async () => {
+      const closed = appWith({ diaries: members, publicDiaries: null });
+
+      for (const path of ['/diaries/public', `/diaries/public/${ID}`, `/diaries/public/${ID}/messages`, `/diaries/public/${ID}/changes`]) {
+        expectErrorFixture(await visit(closed, path), fixtures.diariesPublicNotFound);
+      }
+      expect(visitors.admit).not.toHaveBeenCalled();
+      expect(visitors.list).not.toHaveBeenCalled();
+      expect(members.admit).not.toHaveBeenCalled();
+    });
+
     it('GET /diaries/public answers public-diaries.default.json with no token, counting the address', async () => {
       expectSuccess(await visit(app, '/diaries/public'), fixtures.diariesPublicDiariesDefault);
       expect(visitors.admit).toHaveBeenCalledWith('127.0.0.1');

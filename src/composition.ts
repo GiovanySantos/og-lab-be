@@ -25,7 +25,7 @@ import {
   type SupabaseSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
-import { DiaryService, PublicDiaryService, type DiaryLimiters } from './domain/diaries.js';
+import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
@@ -56,7 +56,7 @@ import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudony
 import { CloudflareHealthReadings } from './repositories/cloudflare-health-readings.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
-import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
+import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
 import { SupabaseCreatorRoomStore } from './repositories/supabase-creator-room-store.js';
@@ -705,15 +705,11 @@ export function composeDiaryServices(
       store: new SupabaseDiaryStore(shared.postgrest),
       limiters: { reads, writes, creates, messages, reports },
     }),
-    publicDiaries: new PublicDiaryService({
-      store: new SupabasePublicDiaryStore(shared.postgrest),
-      limiter: scope.limiters.attempts('diaryPublicPerAddress', {
-        limit: 60,
-        windowMs: MINUTE,
-        maxKeys: MAX_LIMITER_KEYS,
-        atCap: 'evict',
-      }),
-    }),
+    // Closed until the impact assessment is done (owner, 2026-12-21, LGPD):
+    // every /diaries/public route answers 404 without reading anything.
+    // PublicDiaryService and SupabasePublicDiaryStore stay for their return,
+    // by link only, with no list or search.
+    publicDiaries: null,
   };
 }
 
