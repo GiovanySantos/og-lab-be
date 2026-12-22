@@ -123,6 +123,7 @@ export type ProfileBodyName =
   | 'currentWrong'
   | 'erasureAdmin'
   | 'erasurePasswordWrong'
+  | 'photoUnusable'
   | 'forbidden'
   | 'invalidInput'
   | 'nicknameTaken'
@@ -144,6 +145,8 @@ export const PROFILE_BODIES: Readonly<Record<ProfileBodyName, ErrorBody>> = {
   invalidInput: { error: 'Invalid profile request.' },
   /** nickname-taken.json */
   nicknameTaken: { error: 'This nickname is taken.' },
+  /** photo.unusable.json */
+  photoUnusable: { error: 'The image cannot be the profile photo.' },
   /** rate-limited.json */
   rateLimited: { error: 'Too many profile requests for this account.' },
   /** unavailable.json */

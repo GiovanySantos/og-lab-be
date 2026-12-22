@@ -255,6 +255,13 @@ Each has 120 reads and 60 writes per minute per account.
   `content_view_record` record nothing for it from then on; `true` records
   again from then on. A change writes the audit action
   `privacy_activity_metrics_changed`.
+- `GET /profile/photo` and `PUT /profile/photo` (`{ imageId }`, 2026-12-22)
+  read and set the profile photo (`profile_photo_get`, `profile_photo_set`,
+  `20261222180000`, `profiles.photo_id`). Only the account's own pending
+  media v1 `avatar` image can become the photo; anything else answers
+  `photo.unusable.json` (422). The photo is attached at once, so any active
+  member reads it under `/media/images/{id}`; a new photo or `null` marks the
+  previous one deleted, and the hourly removal takes its file. No audit row.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and

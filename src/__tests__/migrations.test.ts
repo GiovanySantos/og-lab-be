@@ -154,6 +154,7 @@ describe('migration privileges', () => {
       '20261222150000_add_media_cleanup_counts.sql',
       '20261222160000_create_account_export.sql',
       '20261222170000_create_privacy_preferences.sql',
+      '20261222180000_add_profile_photo.sql',
     ]);
   });
 
@@ -1746,3 +1747,33 @@ describe('the images\' removal backlog (20261222150000)', () => {
     expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
   });
 });
+
+describe('the profile photo (20261222180000)', () => {
+  const PHOTO = '20261222180000_add_profile_photo.sql';
+
+  it('revokes both functions, then grants them to the service role alone', () => {
+    expect(privilegeLines(PHOTO)).toEqual([
+      `revoke all on function public.profile_photo_get(uuid) from ${EVERYONE};`,
+      `revoke all on function public.profile_photo_set(uuid, uuid) from ${EVERYONE};`,
+      'grant execute on function public.profile_photo_get(uuid) to service_role;',
+      'grant execute on function public.profile_photo_set(uuid, uuid) to service_role;',
+    ]);
+    expect(migration(PHOTO).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares both functions SECURITY DEFINER with an empty search_path, and stays additive', () => {
+    const code: string = migration(PHOTO)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+    const bodies: string[] = code.split(/create function /).slice(1);
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(code).toContain('add column photo_id uuid references public.media_images (id) on delete set null;');
+    expect(code).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+});
+
