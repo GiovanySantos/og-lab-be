@@ -5,7 +5,7 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { MemberGate } from '../../domain/members.js';
-import type { IdentityOutcome, Profile, ProfilePasswordOutcome } from '../../domain/profiles.js';
+import type { IdentityOutcome, Profile, ProfileErasureOutcome, ProfilePasswordOutcome } from '../../domain/profiles.js';
 import { createProfileRouter, type ProfileUseCases } from '../profile-routes.js';
 
 const ORIGIN = 'https://oglab.example.com';
@@ -28,6 +28,9 @@ function doubles() {
     setPronoun: jest.fn<Promise<Profile>, Parameters<ProfileUseCases['setPronoun']>>(() => Promise.resolve(ANA)),
     changePassword: jest.fn<Promise<ProfilePasswordOutcome>, Parameters<ProfileUseCases['changePassword']>>(() =>
       Promise.resolve({ kind: 'changed' }),
+    ),
+    requestErasure: jest.fn<Promise<ProfileErasureOutcome>, Parameters<ProfileUseCases['requestErasure']>>(() =>
+      Promise.resolve({ kind: 'scheduled', eraseAfter: '2026-12-28T15:00:00.000Z' }),
     ),
   };
 }
@@ -225,6 +228,71 @@ describe('the profile routes (profile v1)', () => {
 
     expectErrorFixture(await write(app2, 'post', '/profile/password').send(PASSWORD), fixtures.profileUnavailable);
     expect(use.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('POST /profile/erasure answers erasure.default.json and passes the password and the client address', async () => {
+    const response = await write(app, 'post', '/profile/erasure').send({ password: 'a senha' });
+
+    expect(response.status).toBe(fixtures.profileErasureDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileErasureDefault.body);
+    const [member, input] = use.requestErasure.mock.calls[0] ?? [];
+
+    expect(member).toBe(STUDENT);
+    expect(input?.password).toBe('a senha');
+    expect(input?.client.key).toMatch(/\S/);
+  });
+
+  it.each([
+    { kind: 'password-wrong' as const, fixture: fixtures.profileErasurePasswordWrong },
+    { kind: 'admin' as const, fixture: fixtures.profileErasureAdmin },
+    { kind: 'unauthorized' as const, fixture: fixtures.unauthorized },
+  ])('POST /profile/erasure answers $kind with its fixture', async ({ kind, fixture }) => {
+    use.requestErasure.mockResolvedValue({ kind });
+
+    expectErrorFixture(await write(app, 'post', '/profile/erasure').send({ password: 'a senha' }), {
+      ...fixture,
+      status: kind === 'unauthorized' ? 401 : fixture.status,
+    });
+  });
+
+  it('POST /profile/erasure answers rate-limited.json with Retry-After', async () => {
+    use.requestErasure.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 42 });
+
+    const response = await write(app, 'post', '/profile/erasure').send({ password: 'a senha' });
+
+    expectErrorFixture(response, fixtures.profileRateLimited);
+    expect(response.get('Retry-After')).toBe('42');
+  });
+
+  it.each([
+    { label: 'an empty password', body: { password: '' } },
+    { label: 'a 1025-character password', body: { password: 'a'.repeat(1025) } },
+    { label: 'a missing key', body: {} },
+    { label: 'a numeric password', body: { password: 1234 } },
+    { label: 'an extra key', body: { password: 'a senha', confirm: true } },
+  ])('POST /profile/erasure answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'post', '/profile/erasure').send(body), fixtures.profileInvalidInput);
+    expect(use.requestErasure).not.toHaveBeenCalled();
+  });
+
+  it('POST /profile/erasure answers unavailable.json without an address to key the sign-in limits', async () => {
+    const router = createProfileRouter({
+      clock: new ManualClock(),
+      deadlineMs: 15_000,
+      service: { profiles: use, appOrigin: ORIGIN },
+    });
+    const noAddress = express.Router();
+
+    noAddress.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
+      Object.defineProperty(req, 'ip', { value: undefined });
+      next();
+    });
+
+    const app2 = createApp({ routers: [noAddress, router] });
+
+    expectErrorFixture(await write(app2, 'post', '/profile/erasure').send({ password: 'a senha' }), fixtures.profileUnavailable);
+    expect(use.requestErasure).not.toHaveBeenCalled();
   });
 
   describe('the gate', () => {

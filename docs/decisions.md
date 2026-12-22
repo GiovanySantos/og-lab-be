@@ -834,3 +834,33 @@ Decided by: owner (approved the plan's decision 3, «dias ativos»), Tech Lead (
 - **Two more routes.** `GET /admin/data/insights/activity` (active today, in 7 and 30 days, each day of the period, members at risk, views by kind) and `/retention` (each week of entry's share active in its weeks 0 to 8). The journey ends with «came back in the second week» (`returned-week-two`) and the academy adds `joinTiming`, when accounts first came into each class against its start. Groups of fewer than five accounts read `null` as before.
 - **The numbers start now.** Neither table is backfilled: active days, retention and members at risk count from the deploy on, and the second-week step reads 0 for accounts whose second week came before it.
 
+
+
+## 2026-12-21: Public diaries show only listed accounts, and edits need the right to write
+
+Decided by: owner (asked to carry out the security audit of 2026-12-11 and the LGPD plan, 2026-12-21), Tech Lead (how). Recorded in the migration `20261222120000_hide_public_content_and_gate_edits.sql` and its pgTAP tests.
+
+- **Public reads hide unlisted accounts (audit M5).** `diary_public_list`, `diary_public_get`, `diary_public_messages` and `diary_public_feed_changes` show a diary only while its owner is active and in standing `ok` (an expired suspension counts as `ok`), and a message only while its author is. Anything else reads as a diary that never existed (`OGA02`, the same 404) or as a message that is not there. Members' routes are unchanged: moderation still sees everything. The check is `diary_public_author(uuid)`, executable by no API role.
+- **Editing needs the right to write (audit B2).** `diary_edit_message` now needs `participate` on `diarios`, and `discussion_edit_message` `participate` or `moderate` on the forum, as writing does. Without it the edit answers `forbidden`, as a post would. Creators' rooms already check the same gate for both.
+- **No contract change.** The public bodies keep their shape; only which rows appear changes.
+
+
+## 2026-12-21: A daily purge erases data past its retention period (LGPD)
+
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21: «podemos abrir mão de features, mas não da lgpd»), Tech Lead (periods and how). Recorded in the migration `20261222130000_create_privacy_purge.sql` and its pgTAP tests.
+
+- **What goes, and when.** `member_activity_days` and `content_views` after 120 days, and the `live_class_registrants` of a class 120 days after it ended: «Dados» looks back 90 days at most, so its charts stay whole. `app_sessions` 6 months after they ended or expired, the period art. 15 of the Marco Civil da Internet sets for access records. Reports, with their resolutions, a year after they were resolved; an open report stays whatever its age. Feed tombstones after 30 days, raising the feed's floor as the delete triggers already do. `access_audit_log` rows after 5 years.
+- **The audit log stays append-only.** Its refusal now lets a delete through only inside `privacy_purge` (the transaction-local setting `oglab.privacy_purge`) and only for a row older than 5 years. Every update, truncate and other delete is refused as before, and the API roles still hold no write privilege on the table.
+- **pg_cron runs it.** The extension `pg_cron`, Supabase's scheduler inside each project's database, runs `select public.privacy_purge()` every day at 06:17 UTC (job `privacy-purge`). No Worker, secret or network takes part, and each environment purges its own database. The function is executable by no API role and answers how many rows it erased from each table, which `cron.job_run_details` keeps.
+- **Not here.** `xp_events` stays while the account exists; accounts and what they wrote are erased by the account deletion that comes next in the plan.
+
+
+## 2026-12-21: An account can ask to be erased, and a banned one is erased after 7 days (LGPD)
+
+Decided by: owner («tem que deixar fácil a opção de apagar a própria conta e todos os dados de fotos e etc»; «quando a pessoa exclui a própria conta ou é banida, após 7 dias a conta deve ser apagada se não for revisto o ban ou se não for logado novamente», 2026-12-21), Tech Lead (how). Recorded in `contracts/profile/v1/` (reading 10), [reference.md](reference.md) («Profile and Início») and the migration `20261222140000_create_account_erasure.sql`.
+
+- **Asking.** `POST /profile/erasure` with the password, checked as a sign-in (the change's limits). The account is erased 7 days later and every session ends at once. Signing in again before then cancels the request. An admin cannot ask until another admin removes the role, so the community never loses its last admin this way.
+- **A ban.** Setting the standing to `banned` schedules the erasure 7 days ahead, and any change away from `banned` cancels it. The run checks again that the account is still banned.
+- **What is erased.** The GoTrue user and, by cascade, every row of the account: profile, sessions, diaries (with the messages others wrote in them), messages, discussions, rooms, reads, pins, reports it sent, activity, views and roles. The XP history of the account is deleted. The audit log keeps its rows, but those about the account lose their target and details, and those it wrote as staff lose their actor. Where staff work must name someone (who resolved a report, who adjusted XP) the nil uuid takes its place. Resolutions of reports against the account's messages are deleted. The two append-only tables let these changes through only inside `account_erase` (`oglab.account_erase`).
+- **No e-mail hash of banned people.** Sign-ups are closed (accounts are created by admins), so a banned person cannot come back alone and nothing of theirs is kept.
+- **Still to do.** Zoom keeps a past class's registrant (the pseudonymous e-mail and the first name) until the meeting is deleted there; the account's photos (`media_images`, 20261221130000) lose their `user_id` when the GoTrue user is deleted, so they are unreadable at once and the hourly media removal deletes their files from R2 and then their rows; any other stored file that comes later must be erased the same way. Erasing accounts inactive for 24 months needs the warning e-mail first.

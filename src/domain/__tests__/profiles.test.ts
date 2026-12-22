@@ -43,6 +43,9 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     recordRename: jest.fn<ReturnType<ProfileStore['recordRename']>, Parameters<ProfileStore['recordRename']>>(() => Promise.resolve()),
     setPronoun: jest.fn<ReturnType<ProfileStore['setPronoun']>, Parameters<ProfileStore['setPronoun']>>(() => Promise.resolve()),
     passwordChanged: jest.fn<ReturnType<ProfileStore['passwordChanged']>, Parameters<ProfileStore['passwordChanged']>>(() => Promise.resolve(true)),
+    requestErasure: jest.fn<ReturnType<ProfileStore['requestErasure']>, Parameters<ProfileStore['requestErasure']>>(() =>
+      Promise.resolve({ kind: 'scheduled', eraseAfter: '2026-12-28T15:00:00.000Z' }),
+    ),
   };
   const directory: MockOf<Pick<AccountDirectory, 'rename'>> = {
     rename: jest.fn<Promise<DirectoryAnswer>, Parameters<AccountDirectory['rename']>>(() => Promise.resolve('done')),
@@ -352,6 +355,90 @@ describe('ProfileService', () => {
 
       await expect(service.changePassword(STUDENT, CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
       expect(log).toHaveBeenCalledWith('[profile] the password changed but the session was no longer open');
+    });
+  });
+
+  describe('requestErasure', () => {
+    const ERASURE = { password: 'a senha', client: CLIENT };
+
+    it('checks the password, deletes the check session and schedules the erasure for this session', async () => {
+      const { service, gateway, registry, store, limiters } = setup();
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({
+        kind: 'scheduled',
+        eraseAfter: '2026-12-28T15:00:00.000Z',
+      });
+      expect(limiters.password.take).toHaveBeenCalledWith(STUDENT.id);
+      expect(limiters.signInPerAddress.take).toHaveBeenCalledWith(CLIENT.key);
+      expect(limiters.signInFailures.check).toHaveBeenCalledWith(`${CLIENT.key}|${STUDENT.email}`);
+      expect(limiters.signInFailuresPerEmail.check).toHaveBeenCalledWith(STUDENT.email);
+      expect(gateway.signIn).toHaveBeenCalledWith(STUDENT.email, 'a senha', CLIENT, expect.anything());
+      expect(registry.end).toHaveBeenCalledWith(STUDENT.id, CHECK_SESSION, 'logout', expect.anything());
+      expect(store.requestErasure).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, expect.anything());
+    });
+
+    it('sends the password in NFKC', async () => {
+      const { service, gateway } = setup();
+
+      await service.requestErasure(STUDENT, { ...ERASURE, password: 'ｓｅｎｈａ' }, fixedDeadline());
+      expect(gateway.signIn).toHaveBeenCalledWith(STUDENT.email, 'senha', CLIENT, expect.anything());
+    });
+
+    it.each(['password', 'signInPerAddress', 'signInFailures', 'signInFailuresPerEmail'] as const)(
+      'answers the %s limit before GoTrue',
+      async (name) => {
+        const { limiters } = setup();
+        const { service, gateway } = setup({
+          limiters: { ...limiters, [name]: limiter({ admitted: false, retryAfterSeconds: 90 }) },
+        });
+
+        await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({
+          kind: 'rate-limited',
+          retryAfterSeconds: 90,
+        });
+        expect(gateway.signIn).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers password-wrong for a refused password, counted as a failed sign-in, and schedules nothing', async () => {
+      const { service, gateway, limiters, store } = setup();
+      gateway.signIn.mockResolvedValue({ kind: 'refused' });
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({ kind: 'password-wrong' });
+      expect(limiters.signInFailures.record).toHaveBeenCalledWith(`${CLIENT.key}|${STUDENT.email}`);
+      expect(limiters.signInFailuresPerEmail.record).toHaveBeenCalledWith(STUDENT.email);
+      expect(store.requestErasure).not.toHaveBeenCalled();
+    });
+
+    it("answers GoTrue's 429 on the check as rate-limited", async () => {
+      const { service, gateway, store } = setup();
+      gateway.signIn.mockResolvedValue({ kind: 'rate-limited' });
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({
+        kind: 'rate-limited',
+        retryAfterSeconds: 60,
+      });
+      expect(store.requestErasure).not.toHaveBeenCalled();
+    });
+
+    it('fails, scheduling nothing, when the grant names another account', async () => {
+      const { service, verify, store } = setup();
+      verify.mockResolvedValueOnce({ userId: 'someone-else', sessionId: CHECK_SESSION });
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).rejects.toBeInstanceOf(
+        ProfileAccountGoneError,
+      );
+      expect(store.requestErasure).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { answer: { kind: 'admin' as const }, outcome: { kind: 'admin' } },
+      { answer: { kind: 'session-gone' as const }, outcome: { kind: 'unauthorized' } },
+    ])('answers $outcome.kind when the database answers $answer.kind', async ({ answer, outcome }) => {
+      const { service, store } = setup();
+      store.requestErasure.mockResolvedValue(answer);
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual(outcome);
     });
   });
 });

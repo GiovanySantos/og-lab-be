@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /profile/erasure",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "An admin account cannot be erased."
+  }
+}
