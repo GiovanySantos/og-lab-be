@@ -7,6 +7,63 @@ when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
 keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
 
+## 2026-12-21: Images: private R2 buckets, metadata removed before storing
+
+Decided by: owner (the design «Imagens no OG Lab: desenho da infraestrutura»,
+approved 2026-12-21 with its recommendations: two new private buckets, the
+old `og-lab` bucket deleted, a browser cache of one day, no images on public
+diaries in v1, 5 MB per message image and 1 MB per profile photo, 30 images
+per hour per account and one image per message; the roadmap's rule that the
+backend removes every metadata before a photo is stored), recorded in
+og-lab-fe's `contracts/media/v1/` and `docs/specs/media.md`, copied here byte
+for byte from og-lab-fe `830ad32`. The readings marked technical are the
+implementer's. Migration `20261221130000`.
+
+- **Buckets.** `oglab-media-prod` and `oglab-media-beta`, bound to
+  `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`, with no public URL, no
+  custom domain and no CORS: only the Worker reads or writes them, and the
+  app reads an image through `GET /media/images/{id}`. A file's key is
+  `img/<id>`, the image's random UUID alone, so no key names an account, a
+  file name or a date. The owner creates the buckets in the Cloudflare panel;
+  the deploy needs them.
+- **Metadata** (technical: how). `StrippingImageSanitizer` rebuilds each JPEG,
+  PNG and WebP from the parts that draw it (JPEG: the frame, tables, scans
+  and Adobe's colour transform; PNG: `IHDR`, `PLTE`, `tRNS`, `IDAT`, `IEND`
+  and the four colour chunks; WebP: `VP8`/`VP8L`, `ALPH` with `VP8X`) and
+  drops every other segment or chunk: EXIF with GPS, XMP, IPTC, comments, ICC
+  profiles, thumbnails and data after the end. It walks the bytes with no
+  image library and does not decode, so a 5 MB photo costs a few
+  milliseconds of CPU within the free plan's 10 ms. An animated file, a file
+  it cannot read to its end, and one whose real type is not the declared one
+  answer `invalid-image.json`. Cloudflare Images stays the alternative behind
+  the same port.
+- **Row before bytes** (technical). `media_image_create` writes a pending row
+  before the bytes go to R2, so a stored file always has a row that removes
+  it; when R2 fails the row is marked deleted. A pending image is readable by
+  its sender alone and falls due 24 hours after it was sent unless an area
+  attaches it (the profile photo and the messages: their own changes).
+- **Who reads** (media v1, readings chosen 1). `media_image_readable`
+  decides on every request, with no cache: the sender reads a pending image,
+  any active member reads an attached profile photo; anything else, an
+  unknown id included, answers the same `not-found.json`. An image's 200 is
+  `Cache-Control: private, max-age=86400`, `Content-Disposition: inline` and
+  `nosniff`; every other `/media` answer is `no-store`, and all carry
+  `X-Robots-Tag`.
+- **Removal and erasure** (technical). `media_images.user_id` references
+  `auth.users` with `on delete set null`: erasing an account makes every
+  image of it unreadable at once and due for removal. An hourly Cron Trigger
+  (`17 * * * *`) lists up to 200 due ids per environment
+  (`media_images_due`), deletes their files from R2, then their rows
+  (`media_image_forget`, which keeps a row attached meanwhile); a failed run
+  is logged by its class name and tried again the next hour.
+- **Limits** (technical for the reads). 30 uploads per hour and 300 reads per
+  minute per account, in limiters of their own (`mediaUploads`,
+  `mediaReads`). The upload's size is checked from `Content-Length` before
+  the body is read, and the body is read raw with `inflate: false`.
+- **Not served yet.** `GET /admin/data/health/storage` (the «Saúde» tile
+  «Imagens», data v1) comes in its own change, and the tile's screen waits
+  for a prototype the owner approves.
+
 ## 2026-12-21: Contract step for the superseded admin functions
 
 Decided by: Tech Lead (the cleanup the owner asked for on 2026-12-21: remove what old implementations left behind). Recorded in the migration `20261221120000_contract_superseded_admin_functions.sql`.

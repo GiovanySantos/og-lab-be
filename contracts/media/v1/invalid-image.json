@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /media/images",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The file is not an accepted image."
+  }
+}

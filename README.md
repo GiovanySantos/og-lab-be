@@ -36,6 +36,7 @@ Em produção, tudo roda na Cloudflare (plano gratuito):
 | Backend (este repositório) | Um único Worker, `oglab-api`, para os dois ambientes | Nenhum endereço público: só os Workers do frontend chegam nele, por service binding, com o cabeçalho `x-env-id: prod` ou `x-env-id: beta` |
 | Monitor (este repositório) | Worker `oglab-monitor`, disparado a cada 5 minutos por um Cron Trigger | Nenhum endereço público: testa os dois sites e o `/health` do `oglab-api` e grava o resultado no Workers Analytics Engine (veja [docs/monitoring.md](docs/monitoring.md), em inglês) |
 | Supabase | Projetos `oglab-prod` e `oglab-beta`, em São Paulo | Um por ambiente, escolhido pelo `x-env-id` |
+| Imagens | Buckets R2 privados `oglab-media-prod` e `oglab-media-beta`, ligados ao `oglab-api`; um Cron Trigger de hora em hora apaga os arquivos vencidos | Nenhum endereço público: só o `oglab-api` lê e grava, depois de tirar todos os metadados da foto |
 
 A arquitetura, as variáveis e os segredos de cada ambiente e os passos únicos
 antes do primeiro deploy estão em [docs/infra.md](docs/infra.md) (em inglês).

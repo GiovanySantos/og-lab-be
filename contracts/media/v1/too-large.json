@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /media/images",
+  "status": 413,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The image is too large."
+  }
+}

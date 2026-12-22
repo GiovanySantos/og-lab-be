@@ -1,0 +1,45 @@
+{
+  "endpoint": "GET /admin/data/health/storage?env=beta&range=1h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "storage": {
+      "env": "beta",
+      "range": "1h",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "monthStart": "2026-12-01T00:00:00.000Z",
+      "resetsAt": "2027-01-01T00:00:00.000Z",
+      "account": {
+        "storedBytes": {
+          "used": 0,
+          "limit": 10737418240
+        },
+        "writes": {
+          "used": 0,
+          "limit": 1000000
+        },
+        "reads": {
+          "used": 0,
+          "limit": 10000000
+        }
+      },
+      "bucket": {
+        "storedBytes": 0,
+        "objects": 0,
+        "operationErrors": 0
+      },
+      "uploads": {
+        "accepted": 0,
+        "tooLarge": 0,
+        "invalidImage": 0,
+        "rateLimited": 0
+      },
+      "cleanup": {
+        "awaitingRemoval": 0,
+        "expiredPending": 0
+      }
+    }
+  }
+}

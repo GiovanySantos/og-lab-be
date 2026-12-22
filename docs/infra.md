@@ -2,7 +2,7 @@
 
 Where the backend runs, how a request reaches it and every variable and secret
 it needs, by name. The decisions below were taken by the repository owner on
-2026-12-07, 2026-12-08 and 2026-12-09. The values, the dashboard steps and the
+2026-12-07, 2026-12-08, 2026-12-09 and 2026-12-21. The values, the dashboard steps and the
 operational settings stay outside the repository.
 
 ## Decisions
@@ -19,6 +19,7 @@ operational settings stay outside the repository.
 | 2026-12-08 | The Zoom variables are shared by both environments and are not uploaded to the Worker while the live class is disabled; its join answers 503 there. Before it is enabled, each environment gets its own Zoom credentials and `ZOOM_REGISTRANT_ID_KEY` (see «Live class»). |
 | 2026-12-08 | Supabase Auth sends through **Resend** (`smtp.resend.com:465`, sender `nao-responda@oglab.app.br`, «OG Lab») in both projects, with Resend's open and click tracking off. Accounts are created by an admin **invite by e-mail**, and passwords are recovered by e-mail («Esqueci minha senha» and the admin's reset). The invite and recovery templates in `supabase/templates/` (pt-BR, pasted by hand in each project) link to the app's own page with `{{ .TokenHash }}`, **never `{{ .ConfirmationURL }}`**, valid 1 hour. Magic link, e-mail change and reauthentication stay unused and carry no link and no code; confirm signup is unused, sign-ups being off. See [email.md](email.md). On 2026-12-09 the backend sends them: `POST /admin/accounts` invites, the reset and `POST /session/password-recovery` send the recovery e-mail or, to an account that never set a password, a new invite, and `POST /session/email-link` turns a link into a session (migration `20261208150000`). |
 | 2026-12-09 | «Esqueci minha senha» carries a **Cloudflare Turnstile** token (security review L-2), so knowing a member's e-mail is not enough to spend that e-mail's recovery limit or the project's e-mail budget. One Turnstile widget, in managed mode, lists both hostnames (`oglab.app.br`, `beta.oglab.app.br`); its secret is the one Worker secret **`TURNSTILE_SECRET_KEY`**, shared by both environments, and its public site key goes to the frontend. `oglab-api` verifies each token with siteverify (3 s), checking `success`, the environment's own app host and the action `password-recovery`, and fails closed (503) when siteverify cannot answer. See «Turnstile» below and [decisions.md](decisions.md). |
+| 2026-12-21 | The images' bytes live in two **private R2 buckets**, `oglab-media-prod` and `oglab-media-beta`, bound to `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`: no public URL (r2.dev or custom domain), no CORS, no API token; only the Worker reads or writes them. The old bucket `og-lab` (public URL on, never used) is deleted, and `og-lab-poc` stays for the live class tests. An hourly **Cron Trigger** on `oglab-api` removes the files that fell due. See «Images» below and [decisions.md](decisions.md). |
 
 ## Architecture
 
@@ -36,10 +37,13 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            ├─ POST /session/password-recovery ─▶ Turnstile siteverify
                                            │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
+                                           ├─ /media ─R2 binding─▶ oglab-media-prod (MEDIA_PROD)
+                                           │                     oglab-media-beta (MEDIA_BETA)
                                            ├─ Durable Objects RateLimiterObject, JoinLimiterObject
                                            │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
                                               and oglab_client_errors (CLIENT_ERRORS)
+  Cron Trigger 17 * * * * on oglab-api: removes the image files that fell due
 
 Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)
@@ -49,7 +53,8 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
 
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
   the API paths (`/session`, `/admin`, `/academy`, `/access`, `/profile`,
-  `/home`, `/diaries`, `/discussions`, `/partners` and `/telemetry`) to
+  `/home`, `/diaries`, `/discussions`, `/partners` and `/telemetry`; `/media`
+  joins them with the profile photo's change in og-lab-fe) to
   `oglab-api` through its service
   binding, **strips any `x-env-id` the browser sent and sets its own**, and
   sets `X-Forwarded-For` to the request's `CF-Connecting-IP`, replacing any
@@ -253,6 +258,28 @@ main moves («Deploy main»)
   install scripts; the only tools the deploy job runs are wrangler, pinned in
   `deploy/` (DD-008), and the Supabase CLI devDependency (DD-002). The app's
   dependencies are installed so wrangler can bundle them, never executed.
+
+## Images (2026-12-21)
+
+- **Before the first deploy with the bindings**, the owner creates
+  `oglab-media-prod` and `oglab-media-beta` in the Cloudflare panel (R2,
+  location hint near São Paulo, Standard storage), with the public URL off
+  and no CORS policy, and deletes `og-lab` after turning its r2.dev URL off.
+  `wrangler deploy` refuses a binding to a bucket that does not exist, so the
+  deploy stops before the new version serves.
+- Nothing else is configured: the bindings need no secret and no variable.
+  Without a binding (on Node, in development, or for an environment that has
+  none), `/media` answers 503.
+- **Free plan.** R2 gives 10 GB-month of storage, 1 million writes and
+  10 million reads a month for free, with no egress charge; the «Saúde» tile
+  «Imagens» will show the month's use against those (data v1, not served
+  yet). An upload costs one write and one row; a read one read, and the
+  browser keeps an image for a day. The metadata stripper walks the bytes
+  without decoding, a few milliseconds for a 5 MB photo, inside the plan's
+  10 ms of CPU per request.
+- **The hourly removal** (`17 * * * *`) uses one of the account's five free
+  Cron Triggers (`oglab-monitor` uses another). Each run lists up to 200 due
+  images per environment and has 20 s; what is left waits for the next hour.
 
 ## Free plan limits
 
