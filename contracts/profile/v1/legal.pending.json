@@ -1,0 +1,14 @@
+{
+  "endpoint": "GET /profile/legal",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "legal": {
+      "termsVersion": "2026-12-22",
+      "privacyVersion": "2026-12-22",
+      "accepted": false
+    }
+  }
+}

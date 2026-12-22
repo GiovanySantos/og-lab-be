@@ -5,6 +5,7 @@ import {
   parsePronoun,
   type AccountExport,
   type ErasureAnswer,
+  type LegalVersions,
   type PrivacyChoices,
   type Profile,
   type ProfilePhoto,
@@ -133,6 +134,16 @@ export class SupabaseProfileStore implements ProfileStore {
     return photoOf(await this.functions.rpc('profile_photo_set', { p_user: userId, p_image: imageId }, deadline));
   }
 
+  public async readLegalAcceptance(userId: string, versions: LegalVersions, deadline: Deadline): Promise<boolean> {
+    return acceptedOf(await this.functions.rpc('legal_get', legalArguments(userId, versions), deadline));
+  }
+
+  public async acceptLegal(userId: string, versions: LegalVersions, deadline: Deadline): Promise<void> {
+    if (!acceptedOf(await this.functions.rpc('legal_accept', legalArguments(userId, versions), deadline))) {
+      throw new SupabaseResponseError();
+    }
+  }
+
   public async exportData(userId: string, deadline: Deadline): Promise<AccountExport> {
     const object: JsonObject = objectOf(await this.functions.rpc('account_export', { p_user: userId }, deadline));
 
@@ -163,6 +174,21 @@ function photoOf(value: JsonValue | null): ProfilePhoto | null {
   }
 
   return { imageId };
+}
+
+function legalArguments(userId: string, versions: LegalVersions): JsonObject {
+  return { p_user: userId, p_terms_version: versions.termsVersion, p_privacy_version: versions.privacyVersion };
+}
+
+/** The `accepted` that `legal_get` and `legal_accept` write, or the read fails. */
+function acceptedOf(value: JsonValue | null): boolean {
+  const accepted: JsonValue | undefined = objectOf(value)['accepted'];
+
+  if (typeof accepted !== 'boolean') {
+    throw new SupabaseResponseError();
+  }
+
+  return accepted;
 }
 
 /** The choices as `privacy_get` and `privacy_set_activity_metrics` write them, or the read fails. */

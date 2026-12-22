@@ -171,12 +171,43 @@ describe('SupabaseProfileStore', () => {
     );
   });
 
+  it('reads legal_get and writes legal_accept', async () => {
+    const deadline = fixedDeadline();
+    const versions = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+    const args = { p_user: USER, p_terms_version: '2026-12-22', p_privacy_version: '2026-12-22' };
+    const read = storeAnswering({ accepted: false });
+
+    await expect(read.store.readLegalAcceptance(USER, versions, deadline)).resolves.toBe(false);
+    expect(read.rpc).toHaveBeenCalledWith('legal_get', args, deadline);
+
+    const write = storeAnswering({ accepted: true });
+
+    await expect(write.store.acceptLegal(USER, versions, deadline)).resolves.toBeUndefined();
+    expect(write.rpc).toHaveBeenCalledWith('legal_accept', args, deadline);
+  });
+
+  it.each([{}, { accepted: null }, { accepted: 'yes' }, null])('refuses an acceptance off its shape (%j)', async (value) => {
+    const versions = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+
+    await expect(storeAnswering(value).store.readLegalAcceptance(USER, versions, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
   it.each([{}, { imageId: 'x' }, { imageId: 7 }, { imageId: null, x: 1 }, { unusable: false }, { unusable: true, imageId: null }, null])(
     'refuses a photo off its shape (%j)',
     async (value) => {
       await expect(storeAnswering(value).store.setPhoto(USER, null, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
     },
   );
+
+  it('refuses a legal_accept that does not answer accepted', async () => {
+    const versions = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+
+    await expect(storeAnswering({ accepted: false }).store.acceptLegal(USER, versions, fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
 
   it('reads account_export as it is', async () => {
     const value: JsonObject = { format: 'oglab-export/1', account: { email: 'ana.souza@example.com' }, diaries: [] };

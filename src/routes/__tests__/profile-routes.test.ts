@@ -8,6 +8,8 @@ import type { MemberGate } from '../../domain/members.js';
 import type {
   AccountExport,
   IdentityOutcome,
+  LegalAcceptOutcome,
+  LegalStanding,
   PrivacyChoices,
   ProfilePhoto,
   ProfilePhotoOutcome,
@@ -57,6 +59,12 @@ function doubles() {
     ),
     setPhoto: jest.fn<Promise<ProfilePhotoOutcome>, Parameters<ProfileUseCases['setPhoto']>>((_member, imageId) =>
       Promise.resolve({ kind: 'done', photo: { imageId } }),
+    ),
+    readLegal: jest.fn<Promise<LegalStanding>, Parameters<ProfileUseCases['readLegal']>>(() =>
+      Promise.resolve({ termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: false }),
+    ),
+    acceptLegal: jest.fn<Promise<LegalAcceptOutcome>, Parameters<ProfileUseCases['acceptLegal']>>(() =>
+      Promise.resolve({ kind: 'done', legal: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: true } }),
     ),
   };
 }
@@ -322,6 +330,53 @@ describe('the profile routes (profile v1)', () => {
   ])('PUT /profile/photo answers invalid-input.json for $label', async ({ body }) => {
     expectErrorFixture(await write(app, 'put', '/profile/photo').send(body), fixtures.profileInvalidInput);
     expect(use.setPhoto).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/legal answers legal.pending.json under the read gate', async () => {
+    const response = await request(app).get('/profile/legal').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profileLegalPending.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileLegalPending.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('PUT /profile/legal records the acceptance and answers legal.default.json', async () => {
+    const response = await write(app, 'put', '/profile/legal').send({
+      termsVersion: '2026-12-22',
+      privacyVersion: '2026-12-22',
+      adult: true,
+    });
+
+    expect(response.status).toBe(fixtures.profileLegalDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileLegalDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(use.acceptLegal).toHaveBeenCalledWith(
+      STUDENT,
+      { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' },
+      expect.anything(),
+    );
+  });
+
+  it('PUT /profile/legal answers legal.outdated.json for versions not in force', async () => {
+    use.acceptLegal.mockResolvedValueOnce({ kind: 'outdated' });
+
+    expectErrorFixture(
+      await write(app, 'put', '/profile/legal').send({ termsVersion: '2026-12-01', privacyVersion: '2026-12-22', adult: true }),
+      fixtures.profileLegalOutdated,
+    );
+  });
+
+  it.each([
+    { label: 'no 18+ declaration', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', adult: false } },
+    { label: 'a missing key', body: { termsVersion: '2026-12-22', adult: true } },
+    { label: 'a number as version', body: { termsVersion: 1, privacyVersion: '2026-12-22', adult: true } },
+    { label: 'a number as the privacy version', body: { termsVersion: '2026-12-22', privacyVersion: 1, adult: true } },
+    { label: 'an extra key', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', adult: true, x: 1 } },
+  ])('PUT /profile/legal answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/legal').send(body), fixtures.profileInvalidInput);
+    expect(use.acceptLegal).not.toHaveBeenCalled();
   });
 
   it('GET /profile/export answers export.default.json under the read gate', async () => {

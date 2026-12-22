@@ -155,6 +155,7 @@ describe('migration privileges', () => {
       '20261222160000_create_account_export.sql',
       '20261222170000_create_privacy_preferences.sql',
       '20261222180000_add_profile_photo.sql',
+      '20261222190000_create_legal_acceptances.sql',
     ]);
   });
 

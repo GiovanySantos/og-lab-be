@@ -922,3 +922,12 @@ Decided by: owner (approved the prototype: a «Foto» tile beside «Pronome», t
 - **No audit row.** A photo is not an access decision; the nickname and pronoun changes keep theirs.
 - Other members' photos in diaries, discussions and rooms come with those areas' contracts.
 
+## 2026-12-22: Members accept the terms and the privacy notice, declaring they are 18 or older (LGPD)
+
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21, which has the privacy notice, the terms with a versioned acceptance and the 18+ declaration; «Não vamos deixar nenhuma brecha que estamos incentivando ou validando o uso medicinal de cannabis nem incentivando o uso de drogas», 2026-12-21), Tech Lead (how). Recorded in `contracts/profile/v1/` (reading 14), [reference.md](reference.md) («Profile and Início») and the migration `20261222190000_create_legal_acceptances.sql`.
+
+- **The texts live in og-lab-fe**, at `/termos` and `/privacidade`, readable without signing in. Each has a version, its publication date; og-lab-be pins the pair in `currentLegalVersions`, and a new text changes both repositories together and asks every member again.
+- **The acceptance is the proof.** `PUT /profile/legal` takes the versions read and `adult: true`; `legal_acceptances` keeps each pair with its time, the first acceptance writes the audit action `legal_accepted`, the export carries them and the account's erasure removes them.
+- **The app enforces it, not the gate.** Until the account accepts, the app shows only the acceptance over every signed-in page, as it does for the missing nickname. The API's member gate does not refuse the other routes: members are adults the team admitted, and the proof is the record. Moving the check into the gate stays possible later without a contract change for the app.
+- **The operator's identity is configuration.** Nothing about the company (name, CNPJ, address, DPO, e-mail) is in either repository; og-lab-fe's hosting Worker serves it at runtime from its own variables, so another installation of this open-source code publishes its own. Until it names the controller and the privacy e-mail, the app does not ask anyone to accept (owner, 2026-12-22); the pages stay public.
+
