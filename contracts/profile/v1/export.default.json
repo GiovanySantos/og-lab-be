@@ -1,0 +1,90 @@
+{
+  "endpoint": "GET /profile/export",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "export": {
+      "format": "oglab-export/1",
+      "exportedAt": "2026-12-22T15:00:00.000Z",
+      "account": {
+        "email": "ana.souza@example.com",
+        "displayName": "Ana Souza",
+        "nickname": "aninha",
+        "pronoun": "ela",
+        "createdAt": "2026-11-20T12:00:00.000Z",
+        "lastSignInAt": "2026-12-22T14:55:00.000Z",
+        "active": true,
+        "level": "semente",
+        "plan": "free",
+        "xp": 120,
+        "standing": "ok",
+        "standingUntil": null,
+        "standingReason": null,
+        "roles": [],
+        "erasure": null
+      },
+      "rulesAccepted": [
+        { "version": 1, "acceptedAt": "2026-11-20T12:05:00.000Z" }
+      ],
+      "sessions": [
+        {
+          "startedAt": "2026-12-22T14:55:00.000Z",
+          "endsAt": "2026-12-29T14:55:00.000Z",
+          "endedAt": null,
+          "endReason": null,
+          "remember": false
+        }
+      ],
+      "activityDays": ["2026-12-21", "2026-12-22"],
+      "contentViews": [
+        {
+          "kind": "lesson",
+          "itemId": "rega-basica",
+          "day": "2026-12-21",
+          "firstAt": "2026-12-21T20:00:00.000Z",
+          "lastAt": "2026-12-21T20:12:00.000Z",
+          "progress": 100
+        }
+      ],
+      "xpEvents": [
+        { "occurredAt": "2026-12-21T20:12:00.000Z", "source": "lesson", "delta": 20, "reason": null }
+      ],
+      "accessOverrides": [],
+      "auditEvents": [
+        { "occurredAt": "2026-11-20T12:06:00.000Z", "action": "profile_nickname_changed" }
+      ],
+      "diaries": [
+        {
+          "id": "6f1c2b3a-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "title": "Northern Lights no armário",
+          "visibility": "members",
+          "strains": ["Northern Lights"],
+          "createdAt": "2026-12-01T18:00:00.000Z",
+          "updatedAt": "2026-12-09T21:00:00.000Z"
+        }
+      ],
+      "diaryMessages": [
+        {
+          "id": "7a2b3c4d-5e6f-4a70-8b81-a2b3c4d5e6f7",
+          "diaryId": "6f1c2b3a-4d5e-4f60-8a71-92b3c4d5e6f7",
+          "body": "Semana 3: primeiras flores.",
+          "createdAt": "2026-12-09T21:00:00.000Z",
+          "editedAt": null
+        }
+      ],
+      "discussions": [],
+      "discussionMessages": [],
+      "partnerSpaces": [],
+      "partnerRoomMessages": [],
+      "reportsFiled": [],
+      "pins": [
+        { "kind": "diary", "target": "6f1c2b3a-4d5e-4f60-8a71-92b3c4d5e6f7", "pinnedAt": "2026-12-01T18:01:00.000Z" }
+      ],
+      "reads": [],
+      "liveClasses": [],
+      "images": []
+    }
+  }
+}

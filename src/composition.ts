@@ -550,6 +550,7 @@ export function composeProfileServices(
         reads: limiter('profileReads', 120, MINUTE),
         writes: limiter('profileWrites', 60, MINUTE),
         password: limiter('profilePasswordPerAccount', 5, 15 * MINUTE),
+        exports: limiter('profileExports', 5, 60 * MINUTE),
         signInPerAddress: signIn.signInPerAddress,
         signInFailures: signIn.signInFailures,
         signInFailuresPerEmail: signIn.signInFailuresPerEmail,

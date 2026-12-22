@@ -238,6 +238,13 @@ Each has 120 reads and 60 writes per minute per account.
   the account), removes it from the audit log and the XP history, and leaves
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
+- `GET /profile/export` (LGPD, 2026-12-22) answers the account's own data
+  as one JSON object, `{ export }` with `format` `oglab-export/1`, from
+  `account_export` (`20261222160000`): the account, its sessions by date,
+  activity, views, XP, overrides, audit events by action and time, diaries,
+  messages, discussions, partner spaces and room messages, reports filed,
+  pins, reads, live classes and image metadata, never another person's
+  identity or words. 5 per hour per account.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and

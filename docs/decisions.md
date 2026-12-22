@@ -884,3 +884,12 @@ Decided by: owner (approved on 2026-12-21: «Desligar os diários públicos até
 - **Nothing is deleted.** Diaries keep their `visibility`. A diary marked public reads as members-only everywhere while the routes are closed. og-lab-fe hides «Público por link» and the public pages in its own pull request.
 - **The way back** is by link only, with no list or search, once the RIPD is approved. That needs its own decision and its own contract change.
 
+
+## 2026-12-22: An account can export its own data (LGPD)
+
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; the export of one's own data is in it), Tech Lead (what goes in and how). Recorded in `contracts/profile/v1/` (reading 11), [reference.md](reference.md) («Profile and Início») and the migration `20261222160000_create_account_export.sql`.
+
+- **One route, one object.** `GET /profile/export` answers `{ export }`, built by `account_export` in one read. The app saves it as a JSON file. JSON answers both the access right (art. 18, II) and portability (art. 18, V) in a structured, machine-readable form.
+- **Everything about the account, nothing about anyone else.** It holds the account, its sessions by date, activity, views, XP, overrides, the audit events about it or by it (time and action only), its diaries, every message it wrote anywhere, its discussions, partner spaces and room messages, the reports it filed, pins, reads, live classes and the metadata of its images. It leaves out other accounts' ids, names, nicknames and e-mails, messages others wrote (even in its own diaries), who acted on it as staff, session ids and Zoom registrant ids: those are other people's data or security data.
+- **Not in it yet.** The image files themselves; the person can still see them in the app. Adding them needs a download that streams from R2, which is a later step.
+- **Limit.** 5 exports per hour per account (`profileExports`), since one export reads every table.

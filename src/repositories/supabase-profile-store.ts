@@ -2,6 +2,7 @@ import { readString, type JsonObject, type JsonValue } from '../clients/json.js'
 import {
   NicknameTakenError,
   parsePronoun,
+  type AccountExport,
   type ErasureAnswer,
   type Profile,
   type ProfileStore,
@@ -99,6 +100,16 @@ export class SupabaseProfileStore implements ProfileStore {
     }
 
     return { kind: 'scheduled', eraseAfter: new Date(eraseAfter).toISOString() };
+  }
+
+  public async exportData(userId: string, deadline: Deadline): Promise<AccountExport> {
+    const object: JsonObject = objectOf(await this.functions.rpc('account_export', { p_user: userId }, deadline));
+
+    if (object['format'] !== 'oglab-export/1') {
+      throw new SupabaseResponseError();
+    }
+
+    return { ...object, format: 'oglab-export/1' };
   }
 }
 

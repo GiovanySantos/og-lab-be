@@ -58,6 +58,8 @@ export interface ProfileStore {
    * the account (`account_erasure_request`); a new session cancels it.
    */
   requestErasure(userId: string, sessionId: string, deadline: Deadline): Promise<ErasureAnswer>;
+  /** Everything the database holds about the account and everything it wrote (`account_export`). */
+  exportData(userId: string, deadline: Deadline): Promise<AccountExport>;
 }
 
 /** What `account_erasure_request` answers. */
@@ -75,6 +77,8 @@ export type ProfileLimiters = {
   readonly writes: AttemptLimiter;
   /** `POST /profile/password`: 5 per 15 min per account, as the forced change. */
   readonly password: AttemptLimiter;
+  /** `GET /profile/export`: 5 per hour per account, since one export reads every table. */
+  readonly exports: AttemptLimiter;
   /** The sign-in limits a current-password check also counts toward (profile v1, «Shared by every route»). */
   readonly signInPerAddress: AttemptLimiter;
   readonly signInFailures: AttemptLimiter;
@@ -97,6 +101,24 @@ export type ProfileDependencies = {
 type RateLimited = { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
 export type IdentityOutcome = { readonly kind: 'done'; readonly profile: Profile } | { readonly kind: 'nickname-taken' };
+
+/** A value of the export: JSON, read only. */
+export type ExportValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly ExportValue[]
+  | { readonly [key: string]: ExportValue };
+
+/**
+ * The export of one's own data (LGPD art. 18, II and V; profile v1,
+ * reading 11), as `account_export` writes it: `format` is `oglab-export/1`.
+ * It never holds another person's identity or words.
+ */
+export type AccountExport = { readonly format: 'oglab-export/1'; readonly [key: string]: ExportValue };
+
+export type ProfileExportOutcome = { readonly kind: 'done'; readonly data: AccountExport } | RateLimited;
 
 export type ProfileErasureOutcome =
   | { readonly kind: 'scheduled'; readonly eraseAfter: string }
@@ -161,6 +183,18 @@ export class ProfileService {
       false,
       deadline,
     );
+  }
+
+  /** The account's own data, at most 5 times an hour (profile v1, reading 11). */
+  public async exportData(member: AccessContext, deadline: Deadline): Promise<ProfileExportOutcome> {
+    const { store, limiters } = this.dependencies;
+    const admission: Admission = await limiters.exports.take(member.id);
+
+    if (!admission.admitted) {
+      return limited(admission.retryAfterSeconds);
+    }
+
+    return { kind: 'done', data: await store.exportData(member.id, deadline) };
   }
 
   public read(member: AccessContext, deadline: Deadline): Promise<Profile> {

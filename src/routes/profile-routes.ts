@@ -7,6 +7,7 @@ import {
   parsePronoun,
   type Profile,
   type ProfileErasureOutcome,
+  type ProfileExportOutcome,
   type ProfilePasswordOutcome,
   type ProfileService,
   type Pronoun,
@@ -25,7 +26,7 @@ type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 /** The profile use cases the routes call. */
 export type ProfileUseCases = Pick<
   ProfileService,
-  'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword' | 'requestErasure'
+  'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword' | 'requestErasure' | 'exportData'
 >;
 
 export type ProfileRouteDependencies = {
@@ -100,6 +101,21 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
 
       return () => {
         response.status(200).json(profileBody(profile));
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/export',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const outcome: ProfileExportOutcome = await profiles.exportData(member, deadline);
+
+      return () => {
+        if (outcome.kind === 'rate-limited') {
+          rateLimited(response, outcome.retryAfterSeconds);
+        } else {
+          response.status(200).json({ export: outcome.data });
+        }
       };
     }),
   );

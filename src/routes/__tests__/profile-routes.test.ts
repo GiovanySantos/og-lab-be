@@ -5,10 +5,18 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { MemberGate } from '../../domain/members.js';
-import type { IdentityOutcome, Profile, ProfileErasureOutcome, ProfilePasswordOutcome } from '../../domain/profiles.js';
+import type {
+  AccountExport,
+  IdentityOutcome,
+  Profile,
+  ProfileErasureOutcome,
+  ProfileExportOutcome,
+  ProfilePasswordOutcome,
+} from '../../domain/profiles.js';
 import { createProfileRouter, type ProfileUseCases } from '../profile-routes.js';
 
 const ORIGIN = 'https://oglab.example.com';
+const EXPORT: AccountExport = { ...fixtures.profileExportDefault.body.export, format: 'oglab-export/1' };
 const ANA: Profile = {
   displayName: 'Ana Souza',
   email: 'ana.souza@example.com',
@@ -31,6 +39,9 @@ function doubles() {
     ),
     requestErasure: jest.fn<Promise<ProfileErasureOutcome>, Parameters<ProfileUseCases['requestErasure']>>(() =>
       Promise.resolve({ kind: 'scheduled', eraseAfter: '2026-12-28T15:00:00.000Z' }),
+    ),
+    exportData: jest.fn<Promise<ProfileExportOutcome>, Parameters<ProfileUseCases['exportData']>>(() =>
+      Promise.resolve({ kind: 'done', data: EXPORT }),
     ),
   };
 }
@@ -228,6 +239,25 @@ describe('the profile routes (profile v1)', () => {
 
     expectErrorFixture(await write(app2, 'post', '/profile/password').send(PASSWORD), fixtures.profileUnavailable);
     expect(use.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/export answers export.default.json under the read gate', async () => {
+    const response = await request(app).get('/profile/export').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profileExportDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileExportDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+    expect(use.exportData).toHaveBeenCalledWith(STUDENT, expect.anything());
+  });
+
+  it('GET /profile/export answers rate-limited.json with Retry-After', async () => {
+    use.exportData.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 600 });
+
+    const response = await request(app).get('/profile/export').set('Authorization', 'Bearer access-1');
+
+    expectErrorFixture(response, fixtures.profileRateLimited);
+    expect(response.get('Retry-After')).toBe('600');
   });
 
   it('POST /profile/erasure answers erasure.default.json and passes the password and the client address', async () => {
