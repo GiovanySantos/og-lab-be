@@ -1,6 +1,6 @@
 # Media contract v1
 
-> **Status: contract only.** From [`docs/specs/media.md`](../../../docs/specs/media.md) (design approved by the owner on 2026-12-21). The app validates every answer at runtime (`src/features/media/api/mediaContract.ts`) and mocks the routes from these fixtures (`src/mocks/mediaHandlers.ts`); og-lab-be implements them and copies this folder after each change here, so `cmp` against its copy passes once it has copied the latest version.
+> **Status: implemented by og-lab-be up to reading 7; reading 8 (the uploads pause) is contract only.** From [`docs/specs/media.md`](../../../docs/specs/media.md) (design approved by the owner on 2026-12-21). The app validates every answer at runtime (`src/features/media/api/mediaContract.ts`) and mocks the routes from these fixtures (`src/mocks/mediaHandlers.ts`); og-lab-be implements them and copies this folder after each change here, so `cmp` against its copy passes once it has copied the latest version.
 
 The contract between the app and og-lab-be for images: sending one and reading it back. Version 1 is the base the profile photo and the images in conversations build on; it does not say where an image is used, which each of those areas' contracts will. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`).
 
@@ -22,12 +22,16 @@ Every route needs `Authorization: Bearer <access token>` of an active account in
 |---|---|
 | `POST /media/images?use=avatar` or `?use=message` | The image's bytes, `Content-Type` `image/jpeg`, `image/png` or `image/webp`, with a `Content-Length` |
 | `GET /media/images/{id}` | none |
+| `GET /media/uploads` | none |
+| `GET /admin/media/space` | none; admins only |
+| `PUT /admin/media/space` | `{ "ceilingBytes", "held" }`; admins only |
 
 Inputs, checked before any store call; anything else gets `invalid-input.json`:
 
 - `use`: `avatar` or `message`, exactly once; the query string takes no other name.
 - The body: not empty, not compressed (`Content-Encoding` absent or `identity`), exactly `Content-Length` bytes.
 - `{id}`: a UUID in lower case; any other value answers `not-found.json`, as an image that does not exist.
+- `PUT /admin/media/space`: a JSON object with exactly `ceilingBytes`, a whole number from 1,000,000,000 to 100,000,000,000, and `held`, a boolean.
 
 ## Limits
 
@@ -45,6 +49,11 @@ Inputs, checked before any store call; anything else gets `invalid-input.json`:
 |---|---|---|
 | `POST /media/images` | `upload.default.json`, `upload.avatar.json` (201) | `too-large.json` (413), `invalid-image.json` (422) |
 | `GET /media/images/{id}` | `image.default.json` (200, the bytes) | `not-found.json` (404) |
+| `GET /media/uploads` | `uploads.open.json`, `uploads.paused.json` (200) | |
+| `GET /admin/media/space` | `space.default.json`, `space.warning.json`, `space.paused.json` (200) | |
+| `PUT /admin/media/space` | the space after the decision, as `space.default.json` (200) | `space.ceiling-too-low.json` (422) |
+
+`POST /media/images` also answers `paused.json` (507) while uploads are paused (reading 8), after its inputs are checked and before it counts against the hourly limit.
 
 Shared by every route:
 
@@ -52,7 +61,7 @@ Shared by every route:
 |---|---|---|
 | `invalid-input.json` | 400 | An input above is refused. |
 | `contracts/auth/v1/unauthorized.json` | 401 | As in access v1. Reused, with no copy here. |
-| `forbidden.json` | 403 | The origin checks (E2) refused the write. |
+| `forbidden.json` | 403 | The origin checks (E2) refused the write, or a route under `/admin/media` was called by an account that is not an admin. |
 | `contracts/auth/v1/password-change-required.json` | 403 | The account must change its password first. Reused, with no copy here. |
 | `rate-limited.json` | 429 | A per-account limit: the 30 images an hour, or the reads' limit in og-lab-be's configuration. Adds `Retry-After`. |
 | `unavailable.json` | 503 | The database or the image storage down or timed out, a missing configuration, or an unexpected error. |
@@ -66,3 +75,4 @@ Shared by every route:
 5. **The app reduces before sending** (2048 pixels on the long side, 512 for `avatar`) and converts HEIC to JPEG, to save the member's data; og-lab-be's own checks and its removal of metadata do not depend on it.
 6. **The proxies.** `/media` is a new backend prefix with no app page of the same name; it joins the app's API paths when the first screen uses it.
 7. **A refused image names no field.** The app tells the member, in Portuguese, that the image is too large or not an accepted image; every other refusal gets one general message.
+8. **Uploads pause near the free tier (2026-12-22, owner, from the approved prototype).** Cloudflare's free R2 storage, 10 GB a month, is the account's, so each environment gets a ceiling: 9,000,000,000 bytes for `prod` and 1,000,000,000 for `beta` by default, in og-lab-be's configuration, until an admin decides another. The space in use is the sum of `bytes` of every image the environment's database still lists, files due for removal included; it is read from the database, never from Cloudflare's analytics, which lag. The space's `state` is `paused` from 90 % of the ceiling, or while an admin `held` the uploads; `warning` from 80 %; `open` below. While it is `paused`, `POST /media/images` answers `paused.json` and `GET /media/uploads` says so, for every member, admins included; reading, attaching and deleting images go on, and nothing already sent is hidden. `GET /admin/media/space` answers the environment's space: `env`, `usedBytes`, `ceilingBytes`, `state`, `held` and `lastDecision`, `null` until an admin decided, otherwise `{ "by", "at", "ceilingBytes", "held" }` with `by` the admin's display name (`""` without one). `PUT /admin/media/space` records an admin's decision, a new ceiling and whether to hold the uploads, and answers the space after it; a decision that leaves the space at or over 90 % with `held` false answers `space.ceiling-too-low.json`, since it would not release anything. Every decision is kept, with who took it and when, and written to the audit log as `media.space`. The `/admin/media` routes follow admin v1's access rules: an admin account, from the database on every request.

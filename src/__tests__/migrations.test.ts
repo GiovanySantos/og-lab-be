@@ -155,6 +155,7 @@ describe('migration privileges', () => {
       '20261222160000_create_account_export.sql',
       '20261222170000_create_privacy_preferences.sql',
       '20261222180000_add_profile_photo.sql',
+      '20261222210000_add_media_space.sql',
     ]);
   });
 
@@ -1777,3 +1778,60 @@ describe('the profile photo (20261222180000)', () => {
   });
 });
 
+
+describe('the space for images (20261222210000)', () => {
+  const SPACE = '20261222210000_add_media_space.sql';
+  const BACKEND = ['media_space_get(uuid)', 'media_space_admin_get(uuid)', 'media_space_decide(uuid, bigint, boolean, integer)'];
+
+  function code(name: string = SPACE): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the table, its sequence and every function, then grants select and the backend functions to the service role alone', () => {
+    expect(privilegeLines(SPACE)).toEqual([
+      revokeTable('media_space_decisions'),
+      `revoke all on sequence public.media_space_decisions_id_seq from ${EVERYONE};`,
+      grantSelect('media_space_decisions'),
+      ...['media_space_json(boolean)', ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(SPACE).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('enables row level security and declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(code()).toContain('alter table public.media_space_decisions enable row level security;');
+    expect(bodies).toHaveLength(BACKEND.length + 1);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it("keeps the contract's range, refuses under the admin's own lock and writes the audit row", () => {
+    expect(code()).toContain('check (ceiling_bytes between 1000000000 and 100000000000)');
+    expect(code()).toContain('references auth.users (id) on delete set null');
+    expect(code()).toContain('perform pg_advisory_xact_lock(1869048930, 4);');
+    expect(code()).toContain("values (p_actor, 'media.space', jsonb_build_object('ceilingBytes', p_ceiling, 'held', p_held));");
+  });
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_.]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log\n  add constraint'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(code()))).toEqual([...actions(audit(code('20261222170000_create_privacy_preferences.sql'))), 'media.space']);
+  });
+
+  it('is additive: nothing dropped but the audit constraint it widens, nothing replaced', () => {
+    expect(code().replace('drop constraint access_audit_log_action_known', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column|create or replace/i,
+    );
+  });
+});

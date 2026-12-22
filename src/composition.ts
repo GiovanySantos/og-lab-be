@@ -43,6 +43,7 @@ import {
   type SessionLimiters,
 } from './domain/sessions.js';
 import { MediaService, sweepImages } from './domain/media.js';
+import { MediaSpaceService, mediaEnvironmentOf, type MediaEnvironment } from './domain/media-space.js';
 import { ProfileService } from './domain/profiles.js';
 import type { PasswordBlocklist } from './domain/passwords.js';
 import type { AuthenticationDependencies } from './domain/students.js';
@@ -66,6 +67,7 @@ import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.j
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
+import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
 import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
@@ -834,33 +836,40 @@ export function composeCreatorRoomServices(
 /**
  * The images (media v1) need what the session BFF needs and the
  * environment's bucket; without either they answer 503. 300 reads per
- * minute and 30 images per hour per account.
+ * minute and 30 images per hour per account. The admins' space under
+ * `/admin/media` (reading 8) shares the staff routes' gate, and so their
+ * limits; `local` reads as `beta`.
  */
 export function composeMediaServices(
-  configuration: SessionConfiguration,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
+  admin: AdminRouteDependencies['service'],
   scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
 ): MediaRouteDependencies['service'] {
   const bucket: ObjectBucket | null = infrastructure.imageBuckets?.(scope.id) ?? null;
 
-  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null || bucket === null) {
+  if (shared === null || admin === null || bucket === null) {
     return null;
   }
 
   const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
     scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const environment: MediaEnvironment = mediaEnvironmentOf(scope.id);
+  const space = new SupabaseMediaSpaceStore(shared.postgrest);
 
   return {
-    appOrigin: configuration.appOrigin,
+    appOrigin: admin.appOrigin,
     media: new MediaService({
       authentication: shared.authentication,
       records: new SupabaseImageRecords(shared.postgrest),
       store: new R2ImageStore(bucket),
       sanitizer: new StrippingImageSanitizer(),
       limiters: { reads: limiter('mediaReads', 300, MINUTE), uploads: limiter('mediaUploads', 30, 60 * MINUTE) },
+      space,
+      environment,
       newId: infrastructure.newImageId ?? randomUUID,
     }),
+    space: new MediaSpaceService({ admission: admin.admin, store: space, environment }),
   };
 }
 
@@ -952,6 +961,12 @@ export function composeEnvironment(
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composePartnerServices(session, infrastructure, shared, scope),
     }),
+    // Before the staff router, so /admin/media answers with the media bodies.
+    createMediaRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeMediaServices(infrastructure, shared, admin, scope),
+    }),
     // Before the staff router, so /admin/data answers with its own bodies.
     createDataRouter({
       clock: infrastructure.clock,
@@ -967,11 +982,6 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeProfileServices(session, infrastructure, shared, scope),
-    }),
-    createMediaRouter({
-      clock: infrastructure.clock,
-      deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeMediaServices(session, infrastructure, shared, scope),
     }),
     createHomeRouter({
       clock: infrastructure.clock,

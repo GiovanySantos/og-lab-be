@@ -137,6 +137,14 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   Every file of `media/v1/` and `data/v1/` matches `830ad32` byte for byte
   (`cmp`).
 
+- `media/v1/` again, from og-lab-fe `7a5ce5a` (branch `claude/pausa-envios`,
+  "Add the uploads pause to media v1 (reading 8)"): its `README.md` and the
+  new `paused.json`, `uploads.open.json`, `uploads.paused.json`,
+  `space.default.json`, `space.warning.json`, `space.paused.json` and
+  `space.ceiling-too-low.json`, for `GET /media/uploads`, `GET` and `PUT
+  /admin/media/space` and the 507 of `POST /media/images`. Every file of
+  `media/v1/` matches `7a5ce5a` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

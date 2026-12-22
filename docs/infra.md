@@ -277,7 +277,7 @@ main moves («Deploy main»)
   deploy stops before the new version serves.
 - Nothing else is configured: the bindings need no secret and no variable.
   Without a binding (on Node, in development, or for an environment that has
-  none), `/media` answers 503.
+  none), `/media` and `/admin/media` answer 503.
 - **Free plan.** R2 gives 10 GB-month of storage, 1 million writes and
   10 million reads a month for free, with no egress charge; `GET /admin/data/health/storage`
   (data v1, 2026-12-22) reads the month's use against those for the «Saúde»
@@ -285,6 +285,11 @@ main moves («Deploy main»)
   browser keeps an image for a day. The metadata stripper walks the bytes
   without decoding, a few milliseconds for a 5 MB photo, inside the plan's
   10 ms of CPU per request.
+- **The uploads pause** (media v1, reading 8, 2026-12-22) keeps each
+  environment under its own ceiling of that free storage, 9 GB for prod and
+  1 GB for beta unless an admin decides another (`/admin/media/space`):
+  from 90 % of it, or while an admin holds them, uploads answer 507. The
+  space is read from each database's `media_images`, not from Cloudflare.
 - **The hourly removal** (`17 * * * *`) uses one of the account's five free
   Cron Triggers (`oglab-monitor` uses another). Each run lists up to 200 due
   images per environment and has 20 s; what is left waits for the next hour.

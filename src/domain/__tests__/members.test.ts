@@ -44,6 +44,16 @@ describe('admitMember', () => {
     expect(limiter.take).toHaveBeenCalledWith(STUDENT.id);
   });
 
+  it('admits without counting when the route counts its own limit later', async () => {
+    const { dependencies, limiter } = setup(STUDENT);
+
+    await expect(admitMember({ ...dependencies, limiter: null }, 'good', false, fixedDeadline())).resolves.toEqual({
+      kind: 'admitted',
+      member: STUDENT,
+    });
+    expect(limiter.take).not.toHaveBeenCalled();
+  });
+
   it.each([null, 'bad'])('refuses the token %p, and a closed context, as unauthorized before the limiter', async (token) => {
     const { dependencies, limiter } = setup(STUDENT);
 

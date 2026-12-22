@@ -17,6 +17,7 @@ import {
   type ImageStore,
   type StoredImage,
 } from '../media.js';
+import type { MediaSpaceStore, SpaceUsage } from '../media-space.js';
 import type { AccessRead } from '../students.js';
 
 const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -58,12 +59,24 @@ function store(): MockOf<ImageStore> {
   };
 }
 
+function spaceStore(usage: SpaceUsage = { usedBytes: 0, decision: null }): MockOf<MediaSpaceStore> {
+  return {
+    usage: jest.fn<ReturnType<MediaSpaceStore['usage']>, Parameters<MediaSpaceStore['usage']>>(() => Promise.resolve(usage)),
+    read: jest.fn<ReturnType<MediaSpaceStore['read']>, Parameters<MediaSpaceStore['read']>>(() =>
+      Promise.reject(new Error('not called')),
+    ),
+    decide: jest.fn<ReturnType<MediaSpaceStore['decide']>, Parameters<MediaSpaceStore['decide']>>(() =>
+      Promise.reject(new Error('not called')),
+    ),
+  };
+}
+
 function setup() {
   const read: AccessRead = { open: true, context: STUDENT, session: { remember: false, startedAt: 0, endsAt: Date.UTC(2030, 0, 1) } };
   const sanitize = jest.fn<CleanImage | null, [Uint8Array]>(() => CLEAN);
   const sanitizer: ImageSanitizer = { sanitize };
   const limiters = { reads: limiter(), uploads: limiter() };
-  const deps = { records: records(), store: store() };
+  const deps = { records: records(), store: store(), space: spaceStore() };
   const service = new MediaService({
     authentication: {
       verifier: { verify: () => Promise.resolve({ userId: STUDENT.id, sessionId: STUDENT.sessionId }) },
@@ -73,6 +86,7 @@ function setup() {
     ...deps,
     sanitizer,
     limiters,
+    environment: 'beta',
     newId: () => ID,
   });
 
@@ -103,15 +117,57 @@ describe('the media parsers', () => {
 });
 
 describe('MediaService', () => {
-  it('admits a read and an upload with their own limiter', async () => {
+  it('admits a read against its limiter, and an upload against none yet', async () => {
     const { service, limiters } = setup();
 
     await expect(service.admit('token', 'read', fixedDeadline())).resolves.toEqual({ kind: 'admitted', member: STUDENT });
     expect(limiters.reads.take).toHaveBeenCalledTimes(1);
-    expect(limiters.uploads.take).not.toHaveBeenCalled();
 
-    await service.admit('token', 'upload', fixedDeadline());
-    expect(limiters.uploads.take).toHaveBeenCalledTimes(1);
+    await expect(service.admit('token', 'upload', fixedDeadline())).resolves.toEqual({ kind: 'admitted', member: STUDENT });
+    expect(limiters.reads.take).toHaveBeenCalledTimes(1);
+    expect(limiters.uploads.take).not.toHaveBeenCalled();
+  });
+
+  it('opens an upload below the pause, counting it against the hourly limit', async () => {
+    const { service, limiters, space } = setup();
+    const deadline = fixedDeadline();
+
+    space.usage.mockResolvedValue({ usedBytes: 899_999_999, decision: null });
+
+    await expect(service.openUpload(STUDENT, deadline)).resolves.toEqual({ kind: 'open' });
+    expect(space.usage).toHaveBeenCalledWith(STUDENT.id, deadline);
+    expect(limiters.uploads.take).toHaveBeenCalledWith(STUDENT.id);
+  });
+
+  it('refuses an upload while paused without counting it', async () => {
+    const { service, limiters, space } = setup();
+
+    space.usage.mockResolvedValue({ usedBytes: 900_000_000, decision: null });
+    await expect(service.openUpload(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'paused' });
+
+    space.usage.mockResolvedValue({ usedBytes: 0, decision: { ceilingBytes: 9_000_000_000, held: true } });
+    await expect(service.openUpload(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'paused' });
+    expect(limiters.uploads.take).not.toHaveBeenCalled();
+  });
+
+  it('answers rate-limited past the hourly limit', async () => {
+    const { service, limiters } = setup();
+
+    limiters.uploads.take.mockResolvedValue({ admitted: false, retryAfterSeconds: 600 });
+
+    await expect(service.openUpload(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 600 });
+  });
+
+  it("tells whether uploads are paused under the environment's ceiling or the decision in force", async () => {
+    const { service, space } = setup();
+
+    await expect(service.uploadsPaused(STUDENT, fixedDeadline())).resolves.toBe(false);
+
+    space.usage.mockResolvedValue({ usedBytes: 950_000_000, decision: { ceilingBytes: 2_000_000_000, held: false } });
+    await expect(service.uploadsPaused(STUDENT, fixedDeadline())).resolves.toBe(false);
+
+    space.usage.mockResolvedValue({ usedBytes: 950_000_000, decision: null });
+    await expect(service.uploadsPaused(STUDENT, fixedDeadline())).resolves.toBe(true);
   });
 
   it('stores a clean image: the row first, then the bytes', async () => {
