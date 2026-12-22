@@ -19,6 +19,16 @@ Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; privacy by desi
 - **The question.** The section «Personal data» asks whether the change collects, shows, keeps, shares or erases personal data. «No» is enough when it does not; otherwise the answer names the data, the purpose, the period and who receives it.
 - **The rule.** A change that answers yes updates the privacy notice (og-lab-fe's `src/features/legal/legalTexts.ts`, with a new version date in both repositories) and the record of processing in the same change. No new external service receives personal data without that.
 
+## 2026-12-22: An account deactivated for 24 months is warned, then erased 30 days later (LGPD)
+
+Decided by: owner («Excluir as contas desativadas há 24 meses, depois de avisar por e-mail e esperar 30 dias»: «ok», 2026-12-21), Tech Lead (how). Recorded in the migration `20261223120000_erase_inactive_accounts.sql` and its pgTAP tests, [reference.md](reference.md) («Profile and Início») and [infra.md](infra.md) («Inactivity warnings»).
+
+- **Since when.** `account_deactivations` keeps, for each account whose `account_status.is_active` is false, since when (a trigger on `account_status`; accounts deactivated before this change count from their status's `updated_at`) and when it was warned. Reactivation removes the row and any erasure scheduled for inactivity; deactivating again starts the 24 months over.
+- **Warning first, always.** The Worker's hourly Cron Trigger asks `account_inactivity_due` for up to 20 accounts per environment, sends each the warning e-mail and only then calls `account_inactivity_warned`, which records the warning and schedules the erasure in `account_erasures` with the new reason `inactive`, 30 days later. `account_erasures_run` erases such an account only while it is still deactivated, not an admin, and warned at least 30 days before. No sent warning, no erasure.
+- **Resend's API, a sixth external service.** og-lab-be had no transactional e-mail; Supabase Auth's go through Resend's SMTP. The warning goes through `POST /emails` with a key of its own (`NOTICE_RESEND_API_KEY`, sending access only), from `NOTICE_FROM`, answered at `NOTICE_REPLY_TO`; plain text in pt-BR, no link, with an `Idempotency-Key` per account. The three are optional: unset, nobody is warned and so nobody is erased for inactivity. No company data is in the code.
+- **Admins are never warned**, so the community never loses its last admin this way. Today no account is due: the oldest was created on 2026-12-09.
+- **No cron of its own.** It shares the image removal's hourly trigger, so the account's free Cron Triggers are not spent.
+
 ## 2026-12-22: «Saúde» reads the images' storage
 
 Decided by: owner (asked for R2 on «Saúde», 2026-12-21), Tech Lead (how). Recorded in [monitoring.md](monitoring.md) («Dados»), [reference.md](reference.md) («Dados») and the migration `20261222150000_add_media_cleanup_counts.sql`.

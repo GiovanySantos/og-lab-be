@@ -2,6 +2,7 @@ import {
   LIVE_CLASS_VARIABLES,
   readLiveConfiguration,
   readAnalyticsConfiguration,
+  readNoticeConfiguration,
   readApplicationConfiguration,
   readSessionConfiguration,
   SESSION_VARIABLES,
@@ -363,5 +364,48 @@ describe('readAnalyticsConfiguration', () => {
       expect.arrayContaining(['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN']),
     );
     expect(readApplicationConfiguration({ NODE_ENV: 'production' }).analytics).toBeNull();
+  });
+});
+
+describe('readNoticeConfiguration', () => {
+  const NOTICES = {
+    NOTICE_RESEND_API_KEY: 're_test_key_0001',
+    NOTICE_FROM: 'OG Lab <nao-responda@example.com>',
+    NOTICE_REPLY_TO: 'privacidade@example.com',
+  };
+
+  it('reads the key, the sender and the reply-to, trimmed', () => {
+    expect(readNoticeConfiguration({ ...NOTICES, NOTICE_RESEND_API_KEY: ' re_test_key_0001\n' })).toEqual({
+      settings: { apiKey: 're_test_key_0001', from: 'OG Lab <nao-responda@example.com>', replyTo: 'privacidade@example.com' },
+      invalid: [],
+    });
+  });
+
+  it('takes a bare address as the sender', () => {
+    expect(readNoticeConfiguration({ ...NOTICES, NOTICE_FROM: 'nao-responda@example.com' }).settings?.from).toBe(
+      'nao-responda@example.com',
+    );
+  });
+
+  it('names every missing variable and keeps no settings', () => {
+    expect(readNoticeConfiguration({})).toEqual({
+      settings: null,
+      invalid: ['NOTICE_RESEND_API_KEY', 'NOTICE_FROM', 'NOTICE_REPLY_TO'],
+    });
+  });
+
+  it.each([
+    ['NOTICE_RESEND_API_KEY', 'sk_live_0001abcdef'],
+    ['NOTICE_RESEND_API_KEY', 're_short'],
+    ['NOTICE_RESEND_API_KEY', 're_has space inside'],
+    ['NOTICE_FROM', 'OG Lab'],
+    ['NOTICE_FROM', 'OG Lab <nao-responda@example.com'],
+    ['NOTICE_FROM', 'OG Lab <not-an-address>'],
+    ['NOTICE_FROM', 'OG "Lab" <nao-responda@example.com>'],
+    ['NOTICE_FROM', '<nao-responda@example.com>'],
+    ['NOTICE_REPLY_TO', 'OG Lab <privacidade@example.com>'],
+    ['NOTICE_REPLY_TO', 'privacidade@localhost'],
+  ])('refuses %s = %j', (name, value) => {
+    expect(readNoticeConfiguration({ ...NOTICES, [name]: value })).toEqual({ settings: null, invalid: [name] });
   });
 });

@@ -4,7 +4,12 @@ import blocklistText from '../data/password-blocklist.txt';
 import { writeClientError, writeRequestMetric } from './clients/analytics-engine.js';
 import { durableObjectLimiters } from './clients/durable-object-limiters.js';
 import { systemClock } from './clients/system-clock.js';
-import { composeApplication, sweepEnvironmentImages, type Infrastructure } from './composition.js';
+import {
+  composeApplication,
+  sweepEnvironmentImages,
+  warnEnvironmentInactiveAccounts,
+  type Infrastructure,
+} from './composition.js';
 import { imageBucketOf, processEnvironmentOf } from './worker-environment.js';
 
 export { JoinLimiterObject, RateLimiterObject } from './clients/limiter-objects.js';
@@ -63,8 +68,12 @@ const http = httpServerHandler({ port: WORKER_PORT });
 export default {
   fetch: (request: Request, bindings: object, context: object): Promise<Response> =>
     http.fetch(request, bindings, context),
-  // The hourly Cron Trigger: removes the image files that fell due (media v1).
+  // The hourly Cron Trigger: removes the image files that fell due (media v1)
+  // and warns the accounts deactivated for 24 months (LGPD retention).
   scheduled(_controller: object, _bindings: object, context: { waitUntil(promise: Promise<void>): void }): void {
-    context.waitUntil(sweepEnvironmentImages(processEnvironmentOf(env), infrastructure));
+    const environment: NodeJS.ProcessEnv = processEnvironmentOf(env);
+
+    context.waitUntil(sweepEnvironmentImages(environment, infrastructure));
+    context.waitUntil(warnEnvironmentInactiveAccounts(environment, infrastructure));
   },
 };

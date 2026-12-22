@@ -240,6 +240,16 @@ Each has 120 reads and 60 writes per minute per account.
   the account), removes it from the audit log and the XP history, and leaves
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
+- An account deactivated for 24 months (`account_status.is_active` false
+  since then, kept in `account_deactivations`, `20261223120000`) is warned by
+  e-mail and erased 30 days later the same way (reason `inactive`). The
+  hourly Cron Trigger asks `account_inactivity_due` for at most 20 accounts
+  per environment, sends each the warning through Resend (plain text, an
+  `Idempotency-Key` per account, reply-to `NOTICE_REPLY_TO`) and only then
+  calls `account_inactivity_warned`, which schedules the erasure. No warning
+  sent, no erasure: without `NOTICE_RESEND_API_KEY`, `NOTICE_FROM` and
+  `NOTICE_REPLY_TO` nothing is scheduled. Reactivating the account cancels
+  both; admins are never warned.
 - `GET /profile/export` (LGPD, 2026-12-22) answers the account's own data
   as one JSON object, `{ export }` with `format` `oglab-export/1`, from
   `account_export` (`20261222160000`): the account, its sessions by date,

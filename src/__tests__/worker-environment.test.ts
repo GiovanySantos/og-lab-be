@@ -3,7 +3,7 @@ import { imageBucketOf, processEnvironmentOf, WORKER_VARIABLES, type WorkerBindi
 const namespace = { idFromName: () => ({}), get: jest.fn() };
 
 describe('processEnvironmentOf', () => {
-  it('names each environment set, the shared Zoom set, the Turnstile secret and the Cloudflare analytics settings', () => {
+  it('names each environment set, the shared Zoom set, the Turnstile secret, the Cloudflare analytics and the notice settings', () => {
     expect(WORKER_VARIABLES).toEqual([
       'SUPABASE_URL_PROD',
       'SUPABASE_SERVICE_ROLE_KEY_PROD',
@@ -21,6 +21,9 @@ describe('processEnvironmentOf', () => {
       'TURNSTILE_SECRET_KEY',
       'CF_ACCOUNT_ID',
       'CF_ANALYTICS_TOKEN',
+      'NOTICE_RESEND_API_KEY',
+      'NOTICE_FROM',
+      'NOTICE_REPLY_TO',
     ]);
   });
 

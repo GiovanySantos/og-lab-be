@@ -2,7 +2,7 @@ import type { ServerResponse } from 'node:http';
 import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
-import { asObject, readString, type JsonObject } from '../clients/json.js';
+import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
 import {
   composeApplication,
   composeImageCleanups,
@@ -10,6 +10,7 @@ import {
   detached,
   logClientError,
   sweepEnvironmentImages,
+  warnEnvironmentInactiveAccounts,
 } from '../composition.js';
 import { readApplicationConfiguration, readLiveConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
@@ -1449,5 +1450,81 @@ describe('the images (media v1)', () => {
     await sweepEnvironmentImages(PRODUCTION, { fetch: odd.fetch, clock: new ManualClock(NOW), imageBuckets: () => refusing });
     expect(error.mock.calls.at(-1)).toEqual(['[prod] [media] the removal failed: NonError']);
     expect(odd.calls).toEqual(['media_images_due']);
+  });
+});
+
+describe('the inactivity warnings (LGPD retention)', () => {
+  const USER = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
+  const NOTICES = {
+    NOTICE_RESEND_API_KEY: 're_test_key_0001',
+    NOTICE_FROM: 'OG Lab <nao-responda@example.com>',
+    NOTICE_REPLY_TO: 'privacidade@example.com',
+  };
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    TRUST_PROXY: '1',
+  };
+
+  /** PostgREST and Resend: every call recorded by its function name or host. */
+  function services(due: JsonValue, status = 200) {
+    const calls: string[] = [];
+    const fetchDouble: HttpFetch = (url) => {
+      if (url === 'https://api.resend.com/emails') {
+        calls.push('resend');
+        return Promise.resolve(fakeResponse(200, { id: 'email-1' }));
+      }
+
+      const name: string = url.replace(/^.*\/rpc\//, '');
+
+      calls.push(name);
+
+      return Promise.resolve(
+        name === 'account_inactivity_due' ? fakeResponse(status, due) : fakeResponse(200, { warned: true }),
+      );
+    };
+
+    return { calls, fetch: fetchDouble };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('warns each due account of each environment with a project, then records the warning', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { calls, fetch: fetchDouble } = services([{ userId: USER, email: 'ana@example.com' }]);
+
+    await warnEnvironmentInactiveAccounts({ ...NOTICES, ...PRODUCTION }, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+
+    expect(calls).toEqual(['account_inactivity_due', 'resend', 'account_inactivity_warned']);
+    expect(info.mock.calls).toEqual([['[prod] [inactivity] warned 1, failed 0']]);
+  });
+
+  it('sends nothing without the e-mail settings, naming the missing variables alone', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { calls, fetch: fetchDouble } = services([]);
+
+    await warnEnvironmentInactiveAccounts(PRODUCTION, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+
+    expect(calls).toEqual([]);
+    expect(info.mock.calls).toEqual([
+      ['[inactivity] no warning sent: NOTICE_RESEND_API_KEY, NOTICE_FROM, NOTICE_REPLY_TO missing or invalid'],
+    ]);
+  });
+
+  it('skips an environment without a project', async () => {
+    const { calls, fetch: fetchDouble } = services([]);
+
+    await warnEnvironmentInactiveAccounts(NOTICES, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+    expect(calls).toEqual([]);
+  });
+
+  it('logs a failed run by its class name alone', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failing = services({ message: 'down' }, 500);
+
+    await warnEnvironmentInactiveAccounts({ ...NOTICES, ...PRODUCTION }, { fetch: failing.fetch, clock: new ManualClock(NOW) });
+    expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[prod\] \[inactivity\] the run failed: Supabase\w*Error$/)]]);
   });
 });

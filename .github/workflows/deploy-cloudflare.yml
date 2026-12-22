@@ -158,6 +158,14 @@ jobs:
           # «Dados»). Optional: without it only /admin/data answers 503, so the
           # deploy uploads it, with the account id, only when it is set.
           CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+          # The inactivity warning (LGPD retention, docs/infra.md, «Inactivity
+          # warnings»): a Resend key with sending access only, and the sender
+          # and reply-to as variables. Optional: without the key no account is
+          # warned, so none is erased for being inactive; the deploy uploads
+          # the three only when the key is set.
+          NOTICE_RESEND_API_KEY: ${{ secrets.NOTICE_RESEND_API_KEY }}
+          NOTICE_FROM: ${{ vars.NOTICE_FROM }}
+          NOTICE_REPLY_TO: ${{ vars.NOTICE_REPLY_TO }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -181,6 +189,10 @@ jobs:
           } + (if (env.CF_ANALYTICS_TOKEN // "") != "" then {
             CF_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
             CF_ANALYTICS_TOKEN: env.CF_ANALYTICS_TOKEN
+          } else {} end) + (if (env.NOTICE_RESEND_API_KEY // "") != "" then {
+            NOTICE_RESEND_API_KEY: env.NOTICE_RESEND_API_KEY,
+            NOTICE_FROM: env.NOTICE_FROM,
+            NOTICE_REPLY_TO: env.NOTICE_REPLY_TO
           } else {} end)' > "$secrets")
           npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
             | tee "$RUNNER_TEMP/deploy.log"
