@@ -126,7 +126,7 @@ function storedImageOf(value: JsonValue | null): StoredImage {
   };
 }
 
-/** The images' removal backlog of one environment, `media_cleanup_counts` of `20261222120000`. */
+/** The images' removal backlog of one environment, `media_cleanup_counts` of `20261222150000`. */
 export class SupabaseImageCleanupReadings implements ImageCleanupReadings {
   public constructor(private readonly functions: AccessFunctions) {}
 

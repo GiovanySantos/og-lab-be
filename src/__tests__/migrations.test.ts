@@ -148,7 +148,10 @@ describe('migration privileges', () => {
       '20261220120000_create_creator_rooms.sql',
       '20261221120000_contract_superseded_admin_functions.sql',
       '20261221130000_create_media_images.sql',
-      '20261222120000_add_media_cleanup_counts.sql',
+      '20261222120000_hide_public_content_and_gate_edits.sql',
+      '20261222130000_create_privacy_purge.sql',
+      '20261222140000_create_account_erasure.sql',
+      '20261222150000_add_media_cleanup_counts.sql',
     ]);
   });
 
@@ -1711,8 +1714,8 @@ describe('the media images migration (2026-12-21)', () => {
   });
 });
 
-describe('the images\' removal backlog (20261222120000)', () => {
-  const CLEANUP = '20261222120000_add_media_cleanup_counts.sql';
+describe('the images\' removal backlog (20261222150000)', () => {
+  const CLEANUP = '20261222150000_add_media_cleanup_counts.sql';
 
   function code(): string {
     return migration(CLEANUP)

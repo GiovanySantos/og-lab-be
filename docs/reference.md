@@ -228,6 +228,16 @@ Each has 120 reads and 60 writes per minute per account.
   caller's session, which stays while every other session ends; it also has 5
   attempts per 15 min per account. GoTrue's `secure_password_change` must
   stay off: when it asks for a reauthentication the route answers 503.
+- `POST /profile/erasure` (`{ password }`, LGPD, 2026-12-21) checks the
+  password the same way and shares the change's 5 attempts per 15 min, then
+  calls `account_erasure_request` (`20261222140000`): the account is erased 7
+  days later and every session ends now; signing in again before then cancels
+  it (a trigger on `app_sessions`). A ban schedules the same erasure and
+  revisiting it cancels it. The daily `privacy_purge` (pg_cron) runs
+  `account_erase`, which deletes the GoTrue user (cascading to every row of
+  the account), removes it from the audit log and the XP history, and leaves
+  the nil uuid where staff work must still name someone. An admin answers 409
+  and must lose the role first.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and
@@ -490,7 +500,7 @@ and its read limit, read the Analytics Engine datasets `oglab_requests` and
 `oglab_probes` through the SQL API and the account's Worker invocations and
 R2 operations and storage through the GraphQL API, and keep nothing.
 `/storage` also reads the images' removal backlog from the asked
-environment's database (`media_cleanup_counts`, `20261222120000`). See [monitoring.md](monitoring.md),
+environment's database (`media_cleanup_counts`, `20261222150000`). See [monitoring.md](monitoring.md),
 «Dados».
 
 «Insights» reads the environment's own database through seven more:
@@ -505,7 +515,10 @@ steps. They need no Cloudflare setting. Active members and retention read
 `member_activity_days`, one row per account per day it opened the app (the
 date alone, written by `GET /access/me`); the views of content read
 `content_views`, one row per account, item and day, written when a diary is
-marked read and when an account joins a live class.
+marked read and when an account joins a live class. Both keep 120 days: the daily
+purge (`privacy_purge`, pg_cron, `20261222130000`) erases older rows, and
+the sessions, resolved reports and audit rows past their own periods
+(see [decisions.md](decisions.md), 2026-12-21).
 
 ### Browser errors (telemetry v1)
 

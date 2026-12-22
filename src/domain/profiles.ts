@@ -53,7 +53,20 @@ export interface ProfileStore {
    * this session is open.
    */
   passwordChanged(userId: string, sessionId: string, deadline: Deadline): Promise<boolean>;
+  /**
+   * Schedules the account's erasure 7 days ahead and ends every session of
+   * the account (`account_erasure_request`); a new session cancels it.
+   */
+  requestErasure(userId: string, sessionId: string, deadline: Deadline): Promise<ErasureAnswer>;
 }
+
+/** What `account_erasure_request` answers. */
+export type ErasureAnswer =
+  | { readonly kind: 'scheduled'; readonly eraseAfter: string }
+  /** An admin account cannot ask: another admin must take the role away first. */
+  | { readonly kind: 'admin' }
+  /** The session ended before the request reached the database. */
+  | { readonly kind: 'session-gone' };
 
 export type ProfileLimiters = {
   /** `GET /profile`: 120 per minute per account. */
@@ -84,6 +97,14 @@ export type ProfileDependencies = {
 type RateLimited = { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
 export type IdentityOutcome = { readonly kind: 'done'; readonly profile: Profile } | { readonly kind: 'nickname-taken' };
+
+export type ProfileErasureOutcome =
+  | { readonly kind: 'scheduled'; readonly eraseAfter: string }
+  | { readonly kind: 'password-wrong' }
+  | { readonly kind: 'admin' }
+  /** The session is no longer open. */
+  | { readonly kind: 'unauthorized' }
+  | RateLimited;
 
 export type ProfilePasswordOutcome =
   | { readonly kind: 'changed' }
@@ -285,6 +306,55 @@ export class ProfileService {
       case 'rate-limited':
         return limited(GOTRUE_RETRY_AFTER_SECONDS);
     }
+  }
+
+  /**
+   * The account asks to be erased (LGPD art. 18, VI; owner, 2026-12-21).
+   * The same limits as the password change, then the password, checked
+   * through GoTrue's password grant (a wrong one counts as a failed
+   * sign-in), whose session is deleted at once; then the request, which
+   * ends every session of the account. Signing in again within 7 days
+   * cancels it.
+   */
+  public async requestErasure(
+    member: AccessContext,
+    input: { readonly password: string; readonly client: ClientAddress },
+    deadline: Deadline,
+  ): Promise<ProfileErasureOutcome> {
+    const { gateway, store, limiters } = this.dependencies;
+    const email: string = member.email.trim().toLowerCase();
+    const failureKey = `${input.client.key}|${email}`;
+
+    for (const admission of [
+      () => limiters.password.take(member.id),
+      () => limiters.signInPerAddress.take(input.client.key),
+      () => limiters.signInFailures.check(failureKey),
+      () => limiters.signInFailuresPerEmail.check(email),
+    ]) {
+      const answer: Admission = await admission();
+
+      if (!answer.admitted) {
+        return limited(answer.retryAfterSeconds);
+      }
+    }
+
+    const check: SignInAnswer = await gateway.signIn(email, normalizePassword(input.password), input.client, deadline);
+
+    if (check.kind === 'rate-limited') {
+      return limited(GOTRUE_RETRY_AFTER_SECONDS);
+    }
+
+    if (check.kind !== 'granted') {
+      await limiters.signInFailures.record(failureKey);
+      await limiters.signInFailuresPerEmail.record(email);
+      return { kind: 'password-wrong' };
+    }
+
+    await this.endCheckSession(member, check.grant.accessToken, deadline);
+
+    const answer: ErasureAnswer = await store.requestErasure(member.id, member.sessionId, deadline);
+
+    return answer.kind === 'session-gone' ? { kind: 'unauthorized' } : answer;
   }
 
   /**

@@ -177,6 +177,11 @@ from the Worker.
 - The first «Deploy main» applies every migration to both projects and creates
   the Worker with its Durable Objects; nothing reaches it until the frontend
   Workers bind it.
+- Each project runs the extension `pg_cron`, created by the migration
+  `20261222130000`, with one job, `privacy-purge`, that erases every day at
+  06:17 UTC the data past its retention period (LGPD; see
+  [decisions.md](decisions.md), 2026-12-21). Its runs are in
+  `cron.job_run_details`; nothing outside the database takes part.
 - The first admin of each project is granted with
   `supabase/scripts/grant-first-admin.sql` (its header shows how), after the
   migrations. Never run `supabase/seed.sql` against a hosted project: it plants
@@ -265,6 +270,9 @@ main moves («Deploy main»)
   `oglab-media-prod` and `oglab-media-beta` in the Cloudflare panel (R2,
   location hint near São Paulo, Standard storage), with the public URL off
   and no CORS policy, and deletes `og-lab` after turning its r2.dev URL off.
+  Done on 2026-12-22 for the two buckets: created private, Standard storage,
+  with no CORS policy, at Cloudflare's automatic location (Eastern North
+  America; R2 offers no South America hint). `og-lab` is still there.
   `wrangler deploy` refuses a binding to a bucket that does not exist, so the
   deploy stops before the new version serves.
 - Nothing else is configured: the bindings need no secret and no variable.

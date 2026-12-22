@@ -1,4 +1,4 @@
--- The images' removal backlog (20261222120000): an erased account's images
+-- The images' removal backlog (20261222150000): an erased account's images
 -- deleted from the moment the account goes, and the counts «Saúde» reads.
 -- Everything rolls back. Runs with `supabase test db`.
 

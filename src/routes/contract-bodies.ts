@@ -121,6 +121,8 @@ export const JOIN_UNAVAILABLE_BODY: ErrorBody = {
 
 export type ProfileBodyName =
   | 'currentWrong'
+  | 'erasureAdmin'
+  | 'erasurePasswordWrong'
   | 'forbidden'
   | 'invalidInput'
   | 'nicknameTaken'
@@ -132,6 +134,10 @@ export type ProfileBodyName =
 export const PROFILE_BODIES: Readonly<Record<ProfileBodyName, ErrorBody>> = {
   /** password.current-wrong.json */
   currentWrong: { error: 'The current password is wrong.' },
+  /** erasure.admin.json */
+  erasureAdmin: { error: 'An admin account cannot be erased.' },
+  /** erasure.password-wrong.json */
+  erasurePasswordWrong: { error: 'The password is wrong.' },
   /** forbidden.json */
   forbidden: { error: 'This request cannot use the profile.' },
   /** invalid-input.json */
