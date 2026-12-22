@@ -109,7 +109,9 @@ export const STORAGE_LOOKBACK_MS = 2 * 24 * 60 * 60_000;
 
 /**
  * This month's R2 operations of the account, the bucket's operations in the
- * range, and each bucket's stored size, newest first.
+ * range, and each bucket's stored size, newest first. The storage groups carry
+ * `datetime` as a dimension: the API refuses to order by a field that is
+ * neither aggregated nor a dimension.
  */
 export const STORAGE_QUERY = `query Storage($accountTag: string!, $monthStart: Time!, $rangeStart: Time!, $storageStart: Time!, $end: Time!, $bucket: string!) {
   viewer {
@@ -124,7 +126,7 @@ export const STORAGE_QUERY = `query Storage($accountTag: string!, $monthStart: T
       }
       storage: r2StorageAdaptiveGroups(limit: 10000, filter: { datetime_geq: $storageStart, datetime_leq: $end }, orderBy: [datetime_DESC]) {
         max { objectCount payloadSize metadataSize }
-        dimensions { bucketName }
+        dimensions { bucketName datetime }
       }
     }
   }
