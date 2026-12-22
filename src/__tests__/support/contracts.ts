@@ -95,6 +95,9 @@ import profileForbidden from '../../../contracts/profile/v1/forbidden.json';
 import profilePhotoDefault from '../../../contracts/profile/v1/photo.default.json';
 import profilePhotoNone from '../../../contracts/profile/v1/photo.none.json';
 import profilePhotoUnusable from '../../../contracts/profile/v1/photo.unusable.json';
+import profileLegalDefault from '../../../contracts/profile/v1/legal.default.json';
+import profileLegalOutdated from '../../../contracts/profile/v1/legal.outdated.json';
+import profileLegalPending from '../../../contracts/profile/v1/legal.pending.json';
 import profilePrivacyDefault from '../../../contracts/profile/v1/privacy.default.json';
 import profilePrivacyOptedOut from '../../../contracts/profile/v1/privacy.opted-out.json';
 import profileInvalidInput from '../../../contracts/profile/v1/invalid-input.json';
@@ -325,6 +328,9 @@ export const fixtures = {
   profilePhotoDefault,
   profilePhotoNone,
   profilePhotoUnusable,
+  profileLegalDefault,
+  profileLegalOutdated,
+  profileLegalPending,
   profilePrivacyDefault,
   profilePrivacyOptedOut,
   profileErasurePasswordWrong,

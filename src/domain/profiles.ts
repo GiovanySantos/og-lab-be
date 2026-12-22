@@ -62,6 +62,10 @@ export interface ProfileStore {
   readPrivacy(userId: string, deadline: Deadline): Promise<PrivacyChoices>;
   /** Records the choice, with an audit row when it changes; `false` erases the recorded activity (`privacy_set_activity_metrics`). */
   setActivityMetrics(userId: string, activityMetrics: boolean, deadline: Deadline): Promise<PrivacyChoices>;
+  /** Whether the account accepted this pair of versions of the terms and the privacy notice (`legal_get`). */
+  readLegalAcceptance(userId: string, versions: LegalVersions, deadline: Deadline): Promise<boolean>;
+  /** Records the acceptance of this pair with the 18+ declaration, and an audit row the first time (`legal_accept`). */
+  acceptLegal(userId: string, versions: LegalVersions, deadline: Deadline): Promise<void>;
   /** Everything the database holds about the account and everything it wrote (`account_export`). */
   exportData(userId: string, deadline: Deadline): Promise<AccountExport>;
   /** The account's photo (`profile_photo_get`). */
@@ -124,6 +128,20 @@ export type IdentityOutcome = { readonly kind: 'done'; readonly profile: Profile
  * is whether «Dados» may count its active days and views; true until it says no.
  */
 export type PrivacyChoices = { readonly activityMetrics: boolean };
+
+/** A pair of versions of the terms of use and the privacy notice: dates, `YYYY-MM-DD`. */
+export type LegalVersions = { readonly termsVersion: string; readonly privacyVersion: string };
+
+/**
+ * The versions in force (profile v1, reading 14). The texts live in og-lab-fe, which shows the
+ * same dates; publishing a new text means changing both, and every member accepts again.
+ */
+export const currentLegalVersions: LegalVersions = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+
+/** The versions in force and whether the account accepted them. */
+export type LegalStanding = LegalVersions & { readonly accepted: boolean };
+
+export type LegalAcceptOutcome = { readonly kind: 'done'; readonly legal: LegalStanding } | { readonly kind: 'outdated' };
 
 /** A value of the export: JSON, read only. */
 export type ExportValue =
@@ -218,6 +236,29 @@ export class ProfileService {
     }
 
     return { kind: 'done', data: await store.exportData(member.id, deadline) };
+  }
+
+  public async readLegal(member: AccessContext, deadline: Deadline): Promise<LegalStanding> {
+    const accepted: boolean = await this.dependencies.store.readLegalAcceptance(member.id, currentLegalVersions, deadline);
+
+    return { ...currentLegalVersions, accepted };
+  }
+
+  /**
+   * Accepts the versions the member read, with the 18+ declaration the route already required.
+   * Versions other than those in force answer `outdated` before any store call (reading 14).
+   */
+  public async acceptLegal(member: AccessContext, versions: LegalVersions, deadline: Deadline): Promise<LegalAcceptOutcome> {
+    if (
+      versions.termsVersion !== currentLegalVersions.termsVersion ||
+      versions.privacyVersion !== currentLegalVersions.privacyVersion
+    ) {
+      return { kind: 'outdated' };
+    }
+
+    await this.dependencies.store.acceptLegal(member.id, currentLegalVersions, deadline);
+
+    return { kind: 'done', legal: { ...currentLegalVersions, accepted: true } };
   }
 
   public readPrivacy(member: AccessContext, deadline: Deadline): Promise<PrivacyChoices> {
