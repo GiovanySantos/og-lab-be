@@ -30,6 +30,9 @@ const composeApplication = jest.fn<Pick<Express, 'listen'>, [NodeJS.ProcessEnv, 
   listen,
 }));
 const sweepEnvironmentImages = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() => Promise.resolve());
+const warnEnvironmentInactiveAccounts = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() =>
+  Promise.resolve(),
+);
 
 /** Loads the entry with the Workers modules, the bundled text and the composition stubbed. */
 function loadWorker(): typeof import('../worker.js') {
@@ -39,7 +42,7 @@ function loadWorker(): typeof import('../worker.js') {
     jest.doMock('cloudflare:node', () => ({ httpServerHandler }), { virtual: true });
     jest.doMock('cloudflare:workers', () => ({ env: bindings, waitUntil, DurableObject: Object }), { virtual: true });
     jest.doMock('../../data/password-blocklist.txt', () => ({ __esModule: true, default: 'senha12345\n' }));
-    jest.doMock('../composition.js', () => ({ composeApplication, sweepEnvironmentImages }));
+    jest.doMock('../composition.js', () => ({ composeApplication, sweepEnvironmentImages, warnEnvironmentInactiveAccounts }));
     loaded.worker = jest.requireActual<typeof import('../worker.js')>('../worker.js');
   });
 
@@ -185,17 +188,18 @@ describe('the Worker entry', () => {
     expect(buckets?.('local')).toBeNull();
   });
 
-  it('runs the hourly removal of image files under waitUntil, with the same infrastructure', async () => {
+  it('runs the hourly removal of image files and the inactivity warnings under waitUntil, with the same infrastructure', async () => {
     const worker = loadWorker();
     const pending: Promise<void>[] = [];
 
     worker.default.scheduled({}, {}, { waitUntil: (promise) => pending.push(promise) });
 
-    expect(pending).toHaveLength(1);
-    await expect(pending[0]).resolves.toBeUndefined();
-    expect(sweepEnvironmentImages).toHaveBeenCalledWith(
-      { SUPABASE_URL_PROD: 'https://prod.supabase.example.com', NODE_ENV: 'production', TRUST_PROXY: '1' },
-      composeApplication.mock.calls[0]?.[1],
-    );
+    expect(pending).toHaveLength(2);
+    await expect(Promise.all(pending)).resolves.toEqual([undefined, undefined]);
+
+    const environment = { SUPABASE_URL_PROD: 'https://prod.supabase.example.com', NODE_ENV: 'production', TRUST_PROXY: '1' };
+
+    expect(sweepEnvironmentImages).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
+    expect(warnEnvironmentInactiveAccounts).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
   });
 });

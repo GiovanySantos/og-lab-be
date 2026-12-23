@@ -50,7 +50,7 @@ const REFUSALS: ReadonlyMap<string, DiscussionRefusal> = new Map([
 
 /**
  * The discussion functions of `20261214120100`, and `discussion_start` and
- * `discussion_send_message` of `20261223150007`, called under the service
+ * `discussion_send_message` of `20261223190417`, called under the service
  * role. Every write to the discussions, their messages, topics, pins, reads
  * and reports, and every audit row, happens inside them; each call decides
  * the access to the forum's page again there.
@@ -86,7 +86,7 @@ export class SupabaseDiscussionStore implements DiscussionStore {
     return discussionOf(await this.call('discussion_get', { p_user: reader, p_discussion: id }, deadline));
   }
 
-  /** `discussion_start` (`20261223150007`): the image, when named, is attached in the same transaction. */
+  /** `discussion_start` (`20261223190417`): the image, when named, is attached in the same transaction. */
   public async create(reader: string, draft: StoredDiscussionDraft, deadline: Deadline): Promise<Discussion> {
     return discussionOf(
       await this.call(
@@ -225,7 +225,7 @@ export class SupabaseDiscussionStore implements DiscussionStore {
     );
   }
 
-  /** `discussion_send_message` (`20261223150007`): the image, when named, is attached in the same transaction. */
+  /** `discussion_send_message` (`20261223190417`): the image, when named, is attached in the same transaction. */
   public async postMessage(
     reader: string,
     id: string,

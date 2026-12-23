@@ -240,13 +240,24 @@ Each has 120 reads and 60 writes per minute per account.
   the account), removes it from the audit log and the XP history, and leaves
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
+- An account deactivated for 24 months (`account_status.is_active` false
+  since then, kept in `account_deactivations`, `20261223150500`) is warned by
+  e-mail and erased 30 days later the same way (reason `inactive`). The
+  hourly Cron Trigger asks `account_inactivity_due` for at most 20 accounts
+  per environment, sends each the warning through Resend (plain text, an
+  `Idempotency-Key` per account, reply-to `NOTICE_REPLY_TO`) and only then
+  calls `account_inactivity_warned`, which schedules the erasure. No warning
+  sent, no erasure: without `NOTICE_RESEND_API_KEY`, `NOTICE_FROM` and
+  `NOTICE_REPLY_TO` nothing is scheduled. Reactivating the account cancels
+  both; admins are never warned.
 - `GET /profile/export` (LGPD, 2026-12-22) answers the account's own data
   as one JSON object, `{ export }` with `format` `oglab-export/1`, from
   `account_export` (`20261222160000`): the account, its sessions by date,
   activity, views, XP, overrides, audit events by action and time, diaries,
   messages, discussions, partner spaces and room messages, reports filed,
   pins, reads, live classes and image metadata, never another person's
-  identity or words. 5 per hour per account.
+  identity or words. 5 per hour per account. The app then reads each own
+  image under `/media/images/{id}` and saves one `.zip` with the files.
 - `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
   LGPD, 2026-12-22) read and save whether «Dados» may count the account's
   active days and views (`privacy_get`, `privacy_set_activity_metrics`,
@@ -326,7 +337,7 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   sent) answers 422 `image-unusable.json`, the same for each, and writes
   nothing. A member message, its feed changes and the report queue's message
   entries carry `image`, `null` or `{ id, width, height }` (a discussion
-  message's too since `20261223150007`, see «Discussões»; always `null` for a
+  message's too since `20261223190417`, see «Discussões»; always `null` for a
   room's). The image never changes: an edit takes the
   text alone, 0 to 4000 characters, and an empty text on a message with no
   image answers 400 `invalid-input.json`. Whoever may `view` the diaries
@@ -433,7 +444,7 @@ public routes.
   …/messages/{messageId}/removal` (a `reason`) and `…/reports` (once per
   member and message, no reason).
 - **Images in messages** (2026-12-23, readings chosen 15,
-  `20261223150007`). `POST /discussions` also takes `{ "forumId",
+  `20261223190417`). `POST /discussions` also takes `{ "forumId",
   "topicIds", "title", "text", "imageId" }` for the opening message, and
   `POST …/messages` `{ "text", "imageId" }`: the text may then be empty (0 to
   4000 characters; the title stays 3 to 120) and `imageId` a lower-case UUID.
@@ -465,7 +476,7 @@ public routes.
   `discussion_feed_heads` and `discussion_feed_deletions` (`20261214120100`),
   with row level security on; every write goes through a `discussion_*`
   function or its triggers. `discussion_messages.image_id`
-  (`20261223150007`) names a message's image in `media_images`.
+  (`20261223190417`) names a message's image in `media_images`.
 
 ## Parceiros
 
@@ -642,8 +653,10 @@ serve the photos members send, in the environment's private R2 bucket
   message has an open report, read an image attached to a diary message
   (2026-12-23, see «Diários»); whoever may view the discussion, and admins
   while the message has an open report, read an image attached to a
-  discussion message (2026-12-23, see «Discussões»). Anything else answers 404 `not-found.json`, an
-  unknown id included. Reads are 300 per minute per account; an image's 200
+  discussion message (2026-12-23, see «Discussões»); and an account reads its
+  own attached images (media v1, reading 9, `20261223150600`), for the export
+  of its data. Anything else answers 404 `not-found.json`, an unknown id
+  included. Reads are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on
   and no grant beyond the service role's `select`; its `media_*` functions

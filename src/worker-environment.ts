@@ -9,6 +9,7 @@ import {
   ANALYTICS_VARIABLES,
   ENVIRONMENT_IDS,
   LIVE_CLASS_VARIABLES,
+  NOTICE_VARIABLES,
   PER_ENVIRONMENT_VARIABLES,
 } from './config.js';
 
@@ -20,7 +21,8 @@ export type DurableObjectId = object;
 
 /**
  * The variables the Worker reads: each environment's own set, the shared Zoom
- * set, the Turnstile secret and the «Dados» screen's Cloudflare settings.
+ * set, the Turnstile secret, the «Dados» screen's Cloudflare settings and
+ * the inactivity warning's e-mail settings.
  */
 export const WORKER_VARIABLES: readonly string[] = [
   ...ENVIRONMENT_IDS.flatMap((id) =>
@@ -29,6 +31,7 @@ export const WORKER_VARIABLES: readonly string[] = [
   ...LIVE_CLASS_VARIABLES.filter((name) => name.startsWith('ZOOM_')),
   TURNSTILE_SECRET_VARIABLE,
   ...ANALYTICS_VARIABLES,
+  ...NOTICE_VARIABLES,
 ];
 
 /** The bindings `wrangler.jsonc` declares; the variables are Worker secrets. */

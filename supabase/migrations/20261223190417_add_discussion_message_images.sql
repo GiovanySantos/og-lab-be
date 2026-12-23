@@ -15,7 +15,9 @@
 -- Who reads the image is decided again on every GET /media/images/{id}
 -- (media_image_readable): whoever may view the discussion's forum, while
 -- neither the discussion nor the message is removed, and the admins while
--- the message has an open report. A message the moderation removes shows
+-- the message has an open report; its sender, as any attached image, for the
+-- export of its data (media v1, reading 9, 20261223150600, which this
+-- migration runs after and keeps). A message the moderation removes shows
 -- image null and its image is deleted at once; a discussion the moderation
 -- removes has the images of all its messages deleted at once. Deleting a
 -- message or a discussion, and an account's erasure (the cascades), delete
@@ -421,6 +423,8 @@ $$;
 
 -- The image's type when p_user may read it now, else null (media v1,
 -- readings chosen 1): a pending image by its sender before it expires; an
+-- attached image, whatever area attached it, by its own account, for the
+-- export of its data (media v1, reading 9, kept from 20261223150600); an
 -- attached profile photo by any active member; an attached diary message
 -- image by whoever may view the diaries, and by an admin while its message
 -- has an open report (diaries v1, readings chosen 19); an attached discussion
@@ -452,7 +456,7 @@ begin
     return v_image.content_type;
   end if;
 
-  if v_image.state = 'attached' and v_image.use = 'avatar' then
+  if v_image.state = 'attached' and (v_image.use = 'avatar' or v_image.user_id = p_user) then
     return v_image.content_type;
   end if;
 

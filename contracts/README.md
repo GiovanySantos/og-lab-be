@@ -172,6 +172,13 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `discussions/v1/`, `diaries/v1/` and `media/v1/` now matches `323746b`
   byte for byte (`cmp`).
 
+- `media/v1/README.md` (reading 9, an account reads its own attached images
+  for the export of its data) and `profile/v1/README.md` (reading 11, the
+  export's `.zip` with the image files), as og-lab-be #71 took them; after
+  merging it, every copied file here (all but this README) matches og-lab-fe
+  `2339ad3` (og-lab-fe PR #93, "Photos in discussion messages", on its `dev`)
+  byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 
