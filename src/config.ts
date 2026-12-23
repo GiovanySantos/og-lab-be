@@ -32,6 +32,15 @@ export const SESSION_VARIABLES = ['APP_ORIGIN', 'TRUST_PROXY', 'TURNSTILE_SECRET
 export const ANALYTICS_VARIABLES = ['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN'] as const;
 
 /**
+ * The inactivity warning's e-mail settings (LGPD retention, 2026-12-22),
+ * shared by both environments: a Resend API key with sending access only,
+ * the sender (`Nome <endereco>` or an address) and the address that answers
+ * the warning. Without them no account is warned, so none is erased for
+ * being inactive.
+ */
+export const NOTICE_VARIABLES = ['NOTICE_RESEND_API_KEY', 'NOTICE_FROM', 'NOTICE_REPLY_TO'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -52,6 +61,14 @@ export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 export type EnvironmentKey = EnvironmentId | typeof LOCAL_ENVIRONMENT;
 export type LiveClassVariable = (typeof LIVE_CLASS_VARIABLES)[number];
 export type SessionVariable = (typeof SESSION_VARIABLES)[number];
+export type NoticeVariable = (typeof NOTICE_VARIABLES)[number];
+
+/** The inactivity warning's sender: the Resend key and the installation's own addresses. */
+export type NoticeSettings = {
+  readonly apiKey: string;
+  readonly from: string;
+  readonly replyTo: string;
+};
 
 export type SupabaseSettings = {
   readonly projectUrl: string;
@@ -130,6 +147,13 @@ const API_TOKEN = /^[\x21-\x7e]{20,256}$/;
 /** A Turnstile secret: printable, no whitespace (`0x4AAA…`, or a `1x0000…AA` test key). */
 const TURNSTILE_SECRET = /^[\x21-\x7e]{1,256}$/;
 
+/** A Resend API key: `re_` and printable characters, no whitespace. */
+const RESEND_KEY = /^re_[\x21-\x7e]{8,256}$/;
+/** An e-mail address, as the warning's reply-to and inside the sender. */
+const ADDRESS = /^[^\s<>@",;]{1,64}@(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+/** A display name before `<address>`: printable, no angle brackets or quotes, at most 100 characters. */
+const SENDER_NAME = /^[^\x00-\x1f\x7f<>"]{1,100}$/;
+
 function reader<Name extends string>(
   environment: NodeJS.ProcessEnv,
   invalid: Name[],
@@ -157,6 +181,31 @@ export function readAnalyticsConfiguration(environment: NodeJS.ProcessEnv): {
   const apiToken = read('CF_ANALYTICS_TOKEN', (value) => API_TOKEN.test(value));
 
   return { settings: accountId === null || apiToken === null ? null : { accountId, apiToken }, invalid };
+}
+
+/** Reads the inactivity warning's e-mail settings; never throws. */
+export function readNoticeConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: NoticeSettings | null;
+  readonly invalid: readonly NoticeVariable[];
+} {
+  const invalid: NoticeVariable[] = [];
+  const read = reader(environment, invalid);
+  const apiKey = read('NOTICE_RESEND_API_KEY', (value) => RESEND_KEY.test(value));
+  const from = read('NOTICE_FROM', isSender);
+  const replyTo = read('NOTICE_REPLY_TO', (value) => ADDRESS.test(value));
+
+  return { settings: apiKey === null || from === null || replyTo === null ? null : { apiKey, from, replyTo }, invalid };
+}
+
+/** `NOTICE_FROM` is an address, or `Name <address>`. */
+function isSender(value: string): boolean {
+  if (ADDRESS.test(value)) {
+    return true;
+  }
+
+  const open: number = value.lastIndexOf(' <');
+
+  return open > 0 && value.endsWith('>') && SENDER_NAME.test(value.slice(0, open)) && ADDRESS.test(value.slice(open + 2, -1));
 }
 
 /**

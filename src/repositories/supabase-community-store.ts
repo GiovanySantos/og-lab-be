@@ -41,7 +41,7 @@ const REFUSALS: ReadonlyMap<string, CommunityRefusal> = new Map([
 ]);
 
 /**
- * The community functions of `20261223190100`, called under the service
+ * The community functions of `20261223200100`, called under the service
  * role. Every write to the messages, pins, reads and reports, and every audit
  * row, happens inside them; each call decides the access to the tab's page
  * again there.

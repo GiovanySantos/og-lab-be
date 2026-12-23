@@ -3,7 +3,7 @@
 -- each member's reads, the tabs pinned on Início, the reports and the
 -- moderation's removals. A tab is a Discord text channel: one feed with no
 -- title per message, created by the team alone, never finished. The feed
--- works as the discussions' one does (20261214120100, 20261223150007),
+-- works as the discussions' one does (20261214120100, 20261223190417),
 -- images included.
 --
 -- The backend reads and writes these tables only through the SECURITY
@@ -1147,7 +1147,7 @@ begin
 end;
 $$;
 
--- GET /admin/reports: as 20261223150007 wrote it, with one community message
+-- GET /admin/reports: as 20261223190417 wrote it, with one community message
 -- entry per community message with an open report (diaries v1, readings
 -- chosen 20), its tab and its image.
 create or replace function public.report_admin_entries(p_actor uuid)
@@ -1431,7 +1431,7 @@ end;
 $$;
 
 -- The image's type when p_user may read it now, else null (media v1,
--- readings chosen 1): as 20261223150007 wrote it, and an attached community
+-- readings chosen 1): as 20261223190417 wrote it, and an attached community
 -- message image by whoever may view the tab while the message is not
 -- removed, and by an admin while the message has an open report (community
 -- v1, readings chosen 8). An account also reads its own attached images,

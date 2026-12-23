@@ -20,6 +20,7 @@ operational settings stay outside the repository.
 | 2026-12-08 | Supabase Auth sends through **Resend** (`smtp.resend.com:465`, sender `nao-responda@oglab.app.br`, «OG Lab») in both projects, with Resend's open and click tracking off. Accounts are created by an admin **invite by e-mail**, and passwords are recovered by e-mail («Esqueci minha senha» and the admin's reset). The invite and recovery templates in `supabase/templates/` (pt-BR, pasted by hand in each project) link to the app's own page with `{{ .TokenHash }}`, **never `{{ .ConfirmationURL }}`**, valid 1 hour. Magic link, e-mail change and reauthentication stay unused and carry no link and no code; confirm signup is unused, sign-ups being off. See [email.md](email.md). On 2026-12-09 the backend sends them: `POST /admin/accounts` invites, the reset and `POST /session/password-recovery` send the recovery e-mail or, to an account that never set a password, a new invite, and `POST /session/email-link` turns a link into a session (migration `20261208150000`). |
 | 2026-12-09 | «Esqueci minha senha» carries a **Cloudflare Turnstile** token (security review L-2), so knowing a member's e-mail is not enough to spend that e-mail's recovery limit or the project's e-mail budget. One Turnstile widget, in managed mode, lists both hostnames (`oglab.app.br`, `beta.oglab.app.br`); its secret is the one Worker secret **`TURNSTILE_SECRET_KEY`**, shared by both environments, and its public site key goes to the frontend. `oglab-api` verifies each token with siteverify (3 s), checking `success`, the environment's own app host and the action `password-recovery`, and fails closed (503) when siteverify cannot answer. See «Turnstile» below and [decisions.md](decisions.md). |
 | 2026-12-21 | The images' bytes live in two **private R2 buckets**, `oglab-media-prod` and `oglab-media-beta`, bound to `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`: no public URL (r2.dev or custom domain), no CORS, no API token; only the Worker reads or writes them. The old bucket `og-lab` (public URL on, never used) is deleted, and `og-lab-poc` stays for the live class tests. An hourly **Cron Trigger** on `oglab-api` removes the files that fell due. See «Images» below and [decisions.md](decisions.md). |
+| 2026-12-22 | An account **deactivated for 24 months** is warned by e-mail and erased 30 days later (LGPD retention). The hourly Cron Trigger sends the warning through **Resend's e-mail API** with its own key, `NOTICE_RESEND_API_KEY` (sending access only), from `NOTICE_FROM` with replies to `NOTICE_REPLY_TO`, all three shared by both environments; the database schedules the erasure only after a sent warning, so without them nothing is erased for inactivity. See «Inactivity warnings» below and [decisions.md](decisions.md). |
 
 ## Architecture
 
@@ -124,6 +125,7 @@ the other environment keeps working.
 | `ZOOM_*` (7 variables) | Not uploaded while the live class is disabled: the join answers 503. | Optional; only the join needs them. |
 | `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | Worker secrets for «Dados» › «Saúde» (`/admin/data/health`, see [monitoring.md](monitoring.md)), shared by both environments: «Deploy Cloudflare» uploads them only when the GitHub secret `CF_ANALYTICS_TOKEN` is set, with `CLOUDFLARE_ACCOUNT_ID` as the account id. Missing or invalid, they are logged by name and only `/admin/data/health` answers 503. | The same, in `.env`; usually left empty locally. |
 | `TURNSTILE_SECRET_KEY` | A Worker secret, uploaded by «Deploy Cloudflare» from the GitHub `production` environment; one value for both environments (see «Turnstile»). Missing or invalid, it is logged by name and `POST /session/password-recovery` answers 503 while every other route works. | The same; locally, Cloudflare's test secret `1x0000000000000000000000000000000AA` (always passes) with the frontend's test site key. In development only siteverify's `success` is compared, since the test keys answer a hostname and an action of their own. |
+| `NOTICE_RESEND_API_KEY`, `NOTICE_FROM`, `NOTICE_REPLY_TO` | Worker secrets for the inactivity warning, shared by both environments: «Deploy Cloudflare» uploads the three only when the GitHub secret `NOTICE_RESEND_API_KEY` is set. Missing or invalid, the hourly run logs their names and warns nobody, so nobody is erased for inactivity; every route works. | The same, in `.env`; usually left empty locally. |
 
 ### Development
 
@@ -151,12 +153,14 @@ only in its deploy job, which runs in the `production` environment.
 | `SUPABASE_DB_URL_BETA` | The same for oglab-beta. |
 | `TURNSTILE_SECRET_KEY` | The Turnstile widget's **secret key** (see «Turnstile»). One value: the one widget serves both hostnames. |
 | `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
+| `NOTICE_RESEND_API_KEY` | Optional. A Resend API key with **Sending access** restricted to the sending domain, for the inactivity warning; a key of its own, not the SMTP one Supabase Auth uses. Unset, the deploy skips the three notice settings and nobody is warned or erased for inactivity. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
-`CF_ANALYTICS_TOKEN` when the latter is set. Secrets left out are not deleted
-from the Worker.
+`CF_ANALYTICS_TOKEN` when the latter is set, and `NOTICE_RESEND_API_KEY`,
+`NOTICE_FROM` and `NOTICE_REPLY_TO` when the key is set. Secrets left out are
+not deleted from the Worker.
 
 ### Variables of the GitHub `production` environment
 
@@ -164,6 +168,8 @@ from the Worker.
 |---|---|
 | `APP_ORIGIN_PROD` | `https://oglab.app.br` |
 | `APP_ORIGIN_BETA` | `https://beta.oglab.app.br` |
+| `NOTICE_FROM` | Optional, with `NOTICE_RESEND_API_KEY`: the warning's sender, an address of the verified domain or `Name <address>`, for example `OG Lab <nao-responda@oglab.app.br>` |
+| `NOTICE_REPLY_TO` | Optional, with `NOTICE_RESEND_API_KEY`: the address that answers the warning, the installation's privacy contact (for example `privacidade@oglab.app.br`, once it receives mail) |
 
 ## Hosted projects
 
@@ -294,6 +300,27 @@ main moves («Deploy main»)
 - **The hourly removal** (`17 * * * *`) uses one of the account's five free
   Cron Triggers (`oglab-monitor` uses another). Each run lists up to 200 due
   images per environment and has 20 s; what is left waits for the next hour.
+
+## Inactivity warnings (2026-12-22)
+
+- **What.** The same hourly Cron Trigger runs `warnEnvironmentInactiveAccounts`:
+  in each environment it asks the database (`account_inactivity_due`,
+  `20261223150500`) for at most 20 accounts deactivated for 24 months and
+  never warned, sends each a plain-text warning through Resend
+  (`POST https://api.resend.com/emails`, 5 s, with `Idempotency-Key:
+  inactivity-warning/<id>` so a retry never sends twice) and then records it
+  (`account_inactivity_warned`), which schedules the erasure 30 days later.
+  The daily `privacy_purge` erases it then, if the account is still
+  deactivated. Reactivating it cancels both. Each run has 25 s and logs only
+  counts and error class names, never an address.
+- **Configuration.** `NOTICE_RESEND_API_KEY` (a GitHub secret),
+  `NOTICE_FROM` and `NOTICE_REPLY_TO` (GitHub variables), uploaded together
+  when the key is set. The reply-to must receive mail: it is how a person
+  keeps the account. Resend's open and click tracking stay off for the
+  domain.
+- **No cron of its own.** It shares `17 * * * *` with the image removal, so
+  the account's free Cron Triggers are not spent; an hourly run that finds
+  nobody due costs one database call per environment.
 
 ## Free plan limits
 

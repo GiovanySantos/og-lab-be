@@ -6,8 +6,9 @@
 -- the images' and since 2026-12-22 the public-author check, the retention
 -- purge, account erasure, the export of one's own data, the privacy
 -- choices, the acceptance of the terms and the space for images, and since
--- 2026-12-23 the images in diary and discussion messages and Comunidade's
--- tabs, messages, reads and reports. Read with the has_*_privilege
+-- 2026-12-23 the images in diary and discussion messages, the erasure of
+-- accounts deactivated for 24 months and Comunidade's tabs, messages, reads
+-- and reports. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -33,6 +34,7 @@ insert into expected_tables values
   ('public.account_overrides'),
   ('public.xp_events'),
   ('public.account_erasures'),
+  ('public.account_deactivations'),
   ('public.privacy_preferences'),
   ('public.legal_acceptances'),
   ('public.profiles'),
@@ -196,6 +198,9 @@ insert into expected_functions values
   ('public.account_erasures_cancel_on_session()', false, 'v'),
   ('public.account_erasures_follow_ban()', false, 'v'),
   ('public.account_erasures_run()', false, 'v'),
+  ('public.account_deactivations_follow_status()', false, 'v'),
+  ('public.account_inactivity_due(integer)', true, 's'),
+  ('public.account_inactivity_warned(uuid)', true, 'v'),
   ('public.account_export(uuid)', true, 's'),
   ('public.privacy_records_activity(uuid)', false, 's'),
   ('public.privacy_get(uuid)', true, 's'),

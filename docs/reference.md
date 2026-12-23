@@ -240,14 +240,25 @@ Each has 120 reads and 60 writes per minute per account.
   the account), removes it from the audit log and the XP history, and leaves
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
+- An account deactivated for 24 months (`account_status.is_active` false
+  since then, kept in `account_deactivations`, `20261223150500`) is warned by
+  e-mail and erased 30 days later the same way (reason `inactive`). The
+  hourly Cron Trigger asks `account_inactivity_due` for at most 20 accounts
+  per environment, sends each the warning through Resend (plain text, an
+  `Idempotency-Key` per account, reply-to `NOTICE_REPLY_TO`) and only then
+  calls `account_inactivity_warned`, which schedules the erasure. No warning
+  sent, no erasure: without `NOTICE_RESEND_API_KEY`, `NOTICE_FROM` and
+  `NOTICE_REPLY_TO` nothing is scheduled. Reactivating the account cancels
+  both; admins are never warned.
 - `GET /profile/export` (LGPD, 2026-12-22) answers the account's own data
   as one JSON object, `{ export }` with `format` `oglab-export/1`, from
   `account_export` (`20261222160000`): the account, its sessions by date,
   activity, views, XP, overrides, audit events by action and time, diaries,
   messages, discussions, partner spaces, room messages and community
-  messages (since `20261223190200`), reports filed, pins, reads, live
+  messages (since `20261223200200`), reports filed, pins, reads, live
   classes and image metadata, never another person's
-  identity or words. 5 per hour per account.
+  identity or words. 5 per hour per account. The app then reads each own
+  image under `/media/images/{id}` and saves one `.zip` with the files.
 - `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
   LGPD, 2026-12-22) read and save whether «Dados» may count the account's
   active days and views (`privacy_get`, `privacy_set_activity_metrics`,
@@ -327,7 +338,7 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   sent) answers 422 `image-unusable.json`, the same for each, and writes
   nothing. A member message, its feed changes and the report queue's message
   entries carry `image`, `null` or `{ id, width, height }` (a discussion
-  message's too since `20261223150007`, see «Discussões»; always `null` for a
+  message's too since `20261223190417`, see «Discussões»; always `null` for a
   room's). The image never changes: an edit takes the
   text alone, 0 to 4000 characters, and an empty text on a message with no
   image answers 400 `invalid-input.json`. Whoever may `view` the diaries
@@ -441,7 +452,7 @@ public routes.
   …/messages/{messageId}/removal` (a `reason`) and `…/reports` (once per
   member and message, no reason).
 - **Images in messages** (2026-12-23, readings chosen 15,
-  `20261223150007`). `POST /discussions` also takes `{ "forumId",
+  `20261223190417`). `POST /discussions` also takes `{ "forumId",
   "topicIds", "title", "text", "imageId" }` for the opening message, and
   `POST …/messages` `{ "text", "imageId" }`: the text may then be empty (0 to
   4000 characters; the title stays 3 to 120) and `imageId` a lower-case UUID.
@@ -473,15 +484,15 @@ public routes.
   `discussion_feed_heads` and `discussion_feed_deletions` (`20261214120100`),
   with row level security on; every write goes through a `discussion_*`
   function or its triggers. `discussion_messages.image_id`
-  (`20261223150007`) names a message's image in `media_images`.
+  (`20261223190417`) names a message's image in `media_images`.
 
 ## Comunidade
 
 Comunidade (`contracts/community/v1/`, og-lab-fe `docs/specs/community.md`,
 2026-12-23) is a set of fixed tabs, each one continuous feed like a Discord
 text channel: three groups and twelve tabs, created by the migration
-`20261223190100` alone (`community_groups`, `community_tabs`), each on its
-catalogue page `comunidade.<tab>` (`20261223190000`). Each route needs an
+`20261223200100` alone (`community_groups`, `community_tabs`), each on its
+catalogue page `comunidade.<tab>` (`20261223200000`). Each route needs an
 active account in standing `ok` with no pending change (401, or the auth
 contract's 403) and is decided by `access_decide` on the tab's page inside
 its `community_*` function, on every call, the area `comunidade` deciding
@@ -527,10 +538,10 @@ pass the origin guard (E2) and take 16 kB bodies. There are no public routes.
   per minute and 30 reports per hour, and none of their own.
 - The tables are `community_groups`, `community_tabs`, `community_messages`,
   `community_reads`, `community_reports`, `community_report_resolutions`,
-  `community_feed_heads` and `community_feed_deletions` (`20261223190100`),
+  `community_feed_heads` and `community_feed_deletions` (`20261223200100`),
   and the pins live in `feed_pins` with kind `community_tab`; row level
   security is on and every write goes through a `community_*` function or
-  its triggers. `20261223190200` adds them to the account erasure, the daily
+  its triggers. `20261223200200` adds them to the account erasure, the daily
   purge (resolutions after 1 year, deletions after 30 days) and the export.
 
 ## Parceiros
@@ -712,7 +723,8 @@ serve the photos members send, in the environment's private R2 bucket
   tab, and admins while the message has an open report, read an image
   attached to a community message that is not removed (2026-12-23, see
   «Comunidade»); and an account reads its own attached images, whatever area
-  attached them (media v1, reading 9). Anything else answers 404 `not-found.json`, an
+  attached them (media v1, reading 9, `20261223150600`), for the export of
+  its data. Anything else answers 404 `not-found.json`, an
   unknown id included. Reads are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on

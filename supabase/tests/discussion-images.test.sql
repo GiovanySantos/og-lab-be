@@ -1,15 +1,15 @@
--- Images in discussion messages (migration 20261223150007, discussions v1
+-- Images in discussion messages (migration 20261223190417, discussions v1
 -- readings chosen 15): only the sender's own pending message image is
 -- attached, to an opening message or a reply, in the same transaction as the
 -- message; a refused post attaches nothing; an empty text needs an image; an
--- edit keeps the image; whoever may view the discussion reads it, and admins
--- while it is reported; the moderation's removal shows image null and deletes
+-- edit keeps the image; whoever may view the discussion reads it, admins
+-- while it is reported, and its sender (media v1, reading 9); the moderation's removal shows image null and deletes
 -- it; every way of deleting a message deletes its image. Everything rolls
 -- back. Runs with `supabase test db`.
 
 begin;
 
-select plan(56);
+select plan(57);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -260,6 +260,11 @@ select is(
   public.media_image_readable('d8000000-0000-4000-8000-000000000004', 'e8000000-0000-4000-8000-000000000002'),
   null,
   'a member without view does not'
+);
+select is(
+  public.media_image_readable('d8000000-0000-4000-8000-000000000003', 'e8000000-0000-4000-8000-000000000002'),
+  'image/jpeg',
+  'its sender reads it, as any attached image of their own (media v1, reading 9, kept from 20261223150600)'
 );
 select is(
   public.media_image_readable('d8000000-0000-4000-8000-000000000002', 'e8000000-0000-4000-8000-000000000008'),

@@ -1,4 +1,4 @@
--- Comunidade (20261223190000 and 20261223190100, contracts/community/v1): the
+-- Comunidade (20261223200000 and 20261223200100, contracts/community/v1): the
 -- catalogue pages and seeded rules, the fixed tabs and their order, the
 -- hidden tab, the nickname guard, the reader's flags, hasNew and reads, the
 -- author's edit and delete, pins up to ten of every kind, the feed pages and

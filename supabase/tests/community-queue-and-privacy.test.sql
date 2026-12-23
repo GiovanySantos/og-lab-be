@@ -1,5 +1,5 @@
 -- Comunidade's images, the admins' report queue and the LGPD functions
--- (20261223190100 and 20261223190200; contracts/community/v1, readings
+-- (20261223200100 and 20261223200200; contracts/community/v1, readings
 -- chosen 7 and 8; contracts/diaries/v1, readings chosen 20): only the
 -- sender's own pending message image is attached, in the same transaction;
 -- whoever may view the tab reads it, and admins while it is reported; the

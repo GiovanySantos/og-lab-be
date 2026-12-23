@@ -142,7 +142,7 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     seedRules(seeds, statement);
     return true;
   }
-  // 20261223190000: the rules, then a role for each rule of one action that
+  // 20261223200000: the rules, then a role for each rule of one action that
   // this very statement wrote, so a rule an admin already set keeps its roles.
   const seededRoles =
     /^with seeded as \(\s*insert into public\.access_rules \(target_id, action, min_level_id, min_plan_id\) values[\s\S]*\)\s*insert into public\.access_rule_roles \(target_id, action, role_id\)\s*select seeded\.target_id, seeded\.action, '([^']+)'::uuid\s*from seeded\s*where seeded\.action = '([^']+)'$/.exec(

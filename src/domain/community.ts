@@ -88,7 +88,7 @@ export class CommunityRefusedError extends Error {
 }
 
 /**
- * The community functions of `20261223190100`, under the service role. Each
+ * The community functions of `20261223200100`, under the service role. Each
  * call decides the access to the tab's page again in the database; a refusal
  * rejects with `CommunityRefusedError`.
  */

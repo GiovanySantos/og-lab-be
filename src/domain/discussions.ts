@@ -166,7 +166,7 @@ export class DiscussionRefusedError extends Error {
 }
 
 /**
- * The discussion functions of `20261214120100` (and `20261223150007`'s
+ * The discussion functions of `20261214120100` (and `20261223190417`'s
  * images), under the service role. Each
  * call decides the access to the forum's page again in the database; a
  * refusal rejects with `DiscussionRefusedError`.

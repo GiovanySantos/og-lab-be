@@ -158,10 +158,12 @@ describe('migration privileges', () => {
       '20261222190000_create_legal_acceptances.sql',
       '20261222210000_add_media_space.sql',
       '20261223140516_add_diary_message_images.sql',
-      '20261223150007_add_discussion_message_images.sql',
-      '20261223190000_open_community_access_and_audit.sql',
-      '20261223190100_create_community.sql',
-      '20261223190200_add_community_to_privacy.sql',
+      '20261223150500_erase_inactive_accounts.sql',
+      '20261223150600_let_owner_read_own_images.sql',
+      '20261223190417_add_discussion_message_images.sql',
+      '20261223200000_open_community_access_and_audit.sql',
+      '20261223200100_create_community.sql',
+      '20261223200200_add_community_to_privacy.sql',
     ]);
   });
 
@@ -1904,8 +1906,8 @@ describe('the images in diary messages (20261223140516)', () => {
   });
 });
 
-describe('the images in discussion messages (20261223150007)', () => {
-  const IMAGES = '20261223150007_add_discussion_message_images.sql';
+describe('the images in discussion messages (20261223190417)', () => {
+  const IMAGES = '20261223190417_add_discussion_message_images.sql';
   const NEW = [
     'discussion_messages_forget_image()',
     'discussions_forget_images()',
@@ -1962,6 +1964,12 @@ describe('the images in discussion messages (20261223150007)', () => {
     expect(code()).toContain("'image', case when p_message.removed_at is null then public.diary_image_json(p_message.image_id) end,");
   });
 
+  it('keeps, in media_image_readable, the account reading its own attached images that 20261223150600 set before it', () => {
+    expect(code()).toContain(
+      "if v_image.state = 'attached' and (v_image.use = 'avatar' or v_image.user_id = p_user) then\n    return v_image.content_type;",
+    );
+  });
+
   it('is additive: a nullable column and a wider check, no table or column dropped, the old functions kept', () => {
     expect(code()).toContain('add column image_id uuid references public.media_images (id) on delete set null;');
     expect(code()).toContain('check (char_length(body) <= 4000);');
@@ -1973,10 +1981,10 @@ describe('the images in discussion messages (20261223150007)', () => {
   });
 });
 
-describe('Comunidade (20261223190000, 20261223190100 and 20261223190200)', () => {
-  const ACCESS = '20261223190000_open_community_access_and_audit.sql';
-  const COMMUNITY = '20261223190100_create_community.sql';
-  const PRIVACY = '20261223190200_add_community_to_privacy.sql';
+describe('Comunidade (20261223200000, 20261223200100 and 20261223200200)', () => {
+  const ACCESS = '20261223200000_open_community_access_and_audit.sql';
+  const COMMUNITY = '20261223200100_create_community.sql';
+  const PRIVACY = '20261223200200_add_community_to_privacy.sql';
   const TABLES = [
     'community_groups',
     'community_tabs',
