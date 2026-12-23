@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(32);
+select plan(33);
 
 -- The limits must not depend on the session's time zone.
 set local timezone = 'UTC';
@@ -101,7 +101,7 @@ select 'second', (public.diary_create('e9000000-0000-4000-8000-000000000002', 'S
 select isnt((select id from diaries_made where name = 'first'), null, 'the diary was created');
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000002'), 800, 'the first diary of the day earns 300, the second nothing');
 
-select public.diary_post_message('e9000000-0000-4000-8000-000000000002', (select id from diaries_made where name = 'first'), 'Semana ' || n)
+select public.diary_send_message('e9000000-0000-4000-8000-000000000002', (select id from diaries_made where name = 'first'), 'Semana ' || n, null)
 from generate_series(1, 4) as n;
 
 select is(pg_temp.events('e9000000-0000-4000-8000-000000000002', 'diary_updated'), 3, 'three posts a day in one''s own diary count');
@@ -110,17 +110,19 @@ select is(pg_temp.events('e9000000-0000-4000-8000-000000000002', 'reply'), 0, 'a
 
 -- Replies: 100 in another person's diary or discussion, a minute apart, five a day.
 
-select public.diary_post_message('e9000000-0000-4000-8000-000000000003', (select id from diaries_made where name = 'first'), 'Que bonita!');
-select is(pg_temp.xp('e9000000-0000-4000-8000-000000000003'), 100, 'a reply in another person''s diary earns 100');
+insert into public.media_images (id, user_id, use, content_type, bytes, width, height, expires_at)
+values ('e9200000-0000-4000-8000-000000000001', 'e9000000-0000-4000-8000-000000000003', 'message', 'image/jpeg', 100, 1536, 2048, now() + interval '1 day');
+select public.diary_send_message('e9000000-0000-4000-8000-000000000003', (select id from diaries_made where name = 'first'), '', 'e9200000-0000-4000-8000-000000000001');
+select is(pg_temp.xp('e9000000-0000-4000-8000-000000000003'), 100, 'a reply in another person''s diary earns 100, an image alone included');
 
-select public.diary_post_message('e9000000-0000-4000-8000-000000000003', (select id from diaries_made where name = 'first'), 'E a rega?');
+select public.diary_send_message('e9000000-0000-4000-8000-000000000003', (select id from diaries_made where name = 'first'), 'E a rega?', null);
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000003'), 100, 'a second reply within a minute earns nothing');
 
 insert into public.xp_events (user_id, source, delta, occurred_at)
 select 'e9000000-0000-4000-8000-000000000004', 'reply', 100, pg_temp.today() from generate_series(1, 5);
 insert into public.account_access (user_id, xp) values ('e9000000-0000-4000-8000-000000000004', 500);
 
-select public.diary_post_message('e9000000-0000-4000-8000-000000000004', (select id from diaries_made where name = 'first'), 'Sexta resposta.');
+select public.diary_send_message('e9000000-0000-4000-8000-000000000004', (select id from diaries_made where name = 'first'), 'Sexta resposta.', null);
 select is(pg_temp.xp('e9000000-0000-4000-8000-000000000004'), 500, 'a sixth reply in a day earns nothing');
 
 -- Discussions: 200 for each of two a day; the opening message is no reply.
@@ -206,8 +208,8 @@ select is(
 
 -- Grants: the award and its triggers are the database's own.
 
-select is(has_function_privilege('service_role', 'public.xp_award(uuid, text, integer, text)', 'execute'), false, 'the API cannot award XP directly');
-select is(has_function_privilege('anon', 'public.xp_award(uuid, text, integer, text)', 'execute'), false, 'nor can anon');
+select is(has_function_privilege('service_role', 'public.xp_award(uuid, text, integer)', 'execute'), false, 'the API cannot award XP directly');
+select is(has_function_privilege('anon', 'public.xp_award(uuid, text, integer)', 'execute'), false, 'nor can anon');
 select is(
   (select array_agg(event_object_table || ' ' || event_manipulation order by event_object_table)
    from information_schema.triggers where action_statement like '%xp\_on\_%'),
@@ -220,6 +222,12 @@ select is(
     'partner_spaces UPDATE'
   ],
   'six tables award XP, on an insert or the approval alone, never on a delete'
+);
+
+select columns_are(
+  'public', 'xp_events',
+  array['id', 'user_id', 'source', 'delta', 'actor_id', 'reason', 'occurred_at'],
+  'the XP history keeps no id of what earned the XP'
 );
 
 select * from finish();

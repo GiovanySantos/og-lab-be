@@ -368,7 +368,7 @@ insert into expected_functions values
   ('public.diary_image_json(uuid)', false, 's'),
   ('public.diary_messages_forget_image()', false, 'v'),
   ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v'),
-  ('public.xp_award(uuid,text,integer,text)', false, 'v'),
+  ('public.xp_award(uuid,text,integer)', false, 'v'),
   ('public.xp_on_rules_accepted()', false, 'v'),
   ('public.xp_on_diary_created()', false, 'v'),
   ('public.xp_on_diary_message()', false, 'v'),

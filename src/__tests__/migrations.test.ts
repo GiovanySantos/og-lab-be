@@ -1667,7 +1667,7 @@ describe('the contract of superseded admin functions (2026-12-21)', () => {
 describe('the XP migration (2026-12-18)', () => {
   const XP = '20261223180000_award_xp_for_actions.sql';
   const FUNCTIONS = [
-    'xp_award(uuid, text, integer, text)',
+    'xp_award(uuid, text, integer)',
     'xp_on_rules_accepted()',
     'xp_on_diary_created()',
     'xp_on_diary_message()',
@@ -1691,14 +1691,13 @@ describe('the XP migration (2026-12-18)', () => {
     return body.slice(0, body.indexOf('$$;'));
   }
 
-  it('only adds: sources, a nullable column, indexes, triggers, new functions and the adjustment replaced with its signature', () => {
-    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create table/i);
+  it('only adds: sources, indexes, triggers and new functions, with two functions replaced with their signatures', () => {
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |(alter|add) column|create table/i);
     expect(code().match(/drop constraint [a-z_]+/g)).toEqual(['drop constraint xp_events_source_known']);
     expect(code().match(/create or replace function public\.[a-z_]+/g)).toEqual([
-      'create or replace function public.diary_admin_suspend',
+      'create or replace function public.diary_lock_open_reports',
       'create or replace function public.admin_adjust_account_xp',
     ]);
-    expect(code()).toContain('alter table public.xp_events add column item_key text\n');
   });
 
   it('keeps every earlier XP source', () => {
@@ -1730,19 +1729,17 @@ describe('the XP migration (2026-12-18)', () => {
     }
   });
 
-  it('keeps diary_admin_suspend as 20261211120100 wrote it, but locking the diary before the author\'s account', () => {
-    const lockReports = '  perform public.diary_lock_open_reports(p_message);\n';
-    const before: string = functionBody(code('20261211120100_create_diaries.sql'), 'create function public.diary_admin_suspend(');
-    const after: string = functionBody(code(), 'create or replace function public.diary_admin_suspend(');
+  it('keeps diary_lock_open_reports as 20261211120100 wrote it, but locking the diary before the message', () => {
+    const lockMessage = '  perform 1 from public.diary_messages where id = p_message for update;\n';
+    const lockDiary =
+      '  perform 1 from public.diaries\n' +
+      '  where id = (select m.diary_id from public.diary_messages m where m.id = p_message)\n' +
+      '  for update;\n';
+    const before: string = functionBody(code('20261211120100_create_diaries.sql'), 'create function public.diary_lock_open_reports(');
+    const after: string = functionBody(code(), 'create or replace function public.diary_lock_open_reports(');
 
-    expect(
-      before
-        .replace('create function', 'create or replace function')
-        .replace(
-          lockReports,
-          `${lockReports}  perform 1 from public.diaries where id = (select diary_id from public.diary_messages where id = p_message) for update;\n`,
-        ),
-    ).toBe(after);
+    expect(before).toContain(lockMessage);
+    expect(before.replace('create function', 'create or replace function').replace(lockMessage, `${lockDiary}${lockMessage}`)).toBe(after);
   });
 
   it('keeps admin_adjust_account_xp as 20261208140300 wrote it, but for a positive delta and no floor at 0', () => {
