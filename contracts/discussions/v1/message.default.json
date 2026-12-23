@@ -11,6 +11,11 @@
         "nickname": "aninha"
       },
       "text": "As de baixo começaram a amarelar ontem, das pontas para dentro.\nRego a cada dois dias, solo com húmus e fibra de coco, pH 6,5.",
+      "image": {
+        "id": "a1c3e5f7-2b4d-4f6a-8c0e-1d3f5a7b9c2e",
+        "width": 1536,
+        "height": 2048
+      },
       "createdAt": "2026-12-13T09:12:00.000Z",
       "editedAt": "2026-12-13T09:20:00.000Z",
       "isOpening": true,

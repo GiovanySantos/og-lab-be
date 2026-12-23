@@ -14,6 +14,7 @@
           "nickname": "stoned"
         },
         "text": null,
+        "image": null,
         "createdAt": "2026-12-13T09:35:00.000Z",
         "editedAt": null,
         "isOpening": false,
@@ -29,6 +30,7 @@
           "nickname": "zion"
         },
         "text": "Aqui aconteceu igual e parou sozinho na semana 5.",
+        "image": null,
         "createdAt": "2026-12-13T10:20:00.000Z",
         "editedAt": null,
         "isOpening": false,

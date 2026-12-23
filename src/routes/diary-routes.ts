@@ -706,10 +706,11 @@ function settingsOf(body: ReturnType<typeof exactObject>): DiarySettings | null 
 
 /**
  * `{ "text" }`, 1 to 4000 characters, or `{ "text", "imageId" }`, 0 to 4000
- * beside a lower-case UUID (readings chosen 19); whether the image may be
- * attached is the store's to decide.
+ * beside a lower-case UUID (readings chosen 19; Discussões' replies too, their
+ * readings chosen 15); whether the image may be attached is the store's to
+ * decide.
  */
-function newMessageOf(body: BodyValue): { readonly text: string; readonly imageId: string | null } | null {
+export function newMessageOf(body: BodyValue): { readonly text: string; readonly imageId: string | null } | null {
   const object = exactObject(body, ['text']) ?? exactObject(body, ['text', 'imageId']);
   const raw: string | null = wellFormedString(object?.['text']);
 
@@ -728,8 +729,11 @@ function newMessageOf(body: BodyValue): { readonly text: string; readonly imageI
   return imageId === null || !isDiaryId(imageId) || text === null ? null : { text, imageId };
 }
 
-/** An edit's `{ "text" }`, 0 to 4000 characters: the store refuses `""` on a message with no image. */
-function editedTextOf(body: BodyValue): string | null {
+/**
+ * An edit's `{ "text" }`, 0 to 4000 characters: the store refuses `""` on a
+ * message with no image (also Discussões', readings chosen 15).
+ */
+export function editedTextOf(body: BodyValue): string | null {
   const raw: string | null = wellFormedString(exactObject(body, ['text'])?.['text']);
 
   return raw === null ? null : parseImageMessageText(raw);
@@ -825,7 +829,7 @@ function publicMessageBody(message: PublicMessage): object {
   };
 }
 
-function imageBody(image: MessageImage | null): object | null {
+export function imageBody(image: MessageImage | null): object | null {
   return image === null ? null : { id: image.id, width: image.width, height: image.height };
 }
 

@@ -158,9 +158,11 @@ import discussionsForbidden from '../../../contracts/discussions/v1/forbidden.js
 import discussionsForumsDefault from '../../../contracts/discussions/v1/forums.default.json';
 import discussionsForumsEmpty from '../../../contracts/discussions/v1/forums.empty.json';
 import discussionsHasReplies from '../../../contracts/discussions/v1/has-replies.json';
+import discussionsImageUnusable from '../../../contracts/discussions/v1/image-unusable.json';
 import discussionsInvalidInput from '../../../contracts/discussions/v1/invalid-input.json';
 import discussionsLocked from '../../../contracts/discussions/v1/locked.json';
 import discussionsMessageCreated from '../../../contracts/discussions/v1/message.created.json';
+import discussionsMessageCreatedImage from '../../../contracts/discussions/v1/message.created-image.json';
 import discussionsMessageDefault from '../../../contracts/discussions/v1/message.default.json';
 import discussionsMessagesDefault from '../../../contracts/discussions/v1/messages.default.json';
 import discussionsNicknameRequired from '../../../contracts/discussions/v1/nickname-required.json';
@@ -246,7 +248,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 91305c8, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 323746b, discussions v1 as of og-lab-fe 323746b, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
   mediaForbidden,
   mediaImageDefault,
@@ -411,9 +413,11 @@ export const fixtures = {
   discussionsForumsDefault,
   discussionsForumsEmpty,
   discussionsHasReplies,
+  discussionsImageUnusable,
   discussionsInvalidInput,
   discussionsLocked,
   discussionsMessageCreated,
+  discussionsMessageCreatedImage,
   discussionsMessageDefault,
   discussionsMessagesDefault,
   discussionsNicknameRequired,

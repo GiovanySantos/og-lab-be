@@ -325,8 +325,9 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   account's, an `avatar`, one already attached, expired, deleted or never
   sent) answers 422 `image-unusable.json`, the same for each, and writes
   nothing. A member message, its feed changes and the report queue's message
-  entries carry `image`, `null` or `{ id, width, height }` (always `null` for
-  a discussion's and a room's). The image never changes: an edit takes the
+  entries carry `image`, `null` or `{ id, width, height }` (a discussion
+  message's too since `20261223150007`, see «Discussões»; always `null` for a
+  room's). The image never changes: an edit takes the
   text alone, 0 to 4000 characters, and an empty text on a message with no
   image answers 400 `invalid-input.json`. Whoever may `view` the diaries
   reads the image under `/media/images/{id}`, decided again on every request
@@ -431,6 +432,28 @@ public routes.
   without `moderate`), `PUT` and `DELETE …/messages/{messageId}`, `POST
   …/messages/{messageId}/removal` (a `reason`) and `…/reports` (once per
   member and message, no reason).
+- **Images in messages** (2026-12-23, readings chosen 15,
+  `20261223150007`). `POST /discussions` also takes `{ "forumId",
+  "topicIds", "title", "text", "imageId" }` for the opening message, and
+  `POST …/messages` `{ "text", "imageId" }`: the text may then be empty (0 to
+  4000 characters; the title stays 3 to 120) and `imageId` a lower-case UUID.
+  `discussion_start` and `discussion_send_message` attach the image in the
+  same transaction as the insert, and only the sender's own pending
+  `message` image of media v1 before its `expiresAt`; any other id answers
+  422 `image-unusable.json`, the same for each, and any refusal (that one,
+  `locked.json` and the rest) writes and attaches nothing. A message, its
+  feed changes and the report queue's discussion message entries carry
+  `image`, `null` or `{ id, width, height }`; a removed message has `image:
+  null`. The image never changes: an edit takes the text alone, 0 to 4000
+  characters, and an empty text on a message with no image answers 400
+  `invalid-input.json`. Whoever may `view` the discussion's forum reads the
+  image under `/media/images/{id}` while neither the discussion nor the
+  message is removed, and so do admins while the message has an open report,
+  decided again on every request (`media_image_readable`). The moderation's
+  removal of a message (in place or from «Denúncias») or of a discussion, a
+  message's or a discussion's deletion and an account's erasure mark the
+  images concerned deleted at once, by triggers, and the hourly removal
+  deletes the files.
 - Every response under `/discussions` carries `Cache-Control: no-store` and
   `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
 - Limits per account, counted together with Diários' (the same limiter
@@ -441,7 +464,8 @@ public routes.
   `feed_pins`, `discussion_reports`, `discussion_report_resolutions`,
   `discussion_feed_heads` and `discussion_feed_deletions` (`20261214120100`),
   with row level security on; every write goes through a `discussion_*`
-  function or its triggers.
+  function or its triggers. `discussion_messages.image_id`
+  (`20261223150007`) names a message's image in `media_images`.
 
 ## Parceiros
 
@@ -616,7 +640,9 @@ serve the photos members send, in the environment's private R2 bucket
   area (the profile photo, a message) attaches it. Any member reads an
   attached profile photo; whoever may view the diaries, and admins while the
   message has an open report, read an image attached to a diary message
-  (2026-12-23, see «Diários»). Anything else answers 404 `not-found.json`, an
+  (2026-12-23, see «Diários»); whoever may view the discussion, and admins
+  while the message has an open report, read an image attached to a
+  discussion message (2026-12-23, see «Discussões»). Anything else answers 404 `not-found.json`, an
   unknown id included. Reads are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on

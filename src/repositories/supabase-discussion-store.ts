@@ -18,23 +18,39 @@ import {
 } from '../domain/discussions.js';
 import type { Deadline } from '../domain/time.js';
 import { instantOf, objectOf, type AccessFunctions } from './supabase-access-store.js';
-import { changesOf, cursorArgs, done, flagOf, idOf, listOf, textOf } from './supabase-diary-store.js';
+import {
+  changesOf,
+  cursorArgs,
+  done,
+  flagOf,
+  idOf,
+  imageOf,
+  listOf,
+  messageTextOf,
+  textOf,
+} from './supabase-diary-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the discussion functions raise for a refusal: the access functions' own, OGD01 and OGQ01-03. */
+/**
+ * The SQLSTATEs the discussion functions raise for a refusal: the access
+ * functions' own, OGD01 to OGD03 (as the diaries') and OGQ01-03.
+ */
 const REFUSALS: ReadonlyMap<string, DiscussionRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
   ['OGA05', 'stale'],
   ['OGA06', 'invalid'],
   ['OGD01', 'nickname-required'],
+  ['OGD02', 'image-unusable'],
+  ['OGD03', 'invalid'],
   ['OGQ01', 'locked'],
   ['OGQ02', 'has-replies'],
   ['OGQ03', 'pins-full'],
 ]);
 
 /**
- * The discussion functions of `20261214120100`, called under the service
+ * The discussion functions of `20261214120100`, and `discussion_start` and
+ * `discussion_send_message` of `20261223150007`, called under the service
  * role. Every write to the discussions, their messages, topics, pins, reads
  * and reports, and every audit row, happens inside them; each call decides
  * the access to the forum's page again there.
@@ -70,10 +86,11 @@ export class SupabaseDiscussionStore implements DiscussionStore {
     return discussionOf(await this.call('discussion_get', { p_user: reader, p_discussion: id }, deadline));
   }
 
+  /** `discussion_start` (`20261223150007`): the image, when named, is attached in the same transaction. */
   public async create(reader: string, draft: StoredDiscussionDraft, deadline: Deadline): Promise<Discussion> {
     return discussionOf(
       await this.call(
-        'discussion_create',
+        'discussion_start',
         {
           p_user: reader,
           p_forum: draft.forumId,
@@ -82,6 +99,7 @@ export class SupabaseDiscussionStore implements DiscussionStore {
           p_title_search: draft.titleSearch,
           p_text: draft.text,
           p_text_search: draft.textSearch,
+          p_image: draft.imageId,
         },
         deadline,
       ),
@@ -207,9 +225,20 @@ export class SupabaseDiscussionStore implements DiscussionStore {
     );
   }
 
-  public async postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<DiscussionMessage> {
+  /** `discussion_send_message` (`20261223150007`): the image, when named, is attached in the same transaction. */
+  public async postMessage(
+    reader: string,
+    id: string,
+    text: string,
+    imageId: string | null,
+    deadline: Deadline,
+  ): Promise<DiscussionMessage> {
     return messageOf(
-      await this.call('discussion_post_message', { p_user: reader, p_discussion: id, p_text: text }, deadline),
+      await this.call(
+        'discussion_send_message',
+        { p_user: reader, p_discussion: id, p_text: text, p_image: imageId },
+        deadline,
+      ),
     );
   }
 
@@ -379,7 +408,10 @@ function nicknameOf(object: JsonObject): string {
   return textOf(asObject(object['author']) ?? {}, 'nickname');
 }
 
-/** A message as `discussion_message_json` writes it, or the read fails; a removed one has no text. */
+/**
+ * A message as `discussion_message_json` writes it, or the read fails; a
+ * removed one has no text, and `text` may be `""` beside an image.
+ */
 function messageOf(value: JsonValue | null): DiscussionMessage {
   const object: JsonObject = objectOf(value);
   const editedAt: JsonValue | undefined = object['editedAt'];
@@ -388,7 +420,8 @@ function messageOf(value: JsonValue | null): DiscussionMessage {
   return {
     id: idOf(object, 'id'),
     authorNickname: nicknameOf(object),
-    text: removed && object['text'] === null ? null : textOf(object, 'text'),
+    text: removed && object['text'] === null ? null : messageTextOf(object),
+    image: imageOf(object['image']),
     createdAt: instantOf(object['createdAt']),
     editedAt: editedAt === null ? null : instantOf(editedAt),
     isOpening: flagOf(object, 'isOpening'),

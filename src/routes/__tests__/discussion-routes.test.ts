@@ -19,6 +19,7 @@ import { ROBOTS_DIRECTIVE } from '../security-headers.js';
 const ORIGIN = 'https://oglab.example.com';
 const ID = '5d1a7c3e-2b4f-4a6d-8e9f-0a1b2c3d4e51';
 const MESSAGE_ID = '9f0a1b2c-3d4e-4f5a-9b6c-7d8e9f0a1b27';
+const IMAGE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const AT = Date.parse('2026-12-13T09:40:00.000Z');
 const LIST_CURSOR: string = encodeListCursor({ rank: 1, at: AT, id: ID });
 const FEED_CURSOR: string = encodeCursor({ at: AT, id: MESSAGE_ID });
@@ -54,13 +55,20 @@ function forumOf(fixture: FixtureForum): Forum {
   return { ...fixture, lastActivityAt: Date.parse(fixture.lastActivityAt) };
 }
 
+type FixtureImage = { readonly id: string; readonly width: number; readonly height: number } | null;
+
 function messageOf(
-  fixture: Omit<FixtureMessage, 'text' | 'editedAt'> & { text: string | null; editedAt: string | null },
+  fixture: Omit<FixtureMessage, 'text' | 'image' | 'editedAt'> & {
+    text: string | null;
+    image: FixtureImage;
+    editedAt: string | null;
+  },
 ): DiscussionMessage {
   return {
     id: fixture.id,
     authorNickname: fixture.author.nickname,
     text: fixture.text,
+    image: fixture.image,
     createdAt: Date.parse(fixture.createdAt),
     editedAt: fixture.editedAt === null ? null : Date.parse(fixture.editedAt),
     isOpening: fixture.isOpening,
@@ -281,13 +289,37 @@ describe('the discussion routes (discussions v1)', () => {
 
       expectSuccess(response, fixtures.discussionsDiscussionCreated);
       expect(members.admit).toHaveBeenCalledWith('access-1', 'create', expect.anything());
-      expect(members.create).toHaveBeenCalledWith(STUDENT, NEW, expect.anything());
+      expect(members.create).toHaveBeenCalledWith(STUDENT, { ...NEW, imageId: null }, expect.anything());
     });
 
     it('POST /discussions takes no topic, for a forum without topics', async () => {
       await write(app, 'post', '/discussions').send({ ...NEW, forumId: 'breeders', topicIds: [] });
 
-      expect(members.create).toHaveBeenCalledWith(STUDENT, { ...NEW, forumId: 'breeders', topicIds: [] }, expect.anything());
+      expect(members.create).toHaveBeenCalledWith(
+        STUDENT,
+        { ...NEW, forumId: 'breeders', topicIds: [], imageId: null },
+        expect.anything(),
+      );
+    });
+
+    it('POST /discussions takes an image for the opening message, whose text may then be empty', async () => {
+      expectSuccess(
+        await write(app, 'post', '/discussions').send({ ...NEW, text: ' ', imageId: IMAGE_ID }),
+        fixtures.discussionsDiscussionCreated,
+      );
+      expect(members.create).toHaveBeenCalledWith(STUDENT, { ...NEW, text: '', imageId: IMAGE_ID }, expect.anything());
+
+      await write(app, 'post', '/discussions').send({ ...NEW, text: ' Olha. ', imageId: IMAGE_ID });
+      expect(members.create).toHaveBeenLastCalledWith(STUDENT, { ...NEW, text: 'Olha.', imageId: IMAGE_ID }, expect.anything());
+    });
+
+    it('POST /discussions answers image-unusable.json (422) for an image the sender may not attach', async () => {
+      members.create.mockImplementation(() => refused('image-unusable'));
+
+      expectErrorFixture(
+        await write(app, 'post', '/discussions').send({ ...NEW, imageId: IMAGE_ID }),
+        fixtures.discussionsImageUnusable,
+      );
     });
 
     it.each<[DiscussionRefusal, Parameters<typeof expectErrorFixture>[1]]>([
@@ -311,6 +343,13 @@ describe('the discussion routes (discussions v1)', () => {
       ['an empty text', { ...NEW, text: ' ' }],
       ['a text not a string', { ...NEW, text: 3 }],
       ['another key', { ...NEW, pinned: true }],
+      ['an image id in upper case', { ...NEW, imageId: IMAGE_ID.toUpperCase() }],
+      ['an image id not a UUID', { ...NEW, imageId: 'x' }],
+      ['a null image id', { ...NEW, text: '', imageId: null }],
+      ['a text over 4000 characters beside an image', { ...NEW, text: 'a'.repeat(4001), imageId: IMAGE_ID }],
+      ['a text not a string beside an image', { ...NEW, text: null, imageId: IMAGE_ID }],
+      ['a short title beside an image', { ...NEW, title: 'ab', imageId: IMAGE_ID }],
+      ['an image and another key', { ...NEW, imageId: IMAGE_ID, pinned: true }],
     ])('POST /discussions refuses %s before any store call', async (_name, body) => {
       expectErrorFixture(await write(app, 'post', '/discussions').send(body), fixtures.discussionsInvalidInput);
       expect(members.create).not.toHaveBeenCalled();
@@ -570,19 +609,43 @@ describe('the discussion routes (discussions v1)', () => {
         fixtures.discussionsMessageCreated,
       );
       expect(members.admit).toHaveBeenCalledWith('access-1', 'message', expect.anything());
-      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, 'Obrigada!', expect.anything());
+      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, { text: 'Obrigada!', imageId: null }, expect.anything());
+    });
+
+    it('POST .../messages with an image answers message.created-image.json (201), the text may be empty', async () => {
+      members.postMessage.mockImplementation(() => done(messageOf(fixtures.discussionsMessageCreatedImage.body.message)));
+
+      expectSuccess(
+        await write(app, 'post', `/discussions/${ID}/messages`).send({ text: ' ', imageId: IMAGE_ID }),
+        fixtures.discussionsMessageCreatedImage,
+      );
+      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, { text: '', imageId: IMAGE_ID }, expect.anything());
     });
 
     it.each<[DiscussionRefusal, Parameters<typeof expectErrorFixture>[1]]>([
       ['nickname-required', fixtures.discussionsNicknameRequired],
       ['locked', fixtures.discussionsLocked],
+      ['image-unusable', fixtures.discussionsImageUnusable],
     ])('POST .../messages answers %s with its fixture', async (refusal, fixture) => {
       members.postMessage.mockImplementation(() => refused(refusal));
 
-      expectErrorFixture(await write(app, 'post', `/discussions/${ID}/messages`).send({ text: 'Oi' }), fixture);
+      expectErrorFixture(
+        await write(app, 'post', `/discussions/${ID}/messages`).send({ text: 'Oi', imageId: IMAGE_ID }),
+        fixture,
+      );
     });
 
-    it.each([{ text: '' }, { text: 'a'.repeat(4001) }, { text: 'a\u0000b' }, { message: 'Oi' }])(
+    it.each([
+      { text: '' },
+      { text: 'a'.repeat(4001) },
+      { text: 'a\u0000b' },
+      { message: 'Oi' },
+      { text: '', imageId: IMAGE_ID.toUpperCase() },
+      { text: '', imageId: null },
+      { text: 'a'.repeat(4001), imageId: IMAGE_ID },
+      { imageId: IMAGE_ID },
+      { text: 'Oi', imageId: IMAGE_ID, extra: 1 },
+    ])(
       'POST .../messages refuses %p',
       async (body) => {
         expectErrorFixture(
@@ -621,10 +684,25 @@ describe('the discussion routes (discussions v1)', () => {
         fixtures.discussionsInvalidInput,
       );
       expectErrorFixture(
-        await write(app, 'put', `/discussions/${ID}/messages/${MESSAGE_ID}`).send({ text: '' }),
+        await write(app, 'put', `/discussions/${ID}/messages/${MESSAGE_ID}`).send({ text: 'a'.repeat(4001) }),
+        fixtures.discussionsInvalidInput,
+      );
+      expectErrorFixture(
+        await write(app, 'put', `/discussions/${ID}/messages/${MESSAGE_ID}`).send({ text: '', imageId: IMAGE_ID }),
         fixtures.discussionsInvalidInput,
       );
       expect(members.editMessage).not.toHaveBeenCalled();
+    });
+
+    it('PUT .../messages/{messageId} hands an empty text to the store, which keeps it beside an image', async () => {
+      expect((await write(app, 'put', `/discussions/${ID}/messages/${MESSAGE_ID}`).send({ text: ' ' })).status).toBe(200);
+      expect(members.editMessage).toHaveBeenCalledWith(STUDENT, ID, MESSAGE_ID, '', expect.anything());
+
+      members.editMessage.mockImplementation(() => refused('invalid'));
+      expectErrorFixture(
+        await write(app, 'put', `/discussions/${ID}/messages/${MESSAGE_ID}`).send({ text: '' }),
+        fixtures.discussionsInvalidInput,
+      );
     });
 
     it('DELETE .../messages/{messageId} answers no-content.json (204), and refuses a body or a malformed id', async () => {

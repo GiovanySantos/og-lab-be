@@ -361,7 +361,7 @@ export function flagOf(object: JsonObject, key: string): boolean {
 }
 
 /** A message's text, `""` included for a message that is only an image (readings chosen 19), or the read fails. */
-function messageTextOf(object: JsonObject): string {
+export function messageTextOf(object: JsonObject): string {
   const text: JsonValue | undefined = object['text'];
 
   if (typeof text !== 'string') {
@@ -441,7 +441,7 @@ function publicMessageOf(value: JsonValue | null): PublicMessage {
 }
 
 /** A message's `image`: `null`, or its id and a size of 1 to 4096 pixels a side; anything else fails the read. */
-function imageOf(value: JsonValue | undefined): MessageImage | null {
+export function imageOf(value: JsonValue | undefined): MessageImage | null {
   if (value === null) {
     return null;
   }

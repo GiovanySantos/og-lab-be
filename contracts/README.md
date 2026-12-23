@@ -158,6 +158,20 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   follows `7a5ce5a`, since `91305c8` was branched before og-lab-fe has
   reading 8, so it matches neither commit until og-lab-fe merges both.
 
+- `discussions/v1/`: its `README.md`, `changes.default.json`,
+  `message.created.json`, `message.default.json`, `messages.default.json`
+  and the new `message.created-image.json` and `image-unusable.json`, from
+  og-lab-fe `323746b` (branch `claude/fotos-discussoes`, "Amend the
+  discussions contract with images in messages", discussions v1, readings
+  chosen 15): a message, the opening one included, and its feed changes gain
+  `image`, and `POST /discussions` and `POST /discussions/{id}/messages` take
+  an `imageId`. `diaries/v1/README.md` (a discussion message's report entry
+  carries its image, readings chosen 19) and `media/v1/README.md` (who reads
+  a discussion message's image, reading 1) are copied again from the same
+  commit, which has both the diaries' images and reading 8, so every file of
+  `discussions/v1/`, `diaries/v1/` and `media/v1/` now matches `323746b`
+  byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

@@ -9,3 +9,5 @@ Decided by: the owner (images in Diários from the approved prototype, og-lab-fe
 - **Public routes.** They stay closed (2026-12-22), and their functions still never carry an image: the public message keeps its shape, a message whose text is empty is left out of the public feed and changes, and one emptied by an edit (`body = ''` with `edited_at` set) joins the public changes' `deletedIds`.
 - **Report queue.** `report_admin_entries` adds `image` to every message entry: the diary message's image, `null` for a discussion's and a room's until their contracts carry images. The partner report entry is unchanged.
 - **Expand/contract.** The migration adds a nullable column, widens a check and replaces functions keeping their signatures, adding only the key `image`, which the Worker before it does not read. The repository reads `text` allowing `""` for messages and report entries alone; every other text it reads stays non-empty.
+
+Later: see [2026-12-23-discussion-images.md](2026-12-23-discussion-images.md).
