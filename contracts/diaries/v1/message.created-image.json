@@ -1,0 +1,26 @@
+{
+  "endpoint": "POST /diaries/{id}/messages",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+      "author": {
+        "nickname": "aninha"
+      },
+      "text": "",
+      "image": {
+        "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "width": 2048,
+        "height": 1536
+      },
+      "createdAt": "2026-12-09T15:20:00.000Z",
+      "editedAt": null,
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false
+    }
+  }
+}

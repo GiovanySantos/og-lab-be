@@ -157,6 +157,7 @@ describe('migration privileges', () => {
       '20261222180000_add_profile_photo.sql',
       '20261222190000_create_legal_acceptances.sql',
       '20261222210000_add_media_space.sql',
+      '20261223140516_add_diary_message_images.sql',
     ]);
   });
 
@@ -1834,5 +1835,67 @@ describe('the space for images (20261222210000)', () => {
     expect(code().replace('drop constraint access_audit_log_action_known', '')).not.toMatch(
       /drop (table|column|function|constraint)|rename |alter column|create or replace/i,
     );
+  });
+});
+
+describe('the images in diary messages (20261223140516)', () => {
+  const IMAGES = '20261223140516_add_diary_message_images.sql';
+  const NEW = ['diary_image_json(uuid)', 'diary_messages_forget_image()', 'diary_send_message(uuid, uuid, text, uuid)'];
+  const REPLACED = [
+    'diary_message_json',
+    'diary_edit_message',
+    'diary_public_messages',
+    'diary_public_feed_changes',
+    'report_admin_entries',
+    'media_image_readable',
+  ];
+
+  function code(): string {
+    return migration(IMAGES)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the three new functions, then grants diary_send_message alone to the service role', () => {
+    expect(privilegeLines(IMAGES)).toEqual([
+      ...NEW.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      'grant execute on function public.diary_send_message(uuid, uuid, text, uuid) to service_role;',
+    ]);
+    expect(migration(IMAGES).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(NEW.length + REPLACED.length);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    for (const name of REPLACED) {
+      expect(code()).toContain(`create or replace function public.${name}(`);
+    }
+  });
+
+  it('attaches only the sender\'s own pending message image before it expires, in the posting function', () => {
+    expect(code()).toContain(
+      "where id = p_image\n      and user_id = p_user\n      and use = 'message'\n      and state = 'pending'\n      and expires_at > now();",
+    );
+    expect(code()).toContain("using errcode = 'OGD02';");
+    expect(code()).toContain("using errcode = 'OGD03';");
+  });
+
+  it('deletes the image of every message deleted, the cascades included', () => {
+    expect(code()).toContain('after delete on public.diary_messages\n  for each row\n  when (old.image_id is not null)');
+    expect(code()).toContain("set state = 'deleted', deleted_at = now()\n  where id = old.image_id and state <> 'deleted';");
+  });
+
+  it('is additive: a nullable column and a wider check, no table or column dropped, the old posting function kept', () => {
+    expect(code()).toContain('add column image_id uuid references public.media_images (id) on delete set null;');
+    expect(code()).toContain('check (char_length(body) <= 4000 and (char_length(body) >= 1 or image_id is not null))');
+    expect(code().replace('drop constraint diary_messages_body_length', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column/i,
+    );
+    expect(code()).not.toContain('function public.diary_post_message(');
   });
 });

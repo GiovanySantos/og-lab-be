@@ -85,7 +85,7 @@ select is(
 );
 select is(
   (pg_temp.changes('d2000000-0000-4000-8000-000000000003', 1) -> 'messages' -> 0) - 'id' - 'createdAt',
-  '{"author":{"nickname":"ninafeed"},"text":"Segunda","editedAt":null,"canEdit":false,"canDelete":false,"canReport":true}'::jsonb,
+  '{"author":{"nickname":"ninafeed"},"text":"Segunda","image":null,"editedAt":null,"canEdit":false,"canDelete":false,"canReport":true}'::jsonb,
   'since 1, only the second, in the member''s shape with the reader''s flags'
 );
 select is(

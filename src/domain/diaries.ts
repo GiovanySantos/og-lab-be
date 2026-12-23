@@ -54,8 +54,22 @@ export type PublicMessage = {
   readonly editedAt: number | null;
 };
 
-/** A message as its reader reads it: the flags are about the reader. */
+/**
+ * A media v1 image a message carries (readings chosen 19): its id and its
+ * size in pixels, so the app reserves its room before the bytes arrive.
+ */
+export type MessageImage = {
+  readonly id: string;
+  readonly width: number;
+  readonly height: number;
+};
+
+/**
+ * A message as its reader reads it: the flags are about the reader. `text`
+ * is `""` for a message that is only an image.
+ */
 export type Message = PublicMessage & {
+  readonly image: MessageImage | null;
   readonly canEdit: boolean;
   readonly canDelete: boolean;
   readonly canReport: boolean;
@@ -77,6 +91,8 @@ export type MessageReportEntry = {
   readonly messageId: string;
   readonly author: { readonly accountId: string; readonly nickname: string; readonly isAdmin: boolean };
   readonly text: string;
+  /** The message's image; always `null` for a discussion's and a room's (readings chosen 19). */
+  readonly image: MessageImage | null;
   readonly sentAt: number;
   readonly firstReportedAt: number;
   readonly lastReportedAt: number;
@@ -178,8 +194,21 @@ export type Suspension = {
   readonly deleteMessage: boolean;
 };
 
-/** Why a diary request is refused, each with its own answer in diaries v1. */
-export type DiaryRefusal = 'forbidden' | 'not-found' | 'stale' | 'nickname-required' | 'self' | 'target-is-admin';
+/**
+ * Why a diary request is refused, each with its own answer in diaries v1:
+ * `image-unusable` when the `imageId` names no image the sender may attach,
+ * `invalid-input` when an edit would empty a message that has no image
+ * (readings chosen 19).
+ */
+export type DiaryRefusal =
+  | 'forbidden'
+  | 'not-found'
+  | 'stale'
+  | 'nickname-required'
+  | 'self'
+  | 'target-is-admin'
+  | 'image-unusable'
+  | 'invalid-input';
 
 /** A refusal the diary functions raised in the database. */
 export class DiaryRefusedError extends Error {
@@ -220,7 +249,12 @@ export interface DiaryStore {
     limit: number,
     deadline: Deadline,
   ): Promise<FeedChanges<Message>>;
-  postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<Message>;
+  /**
+   * `imageId` names the sender's own pending `message` image, attached in the
+   * same transaction (`image-unusable` otherwise); `text` may be `""` with one.
+   */
+  postMessage(reader: string, id: string, text: string, imageId: string | null, deadline: Deadline): Promise<Message>;
+  /** `invalid-input` when `text` is `""` and the message has no image. */
   editMessage(reader: string, id: string, messageId: string, text: string, deadline: Deadline): Promise<Message>;
   deleteMessage(reader: string, id: string, messageId: string, deadline: Deadline): Promise<void>;
   report(reader: string, id: string, messageId: string, deadline: Deadline): Promise<void>;
@@ -311,6 +345,15 @@ export function parseMessageText(value: string): string | null {
   return parseText(value, 4000, true);
 }
 
+/**
+ * As `parseMessageText`, but `""` too: a diary message's `text` beside an
+ * `imageId`, and in an edit, where the store refuses it on a message with no
+ * image (readings chosen 19).
+ */
+export function parseImageMessageText(value: string): string | null {
+  return parseText(value, 4000, true, 0);
+}
+
 /** NFC, trimmed, 1 to 500 code points, no Cc or Cf character (a suspension's `reason`). */
 export function parseReason(value: string): string | null {
   return parseText(value, 500, false);
@@ -387,13 +430,13 @@ export function decodeCursor(value: string): Cursor | null {
  * removes U+FEFF, a Cf character, so a text that starts with it is refused
  * rather than silently trimmed.
  */
-function parseText(value: string, maxCodePoints: number, lineFeeds: boolean): string | null {
+function parseText(value: string, maxCodePoints: number, lineFeeds: boolean, minCodePoints: 0 | 1 = 1): string | null {
   const normalized: string = value.normalize('NFC');
   const text: string = normalized.trim();
   const length: number = Array.from(text).length;
   const refused: RegExp = lineFeeds ? CONTROL_OR_FORMAT_BUT_LINE_FEED : CONTROL_OR_FORMAT;
 
-  return !refused.test(normalized) && length >= 1 && length <= maxCodePoints ? text : null;
+  return !refused.test(normalized) && length >= minCodePoints && length <= maxCodePoints ? text : null;
 }
 
 /** The first `size` items and the next page's cursor, from a store read of `size + 1`. */
@@ -548,8 +591,14 @@ export class DiaryService {
     return refusable(() => this.dependencies.store.changes(member.id, id, since, MAX_FEED_CHANGES, deadline));
   }
 
-  public postMessage(member: AccessContext, id: string, text: string, deadline: Deadline): Promise<DiaryResult<Message>> {
-    return refusable(() => this.dependencies.store.postMessage(member.id, id, text, deadline));
+  /** A message, with the sender's pending image when `imageId` names one (readings chosen 19). */
+  public postMessage(
+    member: AccessContext,
+    id: string,
+    message: { readonly text: string; readonly imageId: string | null },
+    deadline: Deadline,
+  ): Promise<DiaryResult<Message>> {
+    return refusable(() => this.dependencies.store.postMessage(member.id, id, message.text, message.imageId, deadline));
   }
 
   public editMessage(

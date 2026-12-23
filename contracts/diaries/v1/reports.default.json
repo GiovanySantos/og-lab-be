@@ -19,6 +19,7 @@
           "isAdmin": false
         },
         "text": "Qual a proporção de composto por litro de água?",
+        "image": null,
         "sentAt": "2026-12-15T19:41:00.000Z",
         "firstReportedAt": "2026-12-15T20:30:00.000Z",
         "lastReportedAt": "2026-12-15T20:30:00.000Z",
@@ -45,6 +46,7 @@
           "isAdmin": false
         },
         "text": "Tá na semana 3 de flora mesmo? Se for só nas de baixo pode ser só a planta puxando nitrogênio.",
+        "image": null,
         "sentAt": "2026-12-13T09:31:00.000Z",
         "firstReportedAt": "2026-12-13T09:50:00.000Z",
         "lastReportedAt": "2026-12-13T09:50:00.000Z",
@@ -67,6 +69,11 @@
           "isAdmin": false
         },
         "text": "Que vigor! Qual substrato você usou nesse ciclo?",
+        "image": {
+          "id": "2f6b8d4a-1c3e-4a5b-9d7f-0e8c6a4b2d19",
+          "width": 1536,
+          "height": 2048
+        },
         "sentAt": "2026-12-07T10:40:00.000Z",
         "firstReportedAt": "2026-12-07T12:00:00.000Z",
         "lastReportedAt": "2026-12-08T08:00:00.000Z",

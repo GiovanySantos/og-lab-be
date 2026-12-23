@@ -5,6 +5,7 @@ import {
   parseDiaryTitle,
   parseDuration,
   parseFeedVersion,
+  parseImageMessageText,
   parseInstant,
   parseMessageText,
   parseQuery,
@@ -22,6 +23,7 @@ import {
   type DiarySettings,
   type FeedChanges,
   type Message,
+  type MessageImage,
   type Page,
   type PartnerReportEntry,
   type PublicDiary,
@@ -105,6 +107,8 @@ const REFUSED: Readonly<Record<DiaryRefusal, { readonly status: number; readonly
   'nickname-required': { status: 409, body: DIARY_BODIES.nicknameRequired },
   self: { status: 409, body: ADMIN_BODIES.self },
   'target-is-admin': { status: 409, body: ADMIN_BODIES.targetIsAdmin },
+  'image-unusable': { status: 422, body: DIARY_BODIES.imageUnusable },
+  'invalid-input': { status: 400, body: DIARY_BODIES.invalidInput },
 };
 
 /** A route's work once the account is admitted; `null` means the input was refused (400). */
@@ -469,13 +473,13 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
     '/diaries/:id/messages',
     route('message', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
-      const text: string | null = textOf(request.body);
+      const message = newMessageOf(request.body);
 
-      if (id === null || text === null) {
+      if (id === null || message === null) {
         return null;
       }
 
-      const result = await diaries.postMessage(member, id, text, deadline);
+      const result = await diaries.postMessage(member, id, message, deadline);
 
       return () => {
         answer(response, result, 201, (message) => ({ message: messageBody(message) }));
@@ -488,7 +492,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
     route('write', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
       const messageId: string | null = idParam(request, 'messageId');
-      const text: string | null = textOf(request.body);
+      const text: string | null = editedTextOf(request.body);
 
       if (id === null || messageId === null || text === null) {
         return null;
@@ -700,10 +704,35 @@ function settingsOf(body: ReturnType<typeof exactObject>): DiarySettings | null 
   return title === null || strains === null || visibility === null ? null : { title, strains, visibility };
 }
 
-function textOf(body: BodyValue): string | null {
+/**
+ * `{ "text" }`, 1 to 4000 characters, or `{ "text", "imageId" }`, 0 to 4000
+ * beside a lower-case UUID (readings chosen 19); whether the image may be
+ * attached is the store's to decide.
+ */
+function newMessageOf(body: BodyValue): { readonly text: string; readonly imageId: string | null } | null {
+  const object = exactObject(body, ['text']) ?? exactObject(body, ['text', 'imageId']);
+  const raw: string | null = wellFormedString(object?.['text']);
+
+  if (object === null || raw === null) {
+    return null;
+  }
+  if (!('imageId' in object)) {
+    const text: string | null = parseMessageText(raw);
+
+    return text === null ? null : { text, imageId: null };
+  }
+
+  const imageId: string | null = wellFormedString(object['imageId']);
+  const text: string | null = parseImageMessageText(raw);
+
+  return imageId === null || !isDiaryId(imageId) || text === null ? null : { text, imageId };
+}
+
+/** An edit's `{ "text" }`, 0 to 4000 characters: the store refuses `""` on a message with no image. */
+function editedTextOf(body: BodyValue): string | null {
   const raw: string | null = wellFormedString(exactObject(body, ['text'])?.['text']);
 
-  return raw === null ? null : parseMessageText(raw);
+  return raw === null ? null : parseImageMessageText(raw);
 }
 
 function suspensionOf(body: BodyValue): Suspension | null {
@@ -796,9 +825,18 @@ function publicMessageBody(message: PublicMessage): object {
   };
 }
 
+function imageBody(image: MessageImage | null): object | null {
+  return image === null ? null : { id: image.id, width: image.width, height: image.height };
+}
+
 function messageBody(message: Message): object {
   return {
-    ...publicMessageBody(message),
+    id: message.id,
+    author: { nickname: message.authorNickname },
+    text: message.text,
+    image: imageBody(message.image),
+    createdAt: instant(message.createdAt),
+    editedAt: message.editedAt === null ? null : instant(message.editedAt),
     canEdit: message.canEdit,
     canDelete: message.canDelete,
     canReport: message.canReport,
@@ -822,6 +860,7 @@ function reportBody(entry: ReportEntry): object {
   const message = {
     author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
     text: entry.text,
+    image: imageBody(entry.image),
     sentAt: instant(entry.sentAt),
     firstReportedAt: instant(entry.firstReportedAt),
     lastReportedAt: instant(entry.lastReportedAt),

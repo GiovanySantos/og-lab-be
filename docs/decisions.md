@@ -86,6 +86,8 @@ implementer's. Migration `20261221130000`.
   «Imagens», data v1; served since 2026-12-22) comes in its own change, and the tile's screen waits
   for a prototype the owner approves.
 
+Later: see [decisions/2026-12-23-diary-images.md](decisions/2026-12-23-diary-images.md).
+
 ## 2026-12-21: Contract step for the superseded admin functions
 
 Decided by: Tech Lead (the cleanup the owner asked for on 2026-12-21: remove what old implementations left behind). Recorded in the migration `20261221120000_contract_superseded_admin_functions.sql`.

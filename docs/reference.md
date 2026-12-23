@@ -316,6 +316,28 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   author edits; the author or the diary's owner deletes), `POST
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
+- **Images in messages** (2026-12-23, readings chosen 19,
+  `20261223140516`). `POST /diaries/{id}/messages` also takes `{ "text",
+  "imageId" }`: the text may then be empty (0 to 4000 characters) and
+  `imageId` a lower-case UUID. `diary_send_message` attaches the image in the
+  same transaction as the insert, and only the sender's own pending
+  `message` image of media v1 before its `expiresAt`; any other id (another
+  account's, an `avatar`, one already attached, expired, deleted or never
+  sent) answers 422 `image-unusable.json`, the same for each, and writes
+  nothing. A member message, its feed changes and the report queue's message
+  entries carry `image`, `null` or `{ id, width, height }` (always `null` for
+  a discussion's and a room's). The image never changes: an edit takes the
+  text alone, 0 to 4000 characters, and an empty text on a message with no
+  image answers 400 `invalid-input.json`. Whoever may `view` the diaries
+  reads the image under `/media/images/{id}`, decided again on every request
+  (`media_image_readable`), and so do admins while the message has an open
+  report. Deleting a message in any way (its author, the diary's owner, an
+  admin's `delete-message` or `suspend` with `deleteMessage`, the diary's
+  deletion, an account's erasure) marks its image deleted at once, by the
+  trigger `diary_messages_forget_image`, and the hourly removal deletes the
+  file. The public routes never carry an image: a message whose text is empty
+  is left out of the public feed and its changes, and one emptied by an edit
+  is listed in the public changes' `deletedIds`.
 - Admins: `GET /admin/reports` (open reports grouped by message, from Diários
   and Discussões, each entry with its `source`, since 2026-12-18 one
   `source: "partner"` entry per published partner space with open reports,
@@ -372,7 +394,8 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   (`20261211120100`), plus `diary_feed_heads` and `diary_feed_deletions`
   (`20261212120000`), with row level security on and no grant beyond the
   service role's `select`; every write goes through a `diary_*` function or
-  its triggers.
+  its triggers. `diary_messages.image_id` (`20261223140516`) names a
+  message's image in `media_images`.
 
 ## Discussões
 
@@ -591,7 +614,9 @@ serve the photos members send, in the environment's private R2 bucket
   not what it declares answers 422 `invalid-image.json`.
 - A sent image is pending: its sender alone reads it, for 24 hours, until an
   area (the profile photo, a message) attaches it. Any member reads an
-  attached profile photo. Anything else answers 404 `not-found.json`, an
+  attached profile photo; whoever may view the diaries, and admins while the
+  message has an open report, read an image attached to a diary message
+  (2026-12-23, see «Diários»). Anything else answers 404 `not-found.json`, an
   unknown id included. Reads are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on

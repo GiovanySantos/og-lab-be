@@ -5,7 +5,8 @@
 -- Parceiros', since 2026-12-20 the creators' rooms', since 2026-12-21
 -- the images' and since 2026-12-22 the public-author check, the retention
 -- purge, account erasure, the export of one's own data, the privacy
--- choices, the acceptance of the terms and the space for images. Read with the has_*_privilege
+-- choices, the acceptance of the terms and the space for images, and since
+-- 2026-12-23 the images in diary messages. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -358,7 +359,10 @@ insert into expected_functions values
   ('public.media_space_json(boolean)', false, 's'),
   ('public.media_space_get(uuid)', true, 's'),
   ('public.media_space_admin_get(uuid)', true, 's'),
-  ('public.media_space_decide(uuid,bigint,boolean,integer)', true, 'v');
+  ('public.media_space_decide(uuid,bigint,boolean,integer)', true, 'v'),
+  ('public.diary_image_json(uuid)', false, 's'),
+  ('public.diary_messages_forget_image()', false, 'v'),
+  ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
