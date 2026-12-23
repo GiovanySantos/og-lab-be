@@ -48,6 +48,7 @@ import {
 import { MediaService, sweepImages } from './domain/media.js';
 import { MediaSpaceService, mediaEnvironmentOf, type MediaEnvironment } from './domain/media-space.js';
 import { ProfileService } from './domain/profiles.js';
+import { SecondFactorService } from './domain/second-factor.js';
 import type { PasswordBlocklist } from './domain/passwords.js';
 import type { AuthenticationDependencies } from './domain/students.js';
 import { startDeadline, type Clock } from './domain/time.js';
@@ -75,6 +76,7 @@ import { ResendInactivityNotices } from './repositories/resend-inactivity-notice
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
 import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
+import { SupabaseSecondFactorStore } from './repositories/supabase-second-factor-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseContentViews } from './repositories/supabase-content-views.js';
 import { SupabaseLiveClassCatalog } from './repositories/supabase-live-class-catalog.js';
@@ -175,6 +177,7 @@ export type SupabaseServices = {
   readonly store: SupabaseAccessStore;
   readonly authentication: AuthenticationDependencies;
   readonly gateway: SupabaseAuthGateway;
+  readonly secondFactors: SupabaseSecondFactorStore;
 };
 
 /** What one environment's composition shares: its id, its limiters and its log. */
@@ -214,6 +217,7 @@ export function composeSupabase(
   return {
     postgrest,
     store,
+    secondFactors: new SupabaseSecondFactorStore(postgrest),
     authentication: {
       verifier: new SupabaseJwtVerifier({ projectUrl: supabase.projectUrl, clock }),
       reader: store,
@@ -344,6 +348,7 @@ function buildSessionLimiters(limiters: LimiterFactory): SessionLimiters {
     passwordPerAccount: limiter('passwordPerAccount', 5, 15 * MINUTE, 'refuse'),
     recoveryPerAddress: limiter('recoveryPerAddress', 10, 15 * MINUTE, 'evict'),
     recoveryPerEmail: limiter('recoveryPerEmail', 5, 60 * MINUTE, 'evict'),
+    secondFactorCodes: limiter('secondFactorCodes', 10, 15 * MINUTE, 'refuse'),
   };
 }
 
@@ -374,6 +379,7 @@ export function composeSessionServices(
       verifier: shared.authentication.verifier,
       reader: shared.store,
       registry: shared.store,
+      secondFactors: shared.secondFactors,
       mailer: shared.gateway,
       targets: shared.store,
       randomInt: infrastructure.randomInt ?? randomInt,
@@ -433,8 +439,9 @@ export function composeAdminServices(
   }
 
   const { clock } = infrastructure;
-  const limiter = (name: string, limit: number): AttemptLimiter =>
-    scope.limiters.attempts(name, { limit, windowMs: MINUTE, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const limiter = (name: string, limit: number, windowMs: number = MINUTE): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const staff = { reads: limiter('staffReads', 120), writes: limiter('staffWrites', 60) };
 
   return {
     appOrigin: configuration.appOrigin,
@@ -443,8 +450,19 @@ export function composeAdminServices(
       store: shared.store,
       directory: shared.gateway,
       targets: shared.store,
-      limiters: { reads: limiter('staffReads', 120), writes: limiter('staffWrites', 60) },
+      secondFactors: shared.secondFactors,
+      factors: shared.gateway,
+      limiters: staff,
       randomInt: infrastructure.randomInt ?? randomInt,
+      clock,
+      log: scope.log,
+    }),
+    // The account's own devices count toward the same staff limits.
+    secondFactors: new SecondFactorService({
+      authentication: shared.authentication,
+      store: shared.secondFactors,
+      gateway: shared.gateway,
+      limiters: { ...staff, enrollments: limiter('secondFactorEnrollments', 10, 60 * MINUTE) },
       clock,
       log: scope.log,
     }),

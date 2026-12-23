@@ -161,6 +161,8 @@ async function answerSupabase(
     sendJson(response, 200, { keys: [keys.publicJwk] });
   } else if (path === '/rest/v1/rpc/access_context') {
     sendJson(response, 200, context());
+  } else if (path === '/rest/v1/rpc/second_factor_standing') {
+    sendJson(response, 200, { factors: [], pendingFactorIds: [], level: 'aal1', codeAt: null, requiredFrom: null });
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
   } else if (path === '/rest/v1/rpc/media_cleanup_counts') {

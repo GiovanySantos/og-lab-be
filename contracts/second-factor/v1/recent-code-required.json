@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/second-factor/factors/{id}/remove",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Confirm a code from a registered device first."
+  }
+}

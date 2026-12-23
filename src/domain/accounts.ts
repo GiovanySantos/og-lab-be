@@ -2,6 +2,13 @@ import { isSelfAction } from './access.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { liveClassStatus, type LiveClassStatus } from './live-classes.js';
 import { ADMIN_ROLE_ID, authenticate, type AccessContext, type AuthenticationDependencies } from './students.js';
+import {
+  secondFactorVerdict,
+  type Factor,
+  type FactorGateway,
+  type SecondFactorStore,
+  type SecondFactorVerdict,
+} from './second-factor.js';
 import type { Clock, Deadline } from './time.js';
 
 /** Accounts per page of the staff list. */
@@ -152,6 +159,10 @@ export type AdminGate =
   | { readonly kind: 'unauthorized' }
   | { readonly kind: 'password-change-required' }
   | { readonly kind: 'forbidden' }
+  /** An admin with a device, from a session that has not confirmed a code (second factor v1). */
+  | { readonly kind: 'second-factor-code-required' }
+  /** An admin with no device, once the requirement started (second factor v1). */
+  | { readonly kind: 'second-factor-enrollment-required' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
 export type AdminResult<T> =
@@ -163,6 +174,10 @@ export type AdminDependencies = {
   readonly store: AccessAdministration;
   readonly directory: AccountDirectory;
   readonly targets: RecoveryTargets;
+  /** The second factor's standing, read on every admission, and its audit rows. */
+  readonly secondFactors: SecondFactorStore;
+  /** GoTrue's admin API, which removes another account's devices. */
+  readonly factors: Pick<FactorGateway, 'deleteFactor'>;
   /** Reads: 120 per minute per account; writes: 60 (E3). */
   readonly limiters: { readonly reads: AttemptLimiter; readonly writes: AttemptLimiter };
   /** A uniform random whole number below `max`, from a CSPRNG (`crypto.randomInt`). */
@@ -254,7 +269,8 @@ export class AccountAdministration {
 
   /**
    * The token, the access context, the pending change (403 of the auth
-   * contract), the admin role read from the database (403), then the
+   * contract), the admin role read from the database (403), the second
+   * factor (403 of second factor v1, read from the database too), then the
    * account's own limit.
    */
   public async admit(accessToken: string | null, access: 'read' | 'write', deadline: Deadline): Promise<AdminGate> {
@@ -272,6 +288,19 @@ export class AccountAdministration {
       return { kind: 'forbidden' };
     }
 
+    const verdict: SecondFactorVerdict = secondFactorVerdict(
+      await this.dependencies.secondFactors.standing(actor.id, actor.sessionId, deadline),
+      this.dependencies.clock.now(),
+    );
+
+    if (verdict === 'code-required') {
+      return { kind: 'second-factor-code-required' };
+    }
+
+    if (verdict === 'enrollment-required') {
+      return { kind: 'second-factor-enrollment-required' };
+    }
+
     const limiter: AttemptLimiter =
       access === 'read' ? this.dependencies.limiters.reads : this.dependencies.limiters.writes;
     const admission: Admission = await limiter.take(actor.id);
@@ -279,6 +308,45 @@ export class AccountAdministration {
     return admission.admitted
       ? { kind: 'admitted', actor }
       : { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
+  }
+
+  /** `GET /admin/accounts/{id}/second-factor`: another account's confirmed devices. */
+  public secondFactorsOf(actor: AccessContext, target: string, deadline: Deadline): Promise<AdminResult<readonly Factor[]>> {
+    return refusable(() => this.dependencies.secondFactors.factorsOf(actor.id, target, deadline));
+  }
+
+  /**
+   * `POST /admin/accounts/{id}/second-factor/remove` (second factor v1,
+   * «Recovery»): every confirmed device of another account, through GoTrue's
+   * admin API, then one audit row when any was removed. Never the admin's
+   * own (`self`), whose way is «Perfil». Its sessions stay as they are.
+   */
+  public async removeSecondFactors(actor: AccessContext, target: string, deadline: Deadline): Promise<AdminResult<null>> {
+    if (target === actor.id) {
+      return { kind: 'refused', refusal: 'self' };
+    }
+
+    const { secondFactors, factors } = this.dependencies;
+    const listed: AdminResult<readonly Factor[]> = await this.secondFactorsOf(actor, target, deadline);
+
+    if (listed.kind === 'refused') {
+      return listed;
+    }
+
+    let removed = 0;
+
+    for (const factor of listed.value) {
+      if ((await factors.deleteFactor(target, factor.id, deadline)) === 'deleted') {
+        removed += 1;
+      }
+    }
+
+    return removed === 0
+      ? { kind: 'done', value: null }
+      : refusable(async () => {
+          await secondFactors.record(actor.id, target, 'second_factor_removed', removed, deadline);
+          return null;
+        });
   }
 
   public listAccounts(

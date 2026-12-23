@@ -8,6 +8,7 @@ import {
 } from './accounts.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { checkNewPassword, normalizePassword, type PasswordBlocklist } from './passwords.js';
+import type { SecondFactorStanding, SecondFactorStore } from './second-factor.js';
 import {
   authenticate,
   type AccessContext,
@@ -106,6 +107,27 @@ export type PasswordUpdateAnswer =
   | { readonly kind: 'reauthentication-needed' }
   /** The token's session no longer exists at GoTrue. */
   | { readonly kind: 'session-gone' }
+  /**
+   * `insufficient_aal`: the account has a device and this session has not
+   * confirmed a code (second factor v1, «Changing the password»).
+   */
+  | { readonly kind: 'second-factor-needed' }
+  | { readonly kind: 'rate-limited' };
+
+/** GoTrue's challenge of one of the account's own factors. */
+export type FactorChallengeAnswer =
+  | { readonly kind: 'challenge'; readonly challengeId: string }
+  /** No such factor of this account. */
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'session-gone' }
+  | { readonly kind: 'rate-limited' };
+
+/** GoTrue's verify of a code: a grant for the same session, now at `aal2`. */
+export type FactorVerifyAnswer =
+  | { readonly kind: 'granted'; readonly grant: Grant }
+  /** A wrong or expired code, an expired challenge, no such factor. */
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'session-gone' }
   | { readonly kind: 'rate-limited' };
 
 /**
@@ -124,6 +146,22 @@ export interface AuthGateway {
     client: ClientAddress,
     deadline: Deadline,
   ): Promise<EmailLinkAnswer>;
+  /** A challenge of one of the account's own factors, as the account (second factor v1). */
+  challengeFactor(
+    accessToken: string,
+    factorId: string,
+    client: ClientAddress,
+    deadline: Deadline,
+  ): Promise<FactorChallengeAnswer>;
+  /** The code of a challenge, as the account; GoTrue raises the session to `aal2`. */
+  verifyFactor(
+    accessToken: string,
+    factorId: string,
+    challengeId: string,
+    code: string,
+    client: ClientAddress,
+    deadline: Deadline,
+  ): Promise<FactorVerifyAnswer>;
 }
 
 /** The reasons `session_end` accepts. */
@@ -194,6 +232,8 @@ export type SessionLimiters = {
   readonly recoveryPerAddress: AttemptLimiter;
   /** «Esqueci minha senha»: 5 per hour per e-mail, counted whether or not an account has it. */
   readonly recoveryPerEmail: AttemptLimiter;
+  /** Second factor codes: 10 per 15 min per account, right or wrong. */
+  readonly secondFactorCodes: AttemptLimiter;
 };
 
 export type SessionDependencies = {
@@ -201,6 +241,8 @@ export type SessionDependencies = {
   readonly verifier: AccessTokenVerifier;
   readonly reader: AccessContextReader;
   readonly registry: SessionRegistry;
+  /** The second factor's standing and audit rows (second factor v1). */
+  readonly secondFactors: Pick<SecondFactorStore, 'standing' | 'record'>;
   readonly mailer: AuthMailer;
   readonly targets: RecoveryTargets;
   /** A uniform random whole number below `max`, from a CSPRNG (`crypto.randomInt`): the recovery link's unseen password (M-1). */
@@ -245,6 +287,16 @@ export type PasswordOutcome =
   | { readonly kind: 'not-required' }
   | { readonly kind: 'weak' }
   | { readonly kind: 'unavailable' }
+  /** The account has a device and this session has not confirmed a code (second factor v1). */
+  | { readonly kind: 'code-required' }
+  | RateLimited;
+
+export type SecondFactorOutcome =
+  | { readonly kind: 'verified'; readonly session: IssuedSession }
+  | { readonly kind: 'unauthorized' }
+  | { readonly kind: 'code-invalid' }
+  /** GoTrue raised the session, then a later step failed: 503, and the new token is set anyway. */
+  | { readonly kind: 'unavailable'; readonly rotatedToken: string }
   | RateLimited;
 
 export type RecoveryOutcome =
@@ -562,8 +614,119 @@ export class SessionService {
         return { kind: 'unauthorized' };
       case 'session-gone':
         return { kind: 'unauthorized' };
+      case 'second-factor-needed':
+        return { kind: 'code-required' };
       case 'rate-limited':
         return limited(GOTRUE_RETRY_AFTER_SECONDS);
+    }
+  }
+
+  /**
+   * `POST /session/second-factor` (second factor v1): the account, then its
+   * limit, counted right or wrong, then GoTrue's challenge and verify as the
+   * account. GoTrue keeps the session and raises it to `aal2`, with new
+   * tokens: the body carries the new access token and the cookie the new
+   * refresh token, as a refresh does. Confirming a registration writes its
+   * audit row, best effort. A pending change does not stop it, since GoTrue
+   * refuses a new password at `aal1` to an account with a device.
+   */
+  public async verifySecondFactor(
+    input: {
+      readonly accessToken: string | null;
+      readonly factorId: string;
+      readonly code: string;
+      readonly client: ClientAddress;
+    },
+    deadline: Deadline,
+  ): Promise<SecondFactorOutcome> {
+    const { gateway, verifier, reader, clock, limiters, secondFactors } = this.dependencies;
+    const account: AccessContext | null = await authenticate({ verifier, reader, clock }, input.accessToken, deadline);
+
+    if (account === null || input.accessToken === null) {
+      return { kind: 'unauthorized' };
+    }
+
+    const admission: Admission = await limiters.secondFactorCodes.take(account.id);
+
+    if (!admission.admitted) {
+      return limited(admission.retryAfterSeconds);
+    }
+
+    const standing: SecondFactorStanding = await secondFactors.standing(account.id, account.sessionId, deadline);
+    const confirming: boolean = standing.pendingFactorIds.includes(input.factorId);
+    const challenge: FactorChallengeAnswer = await gateway.challengeFactor(
+      input.accessToken,
+      input.factorId,
+      input.client,
+      deadline,
+    );
+
+    if (challenge.kind !== 'challenge') {
+      return this.factorRefusal(challenge.kind);
+    }
+
+    const answer: FactorVerifyAnswer = await gateway.verifyFactor(
+      input.accessToken,
+      input.factorId,
+      challenge.challengeId,
+      input.code,
+      input.client,
+      deadline,
+    );
+
+    if (answer.kind !== 'granted') {
+      return this.factorRefusal(answer.kind);
+    }
+
+    const { grant } = answer;
+
+    if (!isRefreshTokenShape(grant.refreshToken)) {
+      throw new RefreshTokenShapeError();
+    }
+
+    try {
+      const token: VerifiedToken = await verifier.verify(grant.accessToken);
+      const read: AccessRead = await reader.read(token.userId, token.sessionId, deadline);
+
+      if (token.userId !== account.id || !read.open || read.session.endsAt <= clock.now()) {
+        return { kind: 'unauthorized' };
+      }
+
+      if (confirming) {
+        await this.recordAdded(account.id, deadline);
+      }
+
+      return { kind: 'verified', session: this.issue(read, grant) };
+    } catch (error) {
+      // GoTrue already issued new tokens: the browser keeps the live one.
+      this.dependencies.log(
+        `[session] a second factor code passed but a later step failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
+      );
+      return { kind: 'unavailable', rotatedToken: grant.refreshToken };
+    }
+  }
+
+  private factorRefusal(kind: 'refused' | 'session-gone' | 'rate-limited'): SecondFactorOutcome {
+    switch (kind) {
+      case 'refused':
+        return { kind: 'code-invalid' };
+      case 'session-gone':
+        return { kind: 'unauthorized' };
+      case 'rate-limited':
+        return limited(GOTRUE_RETRY_AFTER_SECONDS);
+    }
+  }
+
+  /** Best effort: the device is confirmed at GoTrue whatever happens here, so a failure is logged. */
+  private async recordAdded(userId: string, deadline: Deadline): Promise<void> {
+    try {
+      await this.retriedOnce(() =>
+        this.dependencies.secondFactors.record(userId, userId, 'second_factor_added', 1, deadline),
+      );
+    } catch (error) {
+      this.dependencies.log(
+        `[session] the audit row of a new second factor failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`,
+      );
     }
   }
 
@@ -734,6 +897,12 @@ export class SessionService {
         return limited(GOTRUE_RETRY_AFTER_SECONDS);
       case 'session-gone':
         return { kind: 'invalid-link' };
+      // An account with a device keeps its password until the new one is
+      // set: GoTrue allows no change at aal1, and the session the link opens
+      // can do nothing but confirm a code and set the password (second
+      // factor v1, «Changing the password»).
+      case 'second-factor-needed':
+        return null;
       case 'refused':
       case 'reauthentication-needed':
         throw new PasswordReplacementError();

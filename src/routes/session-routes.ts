@@ -1,4 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { isUuid } from '../domain/accounts.js';
+import { isTotpCode } from '../domain/second-factor.js';
 import type {
   ClientAddress,
   CreateOutcome,
@@ -8,6 +10,7 @@ import type {
   PasswordOutcome,
   RecoveryOutcome,
   RefreshOutcome,
+  SecondFactorOutcome,
   SessionService,
 } from '../domain/sessions.js';
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
@@ -16,6 +19,7 @@ import { clientAddressOf } from './client-address.js';
 import {
   PASSWORD_NOT_REQUIRED_BODY,
   PASSWORD_WEAK_BODY,
+  SECOND_FACTOR_BODIES,
   SESSION_CAPTCHA_FAILED_BODY,
   SESSION_EMAIL_LINK_INVALID_BODY,
   SESSION_FORBIDDEN_BODY,
@@ -49,7 +53,7 @@ type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 /** The session use cases the routes call. */
 export type SessionUseCases = Pick<
   SessionService,
-  'create' | 'refresh' | 'logout' | 'changePassword' | 'requestRecovery' | 'openEmailLink'
+  'create' | 'refresh' | 'logout' | 'changePassword' | 'requestRecovery' | 'openEmailLink' | 'verifySecondFactor'
 >;
 
 export type SessionRouteDependencies = {
@@ -229,8 +233,54 @@ export function createSessionRouter(dependencies: SessionRouteDependencies): Rou
         case 'weak':
           response.status(422).json(PASSWORD_WEAK_BODY);
           return;
+        case 'code-required':
+          response.status(403).json(SECOND_FACTOR_BODIES.codeRequired);
+          return;
         case 'unavailable':
           response.status(503).json(SESSION_UNAVAILABLE_BODY);
+          return;
+        case 'rate-limited':
+          rateLimited(response, outcome.retryAfterSeconds);
+          return;
+      }
+    });
+  });
+
+  router.post('/session/second-factor', async (request: BodyRequest, response: Response, next: NextFunction) => {
+    const body = exactObject(request.body, ['factorId', 'code']);
+    const factorId: string | null = wellFormedString(body?.['factorId']);
+    const code: string | null = wellFormedString(body?.['code']);
+
+    if (factorId === null || !isUuid(factorId) || code === null || !isTotpCode(code)) {
+      response.status(400).json(SESSION_INVALID_INPUT_BODY);
+      return;
+    }
+
+    await withClient(request, response, next, dependencies, async (client, deadline) => {
+      const outcome: SecondFactorOutcome = await sessions.verifySecondFactor(
+        { accessToken: bearerToken(request.get('authorization')), factorId, code, client },
+        deadline,
+      );
+
+      switch (outcome.kind) {
+        case 'verified':
+          response
+            .setHeader('Set-Cookie', setCookieHeader(cookie, outcome.session.refreshToken, outcome.session.maxAgeSeconds))
+            .status(200)
+            .json({ session: outcome.session.view });
+          return;
+        case 'unauthorized':
+          response.status(401).json(UNAUTHORIZED_BODY);
+          return;
+        case 'code-invalid':
+          response.status(422).json(SECOND_FACTOR_BODIES.codeInvalid);
+          return;
+        case 'unavailable':
+          // GoTrue already issued new tokens, so the browser gets the live one.
+          response
+            .setHeader('Set-Cookie', setCookieHeader(cookie, outcome.rotatedToken, null))
+            .status(503)
+            .json(SESSION_UNAVAILABLE_BODY);
           return;
         case 'rate-limited':
           rateLimited(response, outcome.retryAfterSeconds);

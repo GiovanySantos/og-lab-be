@@ -76,7 +76,8 @@ insert into expected_tables values
   ('public.member_activity_days'),
   ('public.content_views'),
   ('public.media_images'),
-  ('public.media_space_decisions');
+  ('public.media_space_decisions'),
+  ('public.second_factor_policy');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -367,7 +368,11 @@ insert into expected_functions values
   ('public.media_space_decide(uuid,bigint,boolean,integer)', true, 'v'),
   ('public.diary_image_json(uuid)', false, 's'),
   ('public.diary_messages_forget_image()', false, 'v'),
-  ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v');
+  ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v'),
+  ('public.second_factor_list(uuid)', false, 's'),
+  ('public.second_factor_standing(uuid,uuid)', true, 's'),
+  ('public.second_factor_of(uuid,uuid)', true, 's'),
+  ('public.second_factor_record(uuid,uuid,text,integer)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

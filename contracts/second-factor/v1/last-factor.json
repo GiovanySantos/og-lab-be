@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/second-factor/factors/{id}/remove",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This is the account's only device."
+  }
+}

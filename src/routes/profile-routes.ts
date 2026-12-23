@@ -23,7 +23,12 @@ import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
 import { clientAddressOf } from './client-address.js';
-import { PASSWORD_CHANGE_REQUIRED_BODY, PROFILE_BODIES, UNAUTHORIZED_BODY } from './contract-bodies.js';
+import {
+  PASSWORD_CHANGE_REQUIRED_BODY,
+  PROFILE_BODIES,
+  SECOND_FACTOR_BODIES,
+  UNAUTHORIZED_BODY,
+} from './contract-bodies.js';
 import { exactObject, wellFormedString, type BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBody, writeGuard } from './request-guards.js';
 
@@ -357,6 +362,9 @@ function answerPassword(response: Response, outcome: ProfilePasswordOutcome): vo
       return;
     case 'weak':
       response.status(422).json(PROFILE_BODIES.weak);
+      return;
+    case 'code-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.codeRequired);
       return;
     case 'unauthorized':
       response.status(401).json(UNAUTHORIZED_BODY);

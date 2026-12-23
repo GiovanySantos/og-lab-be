@@ -157,6 +157,13 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   to its reading 1 (who reads a `message` image); the rest of it still
   follows `7a5ce5a`, since `91305c8` was branched before og-lab-fe has
   reading 8, so it matches neither commit until og-lab-fe merges both.
+- `second-factor/v1/`: the whole folder, its `README.md` included, for the
+  admins' second factor (`/admin/second-factor`, `POST
+  /session/second-factor`, `/admin/accounts/{id}/second-factor` and the gate's
+  `code-required.json` and `enrollment-required.json`), from og-lab-fe
+  `a60e63f` (on `a6e630c`, "Add the second factor contract v1 for admins
+  (TOTP)"). Every file of `second-factor/v1/` matches `a60e63f` byte for byte
+  (`cmp`).
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.

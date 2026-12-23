@@ -177,6 +177,8 @@ export type ProfilePasswordOutcome =
   | { readonly kind: 'unauthorized' }
   /** No blocklist, or GoTrue asks for a reauthentication the profile cannot give. */
   | { readonly kind: 'unavailable' }
+  /** The account has a device and this session has not confirmed a code (second factor v1). */
+  | { readonly kind: 'code-required' }
   | RateLimited;
 
 /**
@@ -421,6 +423,8 @@ export class ProfileService {
         return { kind: 'unavailable' };
       case 'session-gone':
         return { kind: 'unauthorized' };
+      case 'second-factor-needed':
+        return { kind: 'code-required' };
       case 'rate-limited':
         return limited(GOTRUE_RETRY_AFTER_SECONDS);
     }

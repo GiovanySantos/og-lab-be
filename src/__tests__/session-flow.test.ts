@@ -1031,6 +1031,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
     expect(built).toEqual([
       'local:staffReads:120/60000:refuse',
       'local:staffWrites:60/60000:refuse',
+      'local:secondFactorEnrollments:10/3600000:refuse',
       'local:signInPerAddress:20/300000:evict',
       'local:signInFailures:5/900000:evict',
       'local:signInFailuresPerEmail:50/3600000:evict',
@@ -1039,6 +1040,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:passwordPerAccount:5/900000:refuse',
       'local:recoveryPerAddress:10/900000:evict',
       'local:recoveryPerEmail:5/3600000:evict',
+      'local:secondFactorCodes:10/900000:refuse',
       'local:diaryReads:120/60000:refuse',
       'local:diaryWrites:60/60000:refuse',
       'local:diaryCreates:10/3600000:refuse',

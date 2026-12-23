@@ -239,6 +239,24 @@ import sessionPasswordDefault from '../../../contracts/session/v1/password.defau
 import sessionPasswordNotRequired from '../../../contracts/session/v1/password.not-required.json';
 import sessionPasswordRecoveryCaptchaFailed from '../../../contracts/session/v1/password-recovery.captcha-failed.json';
 import sessionPasswordRecovery from '../../../contracts/session/v1/password-recovery.default.json';
+import secondFactorAccountRemoveDefault from '../../../contracts/second-factor/v1/account-remove.default.json';
+import secondFactorAccountDefault from '../../../contracts/second-factor/v1/account.default.json';
+import secondFactorAccountNone from '../../../contracts/second-factor/v1/account.none.json';
+import secondFactorCodeInvalid from '../../../contracts/second-factor/v1/code-invalid.json';
+import secondFactorCodeRequired from '../../../contracts/second-factor/v1/code-required.json';
+import secondFactorEnrollDefault from '../../../contracts/second-factor/v1/enroll.default.json';
+import secondFactorEnrollmentRequired from '../../../contracts/second-factor/v1/enrollment-required.json';
+import secondFactorFactorNameTaken from '../../../contracts/second-factor/v1/factor-name-taken.json';
+import secondFactorLastFactor from '../../../contracts/second-factor/v1/last-factor.json';
+import secondFactorRecentCodeRequired from '../../../contracts/second-factor/v1/recent-code-required.json';
+import secondFactorRemoveDefault from '../../../contracts/second-factor/v1/remove.default.json';
+import secondFactorStatusCodeRequired from '../../../contracts/second-factor/v1/status.code-required.json';
+import secondFactorStatusEnrollmentRequired from '../../../contracts/second-factor/v1/status.enrollment-required.json';
+import secondFactorStatusOff from '../../../contracts/second-factor/v1/status.off.json';
+import secondFactorStatusOn from '../../../contracts/second-factor/v1/status.on.json';
+import secondFactorTooManyFactors from '../../../contracts/second-factor/v1/too-many-factors.json';
+import secondFactorVerifyDefault from '../../../contracts/second-factor/v1/verify.default.json';
+import secondFactorVerifyRemember from '../../../contracts/second-factor/v1/verify.remember.json';
 import sessionPasswordWeak from '../../../contracts/session/v1/password.weak.json';
 import sessionRateLimited from '../../../contracts/session/v1/rate-limited.json';
 import sessionRefreshDefault from '../../../contracts/session/v1/refresh.default.json';
@@ -246,8 +264,26 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 91305c8, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 91305c8, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe a60e63f); only tests import them. */
 export const fixtures = {
+  secondFactorAccountRemoveDefault,
+  secondFactorAccountDefault,
+  secondFactorAccountNone,
+  secondFactorCodeInvalid,
+  secondFactorCodeRequired,
+  secondFactorEnrollDefault,
+  secondFactorEnrollmentRequired,
+  secondFactorFactorNameTaken,
+  secondFactorLastFactor,
+  secondFactorRecentCodeRequired,
+  secondFactorRemoveDefault,
+  secondFactorStatusCodeRequired,
+  secondFactorStatusEnrollmentRequired,
+  secondFactorStatusOff,
+  secondFactorStatusOn,
+  secondFactorTooManyFactors,
+  secondFactorVerifyDefault,
+  secondFactorVerifyRemember,
   mediaForbidden,
   mediaImageDefault,
   mediaInvalidImage,

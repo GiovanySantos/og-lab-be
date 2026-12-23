@@ -495,6 +495,8 @@ describe('the admins\' space (media v1, reading 8)', () => {
     { gate: { kind: 'unauthorized' } as const, fixture: fixtures.unauthorized },
     { gate: { kind: 'password-change-required' } as const, fixture: fixtures.passwordChangeRequired },
     { gate: { kind: 'forbidden' } as const, fixture: fixtures.mediaForbidden },
+    { gate: { kind: 'second-factor-code-required' } as const, fixture: fixtures.secondFactorCodeRequired },
+    { gate: { kind: 'second-factor-enrollment-required' } as const, fixture: fixtures.secondFactorEnrollmentRequired },
     { gate: { kind: 'rate-limited', retryAfterSeconds: 30 } as const, fixture: fixtures.mediaRateLimited },
   ])('answers the gate refusal $gate.kind before any work', async ({ gate, fixture }) => {
     space.admit.mockResolvedValue(gate);

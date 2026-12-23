@@ -1,0 +1,12 @@
+{
+  "endpoint": "GET /admin/accounts/{id}/second-factor",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "secondFactor": {
+      "factors": []
+    }
+  }
+}

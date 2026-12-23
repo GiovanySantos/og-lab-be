@@ -196,6 +196,27 @@ not deleted from the Worker.
   `public` from `anon`, `authenticated` and (for functions) `PUBLIC`, and each
   migration still revokes explicitly.
 
+## The admins' second factor (2026-12-23)
+
+- Each hosted project must allow TOTP: Authentication › Multi-Factor ›
+  TOTP (App Authenticator), with enroll and verify enabled, set by hand as the
+  other Auth settings. It is free. Until it is on, registering a device
+  answers 503. The local stack enables it in `supabase/config.toml`
+  (`[auth.mfa.totp]`).
+- `public.second_factor_policy` holds, per project, the moment an admin
+  without a device stops reaching «Gestão» and «Dados»: 7 days after the
+  migration `20261223190500` ran there. The owner moves it in the SQL editor:
+  `update public.second_factor_policy set required_from = '2027-01-05 12:00:00+00';`
+  (`now()` to require it at once, `null` never). Nothing needs a deploy.
+- Recovery when an admin loses every device: another admin removes them in
+  «Gestão» (audited); otherwise whoever manages the project deletes the
+  factor in Authentication › Users › the user › MFA factors. There is no
+  recovery code and no recovery by e-mail.
+- GoTrue ties a challenge to the client's address; og-lab-be sends the
+  person's address in `Sb-Forwarded-For` on the challenge and the verify, as
+  on the grants. Confirm on beta that a code from a phone is accepted before
+  the requirement starts.
+
 ## Turnstile (security review L-2, 2026-12-09)
 
 `POST /session/password-recovery` («Esqueci minha senha») takes
