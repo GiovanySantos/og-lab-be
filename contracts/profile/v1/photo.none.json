@@ -1,0 +1,12 @@
+{
+  "endpoint": "GET /profile/photo, PUT /profile/photo",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "photo": {
+      "imageId": null
+    }
+  }
+}

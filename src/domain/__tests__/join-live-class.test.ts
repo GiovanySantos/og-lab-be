@@ -28,6 +28,7 @@ type Doubles = {
   sign: jest.Mock<Promise<string>, [string]>;
   openMeetingServices: jest.Mock<MeetingServices, [Deadline]>;
   record: jest.Mock<Promise<void>, [string, ContentKind, string, number | null, Deadline]>;
+  nicknameOf: jest.Mock<Promise<string | null>, [string, Deadline]>;
 };
 
 function doubles(liveClass: LiveClass | null): Doubles {
@@ -47,6 +48,7 @@ function doubles(liveClass: LiveClass | null): Doubles {
   const record = jest.fn<Promise<void>, [string, ContentKind, string, number | null, Deadline]>(() =>
     Promise.resolve(),
   );
+  const nicknameOf = jest.fn<Promise<string | null>, [string, Deadline]>(() => Promise.resolve('aninha'));
   const openMeetingServices = jest.fn<MeetingServices, [Deadline]>(() => ({
     gate: { check },
     registrar: { ensureRegistered },
@@ -54,6 +56,7 @@ function doubles(liveClass: LiveClass | null): Doubles {
 
   return {
     dependencies: {
+      nicknames: { nicknameOf },
       catalog: { findById, listNotEndedAt: jest.fn() },
       clock: new ManualClock(DURING_LIVE_CLASS),
       signer: { sign },
@@ -66,6 +69,7 @@ function doubles(liveClass: LiveClass | null): Doubles {
     sign,
     openMeetingServices,
     record,
+    nicknameOf,
   };
 }
 
@@ -82,7 +86,7 @@ describe('joinLiveClass', () => {
         meetingNumber: LIVE_CLASS.meetingNumber,
         passcode: 'k3P9wz',
         signature: 'signed.join.token',
-        userName: 'Ana Souza',
+        userName: '@aninha',
         userEmail: '279b7fab3d63050d2177ab2cab46bf7d@registrants.example.com',
         registrantToken: 'registrant-token',
       },
@@ -94,8 +98,9 @@ describe('joinLiveClass', () => {
       classId: LIVE_CLASS.id,
       meetingNumber: LIVE_CLASS.meetingNumber,
       studentId: STUDENT.id,
-      displayName: 'Ana Souza',
+      displayName: '@aninha',
     });
+    expect(subject.nicknameOf).toHaveBeenCalledWith(STUDENT.id, deadline);
     expect(subject.sign).toHaveBeenCalledWith(LIVE_CLASS.meetingNumber);
     expect(subject.record).toHaveBeenCalledWith(STUDENT.id, 'live_class', LIVE_CLASS.id, null, deadline);
   });
@@ -125,17 +130,18 @@ describe('joinLiveClass', () => {
   });
 
   it.each([
-    { label: 'no display name', displayName: null },
-    { label: 'an empty display name', displayName: '' },
-    { label: 'a blank display name', displayName: '   ' },
-  ])('forbids an account with $label before any meeting call', async ({ displayName }) => {
+    { label: 'no nickname', nickname: null },
+    { label: 'an empty nickname', nickname: '' },
+    { label: 'a blank nickname', nickname: '   ' },
+  ])('forbids an account with $label before any meeting call', async ({ nickname }) => {
     const subject = doubles(LIVE_CLASS);
+    subject.nicknameOf.mockResolvedValue(nickname);
 
     await expect(
       joinLiveClass(
         subject.dependencies,
         LIVE_CLASS.id,
-        { id: STUDENT.id, displayName, roleIds: [] },
+        { id: STUDENT.id, roleIds: [] },
         fixedDeadline(),
       ),
     ).resolves.toEqual({ kind: 'forbidden' });
@@ -183,14 +189,15 @@ describe('joinLiveClass', () => {
       expect(subject.openMeetingServices).not.toHaveBeenCalled();
     });
 
-    it('answers not-found to a non-holder with no display name, not forbidden', async () => {
+    it('answers not-found to a non-holder with no nickname, not forbidden', async () => {
       const subject = doubles({ ...LIVE_CLASS, roleIds: [COHORT_ROLE_ID] });
+      subject.nicknameOf.mockResolvedValue(null);
 
       await expect(
         joinLiveClass(
           subject.dependencies,
           LIVE_CLASS.id,
-          { id: STUDENT.id, displayName: null, roleIds: [MENTORING_ROLE_ID] },
+          { id: STUDENT.id, roleIds: [MENTORING_ROLE_ID] },
           fixedDeadline(),
         ),
       ).resolves.toEqual({ kind: 'not-found' });

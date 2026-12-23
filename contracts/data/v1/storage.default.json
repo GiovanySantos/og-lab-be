@@ -1,0 +1,45 @@
+{
+  "endpoint": "GET /admin/data/health/storage?env=prod&range=24h",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "storage": {
+      "env": "prod",
+      "range": "24h",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "monthStart": "2026-12-01T00:00:00.000Z",
+      "resetsAt": "2027-01-01T00:00:00.000Z",
+      "account": {
+        "storedBytes": {
+          "used": 1288490188,
+          "limit": 10737418240
+        },
+        "writes": {
+          "used": 18240,
+          "limit": 1000000
+        },
+        "reads": {
+          "used": 402310,
+          "limit": 10000000
+        }
+      },
+      "bucket": {
+        "storedBytes": 1073741824,
+        "objects": 2311,
+        "operationErrors": 2
+      },
+      "uploads": {
+        "accepted": 148,
+        "tooLarge": 3,
+        "invalidImage": 1,
+        "rateLimited": 0
+      },
+      "cleanup": {
+        "awaitingRemoval": 0,
+        "expiredPending": 0
+      }
+    }
+  }
+}

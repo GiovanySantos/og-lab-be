@@ -3,12 +3,14 @@ import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
 import type { PasswordBlocklist } from '../passwords.js';
 import {
+  currentLegalVersions,
   NicknameTakenError,
   parseProfileName,
   parseProfilePassword,
   parsePronoun,
   ProfileAccountGoneError,
   ProfileService,
+  type AccountExport,
   type Profile,
   type ProfileDependencies,
   type ProfileStore,
@@ -36,6 +38,8 @@ function limiter(admission: Admission = ADMITTED): MockOf<AttemptLimiter> {
   };
 }
 
+const EXPORT: AccountExport = { format: 'oglab-export/1', account: { email: 'ana.souza@example.com' }, diaries: [] };
+
 function setup(overrides: Partial<ProfileDependencies> = {}) {
   const store: MockOf<ProfileStore> = {
     read: jest.fn<ReturnType<ProfileStore['read']>, Parameters<ProfileStore['read']>>(() => Promise.resolve(PROFILE)),
@@ -43,6 +47,30 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     recordRename: jest.fn<ReturnType<ProfileStore['recordRename']>, Parameters<ProfileStore['recordRename']>>(() => Promise.resolve()),
     setPronoun: jest.fn<ReturnType<ProfileStore['setPronoun']>, Parameters<ProfileStore['setPronoun']>>(() => Promise.resolve()),
     passwordChanged: jest.fn<ReturnType<ProfileStore['passwordChanged']>, Parameters<ProfileStore['passwordChanged']>>(() => Promise.resolve(true)),
+    requestErasure: jest.fn<ReturnType<ProfileStore['requestErasure']>, Parameters<ProfileStore['requestErasure']>>(() =>
+      Promise.resolve({ kind: 'scheduled', eraseAfter: '2026-12-28T15:00:00.000Z' }),
+    ),
+    exportData: jest.fn<ReturnType<ProfileStore['exportData']>, Parameters<ProfileStore['exportData']>>(() =>
+      Promise.resolve(EXPORT),
+    ),
+    readPrivacy: jest.fn<ReturnType<ProfileStore['readPrivacy']>, Parameters<ProfileStore['readPrivacy']>>(() =>
+      Promise.resolve({ activityMetrics: true }),
+    ),
+    setActivityMetrics: jest.fn<ReturnType<ProfileStore['setActivityMetrics']>, Parameters<ProfileStore['setActivityMetrics']>>(
+      (_user, activityMetrics) => Promise.resolve({ activityMetrics }),
+    ),
+    readPhoto: jest.fn<ReturnType<ProfileStore['readPhoto']>, Parameters<ProfileStore['readPhoto']>>(() =>
+      Promise.resolve({ imageId: null }),
+    ),
+    setPhoto: jest.fn<ReturnType<ProfileStore['setPhoto']>, Parameters<ProfileStore['setPhoto']>>((_user, imageId) =>
+      Promise.resolve({ imageId }),
+    ),
+    readLegalAcceptance: jest.fn<ReturnType<ProfileStore['readLegalAcceptance']>, Parameters<ProfileStore['readLegalAcceptance']>>(
+      () => Promise.resolve(false),
+    ),
+    acceptLegal: jest.fn<ReturnType<ProfileStore['acceptLegal']>, Parameters<ProfileStore['acceptLegal']>>(() =>
+      Promise.resolve(),
+    ),
   };
   const directory: MockOf<Pick<AccountDirectory, 'rename'>> = {
     rename: jest.fn<Promise<DirectoryAnswer>, Parameters<AccountDirectory['rename']>>(() => Promise.resolve('done')),
@@ -68,6 +96,7 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     reads: limiter(),
     writes: limiter(),
     password: limiter(),
+    exports: limiter(),
     signInPerAddress: limiter(),
     signInFailures: limiter(),
     signInFailuresPerEmail: limiter(),
@@ -352,6 +381,177 @@ describe('ProfileService', () => {
 
       await expect(service.changePassword(STUDENT, CHANGE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
       expect(log).toHaveBeenCalledWith('[profile] the password changed but the session was no longer open');
+    });
+  });
+
+  describe('the privacy choices', () => {
+    it('reads them and saves the activity choice as the account', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readPrivacy(STUDENT, fixedDeadline())).resolves.toEqual({ activityMetrics: true });
+      await expect(service.setActivityMetrics(STUDENT, false, fixedDeadline())).resolves.toEqual({ activityMetrics: false });
+      expect(store.readPrivacy).toHaveBeenCalledWith(STUDENT.id, expect.anything());
+      expect(store.setActivityMetrics).toHaveBeenCalledWith(STUDENT.id, false, expect.anything());
+    });
+  });
+
+  describe('the photo', () => {
+    it('reads it and saves an image as the account', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readPhoto(STUDENT, fixedDeadline())).resolves.toEqual({ imageId: null });
+      await expect(service.setPhoto(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', fixedDeadline())).resolves.toEqual({
+        kind: 'done',
+        photo: { imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' },
+      });
+      expect(store.readPhoto).toHaveBeenCalledWith(STUDENT.id, expect.anything());
+      expect(store.setPhoto).toHaveBeenCalledWith(STUDENT.id, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', expect.anything());
+    });
+
+    it('answers unusable when the store refuses the image', async () => {
+      const { service, store } = setup();
+
+      store.setPhoto.mockResolvedValueOnce(null);
+      await expect(service.setPhoto(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', fixedDeadline())).resolves.toEqual({ kind: 'unusable' });
+    });
+  });
+
+  describe('the terms and the privacy notice', () => {
+    const CURRENT = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+
+    it('pins the versions the app shows', () => {
+      expect(currentLegalVersions).toEqual(CURRENT);
+    });
+
+    it('reads whether the account accepted the versions in force', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readLegal(STUDENT, fixedDeadline())).resolves.toEqual({ ...CURRENT, accepted: false });
+      expect(store.readLegalAcceptance).toHaveBeenCalledWith(STUDENT.id, CURRENT, expect.anything());
+    });
+
+    it('records an acceptance of the versions in force', async () => {
+      const { service, store } = setup();
+
+      await expect(service.acceptLegal(STUDENT, CURRENT, fixedDeadline())).resolves.toEqual({
+        kind: 'done',
+        legal: { ...CURRENT, accepted: true },
+      });
+      expect(store.acceptLegal).toHaveBeenCalledWith(STUDENT.id, CURRENT, expect.anything());
+    });
+
+    it.each([
+      { termsVersion: '2026-12-01', privacyVersion: '2026-12-22' },
+      { termsVersion: '2026-12-22', privacyVersion: '2026-12-01' },
+    ])('answers outdated for other versions, before any store call (%j)', async (versions) => {
+      const { service, store } = setup();
+
+      await expect(service.acceptLegal(STUDENT, versions, fixedDeadline())).resolves.toEqual({ kind: 'outdated' });
+      expect(store.acceptLegal).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('exportData', () => {
+    it('takes the export limit per account, then reads the export', async () => {
+      const { service, store, limiters } = setup();
+
+      await expect(service.exportData(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'done', data: EXPORT });
+      expect(limiters.exports.take).toHaveBeenCalledWith(STUDENT.id);
+      expect(store.exportData).toHaveBeenCalledWith(STUDENT.id, expect.anything());
+    });
+
+    it('answers the export limit before reading anything', async () => {
+      const { limiters } = setup();
+      const { service, store } = setup({
+        limiters: { ...limiters, exports: limiter({ admitted: false, retryAfterSeconds: 600 }) },
+      });
+
+      await expect(service.exportData(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 600 });
+      expect(store.exportData).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('requestErasure', () => {
+    const ERASURE = { password: 'a senha', client: CLIENT };
+
+    it('checks the password, deletes the check session and schedules the erasure for this session', async () => {
+      const { service, gateway, registry, store, limiters } = setup();
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({
+        kind: 'scheduled',
+        eraseAfter: '2026-12-28T15:00:00.000Z',
+      });
+      expect(limiters.password.take).toHaveBeenCalledWith(STUDENT.id);
+      expect(limiters.signInPerAddress.take).toHaveBeenCalledWith(CLIENT.key);
+      expect(limiters.signInFailures.check).toHaveBeenCalledWith(`${CLIENT.key}|${STUDENT.email}`);
+      expect(limiters.signInFailuresPerEmail.check).toHaveBeenCalledWith(STUDENT.email);
+      expect(gateway.signIn).toHaveBeenCalledWith(STUDENT.email, 'a senha', CLIENT, expect.anything());
+      expect(registry.end).toHaveBeenCalledWith(STUDENT.id, CHECK_SESSION, 'logout', expect.anything());
+      expect(store.requestErasure).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, expect.anything());
+    });
+
+    it('sends the password in NFKC', async () => {
+      const { service, gateway } = setup();
+
+      await service.requestErasure(STUDENT, { ...ERASURE, password: 'ｓｅｎｈａ' }, fixedDeadline());
+      expect(gateway.signIn).toHaveBeenCalledWith(STUDENT.email, 'senha', CLIENT, expect.anything());
+    });
+
+    it.each(['password', 'signInPerAddress', 'signInFailures', 'signInFailuresPerEmail'] as const)(
+      'answers the %s limit before GoTrue',
+      async (name) => {
+        const { limiters } = setup();
+        const { service, gateway } = setup({
+          limiters: { ...limiters, [name]: limiter({ admitted: false, retryAfterSeconds: 90 }) },
+        });
+
+        await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({
+          kind: 'rate-limited',
+          retryAfterSeconds: 90,
+        });
+        expect(gateway.signIn).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers password-wrong for a refused password, counted as a failed sign-in, and schedules nothing', async () => {
+      const { service, gateway, limiters, store } = setup();
+      gateway.signIn.mockResolvedValue({ kind: 'refused' });
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({ kind: 'password-wrong' });
+      expect(limiters.signInFailures.record).toHaveBeenCalledWith(`${CLIENT.key}|${STUDENT.email}`);
+      expect(limiters.signInFailuresPerEmail.record).toHaveBeenCalledWith(STUDENT.email);
+      expect(store.requestErasure).not.toHaveBeenCalled();
+    });
+
+    it("answers GoTrue's 429 on the check as rate-limited", async () => {
+      const { service, gateway, store } = setup();
+      gateway.signIn.mockResolvedValue({ kind: 'rate-limited' });
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual({
+        kind: 'rate-limited',
+        retryAfterSeconds: 60,
+      });
+      expect(store.requestErasure).not.toHaveBeenCalled();
+    });
+
+    it('fails, scheduling nothing, when the grant names another account', async () => {
+      const { service, verify, store } = setup();
+      verify.mockResolvedValueOnce({ userId: 'someone-else', sessionId: CHECK_SESSION });
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).rejects.toBeInstanceOf(
+        ProfileAccountGoneError,
+      );
+      expect(store.requestErasure).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { answer: { kind: 'admin' as const }, outcome: { kind: 'admin' } },
+      { answer: { kind: 'session-gone' as const }, outcome: { kind: 'unauthorized' } },
+    ])('answers $outcome.kind when the database answers $answer.kind', async ({ answer, outcome }) => {
+      const { service, store } = setup();
+      store.requestErasure.mockResolvedValue(answer);
+
+      await expect(service.requestErasure(STUDENT, ERASURE, fixedDeadline())).resolves.toEqual(outcome);
     });
   });
 });

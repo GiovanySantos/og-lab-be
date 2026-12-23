@@ -3,7 +3,11 @@ import type { JsonValue } from '../../clients/json.js';
 import {
   AnalyticsSourceError,
   CloudflareHealthReadings,
+  IMAGE_BUCKETS,
   PROBES_DATASET,
+  R2_CLASS_A,
+  R2_CLASS_B,
+  STORAGE_QUERY,
   REQUESTS_DATASET,
   USAGE_QUERY,
   availabilityQueries,
@@ -14,6 +18,7 @@ import {
   routesQuery,
   sinceClause,
   summaryQueries,
+  uploadsQuery,
   writesQuery,
   type AnalyticsApi,
   type AnalyticsReply,
@@ -425,5 +430,103 @@ describe('CloudflareHealthReadings', () => {
     const day = new Date('2026-12-12T00:00:00.000Z');
 
     await expect(readingsOver(source).usage(day, day, fixedDeadline())).resolves.toMatchObject({ workerRequests: 0 });
+  });
+});
+
+describe('the images\' storage', () => {
+  const NOW = new Date('2026-12-22T17:00:00.000Z');
+  const MONTH = new Date('2026-12-01T00:00:00.000Z');
+
+  function account(parts: Record<string, JsonValue>): AnalyticsReply {
+    return { status: 200, body: { data: { viewer: { accounts: [{ month: [], range: [], storage: [], ...parts }] } } } };
+  }
+
+  function group(dimensions: Record<string, string>, values: Record<string, number>, key = 'sum'): JsonValue {
+    return { dimensions, [key]: values };
+  }
+
+  it('names each environment\'s bucket and sorts R2\'s operations into its two classes', () => {
+    expect(IMAGE_BUCKETS).toEqual({ prod: 'oglab-media-prod', beta: 'oglab-media-beta' });
+    expect(R2_CLASS_A.has('PutObject')).toBe(true);
+    expect(R2_CLASS_B.has('GetObject')).toBe(true);
+    expect(R2_CLASS_A.has('DeleteObject') || R2_CLASS_B.has('DeleteObject')).toBe(false);
+    expect(uploadsQuery('beta', '7d')).toBe(
+      `SELECT double1 AS status, sum(_sample_interval) AS requests FROM ${REQUESTS_DATASET} ` +
+        `WHERE blob1 = 'beta' AND blob3 = 'POST' AND blob2 = '/media/images' AND ${sinceClause(10080)} GROUP BY status`,
+    );
+  });
+
+  it('orders the storage samples only by a dimension they carry, which the API requires', () => {
+    // GraphQL answers "cannot order by datetime: it is neither aggregated, nor a dimension" otherwise.
+    const storage = /storage: r2StorageAdaptiveGroups\([^)]*orderBy: \[datetime_DESC\]\) \{[^}]*\}\s*dimensions \{ ([^}]*) \}/.exec(STORAGE_QUERY);
+
+    expect(storage?.[1]?.split(' ')).toEqual(['bucketName', 'datetime']);
+  });
+
+  it('reads the month\'s operations, the bucket\'s newest size and errors, and the uploads by answer', async () => {
+    const source = api(
+      [['/media/images', table([{ status: 201, requests: '148' }, { status: 413, requests: 3 }, { status: 422, requests: 1 }, { status: 500, requests: 4 }])]],
+      account({
+        month: [
+          group({ actionType: 'PutObject' }, { requests: 18_000 }),
+          group({ actionType: 'ListBuckets' }, { requests: 240 }),
+          group({ actionType: 'GetObject' }, { requests: 402_000 }),
+          group({ actionType: 'HeadObject' }, { requests: 310 }),
+          group({ actionType: 'DeleteObject' }, { requests: 90 }),
+        ],
+        range: [
+          group({ actionType: 'GetObject', actionStatus: 'success' }, { requests: 900 }),
+          group({ actionType: 'PutObject', actionStatus: 'internalError' }, { requests: 2 }),
+          group({ actionType: 'DeleteObjects', actionStatus: 'userError' }, { requests: 1 }),
+          group({ actionType: 'GetBucketCors', actionStatus: 'userError' }, { requests: 5 }),
+        ],
+        storage: [
+          group({ bucketName: 'oglab-media-beta', datetime: '2026-12-22T16:30:00Z' }, { objectCount: 2311, payloadSize: 1_073_000_000, metadataSize: 741_824 }, 'max'),
+          group({ bucketName: 'og-lab-poc', datetime: '2026-12-22T16:30:00Z' }, { objectCount: 52, payloadSize: 22_009_339, metadataSize: 1516 }, 'max'),
+          group({ bucketName: 'oglab-media-beta', datetime: '2026-12-22T16:00:00Z' }, { objectCount: 1, payloadSize: 10, metadataSize: 1 }, 'max'),
+        ],
+      }),
+    );
+    const deadline = fixedDeadline();
+
+    await expect(readingsOver(source).storage('beta', '24h', MONTH, NOW, deadline)).resolves.toEqual({
+      account: { storedBytes: 1_073_741_824 + 22_010_855, writes: 18_240, reads: 402_310 },
+      bucket: { storedBytes: 1_073_741_824, objects: 2311, operationErrors: 3 },
+      uploads: { accepted: 148, tooLarge: 3, invalidImage: 1, rateLimited: 0 },
+    });
+    expect(source.graphql).toHaveBeenCalledWith(
+      STORAGE_QUERY,
+      {
+        accountTag: ACCOUNT,
+        monthStart: '2026-12-01T00:00:00.000Z',
+        rangeStart: '2026-12-21T17:00:00.000Z',
+        storageStart: '2026-12-20T17:00:00.000Z',
+        end: '2026-12-22T17:00:00.000Z',
+        bucket: 'oglab-media-beta',
+      },
+      deadline,
+    );
+  });
+
+  it('reads a bucket with no sample and no traffic as zero', async () => {
+    const source = api([], account({ storage: [group({ bucketName: 'og-lab' }, { objectCount: 2, payloadSize: 0, metadataSize: 86 }, 'max')] }));
+
+    await expect(readingsOver(source).storage('prod', '1h', MONTH, NOW, fixedDeadline())).resolves.toEqual({
+      account: { storedBytes: 86, writes: 0, reads: 0 },
+      bucket: { storedBytes: 0, objects: 0, operationErrors: 0 },
+      uploads: { accepted: 0, tooLarge: 0, invalidImage: 0, rateLimited: 0 },
+    });
+  });
+
+  it.each<[string, AnalyticsReply]>([
+    ['an error status', { status: 500, body: null }],
+    ['a missing dataset', { status: 200, body: { data: { viewer: { accounts: [{ month: [], range: [] }] } } } }],
+    ['a group that is not an object', account({ month: [3] })],
+    ['a group without its dimensions', account({ range: [{ sum: { requests: 1 } }] })],
+    ['a size that is not a number', account({ storage: [group({ bucketName: 'x' }, { objectCount: 1, payloadSize: 1, metadataSize: 1 }, 'sum')] })],
+  ])('fails the storage as an AnalyticsSourceError on %s', async (_name, reply) => {
+    await expect(readingsOver(api([], reply)).storage('prod', '7d', MONTH, NOW, fixedDeadline())).rejects.toBeInstanceOf(
+      AnalyticsSourceError,
+    );
   });
 });

@@ -15,6 +15,7 @@ import {
   type Latency,
   type RouteHealth,
   type ScriptUsage,
+  type StorageReading,
   type TargetAvailability,
   type TrafficBucket,
 } from '../domain/health.js';
@@ -65,6 +66,83 @@ export const USAGE_QUERY = `query Usage($accountTag: string!, $start: Time!, $en
     }
   }
 }`;
+
+/** Each environment's image bucket (`wrangler.jsonc`, docs/infra.md). */
+export const IMAGE_BUCKETS: Readonly<Record<HealthEnvironment, string>> = {
+  prod: 'oglab-media-prod',
+  beta: 'oglab-media-beta',
+};
+
+/** R2's Class A operations (R2 pricing, 2026-12); the rest of the paid ones are Class B. */
+export const R2_CLASS_A: ReadonlySet<string> = new Set([
+  'ListBuckets',
+  'PutBucket',
+  'ListObjects',
+  'PutObject',
+  'CopyObject',
+  'CompleteMultipartUpload',
+  'CreateMultipartUpload',
+  'LifecycleStorageTierTransition',
+  'ListMultipartUploads',
+  'UploadPart',
+  'UploadPartCopy',
+  'ListParts',
+  'PutBucketEncryption',
+  'PutBucketCors',
+  'PutBucketLifecycleConfiguration',
+]);
+
+/** R2's Class B operations (R2 pricing, 2026-12). Deletes and aborts are free and counted in neither. */
+export const R2_CLASS_B: ReadonlySet<string> = new Set([
+  'HeadBucket',
+  'HeadObject',
+  'GetObject',
+  'UsageSummary',
+  'GetBucketEncryption',
+  'GetBucketLocation',
+  'GetBucketCors',
+  'GetBucketLifecycleConfiguration',
+]);
+
+/** Storage is sampled every 30 minutes; two days always holds each bucket's newest sample. */
+export const STORAGE_LOOKBACK_MS = 2 * 24 * 60 * 60_000;
+
+/**
+ * This month's R2 operations of the account, the bucket's operations in the
+ * range, and each bucket's stored size, newest first. The storage groups carry
+ * `datetime` as a dimension: the API refuses to order by a field that is
+ * neither aggregated nor a dimension.
+ */
+export const STORAGE_QUERY = `query Storage($accountTag: string!, $monthStart: Time!, $rangeStart: Time!, $storageStart: Time!, $end: Time!, $bucket: string!) {
+  viewer {
+    accounts(filter: { accountTag: $accountTag }) {
+      month: r2OperationsAdaptiveGroups(limit: 10000, filter: { datetime_geq: $monthStart, datetime_leq: $end }) {
+        sum { requests }
+        dimensions { actionType }
+      }
+      range: r2OperationsAdaptiveGroups(limit: 10000, filter: { datetime_geq: $rangeStart, datetime_leq: $end, bucketName: $bucket }) {
+        sum { requests }
+        dimensions { actionType actionStatus }
+      }
+      storage: r2StorageAdaptiveGroups(limit: 10000, filter: { datetime_geq: $storageStart, datetime_leq: $end }, orderBy: [datetime_DESC]) {
+        max { objectCount payloadSize metadataSize }
+        dimensions { bucketName datetime }
+      }
+    }
+  }
+}`;
+
+/** The route template of the upload, as the request record writes it. */
+export const UPLOAD_ROUTE = '/media/images';
+
+/** The uploads of one environment in the range, by status. */
+export function uploadsQuery(environment: HealthEnvironment, range: HealthRange): string {
+  return (
+    `SELECT double1 AS status, sum(_sample_interval) AS requests FROM ${REQUESTS_DATASET} ` +
+    `WHERE blob1 = '${environment}' AND blob3 = 'POST' AND blob2 = '${UPLOAD_ROUTE}' AND ` +
+    `${sinceClause(RANGE_MINUTES[range].total)} GROUP BY status`
+  );
+}
 
 /**
  * The SQL filter of a range. Only values from the domain's fixed lists ever
@@ -390,6 +468,99 @@ export class CloudflareHealthReadings implements HealthReadings {
     };
   }
 
+  public async storage(
+    environment: HealthEnvironment,
+    range: HealthRange,
+    monthStart: Date,
+    now: Date,
+    deadline: Deadline,
+  ): Promise<StorageReading> {
+    const bucket: string = IMAGE_BUCKETS[environment];
+    const [account, uploads] = await Promise.all([
+      this.account(
+        STORAGE_QUERY,
+        {
+          accountTag: this.options.accountId,
+          monthStart: monthStart.toISOString(),
+          rangeStart: new Date(now.getTime() - RANGE_MINUTES[range].total * 60_000).toISOString(),
+          storageStart: new Date(now.getTime() - STORAGE_LOOKBACK_MS).toISOString(),
+          end: now.toISOString(),
+          bucket,
+        },
+        deadline,
+      ),
+      this.rows(uploadsQuery(environment, range), deadline),
+    ]);
+    let writes = 0;
+    let reads = 0;
+
+    for (const entry of groups(account, 'month')) {
+      const type: string = text(part(entry, 'dimensions'), 'actionType');
+      const requests: number = count(part(entry, 'sum'), 'requests');
+
+      writes += R2_CLASS_A.has(type) ? requests : 0;
+      reads += R2_CLASS_B.has(type) ? requests : 0;
+    }
+
+    let operationErrors = 0;
+
+    for (const entry of groups(account, 'range')) {
+      const dimensions: JsonObject = part(entry, 'dimensions');
+      const failed: boolean = text(dimensions, 'actionStatus') !== 'success' && /Objects?$/.test(text(dimensions, 'actionType'));
+
+      operationErrors += failed ? count(part(entry, 'sum'), 'requests') : 0;
+    }
+
+    const newest = new Map<string, { storedBytes: number; objects: number }>();
+
+    for (const entry of groups(account, 'storage')) {
+      const name: string = text(part(entry, 'dimensions'), 'bucketName');
+      const max: JsonObject = part(entry, 'max');
+      const sample = { storedBytes: count(max, 'payloadSize') + count(max, 'metadataSize'), objects: count(max, 'objectCount') };
+
+      if (!newest.has(name)) {
+        newest.set(name, sample);
+      }
+    }
+
+    const byStatus = new Map<number, number>(uploads.map((row) => [count(row, 'status'), count(row, 'requests')]));
+    const own = newest.get(bucket) ?? { storedBytes: 0, objects: 0 };
+
+    return {
+      account: {
+        storedBytes: [...newest.values()].reduce((sum, sample) => sum + sample.storedBytes, 0),
+        writes,
+        reads,
+      },
+      bucket: { ...own, operationErrors },
+      uploads: {
+        accepted: byStatus.get(201) ?? 0,
+        tooLarge: byStatus.get(413) ?? 0,
+        invalidImage: byStatus.get(422) ?? 0,
+        rateLimited: byStatus.get(429) ?? 0,
+      },
+    };
+  }
+
+  /** The account object of a GraphQL answer, or the call fails. */
+  private async account(
+    query: string,
+    variables: Readonly<Record<string, string>>,
+    deadline: Deadline,
+  ): Promise<JsonObject> {
+    const reply: AnalyticsReply = await this.options.api.graphql(query, variables, deadline);
+    const body: JsonObject | null = reply.status === 200 ? asObject(reply.body ?? undefined) : null;
+    const errors: JsonValue[] | null = asArray(body?.['errors']);
+    const [account] = asArray(asObject(asObject(body?.['data'])?.['viewer'])?.['accounts']) ?? [];
+    const object: JsonObject | null = asObject(account);
+
+    if (body === null || (errors !== null && errors.length > 0) || object === null) {
+      throw new AnalyticsSourceError();
+    }
+
+    return object;
+  }
+
   private async rows(query: string, deadline: Deadline): Promise<readonly JsonObject[]> {
     const reply: AnalyticsReply = await this.options.api.sql(query, deadline);
     const data: JsonValue[] | null = reply.status === 200 ? asArray(asObject(reply.body ?? undefined)?.['data']) : null;
@@ -410,28 +581,42 @@ export class CloudflareHealthReadings implements HealthReadings {
   }
 
   private async invocations(start: Date, end: Date, deadline: Deadline): Promise<readonly JsonObject[]> {
-    const reply: AnalyticsReply = await this.options.api.graphql(
+    const account: JsonObject = await this.account(
       USAGE_QUERY,
       { accountTag: this.options.accountId, start: start.toISOString(), end: end.toISOString() },
       deadline,
     );
-    const body: JsonObject | null = reply.status === 200 ? asObject(reply.body ?? undefined) : null;
-    const errors: JsonValue[] | null = asArray(body?.['errors']);
-    const [account] = asArray(asObject(asObject(body?.['data'])?.['viewer'])?.['accounts']) ?? [];
-    const entries: JsonValue[] | null = asArray(asObject(account)?.['workersInvocationsAdaptive']);
 
-    if (body === null || (errors !== null && errors.length > 0) || entries === null) {
+    return groups(account, 'workersInvocationsAdaptive');
+  }
+}
+
+/** A dataset's groups in an account answer, each an object, or the call fails. */
+function groups(account: JsonObject, key: string): readonly JsonObject[] {
+  const entries: JsonValue[] | null = asArray(account[key]);
+
+  if (entries === null) {
+    throw new AnalyticsSourceError();
+  }
+
+  return entries.map((entry) => {
+    const object: JsonObject | null = asObject(entry);
+
+    if (object === null) {
       throw new AnalyticsSourceError();
     }
 
-    return entries.map((entry) => {
-      const object: JsonObject | null = asObject(entry);
+    return object;
+  });
+}
 
-      if (object === null) {
-        throw new AnalyticsSourceError();
-      }
+/** A group's `sum`, `max` or `dimensions`, or the call fails. */
+function part(entry: JsonObject, key: string): JsonObject {
+  const object: JsonObject | null = asObject(entry[key]);
 
-      return object;
-    });
+  if (object === null) {
+    throw new AnalyticsSourceError();
   }
+
+  return object;
 }

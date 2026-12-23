@@ -22,6 +22,7 @@ import type {
   HealthErrors,
   HealthSummary,
   RouteHealth,
+  StorageHealth,
   TargetAvailability,
 } from '../../domain/health.js';
 import {
@@ -83,6 +84,19 @@ function usage(): DailyUsage {
   };
 }
 
+function storageOf(fixture: typeof fixtures.dataStorageDefault): StorageHealth {
+  const { account, bucket, uploads, cleanup, monthStart, resetsAt } = fixture.body.storage;
+
+  return {
+    account: { storedBytes: account.storedBytes.used, writes: account.writes.used, reads: account.reads.used },
+    bucket,
+    uploads,
+    cleanup,
+    monthStart: new Date(monthStart),
+    resetsAt: new Date(resetsAt),
+  };
+}
+
 function doubles() {
   return {
     admit: jest.fn<Promise<AdminGate>, Parameters<HealthUseCases['admit']>>(() =>
@@ -100,14 +114,17 @@ function doubles() {
       Promise.resolve(availability()),
     ),
     usage: jest.fn<Promise<DailyUsage>, Parameters<HealthUseCases['usage']>>(() => Promise.resolve(usage())),
+    storage: jest.fn<Promise<StorageHealth>, Parameters<HealthUseCases['storage']>>(() =>
+      Promise.resolve(storageOf(fixtures.dataStorageDefault)),
+    ),
   };
 }
 
-function appWith(health: HealthUseCases | null): ReturnType<typeof createApp> {
+function appWith(health: HealthUseCases | null, now: number = NOW): ReturnType<typeof createApp> {
   return createApp({
     routers: [
       createDataRouter({
-        clock: new ManualClock(NOW),
+        clock: new ManualClock(now),
         deadlineMs: 15_000,
         service: health === null ? null : { health, insights: null },
       }),
@@ -255,6 +272,32 @@ describe('the data routes (data v1)', () => {
     expect(response.body).toEqual(fixtures.dataUsageDefault.body);
     expect(use.usage).toHaveBeenCalledWith(new Date(NOW), expect.anything());
   });
+
+  it('answers storage.default.json and storage.empty.json with the month and the free plan limits', async () => {
+    const generatedAt = Date.parse(fixtures.dataStorageDefault.body.storage.generatedAt);
+    const storageApp = appWith(use, generatedAt);
+    const response = await read(storageApp, '/admin/data/health/storage?env=prod&range=24h');
+
+    expect(response.status).toBe(200);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.dataStorageDefault.body);
+    expect(use.storage).toHaveBeenCalledWith('prod', '24h', new Date(generatedAt), expect.anything());
+
+    use.storage.mockResolvedValueOnce(storageOf(fixtures.dataStorageEmpty));
+
+    const empty = await read(storageApp, '/admin/data/health/storage?env=beta&range=1h');
+
+    expect(empty.body).toEqual(fixtures.dataStorageEmpty.body);
+    expect(use.storage).toHaveBeenLastCalledWith('beta', '1h', new Date(generatedAt), expect.anything());
+  });
+
+  it.each(['/admin/data/health/storage', '/admin/data/health/storage?env=local&range=24h'])(
+    'refuses %s with invalid-input.json before reading the storage',
+    async (path) => {
+      expectErrorFixture(await read(app, path), fixtures.dataInvalidInput);
+      expect(use.storage).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     '/admin/data/health/summary',

@@ -5,10 +5,23 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { MemberGate } from '../../domain/members.js';
-import type { IdentityOutcome, Profile, ProfilePasswordOutcome } from '../../domain/profiles.js';
+import type {
+  AccountExport,
+  IdentityOutcome,
+  LegalAcceptOutcome,
+  LegalStanding,
+  PrivacyChoices,
+  ProfilePhoto,
+  ProfilePhotoOutcome,
+  Profile,
+  ProfileErasureOutcome,
+  ProfileExportOutcome,
+  ProfilePasswordOutcome,
+} from '../../domain/profiles.js';
 import { createProfileRouter, type ProfileUseCases } from '../profile-routes.js';
 
 const ORIGIN = 'https://oglab.example.com';
+const EXPORT: AccountExport = { ...fixtures.profileExportDefault.body.export, format: 'oglab-export/1' };
 const ANA: Profile = {
   displayName: 'Ana Souza',
   email: 'ana.souza@example.com',
@@ -28,6 +41,30 @@ function doubles() {
     setPronoun: jest.fn<Promise<Profile>, Parameters<ProfileUseCases['setPronoun']>>(() => Promise.resolve(ANA)),
     changePassword: jest.fn<Promise<ProfilePasswordOutcome>, Parameters<ProfileUseCases['changePassword']>>(() =>
       Promise.resolve({ kind: 'changed' }),
+    ),
+    requestErasure: jest.fn<Promise<ProfileErasureOutcome>, Parameters<ProfileUseCases['requestErasure']>>(() =>
+      Promise.resolve({ kind: 'scheduled', eraseAfter: '2026-12-28T15:00:00.000Z' }),
+    ),
+    exportData: jest.fn<Promise<ProfileExportOutcome>, Parameters<ProfileUseCases['exportData']>>(() =>
+      Promise.resolve({ kind: 'done', data: EXPORT }),
+    ),
+    readPrivacy: jest.fn<Promise<PrivacyChoices>, Parameters<ProfileUseCases['readPrivacy']>>(() =>
+      Promise.resolve({ activityMetrics: true }),
+    ),
+    setActivityMetrics: jest.fn<Promise<PrivacyChoices>, Parameters<ProfileUseCases['setActivityMetrics']>>(
+      (_member, activityMetrics) => Promise.resolve({ activityMetrics }),
+    ),
+    readPhoto: jest.fn<Promise<ProfilePhoto>, Parameters<ProfileUseCases['readPhoto']>>(() =>
+      Promise.resolve({ imageId: fixtures.profilePhotoDefault.body.photo.imageId }),
+    ),
+    setPhoto: jest.fn<Promise<ProfilePhotoOutcome>, Parameters<ProfileUseCases['setPhoto']>>((_member, imageId) =>
+      Promise.resolve({ kind: 'done', photo: { imageId } }),
+    ),
+    readLegal: jest.fn<Promise<LegalStanding>, Parameters<ProfileUseCases['readLegal']>>(() =>
+      Promise.resolve({ termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: false }),
+    ),
+    acceptLegal: jest.fn<Promise<LegalAcceptOutcome>, Parameters<ProfileUseCases['acceptLegal']>>(() =>
+      Promise.resolve({ kind: 'done', legal: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: true } }),
     ),
   };
 }
@@ -225,6 +262,205 @@ describe('the profile routes (profile v1)', () => {
 
     expectErrorFixture(await write(app2, 'post', '/profile/password').send(PASSWORD), fixtures.profileUnavailable);
     expect(use.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/privacy answers privacy.default.json under the read gate', async () => {
+    const response = await request(app).get('/profile/privacy').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profilePrivacyDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePrivacyDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('PUT /profile/privacy saves the choice and answers privacy.opted-out.json', async () => {
+    const response = await write(app, 'put', '/profile/privacy').send({ activityMetrics: false });
+
+    expect(response.status).toBe(fixtures.profilePrivacyOptedOut.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePrivacyOptedOut.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(use.setActivityMetrics).toHaveBeenCalledWith(STUDENT, false, expect.anything());
+  });
+
+  it.each([
+    { label: 'a missing key', body: {} },
+    { label: 'null', body: { activityMetrics: null } },
+    { label: 'a string', body: { activityMetrics: 'false' } },
+    { label: 'an extra key', body: { activityMetrics: true, x: 1 } },
+  ])('PUT /profile/privacy answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/privacy').send(body), fixtures.profileInvalidInput);
+    expect(use.setActivityMetrics).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/photo answers photo.default.json under the read gate', async () => {
+    const response = await request(app).get('/profile/photo').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profilePhotoDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePhotoDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('PUT /profile/photo saves the image and answers photo.default.json, and null answers photo.none.json', async () => {
+    const saved = await write(app, 'put', '/profile/photo').send({ imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' });
+
+    expect(saved.status).toBe(fixtures.profilePhotoDefault.status);
+    expect(saved.body).toEqual(fixtures.profilePhotoDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(use.setPhoto).toHaveBeenCalledWith(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', expect.anything());
+
+    const removed = await write(app, 'put', '/profile/photo').send({ imageId: null });
+
+    expect(removed.status).toBe(fixtures.profilePhotoNone.status);
+    expect(removed.get('Cache-Control')).toBe('no-store');
+    expect(removed.body).toEqual(fixtures.profilePhotoNone.body);
+  });
+
+  it('PUT /profile/photo answers photo.unusable.json for an image that cannot be the photo', async () => {
+    use.setPhoto.mockResolvedValueOnce({ kind: 'unusable' });
+    expectErrorFixture(await write(app, 'put', '/profile/photo').send({ imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' }), fixtures.profilePhotoUnusable);
+  });
+
+  it.each([
+    { label: 'a missing key', body: {} },
+    { label: 'an upper-case id', body: { imageId: '9B2F1C4E-3D5A-4E8B-A1C7-0F6D2E8B4A90' } },
+    { label: 'a number', body: { imageId: 7 } },
+    { label: 'an extra key', body: { imageId: null, x: 1 } },
+  ])('PUT /profile/photo answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/photo').send(body), fixtures.profileInvalidInput);
+    expect(use.setPhoto).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/legal answers legal.pending.json under the read gate', async () => {
+    const response = await request(app).get('/profile/legal').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profileLegalPending.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileLegalPending.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+  });
+
+  it('PUT /profile/legal records the acceptance and answers legal.default.json', async () => {
+    const response = await write(app, 'put', '/profile/legal').send({
+      termsVersion: '2026-12-22',
+      privacyVersion: '2026-12-22',
+      adult: true,
+    });
+
+    expect(response.status).toBe(fixtures.profileLegalDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileLegalDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(use.acceptLegal).toHaveBeenCalledWith(
+      STUDENT,
+      { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' },
+      expect.anything(),
+    );
+  });
+
+  it('PUT /profile/legal answers legal.outdated.json for versions not in force', async () => {
+    use.acceptLegal.mockResolvedValueOnce({ kind: 'outdated' });
+
+    expectErrorFixture(
+      await write(app, 'put', '/profile/legal').send({ termsVersion: '2026-12-01', privacyVersion: '2026-12-22', adult: true }),
+      fixtures.profileLegalOutdated,
+    );
+  });
+
+  it.each([
+    { label: 'no 18+ declaration', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', adult: false } },
+    { label: 'a missing key', body: { termsVersion: '2026-12-22', adult: true } },
+    { label: 'a number as version', body: { termsVersion: 1, privacyVersion: '2026-12-22', adult: true } },
+    { label: 'a number as the privacy version', body: { termsVersion: '2026-12-22', privacyVersion: 1, adult: true } },
+    { label: 'an extra key', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', adult: true, x: 1 } },
+  ])('PUT /profile/legal answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'put', '/profile/legal').send(body), fixtures.profileInvalidInput);
+    expect(use.acceptLegal).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/export answers export.default.json under the read gate', async () => {
+    const response = await request(app).get('/profile/export').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profileExportDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileExportDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+    expect(use.exportData).toHaveBeenCalledWith(STUDENT, expect.anything());
+  });
+
+  it('GET /profile/export answers rate-limited.json with Retry-After', async () => {
+    use.exportData.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 600 });
+
+    const response = await request(app).get('/profile/export').set('Authorization', 'Bearer access-1');
+
+    expectErrorFixture(response, fixtures.profileRateLimited);
+    expect(response.get('Retry-After')).toBe('600');
+  });
+
+  it('POST /profile/erasure answers erasure.default.json and passes the password and the client address', async () => {
+    const response = await write(app, 'post', '/profile/erasure').send({ password: 'a senha' });
+
+    expect(response.status).toBe(fixtures.profileErasureDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profileErasureDefault.body);
+    const [member, input] = use.requestErasure.mock.calls[0] ?? [];
+
+    expect(member).toBe(STUDENT);
+    expect(input?.password).toBe('a senha');
+    expect(input?.client.key).toMatch(/\S/);
+  });
+
+  it.each([
+    { kind: 'password-wrong' as const, fixture: fixtures.profileErasurePasswordWrong },
+    { kind: 'admin' as const, fixture: fixtures.profileErasureAdmin },
+    { kind: 'unauthorized' as const, fixture: fixtures.unauthorized },
+  ])('POST /profile/erasure answers $kind with its fixture', async ({ kind, fixture }) => {
+    use.requestErasure.mockResolvedValue({ kind });
+
+    expectErrorFixture(await write(app, 'post', '/profile/erasure').send({ password: 'a senha' }), {
+      ...fixture,
+      status: kind === 'unauthorized' ? 401 : fixture.status,
+    });
+  });
+
+  it('POST /profile/erasure answers rate-limited.json with Retry-After', async () => {
+    use.requestErasure.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 42 });
+
+    const response = await write(app, 'post', '/profile/erasure').send({ password: 'a senha' });
+
+    expectErrorFixture(response, fixtures.profileRateLimited);
+    expect(response.get('Retry-After')).toBe('42');
+  });
+
+  it.each([
+    { label: 'an empty password', body: { password: '' } },
+    { label: 'a 1025-character password', body: { password: 'a'.repeat(1025) } },
+    { label: 'a missing key', body: {} },
+    { label: 'a numeric password', body: { password: 1234 } },
+    { label: 'an extra key', body: { password: 'a senha', confirm: true } },
+  ])('POST /profile/erasure answers invalid-input.json for $label', async ({ body }) => {
+    expectErrorFixture(await write(app, 'post', '/profile/erasure').send(body), fixtures.profileInvalidInput);
+    expect(use.requestErasure).not.toHaveBeenCalled();
+  });
+
+  it('POST /profile/erasure answers unavailable.json without an address to key the sign-in limits', async () => {
+    const router = createProfileRouter({
+      clock: new ManualClock(),
+      deadlineMs: 15_000,
+      service: { profiles: use, appOrigin: ORIGIN },
+    });
+    const noAddress = express.Router();
+
+    noAddress.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
+      Object.defineProperty(req, 'ip', { value: undefined });
+      next();
+    });
+
+    const app2 = createApp({ routers: [noAddress, router] });
+
+    expectErrorFixture(await write(app2, 'post', '/profile/erasure').send({ password: 'a senha' }), fixtures.profileUnavailable);
+    expect(use.requestErasure).not.toHaveBeenCalled();
   });
 
   describe('the gate', () => {

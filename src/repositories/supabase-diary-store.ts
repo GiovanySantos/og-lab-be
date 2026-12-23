@@ -9,6 +9,7 @@ import {
   type DiaryStore,
   type FeedChanges,
   type Message,
+  type MessageImage,
   type PartnerReport,
   type PartnerReportEntry,
   type PublicDiary,
@@ -30,6 +31,8 @@ const REFUSALS: ReadonlyMap<string, DiaryRefusal> = new Map([
   ['OGA05', 'stale'],
   ['OGA10', 'target-is-admin'],
   ['OGD01', 'nickname-required'],
+  ['OGD02', 'image-unusable'],
+  ['OGD03', 'invalid-input'],
 ]);
 
 /**
@@ -139,8 +142,17 @@ export class SupabaseDiaryStore implements DiaryStore {
     );
   }
 
-  public async postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<Message> {
-    return messageOf(await this.call('diary_post_message', { p_user: reader, p_diary: id, p_text: text }, deadline));
+  /** `diary_send_message` (`20261223140516`): the image, when named, is attached in the same transaction. */
+  public async postMessage(
+    reader: string,
+    id: string,
+    text: string,
+    imageId: string | null,
+    deadline: Deadline,
+  ): Promise<Message> {
+    return messageOf(
+      await this.call('diary_send_message', { p_user: reader, p_diary: id, p_text: text, p_image: imageId }, deadline),
+    );
   }
 
   public async editMessage(
@@ -348,6 +360,17 @@ export function flagOf(object: JsonObject, key: string): boolean {
   return flag;
 }
 
+/** A message's text, `""` included for a message that is only an image (readings chosen 19), or the read fails. */
+function messageTextOf(object: JsonObject): string {
+  const text: JsonValue | undefined = object['text'];
+
+  if (typeof text !== 'string') {
+    throw new SupabaseResponseError();
+  }
+
+  return text;
+}
+
 /** A list of non-empty strings, or the read fails. */
 function textsOf(value: JsonValue | undefined): string[] {
   const items: JsonValue[] | null = asArray(value);
@@ -411,10 +434,31 @@ function publicMessageOf(value: JsonValue | null): PublicMessage {
   return {
     id: idOf(object, 'id'),
     authorNickname: nicknameOf(object, 'author'),
-    text: textOf(object, 'text'),
+    text: messageTextOf(object),
     createdAt: instantOf(object['createdAt']),
     editedAt: editedAt === null ? null : instantOf(editedAt),
   };
+}
+
+/** A message's `image`: `null`, or its id and a size of 1 to 4096 pixels a side; anything else fails the read. */
+function imageOf(value: JsonValue | undefined): MessageImage | null {
+  if (value === null) {
+    return null;
+  }
+
+  const object: JsonObject = objectOf(value ?? null);
+  const width: JsonValue | undefined = object['width'];
+  const height: JsonValue | undefined = object['height'];
+
+  if (!isSide(width) || !isSide(height)) {
+    throw new SupabaseResponseError();
+  }
+
+  return { id: idOf(object, 'id'), width, height };
+}
+
+function isSide(value: JsonValue | undefined): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 4096;
 }
 
 /** A message as `diary_message_json` writes it, or the read fails. */
@@ -423,6 +467,7 @@ function messageOf(value: JsonValue | null): Message {
 
   return {
     ...publicMessageOf(object),
+    image: imageOf(object['image']),
     canEdit: flagOf(object, 'canEdit'),
     canDelete: flagOf(object, 'canDelete'),
     canReport: flagOf(object, 'canReport'),
@@ -462,7 +507,8 @@ function reportOf(value: JsonValue): ReportEntry {
       nickname: textOf(author, 'nickname'),
       isAdmin: flagOf(author, 'isAdmin'),
     },
-    text: textOf(object, 'text'),
+    text: messageTextOf(object),
+    image: imageOf(object['image']),
     sentAt: instantOf(object['sentAt']),
     firstReportedAt: instantOf(object['firstReportedAt']),
     lastReportedAt: instantOf(object['lastReportedAt']),

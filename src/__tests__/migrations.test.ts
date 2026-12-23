@@ -146,7 +146,21 @@ describe('migration privileges', () => {
       '20261218140000_require_nickname_to_create_partner_space.sql',
       '20261218150000_add_partner_product_url_and_six_links.sql',
       '20261220120000_create_creator_rooms.sql',
-      '20261221120000_award_xp_for_actions.sql',
+      '20261221120000_contract_superseded_admin_functions.sql',
+      '20261221130000_create_media_images.sql',
+      '20261222120000_hide_public_content_and_gate_edits.sql',
+      '20261222130000_create_privacy_purge.sql',
+      '20261222140000_create_account_erasure.sql',
+      '20261222150000_add_media_cleanup_counts.sql',
+      '20261222160000_create_account_export.sql',
+      '20261222170000_create_privacy_preferences.sql',
+      '20261222180000_add_profile_photo.sql',
+      '20261222190000_create_legal_acceptances.sql',
+      '20261222210000_add_media_space.sql',
+      '20261223140516_add_diary_message_images.sql',
+      '20261223150500_erase_inactive_accounts.sql',
+      '20261223150600_let_owner_read_own_images.sql',
+      '20261223180000_award_xp_for_actions.sql',
     ]);
   });
 
@@ -1602,8 +1616,56 @@ describe('the creator rooms migration (2026-12-20)', () => {
   });
 });
 
+describe('the contract of superseded admin functions (2026-12-21)', () => {
+  const CONTRACT = '20261221120000_contract_superseded_admin_functions.sql';
+
+  /** The migration's statements, without its comments. */
+  function statements(): string[] {
+    return migration(CONTRACT)
+      .split('\n')
+      .filter((line) => line.trim() !== '' && !line.startsWith('--'));
+  }
+
+  it('drops the two functions no Worker calls and takes EXECUTE from the service role on five helpers', () => {
+    expect(statements()).toEqual([
+      'drop function public.admin_confirm_password_reset(uuid, uuid);',
+      'drop function public.diary_admin_reports(uuid);',
+      'revoke all on function public.diary_admin_ignore(uuid, uuid) from service_role;',
+      'revoke all on function public.diary_admin_delete_message(uuid, uuid) from service_role;',
+      'revoke all on function public.diary_admin_suspend(uuid, uuid, text, text, boolean) from service_role;',
+      'revoke all on function public.report_admin_queue(uuid) from service_role;',
+      'revoke all on function public.report_admin_list(uuid) from service_role;',
+      'revoke all on function public.access_my_access(uuid) from service_role;',
+      'revoke all on function public.access_decide(uuid, text, text) from service_role;',
+      "notify pgrst, 'reload schema';",
+    ]);
+  });
+
+  it('touches no function the backend calls', () => {
+    const backend: string = readdirSync(join(ROOT, 'src', 'repositories'))
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => readFileSync(join(ROOT, 'src', 'repositories', name), 'utf8'))
+      .join('\n');
+
+    for (const name of [
+      'admin_confirm_password_reset',
+      'diary_admin_reports',
+      'diary_admin_ignore',
+      'diary_admin_delete_message',
+      'diary_admin_suspend',
+      'report_admin_queue',
+      'report_admin_list',
+      'access_decide',
+    ]) {
+      expect(backend).not.toContain(`'${name}'`);
+    }
+
+    expect(backend).not.toMatch(/'access_my_access'/);
+  });
+});
+
 describe('the XP migration (2026-12-18)', () => {
-  const XP = '20261221120000_award_xp_for_actions.sql';
+  const XP = '20261223180000_award_xp_for_actions.sql';
   const FUNCTIONS = [
     'xp_award(uuid, text, integer, text)',
     'xp_on_rules_accepted()',
@@ -1704,5 +1766,233 @@ describe('grant-first-admin.sql', () => {
       .filter((line) => !line.startsWith('--') && line.trim() !== '');
 
     expect(statements).toEqual(["select public.operator_grant_admin(:'email');"]);
+  });
+});
+
+describe('the media images migration (2026-12-21)', () => {
+  const MEDIA = '20261221130000_create_media_images.sql';
+  const BACKEND = [
+    'media_image_create(uuid, uuid, text, text, integer, integer, integer)',
+    'media_image_readable(uuid, uuid)',
+    'media_image_discard(uuid, uuid)',
+    'media_images_due(integer)',
+    'media_image_forget(uuid[])',
+  ];
+
+  function code(): string {
+    return migration(MEDIA)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the table and every function, then grants select on the table and execute on the backend functions alone', () => {
+    expect(privilegeLines(MEDIA)).toEqual([
+      revokeTable('media_images'),
+      grantSelect('media_images'),
+      ...['media_require_member(uuid)', ...BACKEND].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(MEDIA).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('enables row level security and declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(code()).toContain('alter table public.media_images enable row level security;');
+    expect(bodies).toHaveLength(BACKEND.length + 1);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it("keeps the contract's limits in the table and lets an erased account's images fall due", () => {
+    expect(code()).toContain('check (bytes between 1 and 5242880)');
+    expect(code()).toContain('check (width between 1 and 4096)');
+    expect(code()).toContain('check (height between 1 and 4096)');
+    expect(code()).toContain('references auth.users (id) on delete set null');
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+});
+
+describe('the images\' removal backlog (20261222150000)', () => {
+  const CLEANUP = '20261222150000_add_media_cleanup_counts.sql';
+
+  function code(): string {
+    return migration(CLEANUP)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes both functions and grants the counts alone to the service role', () => {
+    expect(privilegeLines(CLEANUP)).toEqual([
+      `revoke all on function public.media_images_forget_owner() from ${EVERYONE};`,
+      `revoke all on function public.media_cleanup_counts() from ${EVERYONE};`,
+      'grant execute on function public.media_cleanup_counts() to service_role;',
+    ]);
+    expect(migration(CLEANUP).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares both functions SECURITY DEFINER with an empty search_path, and stays additive', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(code()).toContain('before update of user_id on public.media_images');
+    expect(code()).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+});
+
+describe('the profile photo (20261222180000)', () => {
+  const PHOTO = '20261222180000_add_profile_photo.sql';
+
+  it('revokes both functions, then grants them to the service role alone', () => {
+    expect(privilegeLines(PHOTO)).toEqual([
+      `revoke all on function public.profile_photo_get(uuid) from ${EVERYONE};`,
+      `revoke all on function public.profile_photo_set(uuid, uuid) from ${EVERYONE};`,
+      'grant execute on function public.profile_photo_get(uuid) to service_role;',
+      'grant execute on function public.profile_photo_set(uuid, uuid) to service_role;',
+    ]);
+    expect(migration(PHOTO).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares both functions SECURITY DEFINER with an empty search_path, and stays additive', () => {
+    const code: string = migration(PHOTO)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+    const bodies: string[] = code.split(/create function /).slice(1);
+
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(code).toContain('add column photo_id uuid references public.media_images (id) on delete set null;');
+    expect(code).not.toMatch(/drop (table|column|function)|rename |alter column|create or replace/i);
+  });
+});
+
+
+describe('the space for images (20261222210000)', () => {
+  const SPACE = '20261222210000_add_media_space.sql';
+  const BACKEND = ['media_space_get(uuid)', 'media_space_admin_get(uuid)', 'media_space_decide(uuid, bigint, boolean, integer)'];
+
+  function code(name: string = SPACE): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the table, its sequence and every function, then grants select and the backend functions to the service role alone', () => {
+    expect(privilegeLines(SPACE)).toEqual([
+      revokeTable('media_space_decisions'),
+      `revoke all on sequence public.media_space_decisions_id_seq from ${EVERYONE};`,
+      grantSelect('media_space_decisions'),
+      ...['media_space_json(boolean)', ...BACKEND].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(SPACE).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('enables row level security and declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(code()).toContain('alter table public.media_space_decisions enable row level security;');
+    expect(bodies).toHaveLength(BACKEND.length + 1);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it("keeps the contract's range, refuses under the admin's own lock and writes the audit row", () => {
+    expect(code()).toContain('check (ceiling_bytes between 1000000000 and 100000000000)');
+    expect(code()).toContain('references auth.users (id) on delete set null');
+    expect(code()).toContain('perform pg_advisory_xact_lock(1869048930, 4);');
+    expect(code()).toContain("values (p_actor, 'media.space', jsonb_build_object('ceilingBytes', p_ceiling, 'held', p_held));");
+  });
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_.]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log\n  add constraint'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(code()))).toEqual([...actions(audit(code('20261222190000_create_legal_acceptances.sql'))), 'media.space']);
+  });
+
+  it('is additive: nothing dropped but the audit constraint it widens, nothing replaced', () => {
+    expect(code().replace('drop constraint access_audit_log_action_known', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column|create or replace/i,
+    );
+  });
+});
+
+describe('the images in diary messages (20261223140516)', () => {
+  const IMAGES = '20261223140516_add_diary_message_images.sql';
+  const NEW = ['diary_image_json(uuid)', 'diary_messages_forget_image()', 'diary_send_message(uuid, uuid, text, uuid)'];
+  const REPLACED = [
+    'diary_message_json',
+    'diary_edit_message',
+    'diary_public_messages',
+    'diary_public_feed_changes',
+    'report_admin_entries',
+    'media_image_readable',
+  ];
+
+  function code(): string {
+    return migration(IMAGES)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the three new functions, then grants diary_send_message alone to the service role', () => {
+    expect(privilegeLines(IMAGES)).toEqual([
+      ...NEW.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      'grant execute on function public.diary_send_message(uuid, uuid, text, uuid) to service_role;',
+    ]);
+    expect(migration(IMAGES).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(NEW.length + REPLACED.length);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    for (const name of REPLACED) {
+      expect(code()).toContain(`create or replace function public.${name}(`);
+    }
+  });
+
+  it('attaches only the sender\'s own pending message image before it expires, in the posting function', () => {
+    expect(code()).toContain(
+      "where id = p_image\n      and user_id = p_user\n      and use = 'message'\n      and state = 'pending'\n      and expires_at > now();",
+    );
+    expect(code()).toContain("using errcode = 'OGD02';");
+    expect(code()).toContain("using errcode = 'OGD03';");
+  });
+
+  it('deletes the image of every message deleted, the cascades included', () => {
+    expect(code()).toContain('after delete on public.diary_messages\n  for each row\n  when (old.image_id is not null)');
+    expect(code()).toContain("set state = 'deleted', deleted_at = now()\n  where id = old.image_id and state <> 'deleted';");
+  });
+
+  it('is additive: a nullable column and a wider check, no table or column dropped, the old posting function kept', () => {
+    expect(code()).toContain('add column image_id uuid references public.media_images (id) on delete set null;');
+    expect(code()).toContain('check (char_length(body) <= 4000 and (char_length(body) >= 1 or image_id is not null))');
+    expect(code().replace('drop constraint diary_messages_body_length', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column/i,
+    );
+    expect(code()).not.toContain('function public.diary_post_message(');
   });
 });

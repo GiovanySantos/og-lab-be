@@ -1,4 +1,4 @@
--- XP progression (20261221120000): the thresholds times 20, the XP each
+-- XP progression (20261223180000): the thresholds times 20, the XP each
 -- action earns in its own transaction, the daily and once-only limits, nothing
 -- for one's own content as a reply, nothing taken away on a delete, the
 -- positive-only admin adjustment, and the grants. Everything rolls back. Runs

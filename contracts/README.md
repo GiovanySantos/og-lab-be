@@ -63,8 +63,8 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   and page `diarios` list `view`, `participate`, `create-space` and
   `moderate`, and the default rules open `view`, `participate` and
   `create-space` to `novato` on `basic`, with no `moderate` rule. The folder
-  was not here before, so every file is new. No `/access` or
-  `/admin/access` route serves it yet; until one does,
+  was not here before, so every file is new. `GET /access/me` is served
+  since og-lab-be #32; no `/admin/access` route serves the rest yet, so
   `src/__tests__/access-contract.test.ts` replays the migrations' seeds and
   checks the catalogue and the seeded rules against these fixtures. Every
   file of `access/v1/` matches `2f8591a` byte for byte (`cmp`).
@@ -132,6 +132,40 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   admins' queue gains the room message entry (`source: "room"`, diaries v1,
   readings chosen 18). Every file of `creator-rooms/v1/`, `partners/v1/` and
   `diaries/v1/` matches `2704349` byte for byte (`cmp`).
+
+- `partners/v1/README.md` again, from og-lab-fe `542475b` (branch
+  `claude/project-thread-8wwph3`, the cleanup of leftovers): a creator's
+  space has no products, so the products are only «Vitrine». Every file of
+  `partners/v1/` matches `542475b` byte for byte (`cmp`).
+
+- `media/v1/`: the whole folder, its `README.md` included, for the `/media`
+  routes, and `data/v1/README.md` again with the new
+  `data/v1/storage.default.json` and `data/v1/storage.empty.json` (the
+  «Saúde» storage route, not served yet), from og-lab-fe `830ad32` (og-lab-fe
+  PR #75, "Add the media v1 contract and the image storage to data v1").
+  Every file of `media/v1/` and `data/v1/` matches `830ad32` byte for byte
+  (`cmp`).
+
+- `media/v1/` again, from og-lab-fe `7a5ce5a` (branch `claude/pausa-envios`,
+  "Add the uploads pause to media v1 (reading 8)"): its `README.md` and the
+  new `paused.json`, `uploads.open.json`, `uploads.paused.json`,
+  `space.default.json`, `space.warning.json`, `space.paused.json` and
+  `space.ceiling-too-low.json`, for `GET /media/uploads`, `GET` and `PUT
+  /admin/media/space` and the 507 of `POST /media/images`. Every file of
+  `media/v1/` matches `7a5ce5a` byte for byte (`cmp`).
+
+- `diaries/v1/`: its `README.md`, `changes.default.json`,
+  `message.created.json`, `message.default.json`, `messages.default.json`,
+  `reports.default.json` and the new `message.created-image.json` and
+  `image-unusable.json`, from og-lab-fe `91305c8` (branch
+  `claude/fotos-diarios`, "Let a diary message carry one image", diaries
+  v1, readings chosen 19): a member message, its feed changes and the
+  report's message entries gain `image`, and `POST /diaries/{id}/messages`
+  takes an `imageId`. Every file of `diaries/v1/` matches `91305c8` byte for
+  byte (`cmp`). `media/v1/README.md` takes the one sentence `91305c8` adds
+  to its reading 1 (who reads a `message` image); the rest of it still
+  follows `7a5ce5a`, since `91305c8` was branched before og-lab-fe has
+  reading 8, so it matches neither commit until og-lab-fe merges both.
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.

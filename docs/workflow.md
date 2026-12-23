@@ -26,7 +26,9 @@ git switch -c feature/<topic> origin/dev
 - Follow [AGENTS.md](../AGENTS.md), the [architecture instructions](../.github/instructions/software-architecture.instructions.md) and the documents they point to.
 - Change the tests with the code: every production file keeps 100% statement, branch, function and line coverage. Do not skip or delete a test, exclude code from coverage, or add a lint or type suppression to get a green run.
 - A database change is a new migration under `supabase/migrations/`. Never edit a migration that already reached `dev`: databases that applied it would not see the edit. Add pgTAP tests under `supabase/tests/` for new functions and grants.
+- Name a new migration with the current UTC time, and keep its version (the 14-digit prefix) later than every migration on `dev`. CI refuses a pull request whose new migration is not, since «Deploy Cloudflare» could not apply it after a later one: when `dev` gets a later migration first, merge `dev` and rename your own migration, which has not reached `dev`, to a new time.
 - Keep every migration additive (expand/contract): «Deploy Cloudflare» applies it to the beta and prod databases before the new Worker replaces the old one, and one Worker version serves both databases. Drop or rename a column only in a later release, once no deployed code reads it.
+- A dated decision that is not a dependency choice is a new file in [decisions/](decisions/README.md), `YYYY-MM-DD-<topic>.md`. [decisions.md](decisions.md) keeps the entries up to 2026-12-22 and takes no new ones, so parallel branches no longer meet at its top or end.
 - A dependency, version, override or resolution change is recorded in the [dependency decision ledger](dependency-decisions.md) in the same pull request (see the [dependency decisions instruction](../.github/instructions/dependency-decisions.instructions.md)).
 
 ## 3. Run the local gate
@@ -68,7 +70,7 @@ npm run pipeline
 ## 5. Open the pull request against `dev`
 
 - Base `dev`, head your branch. A pull request against `main` is wrong: close it and open it again against `dev`.
-- Fill in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md) in English: title, type, description, context and motivation, AI usage. Disclose the AI models and how they were used; write "unknown" rather than guess a model name.
+- Fill in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md) in English: title, type, description, context and motivation, personal data, AI usage. Disclose the AI models and how they were used; write "unknown" rather than guess a model name.
 - The checks that run on the pull request:
 
   | Check | Required to merge | Notes |

@@ -25,6 +25,7 @@ const ORIGIN = 'https://oglab.example.com';
 const ADMIN: AccessContext = { ...STUDENT, roleIds: [ADMIN_ROLE_ID], isAdmin: true };
 const ID = '3b9e7c21-4a5f-4d8e-b6c0-1f2a3d4e5f60';
 const MESSAGE_ID = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
+const IMAGE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const BROWSER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const CURSOR: string = encodeCursor({ at: Date.parse('2026-12-08T11:30:00.000Z'), id: ID });
 
@@ -67,9 +68,19 @@ function publicMessageOf(fixture: FixturePublicMessage): PublicMessage {
   };
 }
 
-function messageOf(fixture: FixtureMessage | (typeof fixtures.diariesMessagesDefault.body.messages)[number]): Message {
+type FixtureImage = { readonly id: string; readonly width: number; readonly height: number } | null;
+
+function messageOf(
+  fixture:
+    | FixtureMessage
+    | (typeof fixtures.diariesMessagesDefault.body.messages)[number]
+    | typeof fixtures.diariesMessageCreatedImage.body.message,
+): Message {
+  const image: FixtureImage = fixture.image;
+
   return {
     ...publicMessageOf(fixture),
+    image,
     canEdit: fixture.canEdit,
     canDelete: fixture.canDelete,
     canReport: fixture.canReport,
@@ -92,6 +103,7 @@ function reportOf(fixture: FixtureReport): ReportEntry {
     messageId: fixture.messageId,
     author: fixture.author,
     text: fixture.text,
+    image: fixture.image,
     sentAt: Date.parse(fixture.sentAt),
     firstReportedAt: Date.parse(fixture.firstReportedAt),
     lastReportedAt: Date.parse(fixture.lastReportedAt),
@@ -216,7 +228,7 @@ type Members = ReturnType<typeof memberDoubles>;
 type Visitors = ReturnType<typeof publicDoubles>;
 
 function appWith(
-  service: { diaries: DiaryUseCases; publicDiaries: PublicDiaryUseCases } | null,
+  service: { diaries: DiaryUseCases; publicDiaries: PublicDiaryUseCases | null } | null,
   trustProxy: number | false = false,
 ): ReturnType<typeof createApp> {
   return createApp({
@@ -570,7 +582,49 @@ describe('the diary routes (diaries v1)', () => {
 
       expectSuccess(response, fixtures.diariesMessageCreated);
       expect(members.admit).toHaveBeenCalledWith('access-1', 'message', expect.anything());
-      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, 'Hoje fiz a primeira poda apical.', expect.anything());
+      expect(members.postMessage).toHaveBeenCalledWith(
+        STUDENT,
+        ID,
+        { text: 'Hoje fiz a primeira poda apical.', imageId: null },
+        expect.anything(),
+      );
+    });
+
+    it('POST /diaries/{id}/messages with an image answers message.created-image.json (201), the text may be empty', async () => {
+      const created = fixtures.diariesMessageCreatedImage.body.message;
+
+      members.postMessage.mockResolvedValue({ kind: 'done', value: messageOf(created) });
+
+      const response = await write(app, 'post', `/diaries/${ID}/messages`).send({ text: ' ', imageId: IMAGE_ID });
+
+      expectSuccess(response, fixtures.diariesMessageCreatedImage);
+      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, { text: '', imageId: IMAGE_ID }, expect.anything());
+      expect((await write(app, 'post', `/diaries/${ID}/messages`).send({ text: ' Dia 24. ', imageId: IMAGE_ID })).status).toBe(201);
+      expect(members.postMessage).toHaveBeenLastCalledWith(STUDENT, ID, { text: 'Dia 24.', imageId: IMAGE_ID }, expect.anything());
+    });
+
+    it('POST /diaries/{id}/messages answers image-unusable.json (422) for an image the sender may not attach', async () => {
+      members.postMessage.mockResolvedValue({ kind: 'refused', refusal: 'image-unusable' });
+
+      expectErrorFixture(
+        await write(app, 'post', `/diaries/${ID}/messages`).send({ text: '', imageId: IMAGE_ID }),
+        fixtures.diariesImageUnusable,
+      );
+    });
+
+    it.each([
+      { text: '', imageId: IMAGE_ID.toUpperCase() },
+      { text: '', imageId: 'x' },
+      { text: '', imageId: null },
+      { text: '', imageId: 1 },
+      { text: 'a'.repeat(4001), imageId: IMAGE_ID },
+      { text: 'a\rb', imageId: IMAGE_ID },
+      { text: null, imageId: IMAGE_ID },
+      { imageId: IMAGE_ID },
+      { text: 'Oi', imageId: IMAGE_ID, extra: 1 },
+    ])('POST /diaries/{id}/messages refuses the image body %p', async (body) => {
+      expectErrorFixture(await write(app, 'post', `/diaries/${ID}/messages`).send(body), fixtures.diariesInvalidInput);
+      expect(members.postMessage).not.toHaveBeenCalled();
     });
 
     it('POST /diaries/{id}/messages answers nickname-required.json (409)', async () => {
@@ -594,7 +648,7 @@ describe('the diary routes (diaries v1)', () => {
       const text: string = 'ç'.repeat(4000);
 
       expect((await write(app, 'post', `/diaries/${ID}/messages`).send({ text })).status).toBe(201);
-      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, text, expect.anything());
+      expect(members.postMessage).toHaveBeenCalledWith(STUDENT, ID, { text, imageId: null }, expect.anything());
     });
 
     it('refuses a body over 16 kB as invalid-input.json', async () => {
@@ -614,7 +668,29 @@ describe('the diary routes (diaries v1)', () => {
     it('PUT /diaries/{id}/messages/{messageId} refuses a malformed id or text', async () => {
       expectErrorFixture(await write(app, 'put', `/diaries/${ID}/messages/x`).send({ text: 'Oi' }), fixtures.diariesInvalidInput);
       expectErrorFixture(await write(app, 'put', `/diaries/x/messages/${MESSAGE_ID}`).send({ text: 'Oi' }), fixtures.diariesInvalidInput);
-      expectErrorFixture(await write(app, 'put', `/diaries/${ID}/messages/${MESSAGE_ID}`).send({ text: ' ' }), fixtures.diariesInvalidInput);
+      expectErrorFixture(
+        await write(app, 'put', `/diaries/${ID}/messages/${MESSAGE_ID}`).send({ text: 'a'.repeat(4001) }),
+        fixtures.diariesInvalidInput,
+      );
+      expectErrorFixture(
+        await write(app, 'put', `/diaries/${ID}/messages/${MESSAGE_ID}`).send({ text: '', imageId: IMAGE_ID }),
+        fixtures.diariesInvalidInput,
+      );
+      expect(members.editMessage).not.toHaveBeenCalled();
+    });
+
+    it('PUT /diaries/{id}/messages/{messageId} hands an empty text to the store, which keeps it for a message with an image', async () => {
+      expect((await write(app, 'put', `/diaries/${ID}/messages/${MESSAGE_ID}`).send({ text: ' ' })).status).toBe(200);
+      expect(members.editMessage).toHaveBeenCalledWith(STUDENT, ID, MESSAGE_ID, '', expect.anything());
+    });
+
+    it('PUT /diaries/{id}/messages/{messageId} answers invalid-input.json when the store refuses an empty text', async () => {
+      members.editMessage.mockResolvedValue({ kind: 'refused', refusal: 'invalid-input' });
+
+      expectErrorFixture(
+        await write(app, 'put', `/diaries/${ID}/messages/${MESSAGE_ID}`).send({ text: '' }),
+        fixtures.diariesInvalidInput,
+      );
     });
 
     it('PUT /diaries/{id}/messages/{messageId} answers forbidden.json for another author', async () => {
@@ -898,6 +974,17 @@ describe('the diary routes (diaries v1)', () => {
   });
 
   describe('the public routes', () => {
+    it('answers public-not-found.json on every public route, reading nothing, while public diaries are closed', async () => {
+      const closed = appWith({ diaries: members, publicDiaries: null });
+
+      for (const path of ['/diaries/public', `/diaries/public/${ID}`, `/diaries/public/${ID}/messages`, `/diaries/public/${ID}/changes`]) {
+        expectErrorFixture(await visit(closed, path), fixtures.diariesPublicNotFound);
+      }
+      expect(visitors.admit).not.toHaveBeenCalled();
+      expect(visitors.list).not.toHaveBeenCalled();
+      expect(members.admit).not.toHaveBeenCalled();
+    });
+
     it('GET /diaries/public answers public-diaries.default.json with no token, counting the address', async () => {
       expectSuccess(await visit(app, '/diaries/public'), fixtures.diariesPublicDiariesDefault);
       expect(visitors.admit).toHaveBeenCalledWith('127.0.0.1');

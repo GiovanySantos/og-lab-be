@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Router, type Express } from 'express';
 import { createApp } from './app.js';
 import { CircuitBreaker } from './clients/circuit-breaker.js';
@@ -10,12 +10,14 @@ import { MAX_LIMITER_KEYS, type RateLimit } from './clients/in-memory-rate-limit
 import { inProcessLimiters, type LimiterFactory } from './clients/in-process-limiters.js';
 import { SupabaseAuthClient } from './clients/supabase-auth-client.js';
 import { SupabaseRestClient } from './clients/supabase-rest-client.js';
+import { ResendClient } from './clients/resend-client.js';
 import { TurnstileClient } from './clients/turnstile-client.js';
 import { ZoomApiClient } from './clients/zoom-api-client.js';
 import {
   ENVIRONMENT_IDS,
   LOCAL_ENVIRONMENT,
   readApplicationConfiguration,
+  readNoticeConfiguration,
   type AnalyticsSettings,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
@@ -25,11 +27,12 @@ import {
   type SupabaseSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
-import { DiaryService, PublicDiaryService, type DiaryLimiters } from './domain/diaries.js';
+import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
-import { HealthService } from './domain/health.js';
+import { HealthService, type HealthEnvironment, type ImageCleanupReadings } from './domain/health.js';
+import { warnInactiveAccounts, type InactivityRun } from './domain/inactive-accounts.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
 import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
@@ -42,10 +45,12 @@ import {
   type CaptchaVerifier,
   type SessionLimiters,
 } from './domain/sessions.js';
+import { MediaService, sweepImages } from './domain/media.js';
+import { MediaSpaceService, mediaEnvironmentOf, type MediaEnvironment } from './domain/media-space.js';
 import { ProfileService } from './domain/profiles.js';
 import type { PasswordBlocklist } from './domain/passwords.js';
 import type { AuthenticationDependencies } from './domain/students.js';
-import type { Clock } from './domain/time.js';
+import { startDeadline, type Clock } from './domain/time.js';
 import type { AttemptLimiter } from './domain/limits.js';
 import {
   FilePasswordBlocklist,
@@ -55,13 +60,20 @@ import { HmacRegistrantPseudonym } from './repositories/hmac-registrant-pseudony
 import { CloudflareHealthReadings } from './repositories/cloudflare-health-readings.js';
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
-import { SupabaseDiaryStore, SupabasePublicDiaryStore } from './repositories/supabase-diary-store.js';
+import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
 import { SupabaseCreatorRoomStore } from './repositories/supabase-creator-room-store.js';
 import { SupabaseHomeStore } from './repositories/supabase-home-store.js';
 import { SupabaseInsightReadings } from './repositories/supabase-insight-readings.js';
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
+import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
+import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
+import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
+import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accounts.js';
+import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
+import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
+import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseJwtVerifier } from './repositories/supabase-jwt-verifier.js';
 import { SupabaseContentViews } from './repositories/supabase-content-views.js';
@@ -90,6 +102,7 @@ import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
+import { createMediaRouter, type MediaRouteDependencies } from './routes/media-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -136,6 +149,14 @@ export type Infrastructure = {
   readonly cloudflareApiUrl?: string;
   /** The floor of a failed sign-in's answer time; `FAILED_SIGN_IN_FLOOR_MS` when absent (L-4). */
   readonly failedSignInFloorMs?: number;
+  /**
+   * Each environment's image bucket (media v1): the Worker's R2 binding.
+   * Absent, or `null` for an environment, its `/media` routes answer 503
+   * (Node has no bucket yet).
+   */
+  readonly imageBuckets?: (environment: string) => ObjectBucket | null;
+  /** An image's id; `crypto.randomUUID` when absent. */
+  readonly newImageId?: () => string;
 };
 
 /** Node keeps running a detached promise after the answer; the work handles its own failures. */
@@ -210,9 +231,10 @@ export function composeSupabase(
 }
 
 /**
- * The composition root: builds every adapter once per process and wires the
- * use cases. The list needs only Supabase; the join needs Supabase and Zoom.
- * The limiter, the queue and the breaker live here, one per process.
+ * Builds the live class's adapters and wires its use cases. The list needs
+ * only Supabase; the join needs Supabase and Zoom. The join limiter comes
+ * from the environment's scope (a Durable Object on Workers); the queue and
+ * the breaker live here.
  */
 export function composeLiveClassServices(
   configuration: LiveConfiguration,
@@ -258,6 +280,7 @@ export function composeLiveClassServices(
       joinDeadlineMs: REQUEST_DEADLINE_MS,
     }),
     queue: new InMemoryJoinQueue(clock),
+    nicknames: new SupabaseNicknameDirectory(new SupabaseProfileStore(postgrest)),
     views: new SupabaseContentViews(postgrest),
     signer: new ZoomSdkSigner({
       clientId: zoom.sdkClientId,
@@ -439,13 +462,14 @@ export function composeDataServices(
   analytics: AnalyticsSettings | null,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
+  cleanup: ImageCleanups,
 ): DataRouteDependencies['service'] {
   if (admin === null || shared === null) {
     return null;
   }
 
   return {
-    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure),
+    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure, cleanup),
     insights: new InsightsService({ admission: admin.admin, readings: new SupabaseInsightReadings(shared.postgrest) }),
   };
 }
@@ -454,6 +478,7 @@ function composeHealth(
   admin: NonNullable<AdminRouteDependencies['service']>,
   analytics: AnalyticsSettings,
   infrastructure: Infrastructure,
+  cleanup: ImageCleanups,
 ): HealthService {
   const api = new CloudflareAnalyticsClient({
     fetch: infrastructure.fetch,
@@ -466,7 +491,35 @@ function composeHealth(
   return new HealthService({
     admission: admin.admin,
     readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
+    cleanup,
   });
+}
+
+/**
+ * Each environment's image removal backlog, read by «Saúde»'s storage route
+ * whichever environment serves the request (owner, 2026-12-21): `env=beta`
+ * from the prod app reads beta's database. Counts only, under each project's
+ * own service role. In development the one `local` database answers both.
+ */
+export type ImageCleanups = (environment: HealthEnvironment) => ImageCleanupReadings | null;
+
+export function composeImageCleanups(
+  configuration: ApplicationConfiguration,
+  infrastructure: Infrastructure,
+): ImageCleanups {
+  const cleanups: Partial<Record<HealthEnvironment, ImageCleanupReadings>> = {};
+
+  for (const entry of configuration.environments) {
+    if (entry.live.supabase !== null) {
+      const readings = new SupabaseImageCleanupReadings(composeSupabase(entry.live.supabase, infrastructure).postgrest);
+
+      for (const id of entry.id === LOCAL_ENVIRONMENT ? ENVIRONMENT_IDS : [entry.id]) {
+        cleanups[id] = readings;
+      }
+    }
+  }
+
+  return (environment) => cleanups[environment] ?? null;
 }
 
 /**
@@ -506,6 +559,7 @@ export function composeProfileServices(
         reads: limiter('profileReads', 120, MINUTE),
         writes: limiter('profileWrites', 60, MINUTE),
         password: limiter('profilePasswordPerAccount', 5, 15 * MINUTE),
+        exports: limiter('profileExports', 5, 60 * MINUTE),
         signInPerAddress: signIn.signInPerAddress,
         signInFailures: signIn.signInFailures,
         signInFailuresPerEmail: signIn.signInFailuresPerEmail,
@@ -661,15 +715,11 @@ export function composeDiaryServices(
       store: new SupabaseDiaryStore(shared.postgrest),
       limiters: { reads, writes, creates, messages, reports },
     }),
-    publicDiaries: new PublicDiaryService({
-      store: new SupabasePublicDiaryStore(shared.postgrest),
-      limiter: scope.limiters.attempts('diaryPublicPerAddress', {
-        limit: 60,
-        windowMs: MINUTE,
-        maxKeys: MAX_LIMITER_KEYS,
-        atCap: 'evict',
-      }),
-    }),
+    // Closed until the impact assessment is done (owner, 2026-12-21, LGPD):
+    // every /diaries/public route answers 404 without reading anything.
+    // PublicDiaryService and SupabasePublicDiaryStore stay for their return,
+    // by link only, with no list or search.
+    publicDiaries: null,
   };
 }
 
@@ -788,11 +838,154 @@ export function composeCreatorRoomServices(
   };
 }
 
+/**
+ * The images (media v1) need what the session BFF needs and the
+ * environment's bucket; without either they answer 503. 300 reads per
+ * minute and 30 images per hour per account. The admins' space under
+ * `/admin/media` (reading 8) shares the staff routes' gate, and so their
+ * limits; `local` reads as `beta`.
+ */
+export function composeMediaServices(
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  admin: AdminRouteDependencies['service'],
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): MediaRouteDependencies['service'] {
+  const bucket: ObjectBucket | null = infrastructure.imageBuckets?.(scope.id) ?? null;
+
+  if (shared === null || admin === null || bucket === null) {
+    return null;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const environment: MediaEnvironment = mediaEnvironmentOf(scope.id);
+  const space = new SupabaseMediaSpaceStore(shared.postgrest);
+
+  return {
+    appOrigin: admin.appOrigin,
+    media: new MediaService({
+      authentication: shared.authentication,
+      records: new SupabaseImageRecords(shared.postgrest),
+      store: new R2ImageStore(bucket),
+      sanitizer: new StrippingImageSanitizer(),
+      limiters: { reads: limiter('mediaReads', 300, MINUTE), uploads: limiter('mediaUploads', 30, 60 * MINUTE) },
+      space,
+      environment,
+      newId: infrastructure.newImageId ?? randomUUID,
+    }),
+    space: new MediaSpaceService({ admission: admin.admin, store: space, environment }),
+  };
+}
+
+/**
+ * Runs one environment's scheduled work and logs what it did, or the
+ * failure's class name alone; the next run tries again.
+ */
+async function logRun(prefix: string, failure: string, work: () => Promise<string>): Promise<void> {
+  try {
+    console.info(`${prefix} ${await work()}`);
+  } catch (error) {
+    console.error(`${prefix} ${failure}: ${error instanceof Error ? error.constructor.name : 'NonError'}`);
+  }
+}
+
+/** How long one environment's hourly removal of image files may run. */
+export const IMAGE_SWEEP_DEADLINE_MS = 20_000;
+
+/**
+ * The hourly removal of image files that fell due (media v1, readings
+ * chosen 3), one run per environment with a Supabase project and a bucket.
+ * A failed run is logged by its class name alone and tried again next hour.
+ */
+export async function sweepEnvironmentImages(
+  environment: NodeJS.ProcessEnv,
+  infrastructure: Infrastructure,
+): Promise<void> {
+  const configuration: ApplicationConfiguration = readApplicationConfiguration(environment);
+
+  await Promise.all(
+    configuration.environments.map(async (entry): Promise<void> => {
+      const bucket: ObjectBucket | null = infrastructure.imageBuckets?.(entry.id) ?? null;
+
+      if (entry.live.supabase === null || bucket === null) {
+        return;
+      }
+
+      const deadline = startDeadline(infrastructure.clock, IMAGE_SWEEP_DEADLINE_MS);
+
+      const supabase: SupabaseSettings = entry.live.supabase;
+
+      await logRun(`[${entry.id}] [media]`, 'the removal failed', async () => {
+        const removed: number = await sweepImages(
+          { records: new SupabaseImageRecords(composeSupabase(supabase, infrastructure).postgrest), store: new R2ImageStore(bucket) },
+          deadline,
+        );
+
+        return `removed ${String(removed)} image files`;
+      });
+      deadline.stop();
+    }),
+  );
+}
+
+/** How long one environment's hourly inactivity warnings may run. */
+export const INACTIVITY_DEADLINE_MS = 25_000;
+
+/**
+ * The hourly inactivity warnings (LGPD retention, 2026-12-22): one run per
+ * environment with a Supabase project, all through the one Resend key.
+ * Without the e-mail settings nothing is sent and so nothing is scheduled;
+ * that is logged by the variables' names alone. A failed run is logged by
+ * its class name alone and tried again next hour.
+ */
+export async function warnEnvironmentInactiveAccounts(
+  environment: NodeJS.ProcessEnv,
+  infrastructure: Infrastructure,
+): Promise<void> {
+  const notices = readNoticeConfiguration(environment);
+
+  if (notices.settings === null) {
+    console.info(`[inactivity] no warning sent: ${notices.invalid.join(', ')} missing or invalid`);
+    return;
+  }
+
+  const { apiKey, from, replyTo } = notices.settings;
+  const mailer = new ResendInactivityNotices(
+    new ResendClient({ fetch: infrastructure.fetch, clock: infrastructure.clock, apiKey }),
+    { from, replyTo },
+  );
+  const configuration: ApplicationConfiguration = readApplicationConfiguration(environment);
+
+  await Promise.all(
+    configuration.environments.map(async (entry): Promise<void> => {
+      if (entry.live.supabase === null) {
+        return;
+      }
+
+      const deadline = startDeadline(infrastructure.clock, INACTIVITY_DEADLINE_MS);
+
+      const supabase: SupabaseSettings = entry.live.supabase;
+
+      await logRun(`[${entry.id}] [inactivity]`, 'the run failed', async () => {
+        const run: InactivityRun = await warnInactiveAccounts(
+          { records: new SupabaseInactiveAccounts(composeSupabase(supabase, infrastructure).postgrest), notices: mailer },
+          deadline,
+        );
+
+        return `warned ${String(run.warned)}, failed ${String(run.failed)}`;
+      });
+      deadline.stop();
+    }),
+  );
+}
+
 /** One environment's routers, built from its own configuration and Supabase project. */
 export function composeEnvironment(
   configuration: EnvironmentConfiguration,
   infrastructure: Infrastructure,
   analytics: AnalyticsSettings | null = null,
+  cleanup: ImageCleanups,
 ): Router {
   const { live, session } = configuration;
   const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);
@@ -835,11 +1028,17 @@ export function composeEnvironment(
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composePartnerServices(session, infrastructure, shared, scope),
     }),
+    // Before the staff router, so /admin/media answers with the media bodies.
+    createMediaRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeMediaServices(infrastructure, shared, admin, scope),
+    }),
     // Before the staff router, so /admin/data answers with its own bodies.
     createDataRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeDataServices(admin, analytics, infrastructure, shared),
+      service: composeDataServices(admin, analytics, infrastructure, shared, cleanup),
     }),
     createAdminRouter({
       clock: infrastructure.clock,
@@ -889,9 +1088,10 @@ export function composeApplication(
   }
 
   const environments: Partial<Record<EnvironmentKey, Router>> = {};
+  const cleanup: ImageCleanups = composeImageCleanups(configuration, infrastructure);
 
   for (const entry of configuration.environments) {
-    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics);
+    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics, cleanup);
   }
 
   const local: Router | undefined = environments[LOCAL_ENVIRONMENT];

@@ -25,6 +25,23 @@ import dataInvalidInput from '../../../contracts/data/v1/invalid-input.json';
 import dataRateLimited from '../../../contracts/data/v1/rate-limited.json';
 import dataClientErrorsDefault from '../../../contracts/data/v1/client-errors.default.json';
 import dataClientErrorsEmpty from '../../../contracts/data/v1/client-errors.empty.json';
+import mediaForbidden from '../../../contracts/media/v1/forbidden.json';
+import mediaImageDefault from '../../../contracts/media/v1/image.default.json';
+import mediaInvalidImage from '../../../contracts/media/v1/invalid-image.json';
+import mediaInvalidInput from '../../../contracts/media/v1/invalid-input.json';
+import mediaNotFound from '../../../contracts/media/v1/not-found.json';
+import mediaPaused from '../../../contracts/media/v1/paused.json';
+import mediaRateLimited from '../../../contracts/media/v1/rate-limited.json';
+import mediaSpaceCeilingTooLow from '../../../contracts/media/v1/space.ceiling-too-low.json';
+import mediaSpaceDefault from '../../../contracts/media/v1/space.default.json';
+import mediaSpacePaused from '../../../contracts/media/v1/space.paused.json';
+import mediaSpaceWarning from '../../../contracts/media/v1/space.warning.json';
+import mediaTooLarge from '../../../contracts/media/v1/too-large.json';
+import mediaUnavailable from '../../../contracts/media/v1/unavailable.json';
+import mediaUploadAvatar from '../../../contracts/media/v1/upload.avatar.json';
+import mediaUploadDefault from '../../../contracts/media/v1/upload.default.json';
+import mediaUploadsOpen from '../../../contracts/media/v1/uploads.open.json';
+import mediaUploadsPaused from '../../../contracts/media/v1/uploads.paused.json';
 import telemetryAccepted from '../../../contracts/telemetry/v1/accepted.json';
 import telemetryClientErrorRequest from '../../../contracts/telemetry/v1/client-error.request.json';
 import telemetryForbidden from '../../../contracts/telemetry/v1/forbidden.json';
@@ -35,6 +52,8 @@ import dataErrorsDefault from '../../../contracts/data/v1/errors.default.json';
 import dataErrorsEmpty from '../../../contracts/data/v1/errors.empty.json';
 import dataRoutesDefault from '../../../contracts/data/v1/routes.default.json';
 import dataRoutesEmpty from '../../../contracts/data/v1/routes.empty.json';
+import dataStorageDefault from '../../../contracts/data/v1/storage.default.json';
+import dataStorageEmpty from '../../../contracts/data/v1/storage.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
 import dataSummaryEmpty from '../../../contracts/data/v1/summary.empty.json';
 import dataUnavailable from '../../../contracts/data/v1/unavailable.json';
@@ -75,7 +94,19 @@ import joinNotFound from '../../../contracts/live/v1/join.not-found.json';
 import joinNotLive from '../../../contracts/live/v1/join.not-live.json';
 import joinRateLimited from '../../../contracts/live/v1/join.rate-limited.json';
 import joinUnavailable from '../../../contracts/live/v1/join.unavailable.json';
+import profileErasureAdmin from '../../../contracts/profile/v1/erasure.admin.json';
+import profileErasureDefault from '../../../contracts/profile/v1/erasure.default.json';
+import profileErasurePasswordWrong from '../../../contracts/profile/v1/erasure.password-wrong.json';
+import profileExportDefault from '../../../contracts/profile/v1/export.default.json';
 import profileForbidden from '../../../contracts/profile/v1/forbidden.json';
+import profilePhotoDefault from '../../../contracts/profile/v1/photo.default.json';
+import profilePhotoNone from '../../../contracts/profile/v1/photo.none.json';
+import profilePhotoUnusable from '../../../contracts/profile/v1/photo.unusable.json';
+import profileLegalDefault from '../../../contracts/profile/v1/legal.default.json';
+import profileLegalOutdated from '../../../contracts/profile/v1/legal.outdated.json';
+import profileLegalPending from '../../../contracts/profile/v1/legal.pending.json';
+import profilePrivacyDefault from '../../../contracts/profile/v1/privacy.default.json';
+import profilePrivacyOptedOut from '../../../contracts/profile/v1/privacy.opted-out.json';
 import profileInvalidInput from '../../../contracts/profile/v1/invalid-input.json';
 import profileNicknameTaken from '../../../contracts/profile/v1/nickname-taken.json';
 import profilePasswordCurrentWrong from '../../../contracts/profile/v1/password.current-wrong.json';
@@ -94,8 +125,10 @@ import diariesDiariesEmpty from '../../../contracts/diaries/v1/diaries.empty.jso
 import diariesDiaryCreated from '../../../contracts/diaries/v1/diary.created.json';
 import diariesDiaryDefault from '../../../contracts/diaries/v1/diary.default.json';
 import diariesForbidden from '../../../contracts/diaries/v1/forbidden.json';
+import diariesImageUnusable from '../../../contracts/diaries/v1/image-unusable.json';
 import diariesInvalidInput from '../../../contracts/diaries/v1/invalid-input.json';
 import diariesMessageCreated from '../../../contracts/diaries/v1/message.created.json';
+import diariesMessageCreatedImage from '../../../contracts/diaries/v1/message.created-image.json';
 import diariesMessageDefault from '../../../contracts/diaries/v1/message.default.json';
 import diariesMessagesDefault from '../../../contracts/diaries/v1/messages.default.json';
 import diariesNicknameRequired from '../../../contracts/diaries/v1/nickname-required.json';
@@ -213,8 +246,25 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe PR #45, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 91305c8, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12); only tests import them. */
 export const fixtures = {
+  mediaForbidden,
+  mediaImageDefault,
+  mediaInvalidImage,
+  mediaInvalidInput,
+  mediaNotFound,
+  mediaPaused,
+  mediaRateLimited,
+  mediaSpaceCeilingTooLow,
+  mediaSpaceDefault,
+  mediaSpacePaused,
+  mediaSpaceWarning,
+  mediaTooLarge,
+  mediaUnavailable,
+  mediaUploadAvatar,
+  mediaUploadDefault,
+  mediaUploadsOpen,
+  mediaUploadsPaused,
   telemetryAccepted,
   telemetryClientErrorRequest,
   telemetryForbidden,
@@ -288,6 +338,18 @@ export const fixtures = {
   profilePasswordCurrentWrong,
   profilePasswordDefault,
   profilePasswordWeak,
+  profileErasureAdmin,
+  profileErasureDefault,
+  profileExportDefault,
+  profilePhotoDefault,
+  profilePhotoNone,
+  profilePhotoUnusable,
+  profileLegalDefault,
+  profileLegalOutdated,
+  profileLegalPending,
+  profilePrivacyDefault,
+  profilePrivacyOptedOut,
+  profileErasurePasswordWrong,
   profileProfileDefault,
   profileProfileNew,
   profileProfileUnnamed,
@@ -316,8 +378,10 @@ export const fixtures = {
   diariesDiaryCreated,
   diariesDiaryDefault,
   diariesForbidden,
+  diariesImageUnusable,
   diariesInvalidInput,
   diariesMessageCreated,
+  diariesMessageCreatedImage,
   diariesMessageDefault,
   diariesMessagesDefault,
   diariesNicknameRequired,
@@ -424,6 +488,8 @@ export const fixtures = {
   dataErrorsEmpty,
   dataRoutesDefault,
   dataRoutesEmpty,
+  dataStorageDefault,
+  dataStorageEmpty,
   dataSummaryDefault,
   dataSummaryEmpty,
   dataUnavailable,

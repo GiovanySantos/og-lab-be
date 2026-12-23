@@ -363,7 +363,6 @@ set must_change_password = true, temporary_password_expires_at = now() + interva
 where user_id = 'a1000000-0000-4000-8000-000000000001';
 
 select public.admin_prepare_password_reset('a1000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000001');
-select public.admin_confirm_password_reset('a1000000-0000-4000-8000-000000000005', 'a1000000-0000-4000-8000-000000000001');
 
 select is(
   public.account_password_changed('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000041'),
@@ -371,11 +370,16 @@ select is(
   'after a reset ended the session, the call returns 0'
 );
 select is(
-  (select row(must_change_password, temporary_password_expires_at - now())::text from public.account_status
+  (select row(must_change_password, temporary_password_expires_at)::text from public.account_status
    where user_id = 'a1000000-0000-4000-8000-000000000001'),
-  row(true, interval '7 days')::text,
-  'and the reset''s temporary password stays pending, never permanent'
+  row(true, '-infinity'::timestamptz)::text,
+  'and the reset stays pending, never permanent'
 );
+
+-- The sessions below need a pending change that has not expired yet.
+update public.account_status
+set temporary_password_expires_at = now() + interval '1 day'
+where user_id = 'a1000000-0000-4000-8000-000000000001';
 
 select pg_temp.make_session('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000051', 'pgtapToken0051');
 select pg_temp.make_session('a1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000052', 'pgtapToken0052');

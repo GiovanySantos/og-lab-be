@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { isUuid } from '../domain/accounts.js';
 import type { MemberGate } from '../domain/members.js';
 import { parseNickname } from '../domain/nicknames.js';
 import {
@@ -6,6 +7,13 @@ import {
   parseProfilePassword,
   parsePronoun,
   type Profile,
+  type ProfileErasureOutcome,
+  type ProfileExportOutcome,
+  type PrivacyChoices,
+  type ProfilePhoto,
+  type ProfilePhotoOutcome,
+  type LegalAcceptOutcome,
+  type LegalStanding,
   type ProfilePasswordOutcome,
   type ProfileService,
   type Pronoun,
@@ -22,7 +30,22 @@ import { apiErrorHandler, jsonBody, writeGuard } from './request-guards.js';
 type BodyRequest = Request<Record<string, string>, object, BodyValue>;
 
 /** The profile use cases the routes call. */
-export type ProfileUseCases = Pick<ProfileService, 'admit' | 'read' | 'setIdentity' | 'setPronoun' | 'changePassword'>;
+export type ProfileUseCases = Pick<
+  ProfileService,
+    | 'admit'
+  | 'read'
+  | 'setIdentity'
+  | 'setPronoun'
+  | 'changePassword'
+  | 'requestErasure'
+  | 'exportData'
+  | 'readPrivacy'
+  | 'setActivityMetrics'
+  | 'readPhoto'
+  | 'setPhoto'
+  | 'readLegal'
+  | 'acceptLegal'
+>;
 
 export type ProfileRouteDependencies = {
   readonly clock: Clock;
@@ -96,6 +119,118 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
 
       return () => {
         response.status(200).json(profileBody(profile));
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/export',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const outcome: ProfileExportOutcome = await profiles.exportData(member, deadline);
+
+      return () => {
+        if (outcome.kind === 'rate-limited') {
+          rateLimited(response, outcome.retryAfterSeconds);
+        } else {
+          response.status(200).json({ export: outcome.data });
+        }
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/privacy',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const privacy: PrivacyChoices = await profiles.readPrivacy(member, deadline);
+
+      return () => {
+        response.status(200).json({ privacy });
+      };
+    }),
+  );
+
+  router.put(
+    '/profile/privacy',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['activityMetrics']);
+      const activityMetrics: BodyValue | undefined = body?.['activityMetrics'];
+
+      if (typeof activityMetrics !== 'boolean') {
+        return null;
+      }
+
+      const privacy: PrivacyChoices = await profiles.setActivityMetrics(member, activityMetrics, deadline);
+
+      return () => {
+        response.status(200).json({ privacy });
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/photo',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const photo: ProfilePhoto = await profiles.readPhoto(member, deadline);
+
+      return () => {
+        response.status(200).json({ photo });
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/legal',
+    route('read', async (member, _token, _request, response, deadline) => {
+      const legal: LegalStanding = await profiles.readLegal(member, deadline);
+
+      return () => {
+        response.status(200).json({ legal });
+      };
+    }),
+  );
+
+  router.put(
+    '/profile/photo',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['imageId']);
+      const imageId: BodyValue | undefined = body?.['imageId'];
+
+      if (!(imageId === null || (typeof imageId === 'string' && isUuid(imageId)))) {
+        return null;
+      }
+
+      const outcome: ProfilePhotoOutcome = await profiles.setPhoto(member, imageId, deadline);
+
+      return () => {
+        if (outcome.kind === 'unusable') {
+          response.status(422).json(PROFILE_BODIES.photoUnusable);
+        } else {
+          response.status(200).json({ photo: outcome.photo });
+        }
+      };
+    }),
+  );
+
+  router.put(
+    '/profile/legal',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['termsVersion', 'privacyVersion', 'adult']);
+      const termsVersion: BodyValue | undefined = body?.['termsVersion'];
+      const privacyVersion: BodyValue | undefined = body?.['privacyVersion'];
+
+      // The 18+ declaration is part of the acceptance: anything but `true` is refused (reading 14).
+      if (typeof termsVersion !== 'string' || typeof privacyVersion !== 'string' || body?.['adult'] !== true) {
+        return null;
+      }
+
+      const outcome: LegalAcceptOutcome = await profiles.acceptLegal(member, { termsVersion, privacyVersion }, deadline);
+
+      return () => {
+        if (outcome.kind === 'outdated') {
+          response.status(409).json(PROFILE_BODIES.legalOutdated);
+        } else {
+          response.status(200).json({ legal: outcome.legal });
+        }
       };
     }),
   );
@@ -177,6 +312,33 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
     }),
   );
 
+  router.post(
+    '/profile/erasure',
+    route('write', async (member, _token, request, response, deadline) => {
+      const body = exactObject(request.body, ['password']);
+      const raw: string | null = wellFormedString(body?.['password']);
+      const password: string | null = raw === null ? null : parseProfilePassword(raw);
+
+      if (password === null) {
+        return null;
+      }
+
+      const client: ClientAddress | null = clientAddressOf(request.ip);
+
+      if (client === null) {
+        return () => {
+          response.status(503).json(PROFILE_BODIES.unavailable);
+        };
+      }
+
+      const outcome: ProfileErasureOutcome = await profiles.requestErasure(member, { password, client }, deadline);
+
+      return () => {
+        answerErasure(response, outcome);
+      };
+    }),
+  );
+
   router.use(
     '/profile',
     apiErrorHandler('[profile]', { invalidInput: PROFILE_BODIES.invalidInput, unavailable: PROFILE_BODIES.unavailable }),
@@ -201,6 +363,26 @@ function answerPassword(response: Response, outcome: ProfilePasswordOutcome): vo
       return;
     case 'unavailable':
       response.status(503).json(PROFILE_BODIES.unavailable);
+      return;
+    case 'rate-limited':
+      rateLimited(response, outcome.retryAfterSeconds);
+      return;
+  }
+}
+
+function answerErasure(response: Response, outcome: ProfileErasureOutcome): void {
+  switch (outcome.kind) {
+    case 'scheduled':
+      response.status(200).json({ erasure: { eraseAfter: outcome.eraseAfter } });
+      return;
+    case 'password-wrong':
+      response.status(422).json(PROFILE_BODIES.erasurePasswordWrong);
+      return;
+    case 'admin':
+      response.status(409).json(PROFILE_BODIES.erasureAdmin);
+      return;
+    case 'unauthorized':
+      response.status(401).json(UNAUTHORIZED_BODY);
       return;
     case 'rate-limited':
       rateLimited(response, outcome.retryAfterSeconds);

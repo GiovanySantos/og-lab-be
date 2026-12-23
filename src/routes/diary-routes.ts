@@ -5,6 +5,7 @@ import {
   parseDiaryTitle,
   parseDuration,
   parseFeedVersion,
+  parseImageMessageText,
   parseInstant,
   parseMessageText,
   parseQuery,
@@ -22,6 +23,7 @@ import {
   type DiarySettings,
   type FeedChanges,
   type Message,
+  type MessageImage,
   type Page,
   type PartnerReportEntry,
   type PublicDiary,
@@ -87,7 +89,12 @@ export type DiaryRouteDependencies = {
   /** `null` when a variable they need is missing or invalid: every route answers 503. */
   readonly service: {
     readonly diaries: DiaryUseCases;
-    readonly publicDiaries: PublicDiaryUseCases;
+    /**
+     * `null` while public diaries are closed (owner, 2026-12-21, LGPD: until
+     * the impact assessment is done): every public route answers
+     * `public-not-found.json` without reading anything.
+     */
+    readonly publicDiaries: PublicDiaryUseCases | null;
     readonly appOrigin: string;
   } | null;
 };
@@ -100,6 +107,8 @@ const REFUSED: Readonly<Record<DiaryRefusal, { readonly status: number; readonly
   'nickname-required': { status: 409, body: DIARY_BODIES.nicknameRequired },
   self: { status: 409, body: ADMIN_BODIES.self },
   'target-is-admin': { status: 409, body: ADMIN_BODIES.targetIsAdmin },
+  'image-unusable': { status: 422, body: DIARY_BODIES.imageUnusable },
+  'invalid-input': { status: 400, body: DIARY_BODIES.invalidInput },
 };
 
 /** A route's work once the account is admitted; `null` means the input was refused (400). */
@@ -112,7 +121,13 @@ type Work = (
 ) => Promise<null | (() => void)>;
 
 /** A public route's work once admitted; `null` means the input was refused (404). */
-type PublicWork = (request: ParamsRequest, query: Query, response: Response, deadline: Deadline) => Promise<null | (() => void)>;
+type PublicWork = (
+  visitors: PublicDiaryUseCases,
+  request: ParamsRequest,
+  query: Query,
+  response: Response,
+  deadline: Deadline,
+) => Promise<null | (() => void)>;
 
 /**
  * Diários' routes (diaries v1): the members' routes under `/diaries`, the
@@ -169,7 +184,9 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
   const publicRoute =
     (queryKeys: readonly string[], work: PublicWork) =>
     async (request: ParamsRequest, response: Response, next: NextFunction): Promise<void> => {
-      if (isKnownCrawler(request.get('user-agent'))) {
+      const visitors: PublicDiaryUseCases | null = publicDiaries;
+
+      if (visitors === null || isKnownCrawler(request.get('user-agent'))) {
         response.status(404).json(DIARY_BODIES.publicNotFound);
         return;
       }
@@ -184,7 +201,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
       const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
 
       try {
-        const admission: Admission = await publicDiaries.admit(client.key);
+        const admission: Admission = await visitors.admit(client.key);
 
         if (!admission.admitted) {
           response
@@ -195,7 +212,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
         }
 
         const query: Query | null = noBody(request.body) ? queryOf(request.originalUrl, queryKeys) : null;
-        const send: (() => void) | null = query === null ? null : await work(request, query, response, deadline);
+        const send: (() => void) | null = query === null ? null : await work(visitors, request, query, response, deadline);
 
         if (send === null) {
           response.status(404).json(DIARY_BODIES.publicNotFound);
@@ -264,7 +281,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public',
-    publicRoute(['q', 'cursor'], async (_request, query, response, deadline) => {
+    publicRoute(['q', 'cursor'], async (visitors, _request, query, response, deadline) => {
       const search: string | null = parseQuery(query['q'] ?? '');
       const cursor: Cursor | null | undefined = cursorOf(query['cursor']);
 
@@ -272,7 +289,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
         return null;
       }
 
-      const page: Page<PublicDiary> = await publicDiaries.list({ query: search, cursor }, deadline);
+      const page: Page<PublicDiary> = await visitors.list({ query: search, cursor }, deadline);
 
       return () => {
         response.status(200).json({ diaries: page.items.map(publicDiaryBody), nextCursor: page.next });
@@ -282,9 +299,9 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public/:id',
-    publicRoute([], async (request, _query, response, deadline) => {
+    publicRoute([], async (visitors, request, _query, response, deadline) => {
       const id: string = String(request.params['id']);
-      const diary: PublicDiary | null = isDiaryId(id) ? await publicDiaries.get(id, deadline) : null;
+      const diary: PublicDiary | null = isDiaryId(id) ? await visitors.get(id, deadline) : null;
 
       return diary === null
         ? null
@@ -296,11 +313,11 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public/:id/messages',
-    publicRoute(['before'], async (request, query, response, deadline) => {
+    publicRoute(['before'], async (visitors, request, query, response, deadline) => {
       const id: string = String(request.params['id']);
       const before: Cursor | null | undefined = cursorOf(query['before']);
       const page: Page<PublicMessage> | null =
-        isDiaryId(id) && before !== undefined ? await publicDiaries.messages(id, before, deadline) : null;
+        isDiaryId(id) && before !== undefined ? await visitors.messages(id, before, deadline) : null;
 
       return page === null
         ? null
@@ -312,11 +329,11 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
 
   router.get(
     '/diaries/public/:id/changes',
-    publicRoute(['since'], async (request, query, response, deadline) => {
+    publicRoute(['since'], async (visitors, request, query, response, deadline) => {
       const id: string = String(request.params['id']);
       const since: string | null | undefined = sinceOf(query['since']);
       const changes: FeedChanges<PublicMessage> | null =
-        isDiaryId(id) && since !== undefined ? await publicDiaries.changes(id, since, deadline) : null;
+        isDiaryId(id) && since !== undefined ? await visitors.changes(id, since, deadline) : null;
 
       return changes === null
         ? null
@@ -456,13 +473,13 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
     '/diaries/:id/messages',
     route('message', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
-      const text: string | null = textOf(request.body);
+      const message = newMessageOf(request.body);
 
-      if (id === null || text === null) {
+      if (id === null || message === null) {
         return null;
       }
 
-      const result = await diaries.postMessage(member, id, text, deadline);
+      const result = await diaries.postMessage(member, id, message, deadline);
 
       return () => {
         answer(response, result, 201, (message) => ({ message: messageBody(message) }));
@@ -475,7 +492,7 @@ export function createDiaryRouter(dependencies: DiaryRouteDependencies): Router 
     route('write', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
       const messageId: string | null = idParam(request, 'messageId');
-      const text: string | null = textOf(request.body);
+      const text: string | null = editedTextOf(request.body);
 
       if (id === null || messageId === null || text === null) {
         return null;
@@ -687,10 +704,35 @@ function settingsOf(body: ReturnType<typeof exactObject>): DiarySettings | null 
   return title === null || strains === null || visibility === null ? null : { title, strains, visibility };
 }
 
-function textOf(body: BodyValue): string | null {
+/**
+ * `{ "text" }`, 1 to 4000 characters, or `{ "text", "imageId" }`, 0 to 4000
+ * beside a lower-case UUID (readings chosen 19); whether the image may be
+ * attached is the store's to decide.
+ */
+function newMessageOf(body: BodyValue): { readonly text: string; readonly imageId: string | null } | null {
+  const object = exactObject(body, ['text']) ?? exactObject(body, ['text', 'imageId']);
+  const raw: string | null = wellFormedString(object?.['text']);
+
+  if (object === null || raw === null) {
+    return null;
+  }
+  if (!('imageId' in object)) {
+    const text: string | null = parseMessageText(raw);
+
+    return text === null ? null : { text, imageId: null };
+  }
+
+  const imageId: string | null = wellFormedString(object['imageId']);
+  const text: string | null = parseImageMessageText(raw);
+
+  return imageId === null || !isDiaryId(imageId) || text === null ? null : { text, imageId };
+}
+
+/** An edit's `{ "text" }`, 0 to 4000 characters: the store refuses `""` on a message with no image. */
+function editedTextOf(body: BodyValue): string | null {
   const raw: string | null = wellFormedString(exactObject(body, ['text'])?.['text']);
 
-  return raw === null ? null : parseMessageText(raw);
+  return raw === null ? null : parseImageMessageText(raw);
 }
 
 function suspensionOf(body: BodyValue): Suspension | null {
@@ -783,9 +825,18 @@ function publicMessageBody(message: PublicMessage): object {
   };
 }
 
+function imageBody(image: MessageImage | null): object | null {
+  return image === null ? null : { id: image.id, width: image.width, height: image.height };
+}
+
 function messageBody(message: Message): object {
   return {
-    ...publicMessageBody(message),
+    id: message.id,
+    author: { nickname: message.authorNickname },
+    text: message.text,
+    image: imageBody(message.image),
+    createdAt: instant(message.createdAt),
+    editedAt: message.editedAt === null ? null : instant(message.editedAt),
     canEdit: message.canEdit,
     canDelete: message.canDelete,
     canReport: message.canReport,
@@ -809,6 +860,7 @@ function reportBody(entry: ReportEntry): object {
   const message = {
     author: { accountId: entry.author.accountId, nickname: entry.author.nickname, isAdmin: entry.author.isAdmin },
     text: entry.text,
+    image: imageBody(entry.image),
     sentAt: instant(entry.sentAt),
     firstReportedAt: instant(entry.firstReportedAt),
     lastReportedAt: instant(entry.lastReportedAt),

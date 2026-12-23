@@ -29,6 +29,10 @@ const waitUntil = jest.fn<undefined, [Promise<void>]>();
 const composeApplication = jest.fn<Pick<Express, 'listen'>, [NodeJS.ProcessEnv, Infrastructure]>(() => ({
   listen,
 }));
+const sweepEnvironmentImages = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() => Promise.resolve());
+const warnEnvironmentInactiveAccounts = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() =>
+  Promise.resolve(),
+);
 
 /** Loads the entry with the Workers modules, the bundled text and the composition stubbed. */
 function loadWorker(): typeof import('../worker.js') {
@@ -38,7 +42,7 @@ function loadWorker(): typeof import('../worker.js') {
     jest.doMock('cloudflare:node', () => ({ httpServerHandler }), { virtual: true });
     jest.doMock('cloudflare:workers', () => ({ env: bindings, waitUntil, DurableObject: Object }), { virtual: true });
     jest.doMock('../../data/password-blocklist.txt', () => ({ __esModule: true, default: 'senha12345\n' }));
-    jest.doMock('../composition.js', () => ({ composeApplication }));
+    jest.doMock('../composition.js', () => ({ composeApplication, sweepEnvironmentImages, warnEnvironmentInactiveAccounts }));
     loaded.worker = jest.requireActual<typeof import('../worker.js')>('../worker.js');
   });
 
@@ -67,7 +71,7 @@ describe('the Worker entry', () => {
     expect(Math.abs((infrastructure?.clock.now() ?? 0) - Date.now())).toBeLessThan(1_000);
     expect(listen).toHaveBeenCalledWith(8080);
     expect(httpServerHandler).toHaveBeenCalledWith({ port: 8080 });
-    expect(worker.default).toBe(handler);
+    expect(Object.keys(worker.default)).toEqual(['fetch', 'scheduled']);
     expect(typeof worker.RateLimiterObject).toBe('function');
     expect(typeof worker.JoinLimiterObject).toBe('function');
 
@@ -156,5 +160,46 @@ describe('the Worker entry', () => {
       [{ indexes: ['beta'], blobs: ['beta', '/', 'error', 'TypeError', ''], doubles: [1] }],
     ]);
     log.mockRestore();
+  });
+
+  it('passes every request to the server handler', async () => {
+    const worker = loadWorker();
+    const answer = new Response('ok');
+    const incoming = new Request('https://api.internal/health');
+
+    handler.fetch.mockResolvedValue(answer);
+
+    await expect(worker.default.fetch(incoming, {}, {})).resolves.toBe(answer);
+    expect(handler.fetch).toHaveBeenCalledWith(incoming, {}, {});
+  });
+
+  it('hands each environment its own image bucket, and none to another', () => {
+    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+
+    bindings = { ...baseBindings, MEDIA_PROD: prod, MEDIA_BETA: beta };
+    loadWorker();
+    bindings = baseBindings;
+
+    const buckets = composeApplication.mock.calls[0]?.[1].imageBuckets;
+
+    expect(buckets?.('prod')).toBe(prod);
+    expect(buckets?.('beta')).toBe(beta);
+    expect(buckets?.('local')).toBeNull();
+  });
+
+  it('runs the hourly removal of image files and the inactivity warnings under waitUntil, with the same infrastructure', async () => {
+    const worker = loadWorker();
+    const pending: Promise<void>[] = [];
+
+    worker.default.scheduled({}, {}, { waitUntil: (promise) => pending.push(promise) });
+
+    expect(pending).toHaveLength(2);
+    await expect(Promise.all(pending)).resolves.toEqual([undefined, undefined]);
+
+    const environment = { SUPABASE_URL_PROD: 'https://prod.supabase.example.com', NODE_ENV: 'production', TRUST_PROXY: '1' };
+
+    expect(sweepEnvironmentImages).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
+    expect(warnEnvironmentInactiveAccounts).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
   });
 });

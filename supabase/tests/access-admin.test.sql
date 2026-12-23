@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(99);
+select plan(95);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_name text)
 returns void
@@ -126,7 +126,6 @@ insert into admin_calls values
   ('admin_record_rename', 'select public.admin_record_rename(%L, ''a2000000-0000-4000-8000-000000000004'', ''Nina Aluna'', ''Nina'')'),
   ('admin_set_active', 'select public.admin_set_active(%L, ''a2000000-0000-4000-8000-000000000004'', false)'),
   ('admin_prepare_password_reset', 'select public.admin_prepare_password_reset(%L, ''a2000000-0000-4000-8000-000000000004'')'),
-  ('admin_confirm_password_reset', 'select public.admin_confirm_password_reset(%L, ''a2000000-0000-4000-8000-000000000004'')'),
   ('admin_set_account_roles', 'select public.admin_set_account_roles(%L, ''a2000000-0000-4000-8000-000000000004'', ''{}'', ''{}'')'),
   ('admin_set_live_class_roles', 'select public.admin_set_live_class_roles(%L, ''lvc_pgtap_1'', ''{}'', ''{b2000000-0000-4000-8000-000000000001}'')'),
   ('admin_create_role', 'select public.admin_create_role(%L, ''Nova'')'),
@@ -307,12 +306,6 @@ select throws_ok(
   'OGA10',
   null,
   'an admin cannot reset another admin''s password (L-3)'
-);
-select throws_ok(
-  $$ select public.admin_confirm_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002') $$,
-  'OGA10',
-  null,
-  'nor confirm a reset of another admin'
 );
 select is(
   (public.admin_set_account_roles('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002', '{00000000-0000-4000-8000-000000000001,b2000000-0000-4000-8000-000000000001}', '{00000000-0000-4000-8000-000000000001}')) -> 'roleIds',
@@ -667,25 +660,12 @@ select is(
   'a repeat of a prepare that already ran changes nothing'
 );
 select is(pg_temp.audit_delta(), 0, 'and writes no second row');
-select is(
-  public.admin_confirm_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000006'),
-  1,
-  'confirm runs after GoTrue set the temporary password'
-);
-select is(
-  (select temporary_password_expires_at - now() from public.account_status
-   where user_id = 'a2000000-0000-4000-8000-000000000006'),
-  interval '7 days',
-  'the temporary password then works for 7 days'
-);
-select is(pg_temp.audit_delta(), 0, 'confirm writes no audit row');
 
 -- Tech Lead's decision: an inactive account may be reset and stays inactive
 -- (Vera, inactive and not an admin; an inactive admin is refused, L-3).
 select pg_temp.make_user('a2000000-0000-4000-8000-00000000000a', 'vera.pgtap@example.com', 'Vera Inativa');
 insert into public.account_status (user_id, is_active) values ('a2000000-0000-4000-8000-00000000000a', false);
 select public.admin_prepare_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-00000000000a');
-select public.admin_confirm_password_reset('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-00000000000a');
 select is(
   public.admin_get_account('a2000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-00000000000a') ->> 'status',
   'inactive',

@@ -2,7 +2,12 @@
 -- spec, criteria 26 and 34; H4, M11, N12), since 2026-12-10 the
 -- profile's and Início's, since 2026-12-11 Diários' and since 2026-12-12 their
 -- feed changes', since 2026-12-14 Discussões' and since 2026-12-17
--- Parceiros' and since 2026-12-20 the creators' rooms'. Read with the has_*_privilege
+-- Parceiros', since 2026-12-20 the creators' rooms', since 2026-12-21
+-- the images' and since 2026-12-22 the public-author check, the retention
+-- purge, account erasure, the export of one's own data, the privacy
+-- choices, the acceptance of the terms and the space for images, and since
+-- 2026-12-23 the images in diary messages and the erasure of accounts
+-- deactivated for 24 months. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -27,6 +32,10 @@ insert into expected_tables values
   ('public.account_access'),
   ('public.account_overrides'),
   ('public.xp_events'),
+  ('public.account_erasures'),
+  ('public.account_deactivations'),
+  ('public.privacy_preferences'),
+  ('public.legal_acceptances'),
   ('public.profiles'),
   ('public.home_notices'),
   ('public.home_rules_versions'),
@@ -65,7 +74,9 @@ insert into expected_tables values
   ('public.partner_room_report_resolutions'),
   ('public.partner_room_reports'),
   ('public.member_activity_days'),
-  ('public.content_views');
+  ('public.content_views'),
+  ('public.media_images'),
+  ('public.media_space_decisions');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -90,7 +101,6 @@ insert into expected_functions values
   ('public.admin_record_rename(uuid,uuid,text,text)', true, 'v'),
   ('public.admin_set_active(uuid,uuid,boolean)', true, 'v'),
   ('public.admin_prepare_password_reset(uuid,uuid)', true, 'v'),
-  ('public.admin_confirm_password_reset(uuid,uuid)', true, 'v'),
   ('public.admin_set_account_roles(uuid,uuid,uuid[],uuid[])', true, 'v'),
   ('public.admin_set_live_class_roles(uuid,text,uuid[],uuid[])', true, 'v'),
   ('public.admin_create_role(uuid,text)', true, 'v'),
@@ -125,8 +135,8 @@ insert into expected_functions values
   ('public.access_rule_allows(text,text,public.account_access)', false, 's'),
   ('public.access_account_access_json(uuid)', false, 's'),
   ('public.access_levels_json()', false, 's'),
-  ('public.access_decide(uuid,text,text)', true, 's'),
-  ('public.access_my_access(uuid)', true, 's'),
+  ('public.access_decide(uuid,text,text)', false, 's'),
+  ('public.access_my_access(uuid)', false, 's'),
   ('public.admin_access_catalog(uuid)', true, 's'),
   ('public.admin_access_rules(uuid)', true, 's'),
   ('public.admin_access_check(uuid,uuid,text,text)', true, 's'),
@@ -172,6 +182,24 @@ insert into expected_functions values
   ('public.diary_lock_open_reports(uuid)', false, 'v'),
   ('public.diary_resolve_reports(uuid,uuid,text,jsonb)', false, 'v'),
   ('public.diary_public_find(uuid)', false, 's'),
+  ('public.diary_public_author(uuid)', false, 's'),
+  ('public.privacy_purge()', false, 'v'),
+  ('public.account_erase(uuid)', false, 'v'),
+  ('public.account_erasure_request(uuid,uuid)', true, 'v'),
+  ('public.account_erasures_cancel_on_session()', false, 'v'),
+  ('public.account_erasures_follow_ban()', false, 'v'),
+  ('public.account_erasures_run()', false, 'v'),
+  ('public.account_deactivations_follow_status()', false, 'v'),
+  ('public.account_inactivity_due(integer)', true, 's'),
+  ('public.account_inactivity_warned(uuid)', true, 'v'),
+  ('public.account_export(uuid)', true, 's'),
+  ('public.privacy_records_activity(uuid)', false, 's'),
+  ('public.privacy_get(uuid)', true, 's'),
+  ('public.privacy_set_activity_metrics(uuid,boolean)', true, 'v'),
+  ('public.profile_photo_get(uuid)', true, 's'),
+  ('public.profile_photo_set(uuid,uuid)', true, 'v'),
+  ('public.legal_get(uuid,text,text)', true, 's'),
+  ('public.legal_accept(uuid,text,text)', true, 'v'),
   ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_get(uuid,uuid)', true, 's'),
   ('public.diary_create(uuid,text,text[],text,text)', true, 'v'),
@@ -185,10 +213,9 @@ insert into expected_functions values
   ('public.diary_edit_message(uuid,uuid,uuid,text)', true, 'v'),
   ('public.diary_delete_message(uuid,uuid,uuid)', true, 'v'),
   ('public.diary_report_message(uuid,uuid,uuid)', true, 'v'),
-  ('public.diary_admin_reports(uuid)', true, 's'),
-  ('public.diary_admin_ignore(uuid,uuid)', true, 'v'),
-  ('public.diary_admin_delete_message(uuid,uuid)', true, 'v'),
-  ('public.diary_admin_suspend(uuid,uuid,text,text,boolean)', true, 'v'),
+  ('public.diary_admin_ignore(uuid,uuid)', false, 'v'),
+  ('public.diary_admin_delete_message(uuid,uuid)', false, 'v'),
+  ('public.diary_admin_suspend(uuid,uuid,text,text,boolean)', false, 'v'),
   ('public.diary_public_list(text,timestamptz,uuid,integer)', true, 's'),
   ('public.diary_public_get(uuid)', true, 's'),
   ('public.diary_public_messages(uuid,timestamptz,uuid,integer)', true, 's'),
@@ -244,7 +271,7 @@ insert into expected_functions values
   ('public.discussion_report_message(uuid,uuid,uuid)', true, 'v'),
   ('public.discussion_lock_open_reports(uuid)', false, 'v'),
   ('public.discussion_admin_remove(uuid,uuid,text)', false, 'v'),
-  ('public.report_admin_queue(uuid)', true, 's'),
+  ('public.report_admin_queue(uuid)', false, 's'),
   ('public.report_admin_ignore(uuid,uuid)', true, 'v'),
   ('public.report_admin_delete_message(uuid,uuid)', true, 'v'),
   ('public.report_admin_suspend(uuid,uuid,text,text,boolean)', true, 'v'),
@@ -291,7 +318,7 @@ insert into expected_functions values
   ('public.partner_set_pause(uuid,uuid,boolean,text,timestamptz)', true, 'v'),
   ('public.partner_lock_open_reports(uuid)', false, 'v'),
   ('public.partner_close_reports(uuid,public.partner_spaces,integer,text,jsonb)', false, 'v'),
-  ('public.report_admin_list(uuid)', true, 's'),
+  ('public.report_admin_list(uuid)', false, 's'),
   ('public.report_admin_pause(uuid,uuid,text)', true, 'v'),
   ('public.partner_refuse_creator_items()', false, 'v'),
   ('public.partner_room_feed_next(uuid)', false, 'v'),
@@ -326,6 +353,21 @@ insert into expected_functions values
   ('public.access_my_access_today(uuid)', true, 'v'),
   ('public.insights_activity(integer)', true, 's'),
   ('public.insights_retention(integer)', true, 's'),
+  ('public.media_require_member(uuid)', false, 's'),
+  ('public.media_image_create(uuid,uuid,text,text,integer,integer,integer)', true, 'v'),
+  ('public.media_image_readable(uuid,uuid)', true, 's'),
+  ('public.media_image_discard(uuid,uuid)', true, 'v'),
+  ('public.media_images_due(integer)', true, 's'),
+  ('public.media_image_forget(uuid[])', true, 'v'),
+  ('public.media_images_forget_owner()', false, 'v'),
+  ('public.media_cleanup_counts()', true, 's'),
+  ('public.media_space_json(boolean)', false, 's'),
+  ('public.media_space_get(uuid)', true, 's'),
+  ('public.media_space_admin_get(uuid)', true, 's'),
+  ('public.media_space_decide(uuid,bigint,boolean,integer)', true, 'v'),
+  ('public.diary_image_json(uuid)', false, 's'),
+  ('public.diary_messages_forget_image()', false, 'v'),
+  ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v'),
   ('public.xp_award(uuid,text,integer,text)', false, 'v'),
   ('public.xp_on_rules_accepted()', false, 'v'),
   ('public.xp_on_diary_created()', false, 'v'),
@@ -430,11 +472,11 @@ select is(
     select array_agg(format('%s %s %s', q.name, r.name, p.privilege) order by 1)
     from (select name from outsider_roles union all select 'service_role') r
     cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(privilege)
-    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq']) as q(name)
+    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq', 'public.media_space_decisions_id_seq']) as q(name)
     where has_sequence_privilege(r.name, q.name, p.privilege)
   ),
   null,
-  'nobody but its owner may use the audit log and XP event sequences'
+  'nobody but its owner may use the audit log, XP event and space decision sequences'
 );
 
 select is(

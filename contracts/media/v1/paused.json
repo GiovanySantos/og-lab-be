@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /media/images",
+  "status": 507,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Uploads are paused."
+  }
+}

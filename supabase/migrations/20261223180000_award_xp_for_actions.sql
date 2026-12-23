@@ -1,5 +1,5 @@
--- XP progression (og-lab-fe docs/decisions.md, 2026-12-18, «XP progression,
--- its scale and the actions that earn XP»; contracts/access/v1). The level
+-- XP progression (og-lab-fe docs/decisions/2026-12-18-xp-progression.md;
+-- contracts/access/v1). The level
 -- thresholds move to the seeded ones times 20; accepting the house rules,
 -- creating a diary, posting in one's own diary, opening a discussion,
 -- replying in another person's diary or discussion and having a partner space

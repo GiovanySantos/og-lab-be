@@ -166,7 +166,7 @@ select is(
 select is(
   (select array_agg(e ->> 'source') from jsonb_array_elements(public.report_admin_queue('f4000000-0000-4000-8000-000000000001') -> 'reports') e),
   array['diary'],
-  'report_admin_queue still lists messages alone, for the Worker before'
+  'report_admin_queue, now a helper of report_admin_list, lists messages alone'
 );
 
 -- Actions that do not apply.

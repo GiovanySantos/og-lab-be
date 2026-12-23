@@ -6,7 +6,7 @@
 
 begin;
 
-select plan(73);
+select plan(71);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -179,7 +179,7 @@ from (select public.diary_post_message('d1000000-0000-4000-8000-000000000003', (
 
 select is(
   (select body - 'id' - 'createdAt' from sent),
-  '{"author":{"nickname":"otto"},"text":"Que vigor!","editedAt":null,"canEdit":true,"canDelete":true,"canReport":false}'::jsonb,
+  '{"author":{"nickname":"otto"},"text":"Que vigor!","image":null,"editedAt":null,"canEdit":true,"canDelete":true,"canReport":false}'::jsonb,
   'the author reads the new message with the contract''s shape'
 );
 select is(
@@ -210,7 +210,7 @@ select is(
 select is(
   (public.diary_list_messages('d1000000-0000-4000-8000-000000000002', (select id from created), null, null, 51) -> 'messages' -> 0)
     - 'id' - 'createdAt' - 'author' - 'text' - 'editedAt',
-  '{"canEdit":false,"canDelete":true,"canReport":true}'::jsonb,
+  '{"image":null,"canEdit":false,"canDelete":true,"canReport":true}'::jsonb,
   'the diary''s owner may delete and report another''s message, not edit it'
 );
 select throws_ok(
@@ -389,22 +389,10 @@ select throws_ok(
   null,
   'an author cannot report their own message'
 );
-select throws_ok(
-  $$ select public.diary_admin_reports('d1000000-0000-4000-8000-000000000002') $$,
-  'OGA01',
-  null,
-  'a member cannot read the report queue'
-);
-select is(
-  (public.diary_admin_reports('d1000000-0000-4000-8000-000000000001') -> 'reports' -> 0)
-    - 'messageId' - 'diary' - 'sentAt' - 'firstReportedAt' - 'lastReportedAt',
-  '{"author":{"accountId":"d1000000-0000-4000-8000-000000000003","nickname":"otto","isAdmin":false},"text":"Que vigor! Qual substrato?","reporters":["nina"]}'::jsonb,
-  'an admin reads the message''s current text, its author and its reporters'
-);
 select is(public.diary_admin_ignore('d1000000-0000-4000-8000-000000000001', (select id from sent)), 1, 'an admin ignores it');
 select is(
-  public.diary_admin_reports('d1000000-0000-4000-8000-000000000001'),
-  '{"reports":[]}'::jsonb,
+  (select count(*)::integer from public.diary_reports where resolution_id is null),
+  0,
   'which closes its reports, the message staying'
 );
 select throws_ok(
@@ -512,7 +500,8 @@ select ok(
     and not has_function_privilege('anon', 'public.diary_public_list(text, timestamptz, uuid, integer)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.diary_get(uuid, uuid)', 'EXECUTE')
     and not has_function_privilege('service_role', 'public.diary_json(public.diaries, uuid)', 'EXECUTE')
-    and has_function_privilege('service_role', 'public.diary_admin_suspend(uuid, uuid, text, text, boolean)', 'EXECUTE')
+    and not has_function_privilege('service_role', 'public.diary_admin_suspend(uuid, uuid, text, text, boolean)', 'EXECUTE')
+    and has_function_privilege('service_role', 'public.report_admin_suspend(uuid, uuid, text, text, boolean)', 'EXECUTE')
     and not has_table_privilege('service_role', 'public.diary_reports', 'INSERT'),
   'only the backend reaches the new tables and functions, and only through the functions'
 );

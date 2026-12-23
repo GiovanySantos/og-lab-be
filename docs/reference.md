@@ -81,10 +81,12 @@ from the list, and its join answers the unknown id's 404, whatever its status.
 `contracts/README.md`); the route tests compare the answers with them. The
 tables the routes use are created by the migrations in `supabase/migrations/`,
 and only the service role reads or writes them. A student joins only when the
-team has set `app_metadata.display_name` on their Supabase user, read from the
-database on each request. Zoom takes it as the registrant's `first_name`, at
-most 64 characters (UTF-16 code units); before registering, a longer name gets
-the same 403 as a missing one.
+account has a nickname, read from the database on each join (`profile_get`).
+Since 2026-12-22 (LGPD) Zoom takes `@` and the nickname as the registrant's
+`first_name` and the room's `userName`, never the account's name; at most 64
+characters (UTF-16 code units), and a longer one gets the same 403 as a
+missing one before registering. A registrant created earlier keeps the name
+Zoom already has until the meeting is deleted there.
 
 ## Sessions and the staff panel
 
@@ -182,7 +184,7 @@ access by area", 2026-12-08) lives in the database: the catalogue of levels
 rules «Acesso» edits; each account's level, plan, standing, progression and
 XP (`account_access`, defaults when it has no row); per-account exceptions
 (`account_overrides`); and the append-only `xp_events`. XP only goes up
-(migration `20261221120000_award_xp_for_actions.sql`): the levels need 0,
+(migration `20261223180000_award_xp_for_actions.sql`): the levels need 0,
 2000, 6000, 14000, 30000 and 60000; after-row triggers award it in the action's
 own transaction through `xp_award`, which locks the account's row, applies the
 limits counted from `xp_events` and promotes: accepting the house rules 500
@@ -238,6 +240,57 @@ Each has 120 reads and 60 writes per minute per account.
   caller's session, which stays while every other session ends; it also has 5
   attempts per 15 min per account. GoTrue's `secure_password_change` must
   stay off: when it asks for a reauthentication the route answers 503.
+- `POST /profile/erasure` (`{ password }`, LGPD, 2026-12-21) checks the
+  password the same way and shares the change's 5 attempts per 15 min, then
+  calls `account_erasure_request` (`20261222140000`): the account is erased 7
+  days later and every session ends now; signing in again before then cancels
+  it (a trigger on `app_sessions`). A ban schedules the same erasure and
+  revisiting it cancels it. The daily `privacy_purge` (pg_cron) runs
+  `account_erase`, which deletes the GoTrue user (cascading to every row of
+  the account), removes it from the audit log and the XP history, and leaves
+  the nil uuid where staff work must still name someone. An admin answers 409
+  and must lose the role first.
+- An account deactivated for 24 months (`account_status.is_active` false
+  since then, kept in `account_deactivations`, `20261223150500`) is warned by
+  e-mail and erased 30 days later the same way (reason `inactive`). The
+  hourly Cron Trigger asks `account_inactivity_due` for at most 20 accounts
+  per environment, sends each the warning through Resend (plain text, an
+  `Idempotency-Key` per account, reply-to `NOTICE_REPLY_TO`) and only then
+  calls `account_inactivity_warned`, which schedules the erasure. No warning
+  sent, no erasure: without `NOTICE_RESEND_API_KEY`, `NOTICE_FROM` and
+  `NOTICE_REPLY_TO` nothing is scheduled. Reactivating the account cancels
+  both; admins are never warned.
+- `GET /profile/export` (LGPD, 2026-12-22) answers the account's own data
+  as one JSON object, `{ export }` with `format` `oglab-export/1`, from
+  `account_export` (`20261222160000`): the account, its sessions by date,
+  activity, views, XP, overrides, audit events by action and time, diaries,
+  messages, discussions, partner spaces and room messages, reports filed,
+  pins, reads, live classes and image metadata, never another person's
+  identity or words. 5 per hour per account. The app then reads each own
+  image under `/media/images/{id}` and saves one `.zip` with the files.
+- `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
+  LGPD, 2026-12-22) read and save whether «Dados» may count the account's
+  active days and views (`privacy_get`, `privacy_set_activity_metrics`,
+  `20261222170000`). `false` erases the recorded `member_activity_days` and
+  `content_views` of the account at once, and `access_my_access_today` and
+  `content_view_record` record nothing for it from then on; `true` records
+  again from then on. A change writes the audit action
+  `privacy_activity_metrics_changed`.
+- `GET /profile/photo` and `PUT /profile/photo` (`{ imageId }`, 2026-12-22)
+  read and set the profile photo (`profile_photo_get`, `profile_photo_set`,
+  `20261222180000`, `profiles.photo_id`). Only the account's own pending
+  media v1 `avatar` image can become the photo; anything else answers
+  `photo.unusable.json` (422). The photo is attached at once, so any active
+  member reads it under `/media/images/{id}`; a new photo or `null` marks the
+  previous one deleted, and the hourly removal takes its file. No audit row.
+- `GET /profile/legal` and `PUT /profile/legal` (`{ termsVersion,
+  privacyVersion, adult }`, LGPD, 2026-12-22) read and record the account's
+  acceptance of the terms of use and the privacy notice in force
+  (`currentLegalVersions` in `src/domain/profiles.ts`, the same dates
+  og-lab-fe shows), with the declaration of being 18 or older
+  (`legal_get`, `legal_accept`, `20261222190000`). `adult` must be `true`;
+  other versions answer 409 `legal.outdated.json` before any database call.
+  The first acceptance of a pair writes the audit action `legal_accepted`.
 - `GET /home/notices`, and for admins `POST /home/notices`, `PUT` and `DELETE
   /home/notices/{id}`: a notice expires 24 hours after its publication by the
   database's clock, an edit never moves it, only valid notices are read, and
@@ -284,6 +337,28 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   author edits; the author or the diary's owner deletes), `POST
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
+- **Images in messages** (2026-12-23, readings chosen 19,
+  `20261223140516`). `POST /diaries/{id}/messages` also takes `{ "text",
+  "imageId" }`: the text may then be empty (0 to 4000 characters) and
+  `imageId` a lower-case UUID. `diary_send_message` attaches the image in the
+  same transaction as the insert, and only the sender's own pending
+  `message` image of media v1 before its `expiresAt`; any other id (another
+  account's, an `avatar`, one already attached, expired, deleted or never
+  sent) answers 422 `image-unusable.json`, the same for each, and writes
+  nothing. A member message, its feed changes and the report queue's message
+  entries carry `image`, `null` or `{ id, width, height }` (always `null` for
+  a discussion's and a room's). The image never changes: an edit takes the
+  text alone, 0 to 4000 characters, and an empty text on a message with no
+  image answers 400 `invalid-input.json`. Whoever may `view` the diaries
+  reads the image under `/media/images/{id}`, decided again on every request
+  (`media_image_readable`), and so do admins while the message has an open
+  report. Deleting a message in any way (its author, the diary's owner, an
+  admin's `delete-message` or `suspend` with `deleteMessage`, the diary's
+  deletion, an account's erasure) marks its image deleted at once, by the
+  trigger `diary_messages_forget_image`, and the hourly removal deletes the
+  file. The public routes never carry an image: a message whose text is empty
+  is left out of the public feed and its changes, and one emptied by an edit
+  is listed in the public changes' `deletedIds`.
 - Admins: `GET /admin/reports` (open reports grouped by message, from Diários
   and Discussões, each entry with its `source`, since 2026-12-18 one
   `source: "partner"` entry per published partner space with open reports,
@@ -306,6 +381,11 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   account. Editing a message keeps its reports; deleting it closes them. Every
   resolution, every settings change and every deletion by an admin writes one
   `access_audit_log` row.
+- **Closed since 2026-12-22 (LGPD):** every public route below answers the
+  404 `public-not-found.json` without reading anything, until the impact
+  assessment is done; they will come back by link only, with no list or
+  search (see [decisions.md](decisions.md)). `composeDiaryServices` passes
+  `publicDiaries: null`; the service and its store stay for that return.
 - Public, with no token: `GET /diaries/public`, `GET /diaries/public/{id}`
   and `GET /diaries/public/{id}/messages`, read-only and showing authors by
   `@apelido` alone, and `GET /diaries/public/{id}/changes`. A private,
@@ -335,7 +415,8 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   (`20261211120100`), plus `diary_feed_heads` and `diary_feed_deletions`
   (`20261212120000`), with row level security on and no grant beyond the
   service role's `select`; every write goes through a `diary_*` function or
-  its triggers.
+  its triggers. `diary_messages.image_id` (`20261223140516`) names a
+  message's image in `media_images`.
 
 ## Discussões
 
@@ -491,14 +572,16 @@ other id answers `not-found.json`. Every route needs `view` on
 
 ### Dados (data v1)
 
-The staff screen «Dados» reads the app's health through six admin routes
+The staff screen «Dados» reads the app's health through seven admin routes
 (`contracts/data/v1/`): `GET /admin/data/health/summary?env=&range=`,
 `/routes?env=&range=`, `/errors?env=&range=`, `/client-errors?env=&range=`,
-`/availability?range=` and `/usage`, with `env` `prod`
+`/availability?range=`, `/usage` and `/storage?env=&range=`, with `env` `prod`
 or `beta` and `range` `1h`, `24h`, `7d` or `30d`. They share the staff gate
 and its read limit, read the Analytics Engine datasets `oglab_requests` and
-`oglab_probes` through the SQL API and the account's Worker invocations
-through the GraphQL API, and keep nothing. See [monitoring.md](monitoring.md),
+`oglab_probes` through the SQL API and the account's Worker invocations and
+R2 operations and storage through the GraphQL API, and keep nothing.
+`/storage` also reads the images' removal backlog from the asked
+environment's database (`media_cleanup_counts`, `20261222150000`). See [monitoring.md](monitoring.md),
 «Dados».
 
 «Insights» reads the environment's own database through seven more:
@@ -513,7 +596,10 @@ steps. They need no Cloudflare setting. Active members and retention read
 `member_activity_days`, one row per account per day it opened the app (the
 date alone, written by `GET /access/me`); the views of content read
 `content_views`, one row per account, item and day, written when a diary is
-marked read and when an account joins a live class.
+marked read and when an account joins a live class. Both keep 120 days: the daily
+purge (`privacy_purge`, pg_cron, `20261222130000`) erases older rows, and
+the sessions, resolved reports and audit rows past their own periods
+(see [decisions.md](decisions.md), 2026-12-21).
 
 ### Browser errors (telemetry v1)
 
@@ -524,6 +610,64 @@ each in a fixed shape, and never a message, URL or anything typed. The write
 guard and the member gate apply, then 20 reports per minute per account; it
 answers 204 and the Worker writes the report to the Analytics Engine dataset
 `oglab_client_errors` (`CLIENT_ERRORS` binding; Node logs one line).
+
+### Images (media v1)
+
+`POST /media/images?use=avatar|message` and `GET /media/images/{id}`
+(`contracts/media/v1/`, 2026-12-21, `src/routes/media-routes.ts`) store and
+serve the photos members send, in the environment's private R2 bucket
+(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` and `/admin/media` answer
+503).
+
+- The upload's body is the image itself, `image/jpeg`, `image/png` or
+  `image/webp`, with `Content-Length`: at most 1 MB for `avatar` and 5 MB for
+  `message`, 4096 pixels a side, not animated. The write guard checks the
+  exact `Origin`, `Sec-Fetch-Site` and an `image/…` type; then the member
+  gate, the query and the encoding, the pause (below), 30 uploads per hour
+  per account, which a refused input or a paused upload does not count
+  against, and the declared size, and only then the body is read. It
+  answers 201 with the image's `id`, `use`, type, size, sides and
+  `expiresAt`.
+- **No metadata is ever stored.** The backend rebuilds the file from the
+  parts that draw it and drops EXIF (GPS included), XMP, IPTC, comments, ICC
+  profiles, thumbnails and anything after the image's end, before the bytes
+  reach R2 (`src/repositories/stripping-image-sanitizer.ts`). A file that is
+  not what it declares answers 422 `invalid-image.json`.
+- A sent image is pending: its sender alone reads it, for 24 hours, until an
+  area (the profile photo, a message) attaches it. Any member reads an
+  attached profile photo; whoever may view the diaries, and admins while the
+  message has an open report, read an image attached to a diary message
+  (2026-12-23, see «Diários»); and an account reads its own attached images
+  (media v1, reading 9, `20261223150600`), for the export of its data.
+  Anything else answers 404 `not-found.json`, an unknown id included. Reads
+  are 300 per minute per account; an image's 200
+  carries `Cache-Control: private, max-age=86400`.
+- The table is `media_images` (`20261221130000`), with row level security on
+  and no grant beyond the service role's `select`; its `media_*` functions
+  decide every read. Erasing an account sets its images' `user_id` to null:
+  they become unreadable at once, and the hourly Cron Trigger removes their
+  files, then their rows, with the deleted and expired ones.
+- **Uploads pause near the free tier** (reading 8, 2026-12-22). Each
+  environment has a ceiling for its images: 9,000,000,000 bytes for `prod`
+  and 1,000,000,000 for `beta` (`local` reads as `beta`), set in
+  `src/domain/media-space.ts` with the 80 % and 90 % thresholds, until an
+  admin decides another. The space in use is the sum of `bytes` of every
+  row of `media_images`, files due for removal included. From 90 %, or while
+  an admin holds them, `POST /media/images` answers 507 `paused.json`, for
+  admins too; reading, attaching and deleting go on. `GET /media/uploads`
+  (member gate, the reads' limit) answers `{ "uploads": { "paused" } }`.
+- `GET` and `PUT /admin/media/space` (admins only, the staff gate and its
+  120 reads and 60 writes per minute, E2's guard and the 8 kB JSON parser on
+  the write, media v1's bodies) answer `{ "space": { env, usedBytes,
+  ceilingBytes, state, held, lastDecision } }`, `state` `open`, `warning`
+  (from 80 %) or `paused`, `lastDecision` `null` or `{ by, at, ceilingBytes,
+  held }` with `by` the admin's display name. The write takes exactly `{
+  "ceilingBytes", "held" }`, a whole number from 1,000,000,000 to
+  100,000,000,000 and a boolean; a decision that leaves the space at or over
+  90 % without a hold answers 422 `space.ceiling-too-low.json`. Every
+  decision is kept in `media_space_decisions` and written to the audit log
+  as `media.space` (`20261222210000`, `media_space_get`,
+  `media_space_admin_get`, `media_space_decide`).
 
 ### Environment
 

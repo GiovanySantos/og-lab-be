@@ -70,7 +70,18 @@ export class DisplayNameRejectedError extends Error {
   }
 }
 
+/**
+ * The account's public `@apelido`, read on each join (LGPD, 2026-12-22):
+ * Zoom is told the nickname, never the account's name.
+ */
+export interface NicknameDirectory {
+  /** The nickname without the `@`; `null` while the account has none. */
+  nicknameOf(userId: string, deadline: Deadline): Promise<string | null>;
+}
+
 export type JoinLiveClassDependencies = {
+  /** Where the name Zoom shows comes from: the nickname, not the display name. */
+  readonly nicknames: NicknameDirectory;
   readonly catalog: LiveClassCatalog;
   readonly clock: Clock;
   readonly signer: JoinSigner;
@@ -85,14 +96,15 @@ export type JoinLiveClassResult =
   | { readonly kind: 'not-live' }
   | { readonly kind: 'forbidden' };
 
-/** The account joining: who it is, its display name and its roles. */
-export type Joiner = Pick<AccessContext, 'id' | 'displayName' | 'roleIds'>;
+/** The account joining: who it is and its roles. */
+export type Joiner = Pick<AccessContext, 'id' | 'roleIds'>;
 
 /**
  * Joins a class the account may access. The access check runs right after
  * the class is found (M1): a class this account cannot access answers
  * not-found, as an unknown id does, whatever its status and whether or not
- * the account has a display name (ACESSO-05, ACESSO-07).
+ * the account has a nickname (ACESSO-05, ACESSO-07). Zoom is given
+ * `@apelido` as the name, never the account's real name (LGPD, 2026-12-22).
  */
 export async function joinLiveClass(
   dependencies: JoinLiveClassDependencies,
@@ -113,11 +125,13 @@ export async function joinLiveClass(
     return { kind: 'not-live' };
   }
 
-  const displayName: string | null = student.displayName;
+  const nickname: string | null = await dependencies.nicknames.nicknameOf(student.id, deadline);
 
-  if (displayName === null || displayName.trim() === '') {
+  if (nickname === null || nickname.trim() === '') {
     return { kind: 'forbidden' };
   }
+
+  const displayName = `@${nickname}`;
 
   const meeting: MeetingServices = dependencies.openMeetingServices(deadline);
   const { passcode } = await meeting.gate.check(liveClass.meetingNumber);
@@ -131,7 +145,7 @@ export async function joinLiveClass(
       displayName,
     });
   } catch (error) {
-    // As with no display name, the account cannot join.
+    // As with no nickname, the account cannot join.
     if (error instanceof RegistrantDeniedError || error instanceof DisplayNameRejectedError) {
       return { kind: 'forbidden' };
     }

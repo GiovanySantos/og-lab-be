@@ -1,0 +1,17 @@
+{
+  "endpoint": "GET /admin/media/space, PUT /admin/media/space",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "space": {
+      "env": "prod",
+      "usedBytes": 2400000000,
+      "ceilingBytes": 9000000000,
+      "state": "open",
+      "held": false,
+      "lastDecision": null
+    }
+  }
+}

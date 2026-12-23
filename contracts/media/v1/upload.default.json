@@ -1,0 +1,18 @@
+{
+  "endpoint": "POST /media/images?use=message",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "image": {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "use": "message",
+      "contentType": "image/jpeg",
+      "bytes": 482113,
+      "width": 2048,
+      "height": 1536,
+      "expiresAt": "2026-12-22T15:00:00.000Z"
+    }
+  }
+}

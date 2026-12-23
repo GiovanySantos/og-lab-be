@@ -1,9 +1,9 @@
-import { processEnvironmentOf, WORKER_VARIABLES, type WorkerBindings } from '../worker-environment.js';
+import { imageBucketOf, processEnvironmentOf, WORKER_VARIABLES, type WorkerBindings } from '../worker-environment.js';
 
 const namespace = { idFromName: () => ({}), get: jest.fn() };
 
 describe('processEnvironmentOf', () => {
-  it('names each environment set, the shared Zoom set, the Turnstile secret and the Cloudflare analytics settings', () => {
+  it('names each environment set, the shared Zoom set, the Turnstile secret, the Cloudflare analytics and the notice settings', () => {
     expect(WORKER_VARIABLES).toEqual([
       'SUPABASE_URL_PROD',
       'SUPABASE_SERVICE_ROLE_KEY_PROD',
@@ -21,6 +21,9 @@ describe('processEnvironmentOf', () => {
       'TURNSTILE_SECRET_KEY',
       'CF_ACCOUNT_ID',
       'CF_ANALYTICS_TOKEN',
+      'NOTICE_RESEND_API_KEY',
+      'NOTICE_FROM',
+      'NOTICE_REPLY_TO',
     ]);
   });
 
@@ -46,5 +49,23 @@ describe('processEnvironmentOf', () => {
       NODE_ENV: 'production',
       TRUST_PROXY: '1',
     });
+  });
+});
+
+describe('imageBucketOf', () => {
+  const limiters = {
+    RATE_LIMITER: { idFromName: () => ({}), get: () => ({ take: jest.fn(), check: jest.fn(), record: jest.fn() }) },
+    JOIN_LIMITER: { idFromName: () => ({}), get: () => ({ admit: jest.fn(), release: jest.fn() }) },
+  };
+
+  it('answers each environment its own bucket, and null when it is not bound', () => {
+    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+
+    expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod, MEDIA_BETA: beta }, 'prod')).toBe(prod);
+    expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod, MEDIA_BETA: beta }, 'beta')).toBe(beta);
+    expect(imageBucketOf(limiters, 'prod')).toBeNull();
+    expect(imageBucketOf(limiters, 'beta')).toBeNull();
+    expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod }, 'local')).toBeNull();
   });
 });

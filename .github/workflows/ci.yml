@@ -137,6 +137,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # On a pull request HEAD is the merge commit and HEAD^1 the base
+          # branch's tip, which the next step compares the migrations with.
+          fetch-depth: 2
+      # Two migrations must never share a version (the 14-digit prefix), and
+      # a pull request's new migration must come after every migration of its
+      # base branch: «Deploy Cloudflare»'s `supabase db push` refuses to insert
+      # a version before the last one applied (docs/workflow.md, «Make the
+      # change»; docs/decisions/2026-12-22-one-file-per-decision.md).
+      - name: Migration versions are unique and new ones come last
+        env:
+          IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          status=0
+          duplicates=$(ls supabase/migrations | cut -c1-14 | sort | uniq -d)
+          for version in $duplicates; do
+            echo "::error::Two migrations share the version $version: rename the one this branch adds."
+            status=1
+          done
+          if [ "$IS_PULL_REQUEST" = true ]; then
+            newest=$(git ls-tree --name-only HEAD^1 supabase/migrations/ | sed 's#.*/##' | cut -c1-14 | sort | tail -n 1)
+            for file in $(git diff --name-only --diff-filter=A HEAD^1 HEAD -- supabase/migrations/); do
+              version=$(basename "$file" | cut -c1-14)
+              if [[ ! "$version" > "$newest" ]]; then
+                echo "::error file=$file::$version is not after $newest, the base branch's newest migration: merge the base branch and rename this migration to the current UTC time."
+                status=1
+              fi
+            done
+          fi
+          exit $status
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc

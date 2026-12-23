@@ -9,6 +9,7 @@ import { SupabaseResponseError, SupabaseRestError } from '../supabase-rest-port.
 const READER = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
 const ID = '3b9e7c21-4a5f-4d8e-b6c0-1f2a3d4e5f60';
 const MESSAGE_ID = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
+const IMAGE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const DEADLINE: Deadline = fixedDeadline();
 const CURSOR = { at: Date.parse('2026-12-08T11:30:00.000Z'), id: ID };
 
@@ -52,6 +53,7 @@ const MAPPED_MESSAGE: Message = {
   id: 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f',
   authorNickname: 'aninha',
   text: 'Húmus, fibra de coco e perlita, metade de cada parte.\nRego a cada dois dias.',
+  image: null,
   createdAt: Date.parse('2026-12-08T11:02:00.000Z'),
   editedAt: Date.parse('2026-12-08T11:30:00.000Z'),
   canEdit: true,
@@ -66,6 +68,7 @@ const MAPPED_REPORT: ReportEntry = {
   isOpening: false,
   author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
   text: 'Que vigor! Qual substrato você usou nesse ciclo?',
+  image: { id: '2f6b8d4a-1c3e-4a5b-9d7f-0e8c6a4b2d19', width: 1536, height: 2048 },
   sentAt: Date.parse('2026-12-07T10:40:00.000Z'),
   firstReportedAt: Date.parse('2026-12-07T12:00:00.000Z'),
   lastReportedAt: Date.parse('2026-12-08T08:00:00.000Z'),
@@ -83,6 +86,7 @@ const MAPPED_DISCUSSION_REPORT: ReportEntry = {
   isOpening: false,
   author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
   text: 'Tá na semana 3 de flora mesmo? Se for só nas de baixo pode ser só a planta puxando nitrogênio.',
+  image: null,
   sentAt: Date.parse('2026-12-13T09:31:00.000Z'),
   firstReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
   lastReportedAt: Date.parse('2026-12-13T09:50:00.000Z'),
@@ -94,6 +98,7 @@ const MAPPED_ROOM_REPORT: ReportEntry = {
   room: { id: '7a1c0e2f-3b4d-4e5f-8a6b-0c1d2e3f4a09', name: '@canal.do.cultivo' },
   author: { accountId: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', nickname: 'cobalo', isAdmin: false },
   text: 'Qual a proporção de composto por litro de água?',
+  image: null,
   sentAt: Date.parse('2026-12-15T19:41:00.000Z'),
   firstReportedAt: Date.parse('2026-12-15T20:30:00.000Z'),
   lastReportedAt: Date.parse('2026-12-15T20:30:00.000Z'),
@@ -277,21 +282,46 @@ describe('SupabaseDiaryStore', () => {
   it('sends and edits a message, as diary_message_json writes it', async () => {
     const { store, rpc } = storeAnswering(MESSAGE);
 
-    await expect(store.postMessage(READER, ID, 'Oi', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
+    await expect(store.postMessage(READER, ID, 'Oi', null, DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
     await expect(store.editMessage(READER, ID, MESSAGE_ID, 'Olá', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
     expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
-      ['diary_post_message', { p_user: READER, p_diary: ID, p_text: 'Oi' }],
+      ['diary_send_message', { p_user: READER, p_diary: ID, p_text: 'Oi', p_image: null }],
       ['diary_edit_message', { p_user: READER, p_diary: ID, p_message: MESSAGE_ID, p_text: 'Olá' }],
     ]);
   });
 
+  it('sends a message with an image through diary_send_message, reading the image back', async () => {
+    const created: JsonObject = fixtures.diariesMessageCreatedImage.body.message;
+    const { store, rpc } = storeAnswering(created);
+
+    await expect(store.postMessage(READER, ID, '', IMAGE_ID, DEADLINE)).resolves.toEqual({
+      id: '7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f01',
+      authorNickname: 'aninha',
+      text: '',
+      image: { id: IMAGE_ID, width: 2048, height: 1536 },
+      createdAt: Date.parse('2026-12-09T15:20:00.000Z'),
+      editedAt: null,
+      canEdit: true,
+      canDelete: true,
+      canReport: false,
+    });
+    expect(rpc).toHaveBeenCalledWith('diary_send_message', { p_user: READER, p_diary: ID, p_text: '', p_image: IMAGE_ID }, DEADLINE);
+  });
+
   it.each([
+    ['no image key', Object.fromEntries(Object.entries(MESSAGE).filter(([key]) => key !== 'image'))],
+    ['an image not an object', { ...MESSAGE, image: 'x' }],
+    ['an image with a malformed id', { ...MESSAGE, image: { id: 'x', width: 1, height: 1 } }],
+    ['an image with no width', { ...MESSAGE, image: { id: IMAGE_ID, height: 1 } }],
+    ['an image with a fractional height', { ...MESSAGE, image: { id: IMAGE_ID, width: 1, height: 1.5 } }],
+    ['an image with no side', { ...MESSAGE, image: { id: IMAGE_ID, width: 0, height: 1 } }],
+    ['an image too wide', { ...MESSAGE, image: { id: IMAGE_ID, width: 4097, height: 1 } }],
     ['no text', { ...MESSAGE, text: null }],
     ['a malformed edit instant', { ...MESSAGE, editedAt: 'ontem' }],
     ['no author', { ...MESSAGE, author: 'aninha' }],
     ['a flag not a boolean', { ...MESSAGE, canReport: null }],
   ])('fails a message with %s', async (_name, value) => {
-    await expect(storeAnswering(value).store.postMessage(READER, ID, 'Oi', DEADLINE)).rejects.toBeInstanceOf(
+    await expect(storeAnswering(value).store.postMessage(READER, ID, 'Oi', null, DEADLINE)).rejects.toBeInstanceOf(
       SupabaseResponseError,
     );
   });
@@ -342,6 +372,9 @@ describe('SupabaseDiaryStore', () => {
     expect(rpc).toHaveBeenCalledWith('report_admin_entries', { p_actor: READER }, DEADLINE);
     await expect(storeAnswering({ reports: [{ ...REPORT, reporters: [] }] }).store.reports(READER, DEADLINE)).resolves.toEqual([
       { ...MAPPED_REPORT, reporters: [] },
+    ]);
+    await expect(storeAnswering({ reports: [{ ...REPORT, text: '' }] }).store.reports(READER, DEADLINE)).resolves.toEqual([
+      { ...MAPPED_REPORT, text: '' },
     ]);
   });
 
@@ -394,6 +427,9 @@ describe('SupabaseDiaryStore', () => {
     ['no author', withoutAuthor],
     ['an author with no account id', { ...REPORT, author: { nickname: 'cobalo', isAdmin: false } }],
     ['reporters not a list', { ...REPORT, reporters: 'aninha' }],
+    ['no image', Object.fromEntries(Object.entries(REPORT).filter(([key]) => key !== 'image'))],
+    ['a malformed image', { ...REPORT, image: { id: MESSAGE_ID, width: '1536', height: 2048 } }],
+    ['a room entry with no image', Object.fromEntries(Object.entries(ROOM_REPORT).filter(([key]) => key !== 'image'))],
   ])('fails a report entry with %s', async (_name, value) => {
     await expect(storeAnswering({ reports: [value] }).store.reports(READER, DEADLINE)).rejects.toBeInstanceOf(
       SupabaseResponseError,
@@ -407,6 +443,8 @@ describe('SupabaseDiaryStore', () => {
     ['OGA05', 'stale'],
     ['OGA10', 'target-is-admin'],
     ['OGD01', 'nickname-required'],
+    ['OGD02', 'image-unusable'],
+    ['OGD03', 'invalid-input'],
   ])('turns %s into the refusal %s', async (code, refusal) => {
     await expect(storeAnswering(new SupabaseRestError(400, code)).store.get(READER, ID, DEADLINE)).rejects.toEqual(
       new DiaryRefusedError(refusal),

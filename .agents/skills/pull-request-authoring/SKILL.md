@@ -25,7 +25,7 @@ The whole flow, step by step, is in [docs/workflow.md](../../../docs/workflow.md
 - Write the GitHub PR title in English and make it clearly describe the implementation.
 - Write the entire PR description in English.
 - Use the repository's [GitHub pull request template](../../../.github/PULL_REQUEST_TEMPLATE.md). If the hosting interface does not populate it automatically, copy its sections into the PR description.
-- The description must contain these sections, in this order: `# Title`, `## Type`, `## Description`, `## Context and Motivation`, and `## AI Usage`.
+- The description must contain these sections, in this order: `# Title`, `## Type`, `## Description`, `## Context and Motivation`, `## Personal data`, and `## AI Usage`.
 - `# Title` is an H1 that repeats the descriptive implementation title. Under `## Type`, select exactly one of Feature, Fix, or Chore using a Markdown task-list checkbox.
 - Replace all placeholders with truthful, specific information. Do not leave template instructions or empty sections in the final PR.
 

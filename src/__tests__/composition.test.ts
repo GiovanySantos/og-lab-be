@@ -2,9 +2,17 @@ import type { ServerResponse } from 'node:http';
 import { jwtVerify } from 'jose';
 import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
-import { asObject, readString, type JsonObject } from '../clients/json.js';
-import { composeApplication, composeLiveClassServices, detached, logClientError } from '../composition.js';
-import { readLiveConfiguration } from '../config.js';
+import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
+import {
+  composeApplication,
+  composeImageCleanups,
+  composeLiveClassServices,
+  detached,
+  logClientError,
+  sweepEnvironmentImages,
+  warnEnvironmentInactiveAccounts,
+} from '../composition.js';
+import { readApplicationConfiguration, readLiveConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
@@ -155,6 +163,17 @@ async function answerSupabase(
     sendJson(response, 200, context());
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
+  } else if (path === '/rest/v1/rpc/media_cleanup_counts') {
+    sendJson(response, 200, { awaitingRemoval: 2, expiredPending: 1 });
+  } else if (path === '/rest/v1/rpc/profile_get') {
+    // The nickname the join gives Zoom; `nickname` in the stand-in context, `aninha` by default.
+    const answer: JsonObject = context();
+    sendJson(response, 200, {
+      displayName: answer['displayName'] ?? '',
+      email: answer['email'] ?? '',
+      nickname: 'nickname' in answer ? (answer['nickname'] ?? null) : 'aninha',
+      pronoun: null,
+    });
   } else if (path === '/rest/v1/rpc/content_view_record') {
     response.writeHead(204).end();
   } else if (path === '/rest/v1/live_classes') {
@@ -296,6 +315,12 @@ function slowFetch(clock: ManualClock, calls: string[]): HttpFetch {
             }),
           ),
         );
+        return;
+      }
+
+      // So does the nickname, read before Zoom is called.
+      if (url.includes('/rest/v1/rpc/profile_get')) {
+        resolve(fakeResponse(200, { displayName: 'Ana Souza', email: 'ana@example.com', nickname: 'aninha', pronoun: null }));
         return;
       }
 
@@ -450,6 +475,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       PSEUDONYMOUS_EMAIL,
       'ana@example.com',
       'Ana Souza',
+      'aninha',
       'registrant-0001',
       ZOOM_TOKEN,
       'zoom.test',
@@ -489,7 +515,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         meetingNumber: MEETING,
         passcode: PASSCODE,
         signature,
-        userName: 'Ana Souza',
+        userName: '@aninha',
         userEmail: PSEUDONYMOUS_EMAIL,
         registrantToken: REGISTRANT_TOKEN,
       },
@@ -514,6 +540,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
       'GET /rest/v1/live_class_registrants',
@@ -529,7 +556,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
 
     expect(JSON.parse(registration?.body ?? '{}')).toEqual({
       email: PSEUDONYMOUS_EMAIL,
-      first_name: 'Ana Souza',
+      first_name: '@aninha',
       auto_approve: true,
     });
     expect(registration?.headers['authorization']).toBe(`Bearer ${ZOOM_TOKEN}`);
@@ -573,6 +600,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
       'GET /rest/v1/live_class_registrants',
@@ -634,22 +662,22 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       label: 'an unknown class',
       id: 'lvc_unknown',
       fixture: fixtures.joinNotFound,
-      displayName: 'Ana Souza',
+      nickname: undefined,
     },
     {
       label: 'a class that is not live',
       id: 'lvc_8n2w5t',
       fixture: fixtures.joinNotLive,
-      displayName: 'Ana Souza',
+      nickname: undefined,
     },
     {
-      label: 'an account with no display name',
+      label: 'an account with no nickname',
       id: 'lvc_4h7q1r',
       fixture: fixtures.joinForbidden,
-      displayName: null,
+      nickname: null,
     },
-  ])('refuses $label with no Zoom call', async ({ id, fixture, displayName }) => {
-    context = openContext({ displayName });
+  ])('refuses $label with no Zoom call', async ({ id, fixture, nickname }) => {
+    context = openContext(nickname === undefined ? {} : { nickname });
     // The token's own claim is never read: the name comes from the database.
     const accessToken = await token();
     const response = await request(app())
@@ -693,18 +721,19 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(vendorCalls()).toEqual(['POST /rest/v1/rpc/access_context']);
   });
 
-  it("forbids a display name longer than Zoom's first_name allows, with no registrant POST", async () => {
-    const longName = `Ana ${'Souza'.repeat(13)}`;
-    context = openContext({ displayName: longName });
+  it("forbids a nickname longer than Zoom's first_name allows, with no registrant POST", async () => {
+    const longName = `ana${'souza'.repeat(13)}`;
+    context = openContext({ nickname: longName });
     const response = await request(app())
       .post('/academy/live-classes/lvc_4h7q1r/join')
       .set('Authorization', `Bearer ${await token()}`);
 
-    expect(longName).toHaveLength(69);
+    expect(`@${longName}`).toHaveLength(69);
     expectErrorFixture(response, fixtures.joinForbidden);
     expect(vendorCalls()).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       `GET /v2/meetings/${MEETING}`,
       'GET /rest/v1/live_class_registrants',
@@ -851,6 +880,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     expect(calls).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
       'GET /rest/v1/live_class_registrants',
@@ -909,6 +939,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       PSEUDONYMOUS_EMAIL,
       'ana@example.com',
       'Ana Souza',
+      'aninha',
       'registrant-0001',
       ZOOM_TOKEN,
       'zoom.test',
@@ -970,11 +1001,15 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
     try {
       cloudflare.handle((recorded, response) => {
         if (recorded.url.endsWith('/graphql')) {
-          sendJson(response, 200, { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } } });
+          sendJson(response, 200, {
+            data: { viewer: { accounts: [{ workersInvocationsAdaptive: [], month: [], range: [], storage: [] }] } },
+          });
           return;
         }
 
-        sendJson(response, 200, { meta: [], data: [{ points: '7' }], rows: 1 });
+        const rows = recorded.body.includes('/media/images') ? [{ status: 201, requests: 3 }] : [{ points: '7' }];
+
+        sendJson(response, 200, { meta: [], data: rows, rows: rows.length });
       });
       context = openContext({ roleIds: [ADMIN_ROLE_ID] });
 
@@ -1002,6 +1037,19 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         ]),
       );
       expect(cloudflare.requests[0]?.headers.authorization).toBe('Bearer analytics-read-token-0001');
+
+      for (const env of ['prod', 'beta']) {
+        const storage = await request(composed)
+          .get(`/admin/data/health/storage?env=${env}&range=24h`)
+          .set('Authorization', `Bearer ${await token()}`);
+
+        expect(storage.status).toBe(200);
+        expect(storage.body).toMatchObject({
+          storage: { env, uploads: { accepted: 3 }, cleanup: { awaitingRemoval: 2, expiredPending: 1 } },
+        });
+      }
+
+      expect(vendorCalls().filter((call) => call.endsWith('/media_cleanup_counts'))).toHaveLength(2);
 
       const closed = await request(app())
         .get('/admin/data/health/usage')
@@ -1274,6 +1322,7 @@ describe('composeLiveClassServices', () => {
     expect(calls).toEqual([
       'POST /rest/v1/rpc/access_context',
       'GET /rest/v1/live_classes',
+      'POST /rest/v1/rpc/profile_get',
       'POST /oauth/token',
       'GET /v2/meetings/84512379061',
       'GET /rest/v1/live_class_registrants',
@@ -1288,10 +1337,213 @@ describe('composeLiveClassServices', () => {
     const second = join(accessToken, 'lvc_4h7q1r', startDeadline(clock, 15_000));
     const outcome = expect(second).rejects.toBeInstanceOf(DeadlineExceededError);
 
-    await until(() => calls.length > 6);
+    await until(() => calls.length > 7);
 
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
     await clock.advance(15_000);
     await outcome;
+  });
+});
+
+describe('the images (media v1)', () => {
+  const IMAGE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    APP_ORIGIN_PROD: 'https://oglab.example.com',
+    TRUST_PROXY: '1',
+  };
+
+  function bucket() {
+    return {
+      put: jest.fn(() => Promise.resolve({})),
+      get: jest.fn(() => Promise.resolve(null)),
+      delete: jest.fn<Promise<void>, [string[]]>(() => Promise.resolve()),
+    };
+  }
+
+  /** PostgREST answering the two sweep functions; every call recorded by its function name. */
+  function postgrest(due: JsonObject | JsonObject[] | string[] | number, status = 200) {
+    const calls: string[] = [];
+    const fetchDouble: HttpFetch = (url) => {
+      const name: string = url.replace(/^.*\/rpc\//, '');
+
+      calls.push(name);
+
+      return Promise.resolve(name === 'media_images_due' ? fakeResponse(status, due) : fakeResponse(200, 1));
+    };
+
+    return { calls, fetch: fetchDouble };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('serves /media with the bucket, and answers 503 without one', async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const environment = {
+      NODE_ENV: 'development',
+      SUPABASE_URL: 'https://local.supabase.example.com',
+      SUPABASE_SERVICE_ROLE_KEY: SECRETS.SUPABASE_SERVICE_ROLE_KEY,
+      APP_ORIGIN: 'http://127.0.0.1:5173',
+    };
+    const withBucket = composeApplication(environment, {
+      fetch,
+      clock: new ManualClock(NOW),
+      imageBuckets: () => bucket(),
+      newImageId: () => IMAGE_ID,
+    });
+    const withDefaultId = composeApplication(environment, { fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+    const withoutBucket = composeApplication(environment, { fetch, clock: new ManualClock(NOW) });
+
+    expectErrorFixture(await request(withBucket).get(`/media/images/${IMAGE_ID}`), fixtures.unauthorized);
+    expectErrorFixture(await request(withDefaultId).get(`/media/images/${IMAGE_ID}`), fixtures.unauthorized);
+    expectErrorFixture(await request(withoutBucket).get(`/media/images/${IMAGE_ID}`), fixtures.mediaUnavailable);
+    expectErrorFixture(await request(withBucket).get('/media/uploads'), fixtures.unauthorized);
+    expectErrorFixture(await request(withBucket).get('/admin/media/space'), fixtures.unauthorized);
+    expectErrorFixture(await request(withoutBucket).get('/admin/media/space'), fixtures.mediaUnavailable);
+  });
+
+  it("answers /admin/media with media v1's bodies, ahead of the staff router", async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const app = composeApplication(PRODUCTION, { fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+
+    expectErrorFixture(
+      await request(app)
+        .put('/admin/media/space')
+        .set('x-env-id', 'prod')
+        .set('Origin', 'https://evil.example.com')
+        .set('Content-Type', 'application/json')
+        .send('{}'),
+      fixtures.mediaForbidden,
+    );
+  });
+
+  it('removes the due files, then their rows, in each environment with a project and a bucket', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const prod = bucket();
+    const { calls, fetch: fetchDouble } = postgrest([IMAGE_ID]);
+
+    await sweepEnvironmentImages(
+      { ...PRODUCTION, SUPABASE_URL_BETA: 'https://beta.supabase.example.com', SUPABASE_SERVICE_ROLE_KEY_BETA: 'sb_secret_beta-key-0001' },
+      { fetch: fetchDouble, clock: new ManualClock(NOW), imageBuckets: (id) => (id === 'prod' ? prod : null) },
+    );
+
+    expect(prod.delete).toHaveBeenCalledWith([`img/${IMAGE_ID}`]);
+    expect(calls).toEqual(['media_images_due', 'media_image_forget']);
+    expect(info.mock.calls).toEqual([['[prod] [media] removed 1 image files']]);
+  });
+
+  it('reads each environment\'s removal backlog from its own project only', () => {
+    const cleanups = composeImageCleanups(readApplicationConfiguration(PRODUCTION), {
+      fetch: postgrest([]).fetch,
+      clock: new ManualClock(NOW),
+    });
+
+    expect(cleanups('prod')).not.toBeNull();
+    expect(cleanups('beta')).toBeNull();
+  });
+
+  it('does nothing without buckets or a project', async () => {
+    const { calls, fetch: fetchDouble } = postgrest([IMAGE_ID]);
+
+    await sweepEnvironmentImages(PRODUCTION, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+    await sweepEnvironmentImages({}, { fetch: fetchDouble, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+    expect(calls).toEqual([]);
+  });
+
+  it('logs a failed run by its class name alone, and keeps the rows', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failing = postgrest({ message: 'down' }, 500);
+
+    await sweepEnvironmentImages(PRODUCTION, { fetch: failing.fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+    expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[prod\] \[media\] the removal failed: Supabase\w*Error$/)]]);
+
+    const odd = postgrest([IMAGE_ID]);
+    const refusing = bucket();
+
+    refusing.delete.mockRejectedValue({ reason: 'down' });
+    await sweepEnvironmentImages(PRODUCTION, { fetch: odd.fetch, clock: new ManualClock(NOW), imageBuckets: () => refusing });
+    expect(error.mock.calls.at(-1)).toEqual(['[prod] [media] the removal failed: NonError']);
+    expect(odd.calls).toEqual(['media_images_due']);
+  });
+});
+
+describe('the inactivity warnings (LGPD retention)', () => {
+  const USER = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
+  const NOTICES = {
+    NOTICE_RESEND_API_KEY: 're_test_key_0001',
+    NOTICE_FROM: 'OG Lab <nao-responda@example.com>',
+    NOTICE_REPLY_TO: 'privacidade@example.com',
+  };
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    TRUST_PROXY: '1',
+  };
+
+  /** PostgREST and Resend: every call recorded by its function name or host. */
+  function services(due: JsonValue, status = 200) {
+    const calls: string[] = [];
+    const fetchDouble: HttpFetch = (url) => {
+      if (url === 'https://api.resend.com/emails') {
+        calls.push('resend');
+        return Promise.resolve(fakeResponse(200, { id: 'email-1' }));
+      }
+
+      const name: string = url.replace(/^.*\/rpc\//, '');
+
+      calls.push(name);
+
+      return Promise.resolve(
+        name === 'account_inactivity_due' ? fakeResponse(status, due) : fakeResponse(200, { warned: true }),
+      );
+    };
+
+    return { calls, fetch: fetchDouble };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('warns each due account of each environment with a project, then records the warning', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { calls, fetch: fetchDouble } = services([{ userId: USER, email: 'ana@example.com' }]);
+
+    await warnEnvironmentInactiveAccounts({ ...NOTICES, ...PRODUCTION }, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+
+    expect(calls).toEqual(['account_inactivity_due', 'resend', 'account_inactivity_warned']);
+    expect(info.mock.calls).toEqual([['[prod] [inactivity] warned 1, failed 0']]);
+  });
+
+  it('sends nothing without the e-mail settings, naming the missing variables alone', async () => {
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { calls, fetch: fetchDouble } = services([]);
+
+    await warnEnvironmentInactiveAccounts(PRODUCTION, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+
+    expect(calls).toEqual([]);
+    expect(info.mock.calls).toEqual([
+      ['[inactivity] no warning sent: NOTICE_RESEND_API_KEY, NOTICE_FROM, NOTICE_REPLY_TO missing or invalid'],
+    ]);
+  });
+
+  it('skips an environment without a project', async () => {
+    const { calls, fetch: fetchDouble } = services([]);
+
+    await warnEnvironmentInactiveAccounts(NOTICES, { fetch: fetchDouble, clock: new ManualClock(NOW) });
+    expect(calls).toEqual([]);
+  });
+
+  it('logs a failed run by its class name alone', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failing = services({ message: 'down' }, 500);
+
+    await warnEnvironmentInactiveAccounts({ ...NOTICES, ...PRODUCTION }, { fetch: failing.fetch, clock: new ManualClock(NOW) });
+    expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[prod\] \[inactivity\] the run failed: Supabase\w*Error$/)]]);
   });
 });
