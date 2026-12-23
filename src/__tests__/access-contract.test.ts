@@ -196,30 +196,10 @@ function pagesInOrder(seeds: Seeds): Page[] {
   return byPosition(seeds.pages.values()).map(({ id, areaId, name, gate, actions }) => ({ id, areaId, name, gate, actions }));
 }
 
-/**
- * The rules 20261223190000 seeds on the area comunidade, as the access
- * README's reading 3 and community v1's reading 3 promise them. og-lab-fe's
- * ceb98ab left them out of rules.default.json, the only file of the contract
- * that lacks them; they are checked on their own below until og-lab-fe adds
- * them, when that check fails and this list goes.
- */
-const RULES_MISSING_FROM_FIXTURE: readonly Rule[] = [
-  { targetId: 'comunidade', action: 'view', rule: { levelAndPlan: { minLevelId: 'novato', minPlanId: 'basic' }, roleIds: [] } },
-  { targetId: 'comunidade', action: 'participate', rule: { levelAndPlan: { minLevelId: 'novato', minPlanId: 'basic' }, roleIds: [] } },
-  { targetId: 'comunidade', action: 'moderate', rule: { levelAndPlan: null, roleIds: ['00000000-0000-4000-8000-000000000302'] } },
-];
-
 describe('contracts/access/v1 against the migrations', () => {
   const seeds = replaySeeds();
   const catalog = catalogFixture.body;
-  const rules: Rule[] = [...rulesFixture.body.rules, ...RULES_MISSING_FROM_FIXTURE];
-
-  it('seeds the Comunidade rules the README promises, which rules.default.json does not list yet', () => {
-    for (const missing of RULES_MISSING_FROM_FIXTURE) {
-      expect(seeds.rules.get(ruleKey(missing.targetId, missing.action))).toEqual(missing);
-      expect(rulesFixture.body.rules.some((rule) => rule.targetId === missing.targetId && rule.action === missing.action)).toBe(false);
-    }
-  });
+  const rules: Rule[] = rulesFixture.body.rules;
 
   it('lists the areas, their names and actions, in the migrations\' order', () => {
     expect(catalog.areas).toEqual(areasInOrder(seeds));

@@ -125,6 +125,38 @@
         }
       },
       {
+        "targetId": "comunidade",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "comunidade",
+        "action": "participate",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "comunidade",
+        "action": "moderate",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000302"
+          ]
+        }
+      },
+      {
         "targetId": "parceiros",
         "action": "view",
         "rule": {

@@ -45,7 +45,7 @@
           "removed": true,
           "createdAt": "2026-12-12T18:30:00.000Z"
         },
-        "lastActivityAt": "2026-12-12T18:30:00.000Z",
+        "lastActivityAt": null,
         "hasNew": false,
         "pinned": false,
         "canPost": true
