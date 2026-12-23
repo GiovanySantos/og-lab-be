@@ -7,16 +7,17 @@
 -- once-only limits; nothing takes XP away, so the admin's adjustment refuses a
 -- delta below 1.
 --
--- Additive: xp_events gains sources and a nullable item_key; the awards are
--- after-row triggers, so no function the deployed API calls changes its
--- signature or answers. admin_adjust_account_xp keeps its signature, and no
--- route calls it yet. diary_admin_suspend keeps its signature and answers and
--- now locks the diary before the author's account, the order a post takes
--- with its award, so a suspension and a post in the same diary cannot
--- deadlock. The thresholds change only while all six still hold the seeded
--- values.
+-- Additive: xp_events gains sources and no column, so it keeps no id of what
+-- earned the XP; the awards are after-row triggers, so no function the
+-- deployed API calls changes its signature or answers.
+-- admin_adjust_account_xp keeps its signature, and no route calls it yet.
+-- diary_lock_open_reports keeps its signature and answers and now locks the
+-- diary before the message, the order a post and a delete take, so every
+-- admin action on a diary report holds the diary before the author's account
+-- and cannot deadlock with them. The thresholds change only while all six
+-- still hold the seeded values.
 
--- The sources and the item each award is for.
+-- The sources.
 
 alter table public.xp_events drop constraint xp_events_source_known;
 alter table public.xp_events add constraint xp_events_source_known check (
@@ -31,13 +32,7 @@ alter table public.xp_events add constraint xp_events_source_known check (
   )
 );
 
-alter table public.xp_events add column item_key text
-  constraint xp_events_item_key_length check (char_length(item_key) between 1 and 200);
-
-comment on column public.xp_events.item_key is
-  'The id of what earned the XP (a diary, a message, a discussion, a rules version, a space); null for an admin adjustment.';
-
--- One award per account for the once-only sources, whatever the item.
+-- One award per account for the once-only sources.
 create unique index xp_events_once_per_account_idx on public.xp_events (user_id, source)
   where source in ('rules_accepted', 'partner_space_approved');
 
@@ -53,7 +48,7 @@ where (select array_agg(min_xp order by rank) from public.access_levels) = array
 -- Awards p_delta to p_user for p_source unless a limit is reached, then
 -- promotes. Locks the account's access row first, which serialises the
 -- limits of one account. Called only by the triggers below.
-create function public.xp_award(p_user uuid, p_source text, p_delta integer, p_item text)
+create function public.xp_award(p_user uuid, p_source text, p_delta integer)
 returns void
 language plpgsql
 volatile
@@ -102,14 +97,14 @@ begin
   set xp = least(xp + p_delta, 2000000000), updated_at = now()
   where user_id = p_user;
 
-  insert into public.xp_events (user_id, source, delta, item_key)
-  values (p_user, p_source, p_delta, p_item);
+  insert into public.xp_events (user_id, source, delta)
+  values (p_user, p_source, p_delta);
 
   perform public.access_promote(p_user);
 end;
 $$;
 
-revoke all on function public.xp_award(uuid, text, integer, text) from public, anon, authenticated, service_role;
+revoke all on function public.xp_award(uuid, text, integer) from public, anon, authenticated, service_role;
 
 -- The triggers, one per table whose rows are the actions.
 
@@ -121,7 +116,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform public.xp_award(new.user_id, 'rules_accepted', 500, new.version::text);
+  perform public.xp_award(new.user_id, 'rules_accepted', 500);
   return null;
 end;
 $$;
@@ -134,7 +129,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform public.xp_award(new.owner_id, 'diary_created', 300, new.id::text);
+  perform public.xp_award(new.owner_id, 'diary_created', 300);
   return null;
 end;
 $$;
@@ -149,9 +144,9 @@ set search_path = ''
 as $$
 begin
   if new.author_id = (select owner_id from public.diaries where id = new.diary_id) then
-    perform public.xp_award(new.author_id, 'diary_updated', 100, new.id::text);
+    perform public.xp_award(new.author_id, 'diary_updated', 100);
   else
-    perform public.xp_award(new.author_id, 'reply', 100, new.id::text);
+    perform public.xp_award(new.author_id, 'reply', 100);
   end if;
   return null;
 end;
@@ -165,7 +160,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform public.xp_award(new.author_id, 'discussion_opened', 200, new.id::text);
+  perform public.xp_award(new.author_id, 'discussion_opened', 200);
   return null;
 end;
 $$;
@@ -181,7 +176,7 @@ as $$
 begin
   if not new.is_opening
     and new.author_id <> (select author_id from public.discussions where id = new.discussion_id) then
-    perform public.xp_award(new.author_id, 'reply', 100, new.id::text);
+    perform public.xp_award(new.author_id, 'reply', 100);
   end if;
   return null;
 end;
@@ -195,7 +190,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform public.xp_award(new.owner_id, 'partner_space_approved', 1000, new.id::text);
+  perform public.xp_award(new.owner_id, 'partner_space_approved', 1000);
   return null;
 end;
 $$;
@@ -235,17 +230,12 @@ create trigger xp_partner_space_approved
   when (new.review_state = 'approved' and new.published_at is distinct from old.published_at)
   execute function public.xp_on_partner_space_approved();
 
--- diary_admin_suspend as 20261211120100 wrote it, but taking the diary's row
--- right after the reports, before admin_set_account_standing locks the
--- author's account: a post holds the diary and then, through its award, the
--- account, so both now take them in that order.
-create or replace function public.diary_admin_suspend(
-  p_actor uuid,
-  p_message uuid,
-  p_duration text,
-  p_reason text,
-  p_delete_message boolean
-)
+-- diary_lock_open_reports as 20261211120100 wrote it, but taking the diary's
+-- row first, as discussion_lock_open_reports does: a post holds the diary and
+-- then, through its award, the author's account, and a delete holds the diary
+-- and then the message, so ignoring, deleting and suspending from a report
+-- now take them in that order.
+create or replace function public.diary_lock_open_reports(p_message uuid)
 returns integer
 language plpgsql
 volatile
@@ -253,57 +243,26 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_message public.diary_messages;
-  v_state text;
-  v_until timestamptz;
+  v_count integer;
 begin
-  perform pg_advisory_xact_lock(1869048930, 1);
-  perform public.access_require_admin(p_actor);
+  perform 1 from public.diaries
+  where id = (select m.diary_id from public.diary_messages m where m.id = p_message)
+  for update;
+  perform 1 from public.diary_messages where id = p_message for update;
 
-  if p_duration = '7d' then
-    v_state := 'suspended';
-    v_until := now() + interval '7 days';
-  elsif p_duration = '30d' then
-    v_state := 'suspended';
-    v_until := now() + interval '30 days';
-  elsif p_duration = 'none' then
-    v_state := 'banned';
-    v_until := null;
-  else
-    raise exception 'the duration is invalid'
-      using errcode = 'OGA06';
+  select count(*)::integer into v_count
+  from (
+    select 1 from public.diary_reports
+    where message_id = p_message and resolution_id is null
+    for update
+  ) open_reports;
+
+  if v_count = 0 then
+    raise exception 'no open reports for this message'
+      using errcode = 'OGA02';
   end if;
 
-  if p_delete_message is null then
-    raise exception 'the request is invalid'
-      using errcode = 'OGA06';
-  end if;
-
-  perform public.diary_lock_open_reports(p_message);
-  perform 1 from public.diaries where id = (select diary_id from public.diary_messages where id = p_message) for update;
-  select * into v_message from public.diary_messages where id = p_message;
-  perform public.access_require_other_member(p_actor, v_message.author_id);
-  perform public.admin_set_account_standing(
-    p_actor,
-    v_message.author_id,
-    v_state,
-    v_until,
-    p_reason,
-    (public.access_account_row(v_message.author_id)).standing
-  );
-  perform public.diary_resolve_reports(
-    p_actor,
-    p_message,
-    'author-suspended',
-    jsonb_build_object('duration', p_duration, 'messageDeleted', p_delete_message)
-  );
-
-  if p_delete_message then
-    delete from public.diary_messages where id = p_message;
-    perform public.diary_touch(v_message.diary_id);
-  end if;
-
-  return 1;
+  return v_count;
 end;
 $$;
 
