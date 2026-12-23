@@ -16,6 +16,10 @@
 
 <Provide detailed context explaining why this change matters, which problem it solves, who or what is affected, and how the implementation addresses the problem. Include relevant constraints or trade-offs.>
 
+## Personal data
+
+<Does this change collect, show, keep, share or erase personal data? Answer "No", or say which data, why, for how long and who receives it, and update the privacy notice and the record of processing in the same change (LGPD).>
+
 ## AI Usage
 
 - Models: <Exact model name(s), or "None">

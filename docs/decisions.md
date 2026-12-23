@@ -5,7 +5,19 @@ dependency choice (those are in the [dependency decision ledger](dependency-deci
 and not already a row of [infra.md](infra.md)'s «Decisions». Each entry says
 when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
-keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
+keeps its own log, og-lab-fe's `docs/decisions.md` and `docs/decisions/`, which the contracts cite.
+
+**Closed to new entries since 2026-12-22.** Each new decision is a file of its
+own in [decisions/](decisions/README.md), named by its date; this file keeps
+the entries up to that day, and only a "Later:" line may still be added to one
+of them.
+
+## 2026-12-22: Every pull request answers whether it touches personal data (LGPD)
+
+Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; privacy by design is in its phase 7), Tech Lead (how). Recorded in `.github/PULL_REQUEST_TEMPLATE.md`, the same template in og-lab-be and og-lab-fe.
+
+- **The question.** The section «Personal data» asks whether the change collects, shows, keeps, shares or erases personal data. «No» is enough when it does not; otherwise the answer names the data, the purpose, the period and who receives it.
+- **The rule.** A change that answers yes updates the privacy notice (og-lab-fe's `src/features/legal/legalTexts.ts`, with a new version date in both repositories) and the record of processing in the same change. No new external service receives personal data without that.
 
 ## 2026-12-22: «Saúde» reads the images' storage
 
