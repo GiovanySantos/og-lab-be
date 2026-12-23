@@ -232,6 +232,138 @@
           "create-space",
           "moderate"
         ]
+      },
+      {
+        "id": "comunidade.apresente-se",
+        "areaId": "comunidade",
+        "name": "Apresente-se",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.mural",
+        "areaId": "comunidade",
+        "name": "Mural de recados",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.ideias",
+        "areaId": "comunidade",
+        "name": "Ideias e sugestões",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.pra-live",
+        "areaId": "comunidade",
+        "name": "Pra live",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.encontros",
+        "areaId": "comunidade",
+        "name": "Encontros e eventos",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.profissionais",
+        "areaId": "comunidade",
+        "name": "Profissionais do HC",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.boteco",
+        "areaId": "comunidade",
+        "name": "Boteco",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.memes",
+        "areaId": "comunidade",
+        "name": "Memes",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.jukebox",
+        "areaId": "comunidade",
+        "name": "Jukebox",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.filmes-e-series",
+        "areaId": "comunidade",
+        "name": "Filmes e séries",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.games",
+        "areaId": "comunidade",
+        "name": "Games",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "comunidade.ti",
+        "areaId": "comunidade",
+        "name": "Grupo da T.I.",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
       }
     ],
     "levels": [

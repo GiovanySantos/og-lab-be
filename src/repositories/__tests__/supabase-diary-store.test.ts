@@ -27,11 +27,15 @@ function first<T>(items: readonly T[]): T {
 /** The fixtures' bodies are what the database functions write, key for key. */
 const DIARY: JsonObject = fixtures.diariesDiaryDefault.body.diary;
 const MESSAGE: JsonObject = fixtures.diariesMessageDefault.body.message;
-/** The fixture's entries: a room message's report, a discussion reply's, a diary message's, then a partner space's. */
+/**
+ * The fixture's entries: a room message's report, a community message's, a
+ * discussion reply's, a diary message's, then a partner space's.
+ */
 const ROOM_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports);
-const DISCUSSION_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(1));
-const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(2));
-const PARTNER_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(3));
+const COMMUNITY_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(1));
+const DISCUSSION_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(2));
+const REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(3));
+const PARTNER_REPORT: JsonObject = first(fixtures.diariesReportsDefault.body.reports.slice(4));
 const PUBLIC_DIARY: JsonObject = fixtures.diariesPublicDiaryDefault.body.diary;
 const PUBLIC_MESSAGE: JsonObject = first(fixtures.diariesPublicMessagesDefault.body.messages);
 
@@ -103,6 +107,18 @@ const MAPPED_ROOM_REPORT: ReportEntry = {
   firstReportedAt: Date.parse('2026-12-15T20:30:00.000Z'),
   lastReportedAt: Date.parse('2026-12-15T20:30:00.000Z'),
   reporters: ['zion'],
+};
+const MAPPED_COMMUNITY_REPORT: ReportEntry = {
+  messageId: '3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c0e',
+  source: 'community',
+  tab: { id: 'boteco', name: 'Boteco' },
+  author: { accountId: '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f', nickname: 'stoned', isAdmin: false },
+  text: 'Vendo clone, chama no privado.',
+  image: null,
+  sentAt: Date.parse('2026-12-14T21:02:00.000Z'),
+  firstReportedAt: Date.parse('2026-12-14T21:10:00.000Z'),
+  lastReportedAt: Date.parse('2026-12-14T21:40:00.000Z'),
+  reporters: ['aninha', 'zion'],
 };
 const MAPPED_PARTNER_REPORT: ReportEntry = {
   source: 'partner',
@@ -358,10 +374,13 @@ describe('SupabaseDiaryStore', () => {
   });
 
   it('reads the report queue', async () => {
-    const { store, rpc } = storeAnswering({ reports: [ROOM_REPORT, DISCUSSION_REPORT, REPORT, PARTNER_REPORT] });
+    const { store, rpc } = storeAnswering({
+      reports: [ROOM_REPORT, COMMUNITY_REPORT, DISCUSSION_REPORT, REPORT, PARTNER_REPORT],
+    });
 
     await expect(store.reports(READER, DEADLINE)).resolves.toEqual([
       MAPPED_ROOM_REPORT,
+      MAPPED_COMMUNITY_REPORT,
       MAPPED_DISCUSSION_REPORT,
       MAPPED_REPORT,
       MAPPED_PARTNER_REPORT,
@@ -424,6 +443,10 @@ describe('SupabaseDiaryStore', () => {
     ['a room with a malformed id', { ...ROOM_REPORT, room: { id: 'x', name: '@canal.do.cultivo' } }],
     ['a room with no name', { ...ROOM_REPORT, room: { id: ID } }],
     ['a room entry with no author', { ...ROOM_REPORT, author: null }],
+    ['a community source with no tab', { ...COMMUNITY_REPORT, tab: null }],
+    ['a tab with no id', { ...COMMUNITY_REPORT, tab: { name: 'Boteco' } }],
+    ['a tab with no name', { ...COMMUNITY_REPORT, tab: { id: 'boteco' } }],
+    ['a community entry with no image', Object.fromEntries(Object.entries(COMMUNITY_REPORT).filter(([key]) => key !== 'image'))],
     ['no author', withoutAuthor],
     ['an author with no account id', { ...REPORT, author: { nickname: 'cobalo', isAdmin: false } }],
     ['reporters not a list', { ...REPORT, reporters: 'aninha' }],

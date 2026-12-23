@@ -1,0 +1,11 @@
+{
+  "endpoint": "any /community route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many community requests for this account."
+  }
+}

@@ -1079,6 +1079,7 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       request(composed).get('/diaries').set('Authorization', bearer),
       request(composed).get('/admin/reports').set('Authorization', bearer),
       request(composed).get('/discussions/forums').set('Authorization', bearer),
+      request(composed).get('/community/tabs').set('Authorization', bearer),
       request(composed).get('/partners/overview').set('Authorization', bearer),
     ]) {
       expectErrorFixture(await pending, fixtures.passwordChangeRequired);

@@ -28,6 +28,28 @@
         ]
       },
       {
+        "messageId": "3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c0e",
+        "source": "community",
+        "tab": {
+          "id": "boteco",
+          "name": "Boteco"
+        },
+        "author": {
+          "accountId": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
+          "nickname": "stoned",
+          "isAdmin": false
+        },
+        "text": "Vendo clone, chama no privado.",
+        "image": null,
+        "sentAt": "2026-12-14T21:02:00.000Z",
+        "firstReportedAt": "2026-12-14T21:10:00.000Z",
+        "lastReportedAt": "2026-12-14T21:40:00.000Z",
+        "reporters": [
+          "aninha",
+          "zion"
+        ]
+      },
+      {
         "messageId": "9f0a1b2c-3d4e-4f5a-9b6c-7d8e9f0a1b27",
         "source": "discussion",
         "diary": null,

@@ -26,6 +26,7 @@ import {
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
+import { CommunityService } from './domain/community.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
@@ -58,6 +59,7 @@ import { CloudflareHealthReadings } from './repositories/cloudflare-health-readi
 import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
+import { SupabaseCommunityStore } from './repositories/supabase-community-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
 import { SupabaseCreatorRoomStore } from './repositories/supabase-creator-room-store.js';
@@ -90,6 +92,7 @@ import {
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
 import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
+import { createCommunityRouter, type CommunityRouteDependencies } from './routes/community-routes.js';
 import { createDiscussionRouter, type DiscussionRouteDependencies } from './routes/discussion-routes.js';
 import { createPartnerRouter, type PartnerRouteDependencies } from './routes/partner-routes.js';
 import { createCreatorRoomRouter, type CreatorRoomRouteDependencies } from './routes/creator-room-routes.js';
@@ -653,7 +656,8 @@ export function composeTelemetryServices(
 
 /**
  * The per-account limits of Diários' family, one set per limiter factory, so
- * Diários and Discussões count together (owner, 2026-12-14), in process
+ * Diários, Discussões (owner, 2026-12-14) and Comunidade (community v1,
+ * readings chosen 9) count together, in process
  * memory too: reads 120 and writes 60 per minute, as the staff routes;
  * messages 30 per minute and reports 30 per hour. New diaries (10 per hour)
  * and new discussions (5 per hour) each have their own.
@@ -741,6 +745,33 @@ export function composeDiscussionServices(
       authentication: shared.authentication,
       store: new SupabaseDiscussionStore(shared.postgrest),
       limiters: { reads, writes, creates: discussionCreates, messages, reports },
+    }),
+  };
+}
+
+/**
+ * Comunidade's routes need what Diários' need; without them they answer 503.
+ * They count against Diários' family limits, the very instances (community
+ * v1, readings chosen 9), and have no limit of their own.
+ */
+export function composeCommunityServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): CommunityRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { reads, writes, messages, reports } = familyLimiters(scope.limiters);
+
+  return {
+    appOrigin: configuration.appOrigin,
+    community: new CommunityService({
+      authentication: shared.authentication,
+      store: new SupabaseCommunityStore(shared.postgrest),
+      limiters: { reads, writes, messages, reports },
     }),
   };
 }
@@ -949,6 +980,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeDiscussionServices(session, infrastructure, shared, scope),
+    }),
+    createCommunityRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeCommunityServices(session, infrastructure, shared, scope),
     }),
     // Before Parceiros' router, so /partners/{id}/messages answers with the rooms' bodies.
     createCreatorRoomRouter({

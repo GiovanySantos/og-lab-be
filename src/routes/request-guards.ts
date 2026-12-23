@@ -62,7 +62,7 @@ export function isBodyRefusal(error: Error): boolean {
 }
 
 /**
- * Ends every router but the live class's (`/session`, `/admin`, `/access`, `/profile`, `/home`, `/diaries`, `/discussions`, `/partners`, the creator rooms and `/telemetry`) with their own folder's bodies (N9): the body
+ * Ends every router but the live class's (`/session`, `/admin`, `/access`, `/profile`, `/home`, `/diaries`, `/discussions`, `/community`, `/partners`, the creator rooms and `/telemetry`) with their own folder's bodies (N9): the body
  * parser's refusals and a malformed route parameter answer 400, and any
  * other failure 503, logged by its class name alone, since the app's
  * terminal handler answers the join's body. A failure after the headers were

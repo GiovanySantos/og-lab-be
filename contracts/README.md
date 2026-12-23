@@ -172,6 +172,21 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `discussions/v1/`, `diaries/v1/` and `media/v1/` now matches `323746b`
   byte for byte (`cmp`).
 
+- `community/v1/`: the whole folder, its `README.md` included, for the
+  `/community` routes, and `access/v1/README.md`,
+  `access/v1/catalog.default.json`, `access/v1/me.default.json`,
+  `diaries/v1/README.md` and `diaries/v1/reports.default.json` again, from
+  og-lab-fe `ceb98ab` (branch `claude/comunidade`, "Write the community v1
+  contract and its access and report queue amendments"): the twelve tab
+  pages `comunidade.<tab>` and their rules (access v1, readings chosen 3 and
+  13), and the admins' queue gains the community message entry (`source:
+  "community"`, diaries v1, readings chosen 20). Every file of
+  `community/v1/`, `access/v1/` and `diaries/v1/` matches `ceb98ab` byte for
+  byte (`cmp`). That commit's `access/v1/rules.default.json` does not list
+  the three `comunidade` rules its README promises, so
+  `src/__tests__/access-contract.test.ts` checks them on their own until
+  og-lab-fe adds them.
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

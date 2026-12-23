@@ -54,7 +54,8 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
   the API paths (`/session`, `/admin`, `/academy`, `/access`, `/profile`,
   `/home`, `/diaries`, `/discussions`, `/partners` and `/telemetry`; `/media`
-  joins them with the profile photo's change in og-lab-fe) to
+  joins them with the profile photo's change in og-lab-fe, and `/community`
+  with Comunidade's, community v1 reading 11) to
   `oglab-api` through its service
   binding, **strips any `x-env-id` the browser sent and sets its own**, and
   sets `X-Forwarded-For` to the request's `CF-Connecting-IP`, replacing any

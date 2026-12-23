@@ -13,15 +13,16 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** The API's paths, whose answers are never stored. */
-const NO_STORE = /^\/(academy|session|admin|profile|home|diaries|discussions|partners|access|telemetry|media)(\/|$)/;
+const NO_STORE = /^\/(academy|session|admin|profile|home|diaries|discussions|community|partners|access|telemetry|media)(\/|$)/;
 
 /**
  * Diários' paths, the public ones among them, which no index may keep
- * (diaries v1, reading 11), Discussões', members' talk alike, and Parceiros',
- * since nothing of OG Lab may be indexed, and the images of `/media`. An
- * image's own answer replaces `no-store` with media v1's private day.
+ * (diaries v1, reading 11), Discussões' and Comunidade's, members' talk
+ * alike, and Parceiros', since nothing of OG Lab may be indexed, and the
+ * images of `/media`. An image's own answer replaces `no-store` with media
+ * v1's private day.
  */
-const NO_INDEX = /^\/(diaries|discussions|partners|media)(\/|$)/;
+const NO_INDEX = /^\/(diaries|discussions|community|partners|media)(\/|$)/;
 
 /** The directive of og-lab-fe's `config/crawlers.ts`, the same in every layer. */
 export const ROBOTS_DIRECTIVE = 'noindex, nofollow, noarchive, nosnippet, noimageindex';
@@ -29,7 +30,7 @@ export const ROBOTS_DIRECTIVE = 'noindex, nofollow, noarchive, nosnippet, noimag
 /**
  * Sets E1's headers before any route runs, so the 404, the body parser's
  * refusals and the terminal 503 carry them too, with `X-Robots-Tag` on every
- * answer under `/diaries`, `/discussions`, `/partners` and `/media`. Express matches routes
+ * answer under `/diaries`, `/discussions`, `/community`, `/partners` and `/media`. Express matches routes
  * regardless of case, so the no-store check does too.
  */
 export function securityHeaders(request: Request, response: Response, next: NextFunction): void {

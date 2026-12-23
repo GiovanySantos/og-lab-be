@@ -57,6 +57,13 @@
           ]
         },
         {
+          "id": "comunidade",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
           "id": "parceiros",
           "actions": [
             "view"
@@ -86,6 +93,90 @@
             "view",
             "participate",
             "create-space"
+          ]
+        },
+        {
+          "id": "comunidade.apresente-se",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.mural",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.ideias",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.pra-live",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.encontros",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.profissionais",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.boteco",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.memes",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.jukebox",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.filmes-e-series",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.games",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "comunidade.ti",
+          "actions": [
+            "view",
+            "participate"
           ]
         }
       ]

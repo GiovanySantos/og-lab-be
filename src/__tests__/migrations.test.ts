@@ -159,6 +159,9 @@ describe('migration privileges', () => {
       '20261222210000_add_media_space.sql',
       '20261223140516_add_diary_message_images.sql',
       '20261223150007_add_discussion_message_images.sql',
+      '20261223190000_open_community_access_and_audit.sql',
+      '20261223190100_create_community.sql',
+      '20261223190200_add_community_to_privacy.sql',
     ]);
   });
 
@@ -1967,5 +1970,133 @@ describe('the images in discussion messages (20261223150007)', () => {
     );
     expect(code()).not.toContain('function public.discussion_create(');
     expect(code()).not.toContain('function public.discussion_post_message(');
+  });
+});
+
+describe('Comunidade (20261223190000, 20261223190100 and 20261223190200)', () => {
+  const ACCESS = '20261223190000_open_community_access_and_audit.sql';
+  const COMMUNITY = '20261223190100_create_community.sql';
+  const PRIVACY = '20261223190200_add_community_to_privacy.sql';
+  const TABLES = [
+    'community_groups',
+    'community_tabs',
+    'community_messages',
+    'community_reads',
+    'community_report_resolutions',
+    'community_reports',
+    'community_feed_heads',
+    'community_feed_deletions',
+  ];
+  const HELPERS = [
+    'community_feed_next(text)',
+    'community_feed_stamp()',
+    'community_feed_forget()',
+    'community_messages_forget_image()',
+    'community_allows(uuid, text, text)',
+    'community_require(uuid, text, text)',
+    'community_find_tab(uuid, text)',
+    'community_find_message(text, uuid)',
+    'community_has_new(text, uuid)',
+    'community_tab_json(public.community_tabs, uuid)',
+    'community_message_json(public.community_messages, uuid, boolean, boolean)',
+    'community_close_reports(uuid, uuid, text)',
+  ];
+  const CALLED = [
+    'community_list_tabs(uuid)',
+    'community_get_pinned(uuid)',
+    'community_get_tab(uuid, text)',
+    'community_set_pin(uuid, text, boolean)',
+    'community_mark_read(uuid, text)',
+    'community_list_messages(uuid, text, timestamptz, uuid, integer)',
+    'community_feed_changes(uuid, text, bigint, integer)',
+    'community_send_message(uuid, text, text, uuid)',
+    'community_edit_message(uuid, text, uuid, text)',
+    'community_delete_message(uuid, text, uuid)',
+    'community_remove_message(uuid, text, uuid, text)',
+    'community_report_message(uuid, text, uuid)',
+  ];
+  const QUEUE_HELPERS = [
+    'community_lock_open_reports(uuid)',
+    'community_admin_ignore(uuid, uuid)',
+    'community_admin_delete_message(uuid, uuid)',
+    'community_admin_suspend(uuid, uuid, text, text, boolean)',
+  ];
+  const REPLACED = [
+    'report_admin_entries(uuid)',
+    'report_admin_ignore(uuid, uuid)',
+    'report_admin_delete_message(uuid, uuid)',
+    'report_admin_suspend(uuid, uuid, text, text, boolean)',
+    'media_image_readable(uuid, uuid)',
+  ];
+
+  function code(name: string): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('opens the twelve tab pages and seeds the area\'s rules without changing one an admin set, with no privilege line', () => {
+    expect(privilegeLines(ACCESS)).toEqual([]);
+    expect(code(ACCESS).match(/\('comunidade\.[a-z-]+', 'comunidade', /g)).toHaveLength(12);
+    expect(code(ACCESS)).toContain('on conflict (target_id, action) do nothing\n  returning target_id, action');
+    expect(code(ACCESS)).toContain("from seeded\nwhere seeded.action = 'moderate';");
+    for (const action of ['community_message_removed', 'community_report_ignored', 'community_report_author_suspended']) {
+      expect(code(ACCESS)).toContain(`'${action}'`);
+    }
+    expect(code(ACCESS).replace(/drop constraint access_audit_log_action_known/, '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column/i,
+    );
+  });
+
+  it('closes every new table but to the service role\'s reads, and runs the member functions under the service role alone', () => {
+    expect(privilegeLines(COMMUNITY)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...CALLED, ...QUEUE_HELPERS, ...REPLACED].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...[...CALLED, ...REPLACED].map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    for (const table of TABLES) {
+      expect(code(COMMUNITY)).toContain(`alter table public.${table} enable row level security;`);
+    }
+    expect(migration(COMMUNITY).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    for (const name of [COMMUNITY, PRIVACY]) {
+      for (const body of code(name).split(/create (?:or replace )?function /).slice(1)) {
+        expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+      }
+    }
+    expect(code(COMMUNITY).split(/create (?:or replace )?function /).slice(1)).toHaveLength(
+      HELPERS.length + CALLED.length + QUEUE_HELPERS.length + REPLACED.length,
+    );
+  });
+
+  it('deletes the image of every message deleted or removed, and lets an account read its own images', () => {
+    expect(code(COMMUNITY)).toContain('after delete on public.community_messages\n  for each row\n  when (old.image_id is not null)');
+    expect(code(COMMUNITY)).toContain(
+      'after update of removed_at on public.community_messages\n  for each row\n  when (old.removed_at is null and new.removed_at is not null and old.image_id is not null)',
+    );
+    expect(code(COMMUNITY)).toContain(
+      "if v_image.state = 'attached' and (v_image.use = 'avatar' or v_image.user_id = p_user) then",
+    );
+  });
+
+  it('replaces the LGPD functions keeping their signatures, and only widens two checks', () => {
+    expect(privilegeLines(PRIVACY)).toEqual([
+      `revoke all on function public.account_erase(uuid) from ${EVERYONE};`,
+      `revoke all on function public.privacy_purge() from ${EVERYONE};`,
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(code(PRIVACY).split(/create or replace function /).slice(1)).toHaveLength(3);
+    expect(
+      code(PRIVACY)
+        .replace('drop constraint discussions_removal_whole', '')
+        .replace('drop constraint discussion_messages_removal_whole', ''),
+    ).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(migration(PRIVACY).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
 });

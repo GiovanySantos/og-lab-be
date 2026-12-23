@@ -91,7 +91,7 @@ export type MessageReportEntry = {
   readonly messageId: string;
   readonly author: { readonly accountId: string; readonly nickname: string; readonly isAdmin: boolean };
   readonly text: string;
-  /** The message's image, a diary's or a discussion's; always `null` for a room's (readings chosen 19). */
+  /** The message's image, a diary's, a discussion's or a community message's; always `null` for a room's (readings chosen 19). */
   readonly image: MessageImage | null;
   readonly sentAt: number;
   readonly firstReportedAt: number;
@@ -148,8 +148,21 @@ export type RoomReportEntry = Omit<MessageReportEntry, 'source' | 'diary' | 'dis
   readonly room: { readonly id: string; readonly name: string };
 };
 
-/** An entry of the admins' queue: a reported message, a reported room message, or a reported partner space. */
-export type ReportEntry = MessageReportEntry | RoomReportEntry | PartnerReportEntry;
+/**
+ * A reported message of a Comunidade tab (diaries v1, readings chosen 20):
+ * the message entry's keys, its image included, with the tab, its id and
+ * name, instead of the diary or discussion.
+ */
+export type CommunityReportEntry = Omit<MessageReportEntry, 'source' | 'diary' | 'discussion' | 'isOpening'> & {
+  readonly source: 'community';
+  readonly tab: { readonly id: string; readonly name: string };
+};
+
+/**
+ * An entry of the admins' queue: a reported message, a reported room
+ * message, a reported community message, or a reported partner space.
+ */
+export type ReportEntry = MessageReportEntry | RoomReportEntry | CommunityReportEntry | PartnerReportEntry;
 
 /**
  * What changed in a feed since a `feedVersion` (diaries v1, readings chosen

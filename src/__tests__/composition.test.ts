@@ -1146,6 +1146,13 @@ describe('composeApplication without configuration', () => {
         );
       }
 
+      for (const path of ['/community/tabs', '/community/pinned', '/community/tabs/boteco']) {
+        expectErrorFixture(
+          await request(composed).get(path).set('x-env-id', environment),
+          fixtures.communityUnavailable,
+        );
+      }
+
       for (const path of ['/partners', '/partners/overview', '/partners/mine']) {
         expectErrorFixture(
           await request(composed).get(path).set('x-env-id', environment),

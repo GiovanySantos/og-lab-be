@@ -879,6 +879,14 @@ function reportBody(entry: ReportEntry): object {
       ...message,
     };
   }
+  if (entry.source === 'community') {
+    return {
+      messageId: entry.messageId,
+      source: entry.source,
+      tab: { id: entry.tab.id, name: entry.tab.name },
+      ...message,
+    };
+  }
 
   return {
     messageId: entry.messageId,

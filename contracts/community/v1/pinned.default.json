@@ -1,0 +1,33 @@
+{
+  "endpoint": "GET /community/pinned",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "tabs": [
+      {
+        "id": "boteco",
+        "name": "Boteco",
+        "description": "Papo do dia a dia, sem assunto fixo.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "lastMessage": {
+          "author": {
+            "nickname": "aninha"
+          },
+          "text": "Bom dia, boteco! Café passado e chuva lá fora.",
+          "hasImage": false,
+          "removed": false,
+          "createdAt": "2026-12-13T15:18:00.000Z"
+        },
+        "lastActivityAt": "2026-12-13T15:18:00.000Z",
+        "hasNew": false,
+        "pinned": true,
+        "canPost": true
+      }
+    ]
+  }
+}

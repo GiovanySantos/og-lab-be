@@ -6,7 +6,8 @@
 -- the images' and since 2026-12-22 the public-author check, the retention
 -- purge, account erasure, the export of one's own data, the privacy
 -- choices, the acceptance of the terms and the space for images, and since
--- 2026-12-23 the images in diary and discussion messages. Read with the has_*_privilege
+-- 2026-12-23 the images in diary and discussion messages and Comunidade's
+-- tabs, messages, reads and reports. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -71,6 +72,14 @@ insert into expected_tables values
   ('public.partner_room_feed_deletions'),
   ('public.partner_room_report_resolutions'),
   ('public.partner_room_reports'),
+  ('public.community_groups'),
+  ('public.community_tabs'),
+  ('public.community_messages'),
+  ('public.community_reads'),
+  ('public.community_report_resolutions'),
+  ('public.community_reports'),
+  ('public.community_feed_heads'),
+  ('public.community_feed_deletions'),
   ('public.member_activity_days'),
   ('public.content_views'),
   ('public.media_images'),
@@ -367,7 +376,35 @@ insert into expected_functions values
   ('public.discussions_forget_images()', false, 'v'),
   ('public.discussion_attach_image(uuid,uuid)', false, 'v'),
   ('public.discussion_start(uuid,text,text[],text,text,text,text,uuid)', true, 'v'),
-  ('public.discussion_send_message(uuid,uuid,text,uuid)', true, 'v');
+  ('public.discussion_send_message(uuid,uuid,text,uuid)', true, 'v'),
+  ('public.community_feed_next(text)', false, 'v'),
+  ('public.community_feed_stamp()', false, 'v'),
+  ('public.community_feed_forget()', false, 'v'),
+  ('public.community_messages_forget_image()', false, 'v'),
+  ('public.community_allows(uuid,text,text)', false, 's'),
+  ('public.community_require(uuid,text,text)', false, 's'),
+  ('public.community_find_tab(uuid,text)', false, 's'),
+  ('public.community_find_message(text,uuid)', false, 'v'),
+  ('public.community_has_new(text,uuid)', false, 's'),
+  ('public.community_tab_json(public.community_tabs,uuid)', false, 's'),
+  ('public.community_message_json(public.community_messages,uuid,boolean,boolean)', false, 's'),
+  ('public.community_close_reports(uuid,uuid,text)', false, 'v'),
+  ('public.community_list_tabs(uuid)', true, 's'),
+  ('public.community_get_pinned(uuid)', true, 's'),
+  ('public.community_get_tab(uuid,text)', true, 's'),
+  ('public.community_set_pin(uuid,text,boolean)', true, 'v'),
+  ('public.community_mark_read(uuid,text)', true, 'v'),
+  ('public.community_list_messages(uuid,text,timestamptz,uuid,integer)', true, 's'),
+  ('public.community_feed_changes(uuid,text,bigint,integer)', true, 's'),
+  ('public.community_send_message(uuid,text,text,uuid)', true, 'v'),
+  ('public.community_edit_message(uuid,text,uuid,text)', true, 'v'),
+  ('public.community_delete_message(uuid,text,uuid)', true, 'v'),
+  ('public.community_remove_message(uuid,text,uuid,text)', true, 'v'),
+  ('public.community_report_message(uuid,text,uuid)', true, 'v'),
+  ('public.community_lock_open_reports(uuid)', false, 'v'),
+  ('public.community_admin_ignore(uuid,uuid)', false, 'v'),
+  ('public.community_admin_delete_message(uuid,uuid)', false, 'v'),
+  ('public.community_admin_suspend(uuid,uuid,text,text,boolean)', false, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

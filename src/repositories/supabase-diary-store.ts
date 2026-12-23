@@ -491,7 +491,7 @@ export function changesOf<T>(value: JsonValue | null, messageOf: (value: JsonVal
   };
 }
 
-/** An entry of `report_admin_entries` (`report_admin_list`'s, and the rooms'), or the read fails. */
+/** An entry of `report_admin_entries` (`report_admin_list`'s, the rooms' and the community's), or the read fails. */
 function reportOf(value: JsonValue): ReportEntry {
   const object: JsonObject = objectOf(value);
 
@@ -519,6 +519,11 @@ function reportOf(value: JsonValue): ReportEntry {
     const room: JsonObject = objectOf(object['room'] ?? null);
 
     return { ...base, source: 'room', room: { id: idOf(room, 'id'), name: textOf(room, 'name') } };
+  }
+  if (object['source'] === 'community') {
+    const tab: JsonObject = objectOf(object['tab'] ?? null);
+
+    return { ...base, source: 'community', tab: { id: textOf(tab, 'id'), name: textOf(tab, 'name') } };
   }
   if (object['source'] === 'discussion') {
     const discussion: JsonObject = objectOf(object['discussion'] ?? null);

@@ -1,0 +1,46 @@
+{
+  "endpoint": "GET /community/tabs/{tabId}/changes",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "feedVersion": "23",
+    "reset": false,
+    "messages": [
+      {
+        "id": "3d4e5f6a-7b8c-4d9e-8f0a-2b3c4d5e6f03",
+        "author": {
+          "nickname": "stoned"
+        },
+        "text": null,
+        "image": null,
+        "createdAt": "2026-12-13T11:02:00.000Z",
+        "editedAt": null,
+        "removed": true,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": false,
+        "canRemove": false
+      },
+      {
+        "id": "8c9d0e1f-2a3b-4c4d-9e5f-7a8b9c0d1e08",
+        "author": {
+          "nickname": "zion"
+        },
+        "text": "Topo também, se for perto do fim do mês.",
+        "image": null,
+        "createdAt": "2026-12-13T23:12:00.000Z",
+        "editedAt": null,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      }
+    ],
+    "deletedIds": [
+      "9d0e1f2a-3b4c-4d5e-8f6a-8b9c0d1e2f09"
+    ]
+  }
+}

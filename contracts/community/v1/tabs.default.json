@@ -1,0 +1,211 @@
+{
+  "endpoint": "GET /community/tabs",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "tabs": [
+      {
+        "id": "apresente-se",
+        "name": "Apresente-se",
+        "description": "Chegou agora? Conte quem é, de onde fala e o que cultiva.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "lastMessage": {
+          "author": {
+            "nickname": "zion"
+          },
+          "text": "Salve! Zion, de Curitiba. Cultivo em solo vivo há 2 anos.",
+          "hasImage": false,
+          "removed": false,
+          "createdAt": "2026-12-13T21:40:00.000Z"
+        },
+        "lastActivityAt": "2026-12-13T21:40:00.000Z",
+        "hasNew": true,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "mural",
+        "name": "Mural de recados",
+        "description": "Recados rápidos entre membros.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "lastMessage": {
+          "author": {
+            "nickname": "stoned"
+          },
+          "text": null,
+          "hasImage": false,
+          "removed": true,
+          "createdAt": "2026-12-12T18:30:00.000Z"
+        },
+        "lastActivityAt": "2026-12-12T18:30:00.000Z",
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "ideias",
+        "name": "Ideias e sugestões",
+        "description": "O que você mudaria no OG Lab.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "pra-live",
+        "name": "Pra live",
+        "description": "Perguntas e temas para as próximas lives.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "encontros",
+        "name": "Encontros e eventos",
+        "description": "Encontros regionais, feiras e o que rolou neles.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "lastMessage": {
+          "author": {
+            "nickname": "cobalo"
+          },
+          "text": "",
+          "hasImage": true,
+          "removed": false,
+          "createdAt": "2026-12-13T22:31:00.000Z"
+        },
+        "lastActivityAt": "2026-12-13T22:31:00.000Z",
+        "hasNew": true,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "profissionais",
+        "name": "Profissionais do HC",
+        "description": "Quem trabalha com cannabis: serviços e contatos.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "boteco",
+        "name": "Boteco",
+        "description": "Papo do dia a dia, sem assunto fixo.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "lastMessage": {
+          "author": {
+            "nickname": "aninha"
+          },
+          "text": "Bom dia, boteco! Café passado e chuva lá fora.",
+          "hasImage": false,
+          "removed": false,
+          "createdAt": "2026-12-13T15:18:00.000Z"
+        },
+        "lastActivityAt": "2026-12-13T15:18:00.000Z",
+        "hasNew": false,
+        "pinned": true,
+        "canPost": true
+      },
+      {
+        "id": "memes",
+        "name": "Memes",
+        "description": "Só os bons.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "jukebox",
+        "name": "Jukebox",
+        "description": "O que está tocando aí.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "filmes-e-series",
+        "name": "Filmes e séries",
+        "description": "Indicações e conversa sem spoiler.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "games",
+        "name": "Games",
+        "description": "CS, Civilization, Old World e o que mais rolar.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      },
+      {
+        "id": "ti",
+        "name": "Grupo da T.I.",
+        "description": "Papo de tecnologia, automação de cultivo e código.",
+        "group": {
+          "id": "ti",
+          "name": "Grupo da T.I."
+        },
+        "lastMessage": null,
+        "lastActivityAt": null,
+        "hasNew": false,
+        "pinned": false,
+        "canPost": true
+      }
+    ]
+  }
+}

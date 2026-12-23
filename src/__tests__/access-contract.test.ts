@@ -82,7 +82,9 @@ function ruleKey(targetId: string, action: string): string {
   return `${targetId}/${action}`;
 }
 
-const CATALOGUE_WRITE = /^(?:insert into|update|delete from)\s+public\.access_(?:areas|pages|levels|plans|rules|rule_roles)\b/;
+const CATALOGUE_WRITE =
+  /^(?:with seeded as \(\s*insert into|insert into|update|delete from)\s+public\.access_(?:areas|pages|levels|plans|rules|rule_roles)\b/;
+const RULE_ROW = /\('([^']+)', '([^']+)', (null|'[^']+'), (null|'[^']+')\)/g;
 
 function replaySeeds(): Seeds {
   const seeds: Seeds = { areas: new Map(), pages: new Map(), levels: [], plans: [], rules: new Map() };
@@ -137,17 +139,21 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     return true;
   }
   if (statement.startsWith('insert into public.access_rules (target_id, action, min_level_id, min_plan_id) values')) {
-    // `on conflict do nothing` keeps an earlier rule, as a replay must.
-    const ruleRow = /\('([^']+)', '([^']+)', (null|'[^']+'), (null|'[^']+')\)/g;
-    for (const [, targetId = '', action = '', level = '', plan = ''] of statement.matchAll(ruleRow)) {
-      const key = ruleKey(targetId, action);
-      if (seeds.rules.has(key)) {
-        continue;
+    seedRules(seeds, statement);
+    return true;
+  }
+  // 20261223190000: the rules, then a role for each rule of one action that
+  // this very statement wrote, so a rule an admin already set keeps its roles.
+  const seededRoles =
+    /^with seeded as \(\s*insert into public\.access_rules \(target_id, action, min_level_id, min_plan_id\) values[\s\S]*\)\s*insert into public\.access_rule_roles \(target_id, action, role_id\)\s*select seeded\.target_id, seeded\.action, '([^']+)'::uuid\s*from seeded\s*where seeded\.action = '([^']+)'$/.exec(
+      statement,
+    );
+  if (seededRoles) {
+    const [, roleId = '', roleAction = ''] = seededRoles;
+    for (const rule of seedRules(seeds, statement.slice(0, statement.indexOf('returning')))) {
+      if (rule.action === roleAction) {
+        rule.rule.roleIds.push(roleId);
       }
-      const minLevelId = nullable(level);
-      const minPlanId = nullable(plan);
-      const levelAndPlan = minLevelId === null || minPlanId === null ? null : { minLevelId, minPlanId };
-      seeds.rules.set(key, { targetId, action, rule: { levelAndPlan, roleIds: [] } });
     }
     return true;
   }
@@ -158,6 +164,24 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     return true;
   }
   return false;
+}
+
+/** Replays a statement's rule rows; `on conflict do nothing` keeps an earlier rule, as a replay must. Answers the rules it wrote. */
+function seedRules(seeds: Seeds, statement: string): Rule[] {
+  const written: Rule[] = [];
+  for (const [, targetId = '', action = '', level = '', plan = ''] of statement.matchAll(RULE_ROW)) {
+    const key = ruleKey(targetId, action);
+    if (seeds.rules.has(key)) {
+      continue;
+    }
+    const minLevelId = nullable(level);
+    const minPlanId = nullable(plan);
+    const levelAndPlan = minLevelId === null || minPlanId === null ? null : { minLevelId, minPlanId };
+    const rule: Rule = { targetId, action, rule: { levelAndPlan, roleIds: [] } };
+    seeds.rules.set(key, rule);
+    written.push(rule);
+  }
+  return written;
 }
 
 function byPosition<T extends { position: number }>(rows: Iterable<T>): T[] {
@@ -172,10 +196,30 @@ function pagesInOrder(seeds: Seeds): Page[] {
   return byPosition(seeds.pages.values()).map(({ id, areaId, name, gate, actions }) => ({ id, areaId, name, gate, actions }));
 }
 
+/**
+ * The rules 20261223190000 seeds on the area comunidade, as the access
+ * README's reading 3 and community v1's reading 3 promise them. og-lab-fe's
+ * ceb98ab left them out of rules.default.json, the only file of the contract
+ * that lacks them; they are checked on their own below until og-lab-fe adds
+ * them, when that check fails and this list goes.
+ */
+const RULES_MISSING_FROM_FIXTURE: readonly Rule[] = [
+  { targetId: 'comunidade', action: 'view', rule: { levelAndPlan: { minLevelId: 'novato', minPlanId: 'basic' }, roleIds: [] } },
+  { targetId: 'comunidade', action: 'participate', rule: { levelAndPlan: { minLevelId: 'novato', minPlanId: 'basic' }, roleIds: [] } },
+  { targetId: 'comunidade', action: 'moderate', rule: { levelAndPlan: null, roleIds: ['00000000-0000-4000-8000-000000000302'] } },
+];
+
 describe('contracts/access/v1 against the migrations', () => {
   const seeds = replaySeeds();
   const catalog = catalogFixture.body;
-  const rules: Rule[] = rulesFixture.body.rules;
+  const rules: Rule[] = [...rulesFixture.body.rules, ...RULES_MISSING_FROM_FIXTURE];
+
+  it('seeds the Comunidade rules the README promises, which rules.default.json does not list yet', () => {
+    for (const missing of RULES_MISSING_FROM_FIXTURE) {
+      expect(seeds.rules.get(ruleKey(missing.targetId, missing.action))).toEqual(missing);
+      expect(rulesFixture.body.rules.some((rule) => rule.targetId === missing.targetId && rule.action === missing.action)).toBe(false);
+    }
+  });
 
   it('lists the areas, their names and actions, in the migrations\' order', () => {
     expect(catalog.areas).toEqual(areasInOrder(seeds));
