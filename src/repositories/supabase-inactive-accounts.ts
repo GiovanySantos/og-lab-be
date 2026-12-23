@@ -4,7 +4,7 @@ import type { Deadline } from '../domain/time.js';
 import type { AccessFunctions } from './supabase-access-store.js';
 import { SupabaseResponseError } from './supabase-rest-port.js';
 
-/** The retention functions of `20261223120000`, called under the service role. */
+/** The retention functions of `20261223150500`, called under the service role. */
 export class SupabaseInactiveAccounts implements InactiveAccountRecords {
   public constructor(private readonly functions: AccessFunctions) {}
 

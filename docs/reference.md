@@ -241,7 +241,7 @@ Each has 120 reads and 60 writes per minute per account.
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
 - An account deactivated for 24 months (`account_status.is_active` false
-  since then, kept in `account_deactivations`, `20261223120000`) is warned by
+  since then, kept in `account_deactivations`, `20261223150500`) is warned by
   e-mail and erased 30 days later the same way (reason `inactive`). The
   hourly Cron Trigger asks `account_inactivity_due` for at most 20 accounts
   per environment, sends each the warning through Resend (plain text, an
@@ -327,6 +327,28 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   author edits; the author or the diary's owner deletes), `POST
   …/messages/{messageId}/report` (once per member and message, never one's
   own; no reason).
+- **Images in messages** (2026-12-23, readings chosen 19,
+  `20261223140516`). `POST /diaries/{id}/messages` also takes `{ "text",
+  "imageId" }`: the text may then be empty (0 to 4000 characters) and
+  `imageId` a lower-case UUID. `diary_send_message` attaches the image in the
+  same transaction as the insert, and only the sender's own pending
+  `message` image of media v1 before its `expiresAt`; any other id (another
+  account's, an `avatar`, one already attached, expired, deleted or never
+  sent) answers 422 `image-unusable.json`, the same for each, and writes
+  nothing. A member message, its feed changes and the report queue's message
+  entries carry `image`, `null` or `{ id, width, height }` (always `null` for
+  a discussion's and a room's). The image never changes: an edit takes the
+  text alone, 0 to 4000 characters, and an empty text on a message with no
+  image answers 400 `invalid-input.json`. Whoever may `view` the diaries
+  reads the image under `/media/images/{id}`, decided again on every request
+  (`media_image_readable`), and so do admins while the message has an open
+  report. Deleting a message in any way (its author, the diary's owner, an
+  admin's `delete-message` or `suspend` with `deleteMessage`, the diary's
+  deletion, an account's erasure) marks its image deleted at once, by the
+  trigger `diary_messages_forget_image`, and the hourly removal deletes the
+  file. The public routes never carry an image: a message whose text is empty
+  is left out of the public feed and its changes, and one emptied by an edit
+  is listed in the public changes' `deletedIds`.
 - Admins: `GET /admin/reports` (open reports grouped by message, from Diários
   and Discussões, each entry with its `source`, since 2026-12-18 one
   `source: "partner"` entry per published partner space with open reports,
@@ -383,7 +405,8 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   (`20261211120100`), plus `diary_feed_heads` and `diary_feed_deletions`
   (`20261212120000`), with row level security on and no grant beyond the
   service role's `select`; every write goes through a `diary_*` function or
-  its triggers.
+  its triggers. `diary_messages.image_id` (`20261223140516`) names a
+  message's image in `media_images`.
 
 ## Discussões
 
@@ -583,15 +606,18 @@ answers 204 and the Worker writes the report to the Analytics Engine dataset
 `POST /media/images?use=avatar|message` and `GET /media/images/{id}`
 (`contracts/media/v1/`, 2026-12-21, `src/routes/media-routes.ts`) store and
 serve the photos members send, in the environment's private R2 bucket
-(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` answers 503).
+(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` and `/admin/media` answer
+503).
 
 - The upload's body is the image itself, `image/jpeg`, `image/png` or
   `image/webp`, with `Content-Length`: at most 1 MB for `avatar` and 5 MB for
   `message`, 4096 pixels a side, not animated. The write guard checks the
   exact `Origin`, `Sec-Fetch-Site` and an `image/…` type; then the member
-  gate, 30 uploads per hour per account, the query and the declared size,
-  and only then the body is read. It answers 201 with the image's `id`,
-  `use`, type, size, sides and `expiresAt`.
+  gate, the query and the encoding, the pause (below), 30 uploads per hour
+  per account, which a refused input or a paused upload does not count
+  against, and the declared size, and only then the body is read. It
+  answers 201 with the image's `id`, `use`, type, size, sides and
+  `expiresAt`.
 - **No metadata is ever stored.** The backend rebuilds the file from the
   parts that draw it and drops EXIF (GPS included), XMP, IPTC, comments, ICC
   profiles, thumbnails and anything after the image's end, before the bytes
@@ -599,15 +625,39 @@ serve the photos members send, in the environment's private R2 bucket
   not what it declares answers 422 `invalid-image.json`.
 - A sent image is pending: its sender alone reads it, for 24 hours, until an
   area (the profile photo, a message) attaches it. Any member reads an
-  attached profile photo, and an account reads its own attached images
-  (media v1, reading 8, `20261223130000`), for the export of its data.
-  Anything else answers 404 `not-found.json`, an unknown id included. Reads are 300 per minute per account; an image's 200
+  attached profile photo; whoever may view the diaries, and admins while the
+  message has an open report, read an image attached to a diary message
+  (2026-12-23, see «Diários»); and an account reads its own attached images
+  (media v1, reading 9, `20261223150600`), for the export of its data.
+  Anything else answers 404 `not-found.json`, an unknown id included. Reads
+  are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on
   and no grant beyond the service role's `select`; its `media_*` functions
   decide every read. Erasing an account sets its images' `user_id` to null:
   they become unreadable at once, and the hourly Cron Trigger removes their
   files, then their rows, with the deleted and expired ones.
+- **Uploads pause near the free tier** (reading 8, 2026-12-22). Each
+  environment has a ceiling for its images: 9,000,000,000 bytes for `prod`
+  and 1,000,000,000 for `beta` (`local` reads as `beta`), set in
+  `src/domain/media-space.ts` with the 80 % and 90 % thresholds, until an
+  admin decides another. The space in use is the sum of `bytes` of every
+  row of `media_images`, files due for removal included. From 90 %, or while
+  an admin holds them, `POST /media/images` answers 507 `paused.json`, for
+  admins too; reading, attaching and deleting go on. `GET /media/uploads`
+  (member gate, the reads' limit) answers `{ "uploads": { "paused" } }`.
+- `GET` and `PUT /admin/media/space` (admins only, the staff gate and its
+  120 reads and 60 writes per minute, E2's guard and the 8 kB JSON parser on
+  the write, media v1's bodies) answer `{ "space": { env, usedBytes,
+  ceilingBytes, state, held, lastDecision } }`, `state` `open`, `warning`
+  (from 80 %) or `paused`, `lastDecision` `null` or `{ by, at, ceilingBytes,
+  held }` with `by` the admin's display name. The write takes exactly `{
+  "ceilingBytes", "held" }`, a whole number from 1,000,000,000 to
+  100,000,000,000 and a boolean; a decision that leaves the space at or over
+  90 % without a hold answers 422 `space.ceiling-too-low.json`. Every
+  decision is kept in `media_space_decisions` and written to the audit log
+  as `media.space` (`20261222210000`, `media_space_get`,
+  `media_space_admin_get`, `media_space_decide`).
 
 ### Environment
 

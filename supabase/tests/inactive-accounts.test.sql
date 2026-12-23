@@ -1,4 +1,4 @@
--- Erasing accounts deactivated for 24 months (migration 20261223120000,
+-- Erasing accounts deactivated for 24 months (migration 20261223150500,
 -- LGPD plan): the deactivation record the status keeps, who is due, the
 -- warning that schedules the erasure 30 days later, reactivation that
 -- cancels it, and the erasure itself. Everything rolls back. Runs with

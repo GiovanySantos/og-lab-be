@@ -191,6 +191,7 @@ export const ACCESS_BODIES: Readonly<Record<AccessBodyName, ErrorBody>> = {
 
 export type DiaryBodyName =
   | 'forbidden'
+  | 'imageUnusable'
   | 'invalidInput'
   | 'nicknameRequired'
   | 'notFound'
@@ -201,13 +202,15 @@ export type DiaryBodyName =
   | 'unavailable';
 
 /**
- * The fixed error bodies of contracts/diaries/v1 (og-lab-fe fa3765d). The
+ * The fixed error bodies of contracts/diaries/v1 (og-lab-fe fa3765d; image-unusable from 91305c8). The
  * suspension's self and target-is-admin answers reuse access v1's bodies,
  * which are admin v1's `self` and `targetIsAdmin`.
  */
 export const DIARY_BODIES: Readonly<Record<DiaryBodyName, ErrorBody>> = {
   /** forbidden.json */
   forbidden: { error: 'This request cannot use diaries.' },
+  /** image-unusable.json (readings chosen 19) */
+  imageUnusable: { error: 'The image cannot be attached.' },
   /** invalid-input.json */
   invalidInput: { error: 'Invalid diary request.' },
   /** nickname-required.json */
@@ -316,10 +319,21 @@ export const ROOM_BODIES: Readonly<Record<RoomBodyName, ErrorBody>> = {
   unavailable: { error: 'The rooms are unavailable right now.' },
 };
 
-export type MediaBodyName = 'forbidden' | 'invalidImage' | 'invalidInput' | 'notFound' | 'rateLimited' | 'tooLarge' | 'unavailable';
+export type MediaBodyName =
+  | 'ceilingTooLow'
+  | 'forbidden'
+  | 'invalidImage'
+  | 'invalidInput'
+  | 'notFound'
+  | 'paused'
+  | 'rateLimited'
+  | 'tooLarge'
+  | 'unavailable';
 
 /** The fixed error bodies of contracts/media/v1. */
 export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
+  /** space.ceiling-too-low.json */
+  ceilingTooLow: { error: 'The ceiling leaves uploads paused.' },
   /** forbidden.json */
   forbidden: { error: 'This request cannot send images.' },
   /** invalid-image.json */
@@ -328,6 +342,8 @@ export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
   invalidInput: { error: 'Invalid media request.' },
   /** not-found.json */
   notFound: { error: 'Image not found.' },
+  /** paused.json */
+  paused: { error: 'Uploads are paused.' },
   /** rate-limited.json */
   rateLimited: { error: 'Too many image requests for this account.' },
   /** too-large.json */

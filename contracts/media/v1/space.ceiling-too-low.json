@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/media/space",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The ceiling leaves uploads paused."
+  }
+}

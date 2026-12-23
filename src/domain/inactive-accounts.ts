@@ -3,7 +3,7 @@ import type { Deadline } from './time.js';
 /**
  * LGPD retention (owner, 2026-12-21): an account deactivated for 24 months
  * is warned by e-mail and erased 30 days later unless the team reactivates
- * it. The database decides who is due and erases (`20261223120000`); this
+ * it. The database decides who is due and erases (`20261223150500`); this
  * run sends the warnings and records each one after it was sent, so no
  * erasure is ever scheduled without a warning that went out.
  */

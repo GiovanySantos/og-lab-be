@@ -1,4 +1,4 @@
--- media v1, reading 8 (20261223130000): an account reads its own attached
+-- media v1, reading 9 (20261223150600): an account reads its own attached
 -- images, whatever area attached them, for the export of its data; nobody
 -- else gains anything. Everything rolls back. Runs with `supabase test db`.
 

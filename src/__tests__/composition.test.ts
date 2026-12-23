@@ -1401,6 +1401,25 @@ describe('the images (media v1)', () => {
     expectErrorFixture(await request(withBucket).get(`/media/images/${IMAGE_ID}`), fixtures.unauthorized);
     expectErrorFixture(await request(withDefaultId).get(`/media/images/${IMAGE_ID}`), fixtures.unauthorized);
     expectErrorFixture(await request(withoutBucket).get(`/media/images/${IMAGE_ID}`), fixtures.mediaUnavailable);
+    expectErrorFixture(await request(withBucket).get('/media/uploads'), fixtures.unauthorized);
+    expectErrorFixture(await request(withBucket).get('/admin/media/space'), fixtures.unauthorized);
+    expectErrorFixture(await request(withoutBucket).get('/admin/media/space'), fixtures.mediaUnavailable);
+  });
+
+  it("answers /admin/media with media v1's bodies, ahead of the staff router", async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const app = composeApplication(PRODUCTION, { fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket() });
+
+    expectErrorFixture(
+      await request(app)
+        .put('/admin/media/space')
+        .set('x-env-id', 'prod')
+        .set('Origin', 'https://evil.example.com')
+        .set('Content-Type', 'application/json')
+        .send('{}'),
+      fixtures.mediaForbidden,
+    );
   });
 
   it('removes the due files, then their rows, in each environment with a project and a bucket', async () => {

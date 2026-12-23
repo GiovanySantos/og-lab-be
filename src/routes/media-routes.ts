@@ -1,4 +1,12 @@
 import express, { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import type { AdminGate } from '../domain/accounts.js';
+import {
+  parseCeilingBytes,
+  type DecideOutcome,
+  type MediaSpace,
+  type MediaSpaceService,
+  type SpaceSetting,
+} from '../domain/media-space.js';
 import {
   MAX_IMAGE_BYTES,
   parseImageId,
@@ -8,6 +16,7 @@ import {
   type ImageUse,
   type MediaService,
   type ReadOutcome,
+  type UploadGate,
   type UploadOutcome,
 } from '../domain/media.js';
 import type { MemberGate } from '../domain/members.js';
@@ -15,16 +24,29 @@ import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
 import { MEDIA_BODIES, PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY } from './contract-bodies.js';
-import { apiErrorHandler } from './request-guards.js';
+import { exactObject, type BodyValue } from './json-body.js';
+import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
 /** The media use cases the routes call. */
-export type MediaUseCases = Pick<MediaService, 'admit' | 'upload' | 'read'>;
+export type MediaUseCases = Pick<MediaService, 'admit' | 'openUpload' | 'upload' | 'read' | 'uploadsPaused'>;
+
+/** The admins' space use cases (media v1, reading 8). */
+export type MediaSpaceUseCases = Pick<MediaSpaceService, 'admit' | 'read' | 'decide'>;
+
+type BodyRequest = Request<Record<string, string>, object, BodyValue>;
+
+/** Every folder these routes answer for, with media v1's bodies. */
+const FOLDERS: string[] = ['/media', '/admin/media'];
 
 export type MediaRouteDependencies = {
   readonly clock: Clock;
   readonly deadlineMs: number;
   /** `null` when a variable or the bucket they need is missing: every route answers 503. */
-  readonly service: { readonly media: MediaUseCases; readonly appOrigin: string } | null;
+  readonly service: {
+    readonly media: MediaUseCases;
+    readonly space: MediaSpaceUseCases;
+    readonly appOrigin: string;
+  } | null;
 };
 
 /** How long the browser keeps an image (media v1, readings chosen 2). */
@@ -34,26 +56,30 @@ export const IMAGE_CACHE_CONTROL = 'private, max-age=86400';
 const RAW_LIMIT: number = Math.max(...Object.values(MAX_IMAGE_BYTES));
 
 /**
- * The images under `/media` (media v1). The upload's guard is E2's without
- * the JSON type: exact `Origin`, `Sec-Fetch-Site` absent or `same-origin`,
- * and an `image/…` `Content-Type`, which no cross-site form can send. Every
- * route then checks the token, an active account in standing `ok` and no
- * pending change, then the account's limit, before its input; the upload
- * reads the body only after all of that and the size it declares.
+ * The images under `/media` (media v1) and the admins' space under
+ * `/admin/media` (reading 8). The upload's guard is E2's without the JSON
+ * type: exact `Origin`, `Sec-Fetch-Site` absent or `same-origin`, and an
+ * `image/…` `Content-Type`, which no cross-site form can send. Every route
+ * then checks the token, an active account in standing `ok` and no pending
+ * change; a read then counts against the reads' limit, before its input. The
+ * upload checks its input, then the pause, and only then counts against its
+ * hourly limit; it reads the body only after all of that and the size it
+ * declares. The `/admin/media` routes pass E2's guard and the 8 kB JSON
+ * parser, then admin v1's gate and the staff limits.
  */
 export function createMediaRouter(dependencies: MediaRouteDependencies): Router {
   const router: Router = Router();
   const { service } = dependencies;
 
   if (service === null) {
-    router.use('/media', (_request: Request, response: Response) => {
+    router.use(FOLDERS, (_request: Request, response: Response) => {
       response.status(503).json(MEDIA_BODIES.unavailable);
     });
 
     return router;
   }
 
-  const { media, appOrigin } = service;
+  const { media, space, appOrigin } = service;
   const rawBody: RequestHandler = express.raw({ type: () => true, limit: RAW_LIMIT, inflate: false });
 
   const admitted = async (
@@ -93,6 +119,13 @@ export function createMediaRouter(dependencies: MediaRouteDependencies): Router 
 
       if (use === null || declaredLength === null || declaredLength === 0 || !hasNoEncoding(request)) {
         response.status(400).json(MEDIA_BODIES.invalidInput);
+        return;
+      }
+
+      const gate: UploadGate = await media.openUpload(member, deadline);
+
+      if (gate.kind !== 'open') {
+        refuseUpload(response, gate);
         return;
       }
 
@@ -152,9 +185,104 @@ export function createMediaRouter(dependencies: MediaRouteDependencies): Router 
     }
   });
 
-  router.use('/media', apiErrorHandler('[media]', { invalidInput: MEDIA_BODIES.invalidInput, unavailable: MEDIA_BODIES.unavailable }));
+  router.get('/media/uploads', async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
+
+    try {
+      const member: AccessContext | null = await admitted(request, response, 'read', deadline);
+
+      if (member !== null) {
+        response.status(200).json({ uploads: { paused: await media.uploadsPaused(member, deadline) } });
+      }
+    } catch (error) {
+      next(error);
+    } finally {
+      deadline.stop();
+    }
+  });
+
+  spaceRoutes(router, dependencies, space, appOrigin);
+
+  router.use(FOLDERS, apiErrorHandler('[media]', { invalidInput: MEDIA_BODIES.invalidInput, unavailable: MEDIA_BODIES.unavailable }));
 
   return router;
+}
+
+/** `GET` and `PUT /admin/media/space`: admins only, under the staff gate and limits. */
+function spaceRoutes(router: Router, dependencies: MediaRouteDependencies, space: MediaSpaceUseCases, appOrigin: string): void {
+  const route =
+    (access: 'read' | 'write', work: (actor: AccessContext, body: BodyValue, deadline: Deadline) => Promise<DecideOutcome | null>) =>
+    async (request: BodyRequest, response: Response, next: NextFunction): Promise<void> => {
+      const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
+
+      try {
+        const gate: AdminGate = await space.admit(bearerToken(request.get('authorization')), access, deadline);
+
+        if (gate.kind !== 'admitted') {
+          refuseAdminGate(response, gate);
+          return;
+        }
+
+        const answer: DecideOutcome | null = await work(gate.actor, request.body, deadline);
+
+        if (answer === null) {
+          response.status(400).json(MEDIA_BODIES.invalidInput);
+        } else if (answer.kind === 'ceiling-too-low') {
+          response.status(422).json(MEDIA_BODIES.ceilingTooLow);
+        } else {
+          response.status(200).json({ space: spaceBody(answer.space) });
+        }
+      } catch (error) {
+        next(error);
+      } finally {
+        deadline.stop();
+      }
+    };
+
+  router.use('/admin/media', writeGuard(appOrigin, MEDIA_BODIES.forbidden), jsonBodyOf('8kb'));
+
+  router.get(
+    '/admin/media/space',
+    route('read', async (actor, _body, deadline) => ({ kind: 'decided', space: await space.read(actor, deadline) })),
+  );
+
+  router.put(
+    '/admin/media/space',
+    route('write', async (actor, body, deadline) => {
+      const setting: SpaceSetting | null = settingOf(body);
+
+      return setting === null ? null : space.decide(actor, setting, deadline);
+    }),
+  );
+}
+
+/** `{ "ceilingBytes", "held" }` and nothing else, else `null` (media v1, «Requests»). */
+function settingOf(body: BodyValue): SpaceSetting | null {
+  const object = exactObject(body, ['ceilingBytes', 'held']);
+  const ceiling: BodyValue = object?.['ceilingBytes'];
+  const held: BodyValue = object?.['held'];
+  const ceilingBytes: number | null = typeof ceiling === 'number' ? parseCeilingBytes(ceiling) : null;
+
+  return ceilingBytes === null || typeof held !== 'boolean' ? null : { ceilingBytes, held };
+}
+
+function spaceBody(space: MediaSpace): object {
+  return {
+    env: space.env,
+    usedBytes: space.usedBytes,
+    ceilingBytes: space.ceilingBytes,
+    state: space.state,
+    held: space.held,
+    lastDecision:
+      space.lastDecision === null
+        ? null
+        : {
+            by: space.lastDecision.by,
+            at: space.lastDecision.at,
+            ceilingBytes: space.lastDecision.ceilingBytes,
+            held: space.lastDecision.held,
+          },
+  };
 }
 
 /** E2 for an image: the exact origin, a same-origin fetch, and an image type no form can send. */
@@ -213,6 +341,32 @@ function answerUpload(response: Response, outcome: UploadOutcome): void {
       return;
     case 'invalid-image':
       response.status(422).json(MEDIA_BODIES.invalidImage);
+      return;
+  }
+}
+
+function refuseUpload(response: Response, gate: Exclude<UploadGate, { readonly kind: 'open' }>): void {
+  if (gate.kind === 'paused') {
+    response.status(507).json(MEDIA_BODIES.paused);
+  } else {
+    response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(MEDIA_BODIES.rateLimited);
+  }
+}
+
+/** Admin v1's gate with media v1's bodies: a member who is not an admin gets `forbidden.json`. */
+function refuseAdminGate(response: Response, gate: Exclude<AdminGate, { readonly kind: 'admitted' }>): void {
+  switch (gate.kind) {
+    case 'unauthorized':
+      response.status(401).json(UNAUTHORIZED_BODY);
+      return;
+    case 'password-change-required':
+      response.status(403).json(PASSWORD_CHANGE_REQUIRED_BODY);
+      return;
+    case 'forbidden':
+      response.status(403).json(MEDIA_BODIES.forbidden);
+      return;
+    case 'rate-limited':
+      response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(MEDIA_BODIES.rateLimited);
       return;
   }
 }

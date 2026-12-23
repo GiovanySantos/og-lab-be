@@ -5,8 +5,9 @@
 -- Parceiros', since 2026-12-20 the creators' rooms', since 2026-12-21
 -- the images' and since 2026-12-22 the public-author check, the retention
 -- purge, account erasure, the export of one's own data, the privacy
--- choices and the acceptance of the terms, and since 2026-12-23 the
--- erasure of accounts deactivated for 24 months. Read with the has_*_privilege
+-- choices, the acceptance of the terms and the space for images, and since
+-- 2026-12-23 the images in diary messages and the erasure of accounts
+-- deactivated for 24 months. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -74,7 +75,8 @@ insert into expected_tables values
   ('public.partner_room_reports'),
   ('public.member_activity_days'),
   ('public.content_views'),
-  ('public.media_images');
+  ('public.media_images'),
+  ('public.media_space_decisions');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -358,7 +360,14 @@ insert into expected_functions values
   ('public.media_images_due(integer)', true, 's'),
   ('public.media_image_forget(uuid[])', true, 'v'),
   ('public.media_images_forget_owner()', false, 'v'),
-  ('public.media_cleanup_counts()', true, 's');
+  ('public.media_cleanup_counts()', true, 's'),
+  ('public.media_space_json(boolean)', false, 's'),
+  ('public.media_space_get(uuid)', true, 's'),
+  ('public.media_space_admin_get(uuid)', true, 's'),
+  ('public.media_space_decide(uuid,bigint,boolean,integer)', true, 'v'),
+  ('public.diary_image_json(uuid)', false, 's'),
+  ('public.diary_messages_forget_image()', false, 'v'),
+  ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
@@ -456,11 +465,11 @@ select is(
     select array_agg(format('%s %s %s', q.name, r.name, p.privilege) order by 1)
     from (select name from outsider_roles union all select 'service_role') r
     cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(privilege)
-    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq']) as q(name)
+    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq', 'public.media_space_decisions_id_seq']) as q(name)
     where has_sequence_privilege(r.name, q.name, p.privilege)
   ),
   null,
-  'nobody but its owner may use the audit log and XP event sequences'
+  'nobody but its owner may use the audit log, XP event and space decision sequences'
 );
 
 select is(
