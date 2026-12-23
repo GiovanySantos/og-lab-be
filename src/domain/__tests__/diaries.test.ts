@@ -16,6 +16,7 @@ import {
   parseDuration,
   parseFeedVersion,
   parseInstant,
+  parseImageMessageText,
   parseMessageText,
   parseQuery,
   parseReason,
@@ -62,6 +63,7 @@ function message(index: number): Message {
     id: `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`,
     authorNickname: 'cobalo',
     text: `Mensagem ${String(index)}`,
+    image: null,
     createdAt: 2_000_000 - index,
     editedAt: null,
     canEdit: false,
@@ -170,6 +172,15 @@ describe('the diaries inputs (diaries v1, «Requests»)', () => {
     expect(parseMessageText(' \n ')).toBeNull();
     expect(parseMessageText('a\rb')).toBeNull();
     expect(parseMessageText('a⁦b')).toBeNull();
+  });
+
+  it('takes a text of 0 to 4000 code points beside an image, or in an edit', () => {
+    expect(parseImageMessageText('')).toBe('');
+    expect(parseImageMessageText(' \n ')).toBe('');
+    expect(parseImageMessageText(' Dia 24. ')).toBe('Dia 24.');
+    expect(parseImageMessageText('é'.repeat(4000))).toHaveLength(4000);
+    expect(parseImageMessageText('a'.repeat(4001))).toBeNull();
+    expect(parseImageMessageText('a\rb')).toBeNull();
   });
 
   it('takes a reason of 1 to 500 code points', () => {
@@ -378,7 +389,8 @@ describe('DiaryService', () => {
     await service.pinned(ADMIN, DEADLINE);
     await service.setPin(ADMIN, ID, true, DEADLINE);
     await service.markRead(ADMIN, ID, DEADLINE);
-    await service.postMessage(ADMIN, ID, 'Oi', DEADLINE);
+    await service.postMessage(ADMIN, ID, { text: 'Oi', imageId: null }, DEADLINE);
+    await service.postMessage(ADMIN, ID, { text: '', imageId: MESSAGE_ID }, DEADLINE);
     await service.editMessage(ADMIN, ID, MESSAGE_ID, 'Olá', DEADLINE);
     await service.deleteMessage(ADMIN, ID, MESSAGE_ID, DEADLINE);
     await service.report(ADMIN, ID, MESSAGE_ID, DEADLINE);
@@ -403,7 +415,8 @@ describe('DiaryService', () => {
     expect(store.pinned).toHaveBeenCalledWith(ADMIN.id, DEADLINE);
     expect(store.setPin).toHaveBeenCalledWith(ADMIN.id, ID, true, DEADLINE);
     expect(store.markRead).toHaveBeenCalledWith(ADMIN.id, ID, DEADLINE);
-    expect(store.postMessage).toHaveBeenCalledWith(ADMIN.id, ID, 'Oi', DEADLINE);
+    expect(store.postMessage).toHaveBeenCalledWith(ADMIN.id, ID, 'Oi', null, DEADLINE);
+    expect(store.postMessage).toHaveBeenCalledWith(ADMIN.id, ID, '', MESSAGE_ID, DEADLINE);
     expect(store.editMessage).toHaveBeenCalledWith(ADMIN.id, ID, MESSAGE_ID, 'Olá', DEADLINE);
     expect(store.deleteMessage).toHaveBeenCalledWith(ADMIN.id, ID, MESSAGE_ID, DEADLINE);
     expect(store.report).toHaveBeenCalledWith(ADMIN.id, ID, MESSAGE_ID, DEADLINE);
@@ -423,9 +436,21 @@ describe('DiaryService', () => {
     await expect(
       service.update(STUDENT, ID, { title: 'T', strains: ['S'], visibility: 'members' }, 0, DEADLINE),
     ).resolves.toEqual({ kind: 'refused', refusal: 'stale' });
-    await expect(service.postMessage(STUDENT, ID, 'Oi', DEADLINE)).resolves.toEqual({
+    await expect(service.postMessage(STUDENT, ID, { text: 'Oi', imageId: null }, DEADLINE)).resolves.toEqual({
       kind: 'refused',
       refusal: 'nickname-required',
+    });
+
+    store.postMessage.mockRejectedValue(new DiaryRefusedError('image-unusable'));
+    store.editMessage.mockRejectedValue(new DiaryRefusedError('invalid-input'));
+
+    await expect(service.postMessage(STUDENT, ID, { text: '', imageId: MESSAGE_ID }, DEADLINE)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'image-unusable',
+    });
+    await expect(service.editMessage(STUDENT, ID, MESSAGE_ID, '', DEADLINE)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'invalid-input',
     });
   });
 

@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /diaries/{id}/messages",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The image cannot be attached."
+  }
+}

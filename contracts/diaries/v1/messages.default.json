@@ -12,6 +12,7 @@
           "nickname": "aninha"
         },
         "text": "Semana 3 de vega. Subi a luz para 18/6 e as folhas novas já estão mais largas.",
+        "image": null,
         "createdAt": "2026-12-07T09:12:00.000Z",
         "editedAt": null,
         "canEdit": true,
@@ -24,6 +25,11 @@
           "nickname": "cobalo"
         },
         "text": "Que vigor! Qual substrato você usou nesse ciclo?",
+        "image": {
+          "id": "2f6b8d4a-1c3e-4a5b-9d7f-0e8c6a4b2d19",
+          "width": 1536,
+          "height": 2048
+        },
         "createdAt": "2026-12-07T10:40:00.000Z",
         "editedAt": null,
         "canEdit": false,
@@ -36,8 +42,43 @@
           "nickname": "aninha"
         },
         "text": "Húmus, fibra de coco e perlita, metade de cada parte.\nRego a cada dois dias.",
+        "image": null,
         "createdAt": "2026-12-08T11:02:00.000Z",
         "editedAt": "2026-12-08T11:30:00.000Z",
+        "canEdit": true,
+        "canDelete": true,
+        "canReport": false
+      },
+      {
+        "id": "f6a7b8c9-d0e1-4f2a-8b3c-5d6e7f809102",
+        "author": {
+          "nickname": "aninha"
+        },
+        "text": "Dia 24. As folhas de cima já cobrem o vaso todo.",
+        "image": {
+          "id": "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+          "width": 1536,
+          "height": 2048
+        },
+        "createdAt": "2026-12-08T18:20:00.000Z",
+        "editedAt": null,
+        "canEdit": true,
+        "canDelete": true,
+        "canReport": false
+      },
+      {
+        "id": "1a2b3c4d-5e6f-4a7b-9c8d-0e1f2a3b4c60",
+        "author": {
+          "nickname": "aninha"
+        },
+        "text": "",
+        "image": {
+          "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+          "width": 2048,
+          "height": 1536
+        },
+        "createdAt": "2026-12-08T18:21:00.000Z",
+        "editedAt": null,
         "canEdit": true,
         "canDelete": true,
         "canReport": false

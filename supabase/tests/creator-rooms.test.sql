@@ -271,6 +271,7 @@ select is(
     'room', jsonb_build_object('id', (select id from spaces where name = 'canal'), 'name', '@canal.do.cultivo'),
     'author', jsonb_build_object('accountId', 'f5000000-0000-4000-8000-000000000005', 'nickname', 'aninha', 'isAdmin', false),
     'text', 'Testei no meu solo vivo, deu certo.',
+    'image', null,
     'reporters', jsonb_build_array('growboxsul')
   ),
   'the room message entry names the room, the author and the reporters'
