@@ -11,7 +11,8 @@ dois repositórios são públicos.
   agentes de IA.
 - Siga o fluxo de mudança em [docs/workflow.md](docs/workflow.md): branch a
   partir da `dev`, pull request contra a `dev`, nunca contra o `main`.
-- Veja as decisões já tomadas em [docs/decisions.md](docs/decisions.md) e no
+- Veja as decisões já tomadas em [docs/decisions/](docs/decisions/README.md)
+  (uma por arquivo, desde 2026-12-22), em [docs/decisions.md](docs/decisions.md) e no
   [registro de decisões de dependência](docs/dependency-decisions.md) antes de
   propor mudar uma delas.
 

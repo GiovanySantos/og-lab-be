@@ -2,7 +2,7 @@
 
 This repository contains the Node.js monolithic backend for the OG Lab social network. This file is the shared entry point for coding agents from any provider. Before implementation or architecture work, read the [architecture instructions](.github/instructions/software-architecture.instructions.md). For architecture questions, analysis, or decisions, follow the [architecture consultation skill](.agents/skills/architecture-consultation/SKILL.md). When preparing a pull request, follow the [pull request authoring skill](.agents/skills/pull-request-authoring/SKILL.md) and the GitHub [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 
-Before changing dependency manifests, lockfiles, package patches, overrides, or resolution rules, read the [dependency decisions instruction](.github/instructions/dependency-decisions.instructions.md). Record every non-standard dependency or version choice and its rationale in the [dependency decision ledger](docs/dependency-decisions.md) in the same change, and other dated decisions in the [decision log](docs/decisions.md).
+Before changing dependency manifests, lockfiles, package patches, overrides, or resolution rules, read the [dependency decisions instruction](.github/instructions/dependency-decisions.instructions.md). Record every non-standard dependency or version choice and its rationale in the [dependency decision ledger](docs/dependency-decisions.md) in the same change, and other dated decisions as a new file in [docs/decisions/](docs/decisions/README.md), one per decision; the [decision log](docs/decisions.md) keeps the entries up to 2026-12-22 and takes no new ones.
 
 ## How a change reaches dev and main
 

@@ -5,7 +5,12 @@ dependency choice (those are in the [dependency decision ledger](dependency-deci
 and not already a row of [infra.md](infra.md)'s «Decisions». Each entry says
 when it was decided and who decided it. Entries are not rewritten: a later
 entry that changes an earlier one says which one it replaces. The frontend
-keeps its own log, og-lab-fe's `docs/decisions.md`, which the contracts cite.
+keeps its own log, og-lab-fe's `docs/decisions.md` and `docs/decisions/`, which the contracts cite.
+
+**Closed to new entries since 2026-12-22.** Each new decision is a file of its
+own in [decisions/](decisions/README.md), named by its date; this file keeps
+the entries up to that day, and only a "Later:" line may still be added to one
+of them.
 
 ## 2026-12-22: «Saúde» reads the images' storage
 
