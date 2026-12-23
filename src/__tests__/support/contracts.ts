@@ -264,7 +264,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 91305c8, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe a60e63f); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 91305c8, discussions v1 as of og-lab-fe fa83d87, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,

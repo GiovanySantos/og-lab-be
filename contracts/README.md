@@ -161,8 +161,8 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   admins' second factor (`/admin/second-factor`, `POST
   /session/second-factor`, `/admin/accounts/{id}/second-factor` and the gate's
   `code-required.json` and `enrollment-required.json`), from og-lab-fe
-  `a60e63f` (on `a6e630c`, "Add the second factor contract v1 for admins
-  (TOTP)"). Every file of `second-factor/v1/` matches `a60e63f` byte for byte
+  `b1d0ea5` (on `833467f`, og-lab-fe PR 94, "Add the second factor contract v1 for admins
+  (TOTP)"). Every file of `second-factor/v1/` matches `b1d0ea5` byte for byte
   (`cmp`).
 
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
