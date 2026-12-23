@@ -61,10 +61,10 @@ function doubles() {
       Promise.resolve({ kind: 'done', photo: { imageId } }),
     ),
     readLegal: jest.fn<Promise<LegalStanding>, Parameters<ProfileUseCases['readLegal']>>(() =>
-      Promise.resolve({ termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: false }),
+      Promise.resolve({ termsVersion: '2026-12-22', privacyVersion: '2026-12-23', accepted: false }),
     ),
     acceptLegal: jest.fn<Promise<LegalAcceptOutcome>, Parameters<ProfileUseCases['acceptLegal']>>(() =>
-      Promise.resolve({ kind: 'done', legal: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: true } }),
+      Promise.resolve({ kind: 'done', legal: { termsVersion: '2026-12-22', privacyVersion: '2026-12-23', accepted: true } }),
     ),
   };
 }
@@ -344,7 +344,7 @@ describe('the profile routes (profile v1)', () => {
   it('PUT /profile/legal records the acceptance and answers legal.default.json', async () => {
     const response = await write(app, 'put', '/profile/legal').send({
       termsVersion: '2026-12-22',
-      privacyVersion: '2026-12-22',
+      privacyVersion: '2026-12-23',
       adult: true,
     });
 
@@ -354,7 +354,7 @@ describe('the profile routes (profile v1)', () => {
     expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
     expect(use.acceptLegal).toHaveBeenCalledWith(
       STUDENT,
-      { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' },
+      { termsVersion: '2026-12-22', privacyVersion: '2026-12-23' },
       expect.anything(),
     );
   });
@@ -363,17 +363,17 @@ describe('the profile routes (profile v1)', () => {
     use.acceptLegal.mockResolvedValueOnce({ kind: 'outdated' });
 
     expectErrorFixture(
-      await write(app, 'put', '/profile/legal').send({ termsVersion: '2026-12-01', privacyVersion: '2026-12-22', adult: true }),
+      await write(app, 'put', '/profile/legal').send({ termsVersion: '2026-12-01', privacyVersion: '2026-12-23', adult: true }),
       fixtures.profileLegalOutdated,
     );
   });
 
   it.each([
-    { label: 'no 18+ declaration', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', adult: false } },
+    { label: 'no 18+ declaration', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-23', adult: false } },
     { label: 'a missing key', body: { termsVersion: '2026-12-22', adult: true } },
-    { label: 'a number as version', body: { termsVersion: 1, privacyVersion: '2026-12-22', adult: true } },
+    { label: 'a number as version', body: { termsVersion: 1, privacyVersion: '2026-12-23', adult: true } },
     { label: 'a number as the privacy version', body: { termsVersion: '2026-12-22', privacyVersion: 1, adult: true } },
-    { label: 'an extra key', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', adult: true, x: 1 } },
+    { label: 'an extra key', body: { termsVersion: '2026-12-22', privacyVersion: '2026-12-23', adult: true, x: 1 } },
   ])('PUT /profile/legal answers invalid-input.json for $label', async ({ body }) => {
     expectErrorFixture(await write(app, 'put', '/profile/legal').send(body), fixtures.profileInvalidInput);
     expect(use.acceptLegal).not.toHaveBeenCalled();

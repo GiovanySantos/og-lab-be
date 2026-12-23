@@ -122,6 +122,11 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `90ac288` (reading 6: an adjustment only adds). Every file of `access/v1/`
   matches `90ac288` byte for byte (`cmp`).
 
+- `profile/v1/legal.default.json` and `profile/v1/legal.pending.json` again,
+  from og-lab-fe `7988af0` (branch `feature/xp-progression`): the privacy
+  notice of 2026-12-23, which names the level and the XP. The terms stay of
+  2026-12-22.
+
 - `creator-rooms/v1/`: the whole folder, its `README.md` included, for the
   `/partners/{id}/messages` routes, and `partners/v1/README.md`,
   `partners/v1/overview.default.json`, `partners/v1/partners.default.json`,
