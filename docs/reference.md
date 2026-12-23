@@ -572,15 +572,18 @@ answers 204 and the Worker writes the report to the Analytics Engine dataset
 `POST /media/images?use=avatar|message` and `GET /media/images/{id}`
 (`contracts/media/v1/`, 2026-12-21, `src/routes/media-routes.ts`) store and
 serve the photos members send, in the environment's private R2 bucket
-(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` answers 503).
+(`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` and `/admin/media` answer
+503).
 
 - The upload's body is the image itself, `image/jpeg`, `image/png` or
   `image/webp`, with `Content-Length`: at most 1 MB for `avatar` and 5 MB for
   `message`, 4096 pixels a side, not animated. The write guard checks the
   exact `Origin`, `Sec-Fetch-Site` and an `image/…` type; then the member
-  gate, 30 uploads per hour per account, the query and the declared size,
-  and only then the body is read. It answers 201 with the image's `id`,
-  `use`, type, size, sides and `expiresAt`.
+  gate, the query and the encoding, the pause (below), 30 uploads per hour
+  per account, which a refused input or a paused upload does not count
+  against, and the declared size, and only then the body is read. It
+  answers 201 with the image's `id`, `use`, type, size, sides and
+  `expiresAt`.
 - **No metadata is ever stored.** The backend rebuilds the file from the
   parts that draw it and drops EXIF (GPS included), XMP, IPTC, comments, ICC
   profiles, thumbnails and anything after the image's end, before the bytes
@@ -596,6 +599,27 @@ serve the photos members send, in the environment's private R2 bucket
   decide every read. Erasing an account sets its images' `user_id` to null:
   they become unreadable at once, and the hourly Cron Trigger removes their
   files, then their rows, with the deleted and expired ones.
+- **Uploads pause near the free tier** (reading 8, 2026-12-22). Each
+  environment has a ceiling for its images: 9,000,000,000 bytes for `prod`
+  and 1,000,000,000 for `beta` (`local` reads as `beta`), set in
+  `src/domain/media-space.ts` with the 80 % and 90 % thresholds, until an
+  admin decides another. The space in use is the sum of `bytes` of every
+  row of `media_images`, files due for removal included. From 90 %, or while
+  an admin holds them, `POST /media/images` answers 507 `paused.json`, for
+  admins too; reading, attaching and deleting go on. `GET /media/uploads`
+  (member gate, the reads' limit) answers `{ "uploads": { "paused" } }`.
+- `GET` and `PUT /admin/media/space` (admins only, the staff gate and its
+  120 reads and 60 writes per minute, E2's guard and the 8 kB JSON parser on
+  the write, media v1's bodies) answer `{ "space": { env, usedBytes,
+  ceilingBytes, state, held, lastDecision } }`, `state` `open`, `warning`
+  (from 80 %) or `paused`, `lastDecision` `null` or `{ by, at, ceilingBytes,
+  held }` with `by` the admin's display name. The write takes exactly `{
+  "ceilingBytes", "held" }`, a whole number from 1,000,000,000 to
+  100,000,000,000 and a boolean; a decision that leaves the space at or over
+  90 % without a hold answers 422 `space.ceiling-too-low.json`. Every
+  decision is kept in `media_space_decisions` and written to the audit log
+  as `media.space` (`20261222210000`, `media_space_get`,
+  `media_space_admin_get`, `media_space_decide`).
 
 ### Environment
 

@@ -316,10 +316,21 @@ export const ROOM_BODIES: Readonly<Record<RoomBodyName, ErrorBody>> = {
   unavailable: { error: 'The rooms are unavailable right now.' },
 };
 
-export type MediaBodyName = 'forbidden' | 'invalidImage' | 'invalidInput' | 'notFound' | 'rateLimited' | 'tooLarge' | 'unavailable';
+export type MediaBodyName =
+  | 'ceilingTooLow'
+  | 'forbidden'
+  | 'invalidImage'
+  | 'invalidInput'
+  | 'notFound'
+  | 'paused'
+  | 'rateLimited'
+  | 'tooLarge'
+  | 'unavailable';
 
 /** The fixed error bodies of contracts/media/v1. */
 export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
+  /** space.ceiling-too-low.json */
+  ceilingTooLow: { error: 'The ceiling leaves uploads paused.' },
   /** forbidden.json */
   forbidden: { error: 'This request cannot send images.' },
   /** invalid-image.json */
@@ -328,6 +339,8 @@ export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
   invalidInput: { error: 'Invalid media request.' },
   /** not-found.json */
   notFound: { error: 'Image not found.' },
+  /** paused.json */
+  paused: { error: 'Uploads are paused.' },
   /** rate-limited.json */
   rateLimited: { error: 'Too many image requests for this account.' },
   /** too-large.json */

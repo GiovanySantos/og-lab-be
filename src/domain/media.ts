@@ -1,4 +1,5 @@
-import type { AttemptLimiter } from './limits.js';
+import type { Admission, AttemptLimiter } from './limits.js';
+import { uploadsPaused, type MediaEnvironment, type MediaSpaceStore } from './media-space.js';
 import { admitMember, type MemberGate } from './members.js';
 import type { AccessContext, AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
@@ -72,7 +73,7 @@ export interface ImageRecords {
 export type MediaLimiters = {
   /** `GET /media/images/{id}`, per account. */
   readonly reads: AttemptLimiter;
-  /** `POST /media/images`: 30 per hour per account (media v1, «Limits»). */
+  /** `POST /media/images`: 30 per hour per account (media v1, «Limits»), counted after the input and the pause. */
   readonly uploads: AttemptLimiter;
 };
 
@@ -82,6 +83,10 @@ export type MediaDependencies = {
   readonly store: ImageStore;
   readonly sanitizer: ImageSanitizer;
   readonly limiters: MediaLimiters;
+  /** The space in use and the decision in force (media v1, reading 8). */
+  readonly space: MediaSpaceStore;
+  /** Whose default ceiling applies. */
+  readonly environment: MediaEnvironment;
   /** A random UUID in lower case: an image's only name. */
   readonly newId: () => string;
 };
@@ -90,6 +95,12 @@ export type UploadOutcome =
   | { readonly kind: 'stored'; readonly image: StoredImage }
   | { readonly kind: 'too-large' }
   | { readonly kind: 'invalid-image' };
+
+/** Whether an upload whose input passed may go on (media v1, reading 8, then «Limits»). */
+export type UploadGate =
+  | { readonly kind: 'open' }
+  | { readonly kind: 'paused' }
+  | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
 export type ReadOutcome =
   | { readonly kind: 'found'; readonly contentType: ImageType; readonly bytes: Uint8Array }
@@ -116,22 +127,45 @@ export function parseImageId(value: string): string | null {
 
 /**
  * The image use cases (og-lab-fe `docs/specs/media.md`, media v1): send an
- * image and read one back. Every route is a
+ * image, read one back, and tell whether uploads are paused. Every route is a
  * `signed-in` page's; who reads an image is decided by the database on every
  * request.
  */
 export class MediaService {
   public constructor(private readonly dependencies: MediaDependencies) {}
 
+  /**
+   * The member gate. A read counts against the reads' limit here; an upload
+   * counts against its hourly limit only in `openUpload`, after its input is
+   * checked and the uploads are not paused.
+   */
   public admit(accessToken: string | null, access: 'read' | 'upload', deadline: Deadline): Promise<MemberGate> {
     const { authentication, limiters } = this.dependencies;
 
     return admitMember(
-      { authentication, limiter: access === 'read' ? limiters.reads : limiters.uploads },
+      { authentication, limiter: access === 'read' ? limiters.reads : null },
       accessToken,
       false,
       deadline,
     );
+  }
+
+  /** Whether uploads are paused now (media v1, reading 8), for every member, admins included. */
+  public async uploadsPaused(member: AccessContext, deadline: Deadline): Promise<boolean> {
+    const { space, environment } = this.dependencies;
+
+    return uploadsPaused(environment, await space.usage(member.id, deadline));
+  }
+
+  /** The pause first, then the hourly limit, which a paused upload does not count against. */
+  public async openUpload(member: AccessContext, deadline: Deadline): Promise<UploadGate> {
+    if (await this.uploadsPaused(member, deadline)) {
+      return { kind: 'paused' };
+    }
+
+    const admission: Admission = await this.dependencies.limiters.uploads.take(member.id);
+
+    return admission.admitted ? { kind: 'open' } : { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
   }
 
   /**

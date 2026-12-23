@@ -5,9 +5,18 @@ import { createApp } from '../../app.js';
 import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
-import type { ReadOutcome, StoredImage, UploadOutcome } from '../../domain/media.js';
+import type { AdminGate } from '../../domain/accounts.js';
+import type { ReadOutcome, StoredImage, UploadGate, UploadOutcome } from '../../domain/media.js';
+import type { DecideOutcome, MediaSpace } from '../../domain/media-space.js';
 import type { MemberGate } from '../../domain/members.js';
-import { createMediaRouter, IMAGE_CACHE_CONTROL, readBody, type MediaUseCases } from '../media-routes.js';
+import type { AccessContext } from '../../domain/students.js';
+import {
+  createMediaRouter,
+  IMAGE_CACHE_CONTROL,
+  readBody,
+  type MediaSpaceUseCases,
+  type MediaUseCases,
+} from '../media-routes.js';
 import { ROBOTS_DIRECTIVE } from '../security-headers.js';
 
 const ORIGIN = 'https://oglab.example.com';
@@ -34,9 +43,22 @@ const AVATAR_IMAGE: StoredImage = {
   expiresAt: '2026-12-22T15:00:00.000Z',
 };
 
+const ADMIN: AccessContext = { ...STUDENT, roleIds: ['00000000-0000-4000-8000-000000000001'], isAdmin: true };
+/** space.default.json's space. */
+const DEFAULT_SPACE: MediaSpace = {
+  env: 'prod',
+  usedBytes: 2_400_000_000,
+  ceilingBytes: 9_000_000_000,
+  state: 'open',
+  held: false,
+  lastDecision: null,
+};
+
 function doubles() {
   return {
     admit: jest.fn<Promise<MemberGate>, Parameters<MediaUseCases['admit']>>(() => Promise.resolve({ kind: 'admitted', member: STUDENT })),
+    openUpload: jest.fn<Promise<UploadGate>, Parameters<MediaUseCases['openUpload']>>(() => Promise.resolve({ kind: 'open' })),
+    uploadsPaused: jest.fn<Promise<boolean>, Parameters<MediaUseCases['uploadsPaused']>>(() => Promise.resolve(false)),
     upload: jest.fn<Promise<UploadOutcome>, Parameters<MediaUseCases['upload']>>(() =>
       Promise.resolve({ kind: 'stored', image: MESSAGE_IMAGE }),
     ),
@@ -48,10 +70,44 @@ function doubles() {
 
 type Doubles = ReturnType<typeof doubles>;
 
-function appWith(media: MediaUseCases | null): ReturnType<typeof createApp> {
+function spaceDoubles() {
+  return {
+    admit: jest.fn<Promise<AdminGate>, Parameters<MediaSpaceUseCases['admit']>>(() => Promise.resolve({ kind: 'admitted', actor: ADMIN })),
+    read: jest.fn<Promise<MediaSpace>, Parameters<MediaSpaceUseCases['read']>>(() => Promise.resolve(DEFAULT_SPACE)),
+    decide: jest.fn<Promise<DecideOutcome>, Parameters<MediaSpaceUseCases['decide']>>(() =>
+      Promise.resolve({ kind: 'decided', space: DEFAULT_SPACE }),
+    ),
+  };
+}
+
+type SpaceDoubles = ReturnType<typeof spaceDoubles>;
+
+function appWith(media: MediaUseCases | null, space: MediaSpaceUseCases = spaceDoubles()): ReturnType<typeof createApp> {
   return createApp({
-    routers: [createMediaRouter({ clock: new ManualClock(), deadlineMs: 15_000, service: media === null ? null : { media, appOrigin: ORIGIN } })],
+    routers: [
+      createMediaRouter({
+        clock: new ManualClock(),
+        deadlineMs: 15_000,
+        service: media === null ? null : { media, space, appOrigin: ORIGIN },
+      }),
+    ],
   });
+}
+
+/** Checks an answer against a success fixture: status, `Cache-Control` and the exact body. */
+function expectFixture(response: request.Response, fixture: { readonly status: number; readonly body: object }): void {
+  expect(response.status).toBe(fixture.status);
+  expect(response.get('Cache-Control')).toBe('no-store');
+  expect(response.body).toEqual(fixture.body);
+}
+
+function putSpace(app: ReturnType<typeof createApp>, body: object): request.Test {
+  return request(app)
+    .put('/admin/media/space')
+    .set('Origin', ORIGIN)
+    .set('Content-Type', 'application/json')
+    .set('Authorization', 'Bearer access-1')
+    .send(JSON.stringify(body));
 }
 
 function upload(app: ReturnType<typeof createApp>, path = '/media/images?use=message', type = 'image/jpeg'): request.Test {
@@ -195,6 +251,35 @@ describe('the media routes (media v1)', () => {
       expect(use.upload).not.toHaveBeenCalled();
     });
 
+    it('checks the input, then the pause, before the hourly limit and the body', async () => {
+      await upload(app).send(FILE);
+
+      expect(use.admit).toHaveBeenCalledWith('access-1', 'upload', expect.anything());
+      expect(use.openUpload).toHaveBeenCalledWith(STUDENT, expect.anything());
+      expect(use.openUpload.mock.invocationCallOrder[0]).toBeLessThan(use.upload.mock.invocationCallOrder[0] ?? 0);
+
+      use.openUpload.mockClear();
+      expectErrorFixture(await upload(app, '/media/images?use=cover').send(FILE), fixtures.mediaInvalidInput);
+      expect(use.openUpload).not.toHaveBeenCalled();
+    });
+
+    it('answers paused.json while uploads are paused', async () => {
+      use.openUpload.mockResolvedValue({ kind: 'paused' });
+
+      expectErrorFixture(await upload(app).send(FILE), fixtures.mediaPaused);
+      expect(use.upload).not.toHaveBeenCalled();
+    });
+
+    it('answers rate-limited.json with Retry-After past the hourly limit', async () => {
+      use.openUpload.mockResolvedValue({ kind: 'rate-limited', retryAfterSeconds: 600 });
+
+      const response = await upload(app).send(FILE);
+
+      expectErrorFixture(response, fixtures.mediaRateLimited);
+      expect(response.get('Retry-After')).toBe('600');
+      expect(use.upload).not.toHaveBeenCalled();
+    });
+
     it('answers unavailable.json when the use case fails', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => undefined);
       use.upload.mockRejectedValue(new Error('down'));
@@ -246,6 +331,33 @@ describe('the media routes (media v1)', () => {
     });
   });
 
+  describe('GET /media/uploads', () => {
+    it('answers uploads.open.json and uploads.paused.json', async () => {
+      const open = await request(app).get('/media/uploads').set('Authorization', 'Bearer access-1');
+
+      expectFixture(open, fixtures.mediaUploadsOpen);
+      expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+      expect(use.uploadsPaused).toHaveBeenCalledWith(STUDENT, expect.anything());
+
+      use.uploadsPaused.mockResolvedValue(true);
+      expectFixture(await request(app).get('/media/uploads').set('Authorization', 'Bearer access-1'), fixtures.mediaUploadsPaused);
+    });
+
+    it('answers the gate refusal before reading the space', async () => {
+      use.admit.mockResolvedValue({ kind: 'unauthorized' });
+
+      expectErrorFixture(await request(app).get('/media/uploads'), fixtures.unauthorized);
+      expect(use.uploadsPaused).not.toHaveBeenCalled();
+    });
+
+    it('answers unavailable.json when the use case fails', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      use.uploadsPaused.mockRejectedValue(new Error('down'));
+
+      expectErrorFixture(await request(app).get('/media/uploads').set('Authorization', 'Bearer a'), fixtures.mediaUnavailable);
+    });
+  });
+
   describe('the gate', () => {
     it.each([
       { gate: { kind: 'unauthorized' } as const, fixture: fixtures.unauthorized },
@@ -282,6 +394,124 @@ describe('the media routes (media v1)', () => {
 
     expectErrorFixture(await request(unconfigured).get(`/media/images/${ID}`), fixtures.mediaUnavailable);
     expectErrorFixture(await upload(unconfigured).send(FILE), fixtures.mediaUnavailable);
+    expectErrorFixture(await request(unconfigured).get('/media/uploads'), fixtures.mediaUnavailable);
+    expectErrorFixture(await request(unconfigured).get('/admin/media/space'), fixtures.mediaUnavailable);
+    expectErrorFixture(await putSpace(unconfigured, { ceilingBytes: 9_000_000_000, held: false }), fixtures.mediaUnavailable);
+  });
+});
+
+describe('the admins\' space (media v1, reading 8)', () => {
+  let space: SpaceDoubles;
+  let app: ReturnType<typeof createApp>;
+
+  beforeEach(() => {
+    space = spaceDoubles();
+    app = appWith(doubles(), space);
+  });
+
+  it.each([
+    { name: 'space.default.json', value: DEFAULT_SPACE, fixture: fixtures.mediaSpaceDefault },
+    {
+      name: 'space.warning.json',
+      value: { ...DEFAULT_SPACE, usedBytes: 7_500_000_000, state: 'warning' } satisfies MediaSpace,
+      fixture: fixtures.mediaSpaceWarning,
+    },
+    {
+      name: 'space.paused.json',
+      value: {
+        ...DEFAULT_SPACE,
+        usedBytes: 8_200_000_000,
+        state: 'paused',
+        lastDecision: { by: 'Bruno Lima', at: '2026-12-22T13:12:00.000Z', ceilingBytes: 9_000_000_000, held: false },
+      } satisfies MediaSpace,
+      fixture: fixtures.mediaSpacePaused,
+    },
+  ])('GET answers $name', async ({ value, fixture }) => {
+    space.read.mockResolvedValue(value);
+
+    const response = await request(app).get('/admin/media/space').set('Authorization', 'Bearer access-1');
+
+    expectFixture(response, fixture);
+    expect(space.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+    expect(space.read).toHaveBeenCalledWith(ADMIN, expect.anything());
+  });
+
+  it('PUT records the decision and answers the space after it, as space.default.json', async () => {
+    const response = await putSpace(app, { ceilingBytes: 9_000_000_000, held: false });
+
+    expectFixture(response, fixtures.mediaSpaceDefault);
+    expect(space.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(space.decide).toHaveBeenCalledWith(ADMIN, { ceilingBytes: 9_000_000_000, held: false }, expect.anything());
+  });
+
+  it('PUT answers space.ceiling-too-low.json when the decision would not release anything', async () => {
+    space.decide.mockResolvedValue({ kind: 'ceiling-too-low' });
+
+    expectErrorFixture(await putSpace(app, { ceilingBytes: 1_000_000_000, held: false }), fixtures.mediaSpaceCeilingTooLow);
+  });
+
+  it.each([
+    { label: 'a ceiling below the range', body: { ceilingBytes: 999_999_999, held: false } },
+    { label: 'a ceiling above the range', body: { ceilingBytes: 100_000_000_001, held: false } },
+    { label: 'a fractional ceiling', body: { ceilingBytes: 1_500_000_000.5, held: false } },
+    { label: 'a ceiling as text', body: { ceilingBytes: '9000000000', held: false } },
+    { label: 'a hold as text', body: { ceilingBytes: 9_000_000_000, held: 'false' } },
+    { label: 'a missing hold', body: { ceilingBytes: 9_000_000_000 } },
+    { label: 'another key', body: { ceilingBytes: 9_000_000_000, held: false, env: 'prod' } },
+    { label: 'an array', body: [] },
+  ])('PUT answers invalid-input.json to $label', async ({ body }) => {
+    expectErrorFixture(await putSpace(app, body), fixtures.mediaInvalidInput);
+    expect(space.decide).not.toHaveBeenCalled();
+  });
+
+  it('PUT answers invalid-input.json to malformed JSON', async () => {
+    expectErrorFixture(
+      await request(app)
+        .put('/admin/media/space')
+        .set('Origin', ORIGIN)
+        .set('Content-Type', 'application/json')
+        .set('Authorization', 'Bearer a')
+        .send('{"ceilingBytes":'),
+      fixtures.mediaInvalidInput,
+    );
+  });
+
+  it.each([
+    { label: 'another origin', origin: 'https://evil.example.com', type: 'application/json', site: null },
+    { label: 'a form body', origin: ORIGIN, type: 'text/plain', site: null },
+    { label: 'a cross-site fetch', origin: ORIGIN, type: 'application/json', site: 'cross-site' },
+  ])('PUT answers forbidden.json to $label, before the gate', async ({ origin, type, site }) => {
+    let pending = request(app).put('/admin/media/space').set('Origin', origin).set('Content-Type', type);
+
+    if (site !== null) {
+      pending = pending.set('Sec-Fetch-Site', site);
+    }
+
+    expectErrorFixture(await pending.send('{"ceilingBytes":9000000000,"held":false}'), fixtures.mediaForbidden);
+    expect(space.admit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { gate: { kind: 'unauthorized' } as const, fixture: fixtures.unauthorized },
+    { gate: { kind: 'password-change-required' } as const, fixture: fixtures.passwordChangeRequired },
+    { gate: { kind: 'forbidden' } as const, fixture: fixtures.mediaForbidden },
+    { gate: { kind: 'rate-limited', retryAfterSeconds: 30 } as const, fixture: fixtures.mediaRateLimited },
+  ])('answers the gate refusal $gate.kind before any work', async ({ gate, fixture }) => {
+    space.admit.mockResolvedValue(gate);
+
+    expectErrorFixture(await request(app).get('/admin/media/space').set('Authorization', 'Bearer a'), fixture);
+    expectErrorFixture(await putSpace(app, { ceilingBytes: 9_000_000_000, held: false }), fixture);
+    expect(space.read).not.toHaveBeenCalled();
+    expect(space.decide).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable.json when the use case fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    space.read.mockRejectedValue(new Error('down'));
+    space.decide.mockRejectedValue(new Error('down'));
+
+    expectErrorFixture(await request(app).get('/admin/media/space').set('Authorization', 'Bearer a'), fixtures.mediaUnavailable);
+    expectErrorFixture(await putSpace(app, { ceilingBytes: 9_000_000_000, held: false }), fixtures.mediaUnavailable);
   });
 });
 

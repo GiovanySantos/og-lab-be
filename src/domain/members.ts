@@ -13,7 +13,8 @@ export type MemberGate =
 
 export type MemberGateDependencies = {
   readonly authentication: AuthenticationDependencies;
-  readonly limiter: AttemptLimiter;
+  /** `null` when the route counts its own limit after its input (`POST /media/images`). */
+  readonly limiter: AttemptLimiter | null;
 };
 
 /**
@@ -21,7 +22,8 @@ export type MemberGateDependencies = {
  * and the access context, which refuses an inactive account or one whose
  * standing is not `ok` (401); the pending change (403 of the auth contract);
  * for an admin-only route the admin role read from the database (403); then
- * the account's own limit. No access rule applies to a `signed-in` page.
+ * the account's own limit, unless the route counts it itself. No access
+ * rule applies to a `signed-in` page.
  */
 export async function admitMember(
   dependencies: MemberGateDependencies,
@@ -41,6 +43,10 @@ export async function admitMember(
 
   if (adminOnly && !member.isAdmin) {
     return { kind: 'forbidden' };
+  }
+
+  if (dependencies.limiter === null) {
+    return { kind: 'admitted', member };
   }
 
   const admission: Admission = await dependencies.limiter.take(member.id);

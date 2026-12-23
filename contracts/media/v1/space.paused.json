@@ -1,0 +1,22 @@
+{
+  "endpoint": "GET /admin/media/space",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "space": {
+      "env": "prod",
+      "usedBytes": 8200000000,
+      "ceilingBytes": 9000000000,
+      "state": "paused",
+      "held": false,
+      "lastDecision": {
+        "by": "Bruno Lima",
+        "at": "2026-12-22T13:12:00.000Z",
+        "ceilingBytes": 9000000000,
+        "held": false
+      }
+    }
+  }
+}
