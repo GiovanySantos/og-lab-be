@@ -158,6 +158,8 @@ describe('migration privileges', () => {
       '20261222190000_create_legal_acceptances.sql',
       '20261222210000_add_media_space.sql',
       '20261223140516_add_diary_message_images.sql',
+      '20261223150500_erase_inactive_accounts.sql',
+      '20261223150600_let_owner_read_own_images.sql',
     ]);
   });
 

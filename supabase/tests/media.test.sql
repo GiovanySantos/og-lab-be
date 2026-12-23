@@ -126,9 +126,9 @@ select public.media_image_create(
 update public.media_images set state = 'attached' where id = 'd1000000-0000-4000-8000-000000000003';
 
 select is(
-  public.media_image_readable('c1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000003'),
+  public.media_image_readable('c1000000-0000-4000-8000-000000000002', 'd1000000-0000-4000-8000-000000000003'),
   null,
-  'an attached message image is not readable here yet'
+  'another member cannot read an attached message image here yet'
 );
 
 -- A pending image past its expiry.

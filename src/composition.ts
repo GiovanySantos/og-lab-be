@@ -10,12 +10,14 @@ import { MAX_LIMITER_KEYS, type RateLimit } from './clients/in-memory-rate-limit
 import { inProcessLimiters, type LimiterFactory } from './clients/in-process-limiters.js';
 import { SupabaseAuthClient } from './clients/supabase-auth-client.js';
 import { SupabaseRestClient } from './clients/supabase-rest-client.js';
+import { ResendClient } from './clients/resend-client.js';
 import { TurnstileClient } from './clients/turnstile-client.js';
 import { ZoomApiClient } from './clients/zoom-api-client.js';
 import {
   ENVIRONMENT_IDS,
   LOCAL_ENVIRONMENT,
   readApplicationConfiguration,
+  readNoticeConfiguration,
   type AnalyticsSettings,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
@@ -30,6 +32,7 @@ import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
 import { HealthService, type HealthEnvironment, type ImageCleanupReadings } from './domain/health.js';
+import { warnInactiveAccounts, type InactivityRun } from './domain/inactive-accounts.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
 import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
@@ -67,6 +70,8 @@ import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.j
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
+import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accounts.js';
+import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
 import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
@@ -873,6 +878,18 @@ export function composeMediaServices(
   };
 }
 
+/**
+ * Runs one environment's scheduled work and logs what it did, or the
+ * failure's class name alone; the next run tries again.
+ */
+async function logRun(prefix: string, failure: string, work: () => Promise<string>): Promise<void> {
+  try {
+    console.info(`${prefix} ${await work()}`);
+  } catch (error) {
+    console.error(`${prefix} ${failure}: ${error instanceof Error ? error.constructor.name : 'NonError'}`);
+  }
+}
+
 /** How long one environment's hourly removal of image files may run. */
 export const IMAGE_SWEEP_DEADLINE_MS = 20_000;
 
@@ -897,18 +914,68 @@ export async function sweepEnvironmentImages(
 
       const deadline = startDeadline(infrastructure.clock, IMAGE_SWEEP_DEADLINE_MS);
 
-      try {
+      const supabase: SupabaseSettings = entry.live.supabase;
+
+      await logRun(`[${entry.id}] [media]`, 'the removal failed', async () => {
         const removed: number = await sweepImages(
-          { records: new SupabaseImageRecords(composeSupabase(entry.live.supabase, infrastructure).postgrest), store: new R2ImageStore(bucket) },
+          { records: new SupabaseImageRecords(composeSupabase(supabase, infrastructure).postgrest), store: new R2ImageStore(bucket) },
           deadline,
         );
 
-        console.info(`[${entry.id}] [media] removed ${String(removed)} image files`);
-      } catch (error) {
-        console.error(`[${entry.id}] [media] the removal failed: ${error instanceof Error ? error.constructor.name : 'NonError'}`);
-      } finally {
-        deadline.stop();
+        return `removed ${String(removed)} image files`;
+      });
+      deadline.stop();
+    }),
+  );
+}
+
+/** How long one environment's hourly inactivity warnings may run. */
+export const INACTIVITY_DEADLINE_MS = 25_000;
+
+/**
+ * The hourly inactivity warnings (LGPD retention, 2026-12-22): one run per
+ * environment with a Supabase project, all through the one Resend key.
+ * Without the e-mail settings nothing is sent and so nothing is scheduled;
+ * that is logged by the variables' names alone. A failed run is logged by
+ * its class name alone and tried again next hour.
+ */
+export async function warnEnvironmentInactiveAccounts(
+  environment: NodeJS.ProcessEnv,
+  infrastructure: Infrastructure,
+): Promise<void> {
+  const notices = readNoticeConfiguration(environment);
+
+  if (notices.settings === null) {
+    console.info(`[inactivity] no warning sent: ${notices.invalid.join(', ')} missing or invalid`);
+    return;
+  }
+
+  const { apiKey, from, replyTo } = notices.settings;
+  const mailer = new ResendInactivityNotices(
+    new ResendClient({ fetch: infrastructure.fetch, clock: infrastructure.clock, apiKey }),
+    { from, replyTo },
+  );
+  const configuration: ApplicationConfiguration = readApplicationConfiguration(environment);
+
+  await Promise.all(
+    configuration.environments.map(async (entry): Promise<void> => {
+      if (entry.live.supabase === null) {
+        return;
       }
+
+      const deadline = startDeadline(infrastructure.clock, INACTIVITY_DEADLINE_MS);
+
+      const supabase: SupabaseSettings = entry.live.supabase;
+
+      await logRun(`[${entry.id}] [inactivity]`, 'the run failed', async () => {
+        const run: InactivityRun = await warnInactiveAccounts(
+          { records: new SupabaseInactiveAccounts(composeSupabase(supabase, infrastructure).postgrest), notices: mailer },
+          deadline,
+        );
+
+        return `warned ${String(run.warned)}, failed ${String(run.failed)}`;
+      });
+      deadline.stop();
     }),
   );
 }

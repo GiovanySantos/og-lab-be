@@ -908,6 +908,7 @@ Decided by: owner (asked to carry out the LGPD plan, 2026-12-21; the export of o
 - **Not in it yet.** The image files themselves; the person can still see them in the app. Adding them needs a download that streams from R2, which is a later step.
 - **Limit.** 5 exports per hour per account (`profileExports`), since one export reads every table.
 
+Later: see [decisions/2026-12-22-export-image-files.md](decisions/2026-12-22-export-image-files.md).
 
 ## 2026-12-22: A member can leave the activity metrics (LGPD)
 

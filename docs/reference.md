@@ -240,13 +240,24 @@ Each has 120 reads and 60 writes per minute per account.
   the account), removes it from the audit log and the XP history, and leaves
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
+- An account deactivated for 24 months (`account_status.is_active` false
+  since then, kept in `account_deactivations`, `20261223150500`) is warned by
+  e-mail and erased 30 days later the same way (reason `inactive`). The
+  hourly Cron Trigger asks `account_inactivity_due` for at most 20 accounts
+  per environment, sends each the warning through Resend (plain text, an
+  `Idempotency-Key` per account, reply-to `NOTICE_REPLY_TO`) and only then
+  calls `account_inactivity_warned`, which schedules the erasure. No warning
+  sent, no erasure: without `NOTICE_RESEND_API_KEY`, `NOTICE_FROM` and
+  `NOTICE_REPLY_TO` nothing is scheduled. Reactivating the account cancels
+  both; admins are never warned.
 - `GET /profile/export` (LGPD, 2026-12-22) answers the account's own data
   as one JSON object, `{ export }` with `format` `oglab-export/1`, from
   `account_export` (`20261222160000`): the account, its sessions by date,
   activity, views, XP, overrides, audit events by action and time, diaries,
   messages, discussions, partner spaces and room messages, reports filed,
   pins, reads, live classes and image metadata, never another person's
-  identity or words. 5 per hour per account.
+  identity or words. 5 per hour per account. The app then reads each own
+  image under `/media/images/{id}` and saves one `.zip` with the files.
 - `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
   LGPD, 2026-12-22) read and save whether «Dados» may count the account's
   active days and views (`privacy_get`, `privacy_set_activity_metrics`,
@@ -616,8 +627,10 @@ serve the photos members send, in the environment's private R2 bucket
   area (the profile photo, a message) attaches it. Any member reads an
   attached profile photo; whoever may view the diaries, and admins while the
   message has an open report, read an image attached to a diary message
-  (2026-12-23, see «Diários»). Anything else answers 404 `not-found.json`, an
-  unknown id included. Reads are 300 per minute per account; an image's 200
+  (2026-12-23, see «Diários»); and an account reads its own attached images
+  (media v1, reading 9, `20261223150600`), for the export of its data.
+  Anything else answers 404 `not-found.json`, an unknown id included. Reads
+  are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on
   and no grant beyond the service role's `select`; its `media_*` functions
