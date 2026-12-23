@@ -70,7 +70,7 @@ npm run pipeline
 ## 5. Open the pull request against `dev`
 
 - Base `dev`, head your branch. A pull request against `main` is wrong: close it and open it again against `dev`.
-- Fill in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md) in English: title, type, description, context and motivation, AI usage. Disclose the AI models and how they were used; write "unknown" rather than guess a model name.
+- Fill in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md) in English: title, type, description, context and motivation, personal data, AI usage. Disclose the AI models and how they were used; write "unknown" rather than guess a model name.
 - The checks that run on the pull request:
 
   | Check | Required to merge | Notes |
