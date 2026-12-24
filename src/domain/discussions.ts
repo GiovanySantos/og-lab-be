@@ -6,6 +6,7 @@ import {
   foldForSearch,
   type Cursor,
   type FeedChanges,
+  type MessageImage,
   type Page,
 } from './diaries.js';
 import type { Admission, AttemptLimiter } from './limits.js';
@@ -77,11 +78,16 @@ export type Discussion = {
   readonly can: DiscussionAbilities;
 };
 
-/** A message of a discussion's feed; a removed one has `text: null` and every flag `false`. */
+/**
+ * A message of a discussion's feed; a removed one has `text: null`, `image:
+ * null` and every flag `false`. `text` is `""` for a message that is only an
+ * image (readings chosen 15).
+ */
 export type DiscussionMessage = {
   readonly id: string;
   readonly authorNickname: string;
   readonly text: string | null;
+  readonly image: MessageImage | null;
   readonly createdAt: number;
   readonly editedAt: number | null;
   readonly isOpening: boolean;
@@ -118,8 +124,14 @@ export type DiscussionDraft = {
   readonly forumId: string;
   readonly topicIds: readonly string[];
   readonly title: string;
+  /** `""` only beside an `imageId` (readings chosen 15). */
   readonly text: string;
+  /** The sender's pending `message` image the opening message carries, or `null`. */
+  readonly imageId: string | null;
 };
+
+/** A new reply: `text` may be `""` only beside an `imageId` (readings chosen 15). */
+export type NewDiscussionMessage = { readonly text: string; readonly imageId: string | null };
 
 /** The draft with the search texts the store keeps: the title's and the opening message's. */
 export type StoredDiscussionDraft = DiscussionDraft & { readonly titleSearch: string; readonly textSearch: string };
@@ -129,7 +141,12 @@ export type StoredDiscussionEdit = DiscussionEdit & { readonly titleSearch: stri
 
 export type Moderation = { readonly locked: boolean; readonly featured: boolean; readonly forumId: string };
 
-/** Why a discussion request is refused, each with its own answer in discussions v1. */
+/**
+ * Why a discussion request is refused, each with its own answer in
+ * discussions v1: `image-unusable` when the `imageId` names no image the
+ * sender may attach, `invalid` also when a text would be empty on a message
+ * with no image (readings chosen 15).
+ */
 export type DiscussionRefusal =
   | 'forbidden'
   | 'not-found'
@@ -138,7 +155,8 @@ export type DiscussionRefusal =
   | 'locked'
   | 'has-replies'
   | 'pins-full'
-  | 'invalid';
+  | 'invalid'
+  | 'image-unusable';
 
 /** A refusal the discussion functions raised in the database. */
 export class DiscussionRefusedError extends Error {
@@ -148,7 +166,8 @@ export class DiscussionRefusedError extends Error {
 }
 
 /**
- * The discussion functions of `20261214120100`, under the service role. Each
+ * The discussion functions of `20261214120100` (and `20261223190417`'s
+ * images), under the service role. Each
  * call decides the access to the forum's page again in the database; a
  * refusal rejects with `DiscussionRefusedError`.
  */
@@ -156,6 +175,7 @@ export interface DiscussionStore {
   forums(reader: string, deadline: Deadline): Promise<readonly Forum[]>;
   list(reader: string, query: DiscussionListQuery, deadline: Deadline): Promise<readonly Discussion[]>;
   get(reader: string, id: string, deadline: Deadline): Promise<Discussion>;
+  /** The draft's `imageId`, when not `null`, is attached to the opening message in the same transaction. */
   create(reader: string, draft: StoredDiscussionDraft, deadline: Deadline): Promise<Discussion>;
   /** `stale` when `expectedUpdatedAt` is not the discussion's `updatedAt`. */
   update(reader: string, id: string, edit: StoredDiscussionEdit, expectedUpdatedAt: number, deadline: Deadline): Promise<Discussion>;
@@ -169,7 +189,12 @@ export interface DiscussionStore {
   /** Newest first, before `before`, at most `limit`. */
   messages(reader: string, id: string, before: Cursor | null, limit: number, deadline: Deadline): Promise<readonly DiscussionMessage[]>;
   changes(reader: string, id: string, since: string | null, limit: number, deadline: Deadline): Promise<FeedChanges<DiscussionMessage>>;
-  postMessage(reader: string, id: string, text: string, deadline: Deadline): Promise<DiscussionMessage>;
+  /**
+   * `imageId` names the sender's own pending `message` image, attached in the
+   * same transaction (`image-unusable` otherwise); `text` may be `""` with one.
+   */
+  postMessage(reader: string, id: string, text: string, imageId: string | null, deadline: Deadline): Promise<DiscussionMessage>;
+  /** The image stays; `invalid` when `text` is `""` and the message has no image. */
   editMessage(reader: string, id: string, messageId: string, text: string, textSearch: string, deadline: Deadline): Promise<DiscussionMessage>;
   deleteMessage(reader: string, id: string, messageId: string, deadline: Deadline): Promise<void>;
   removeMessage(reader: string, id: string, messageId: string, reason: string, deadline: Deadline): Promise<void>;
@@ -450,8 +475,14 @@ export class DiscussionService {
     return refusable(() => this.dependencies.store.changes(member.id, id, since, MAX_FEED_CHANGES, deadline));
   }
 
-  public postMessage(member: AccessContext, id: string, text: string, deadline: Deadline): Promise<DiscussionResult<DiscussionMessage>> {
-    return refusable(() => this.dependencies.store.postMessage(member.id, id, text, deadline));
+  /** A reply, with the sender's pending image when `imageId` names one (readings chosen 15). */
+  public postMessage(
+    member: AccessContext,
+    id: string,
+    message: NewDiscussionMessage,
+    deadline: Deadline,
+  ): Promise<DiscussionResult<DiscussionMessage>> {
+    return refusable(() => this.dependencies.store.postMessage(member.id, id, message.text, message.imageId, deadline));
   }
 
   /** The opening message keeps its search text in step with its text. */

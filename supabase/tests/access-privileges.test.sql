@@ -6,8 +6,8 @@
 -- the images' and since 2026-12-22 the public-author check, the retention
 -- purge, account erasure, the export of one's own data, the privacy
 -- choices, the acceptance of the terms and the space for images, and since
--- 2026-12-23 the images in diary messages and the erasure of accounts
--- deactivated for 24 months. Read with the has_*_privilege
+-- 2026-12-23 the images in diary and discussion messages and the erasure of
+-- accounts deactivated for 24 months and the admins' second factor. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -369,6 +369,11 @@ insert into expected_functions values
   ('public.diary_image_json(uuid)', false, 's'),
   ('public.diary_messages_forget_image()', false, 'v'),
   ('public.diary_send_message(uuid,uuid,text,uuid)', true, 'v'),
+  ('public.discussion_messages_forget_image()', false, 'v'),
+  ('public.discussions_forget_images()', false, 'v'),
+  ('public.discussion_attach_image(uuid,uuid)', false, 'v'),
+  ('public.discussion_start(uuid,text,text[],text,text,text,text,uuid)', true, 'v'),
+  ('public.discussion_send_message(uuid,uuid,text,uuid)', true, 'v'),
   ('public.second_factor_list(uuid)', false, 's'),
   ('public.second_factor_standing(uuid,uuid)', true, 's'),
   ('public.second_factor_of(uuid,uuid)', true, 's'),

@@ -16,6 +16,7 @@ import { SupabaseResponseError, SupabaseRestError } from '../supabase-rest-port.
 const READER = '6f1c2b9a-4d3e-4a51-9b7c-2e8f0a1d3c55';
 const ID = '5d1a7c3e-2b4f-4a6d-8e9f-0a1b2c3d4e51';
 const MESSAGE_ID = '8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a16';
+const IMAGE_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const DEADLINE: Deadline = fixedDeadline();
 const AT = Date.parse('2026-12-13T09:40:00.000Z');
 
@@ -61,6 +62,7 @@ const MAPPED_MESSAGE: DiscussionMessage = {
   id: MESSAGE_ID,
   authorNickname: 'aninha',
   text: 'As de baixo começaram a amarelar ontem, das pontas para dentro.\nRego a cada dois dias, solo com húmus e fibra de coco, pH 6,5.',
+  image: { id: 'a1c3e5f7-2b4d-4f6a-8c0e-1d3f5a7b9c2e', width: 1536, height: 2048 },
   createdAt: Date.parse('2026-12-13T09:12:00.000Z'),
   editedAt: Date.parse('2026-12-13T09:20:00.000Z'),
   isOpening: true,
@@ -164,7 +166,30 @@ describe('SupabaseDiscussionStore', () => {
     await expect(
       store.create(
         READER,
-        { forumId: 'duvidas', topicIds: ['organico'], title: 'Título', text: 'Oi', titleSearch: 'titulo', textSearch: 'oi' },
+        {
+          forumId: 'duvidas',
+          topicIds: ['organico'],
+          title: 'Título',
+          text: 'Oi',
+          imageId: null,
+          titleSearch: 'titulo',
+          textSearch: 'oi',
+        },
+        DEADLINE,
+      ),
+    ).resolves.toEqual(MAPPED_DISCUSSION);
+    await expect(
+      store.create(
+        READER,
+        {
+          forumId: 'duvidas',
+          topicIds: ['organico'],
+          title: 'Só foto',
+          text: '',
+          imageId: IMAGE_ID,
+          titleSearch: 'so foto',
+          textSearch: '',
+        },
         DEADLINE,
       ),
     ).resolves.toEqual(MAPPED_DISCUSSION);
@@ -180,7 +205,7 @@ describe('SupabaseDiscussionStore', () => {
     expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
       ['discussion_get', { p_user: READER, p_discussion: ID }],
       [
-        'discussion_create',
+        'discussion_start',
         {
           p_user: READER,
           p_forum: 'duvidas',
@@ -189,6 +214,20 @@ describe('SupabaseDiscussionStore', () => {
           p_title_search: 'titulo',
           p_text: 'Oi',
           p_text_search: 'oi',
+          p_image: null,
+        },
+      ],
+      [
+        'discussion_start',
+        {
+          p_user: READER,
+          p_forum: 'duvidas',
+          p_topics: ['organico'],
+          p_title: 'Só foto',
+          p_title_search: 'so foto',
+          p_text: '',
+          p_text_search: '',
+          p_image: IMAGE_ID,
         },
       ],
       [
@@ -264,6 +303,7 @@ describe('SupabaseDiscussionStore', () => {
         id: '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c38',
         authorNickname: 'stoned',
         text: null,
+        image: null,
         createdAt: Date.parse('2026-12-13T09:35:00.000Z'),
         editedAt: null,
         isOpening: false,
@@ -309,10 +349,12 @@ describe('SupabaseDiscussionStore', () => {
   it('sends and edits a message, as discussion_message_json writes it', async () => {
     const { store, rpc } = storeAnswering(MESSAGE);
 
-    await expect(store.postMessage(READER, ID, 'Oi', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
+    await expect(store.postMessage(READER, ID, 'Oi', null, DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
+    await expect(store.postMessage(READER, ID, '', IMAGE_ID, DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
     await expect(store.editMessage(READER, ID, MESSAGE_ID, 'Olá', 'ola', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
     expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
-      ['discussion_post_message', { p_user: READER, p_discussion: ID, p_text: 'Oi' }],
+      ['discussion_send_message', { p_user: READER, p_discussion: ID, p_text: 'Oi', p_image: null }],
+      ['discussion_send_message', { p_user: READER, p_discussion: ID, p_text: '', p_image: IMAGE_ID }],
       [
         'discussion_edit_message',
         { p_user: READER, p_discussion: ID, p_message: MESSAGE_ID, p_text: 'Olá', p_text_search: 'ola' },
@@ -322,21 +364,34 @@ describe('SupabaseDiscussionStore', () => {
 
   it.each<[string, JsonValue]>([
     ['no text, not removed', { ...MESSAGE, text: null }],
-    ['a removed message with an empty text', { ...REMOVED, text: '' }],
+    ['a removed message with a text not a string', { ...REMOVED, text: 1 }],
+    ['no image key', Object.fromEntries(Object.entries(MESSAGE).filter(([key]) => key !== 'image'))],
+    ['an image not an object', { ...MESSAGE, image: 'x' }],
+    ['an image with a malformed id', { ...MESSAGE, image: { id: 'x', width: 1, height: 1 } }],
+    ['an image with no size', { ...MESSAGE, image: { id: IMAGE_ID, width: 0, height: 1 } }],
     ['a malformed edit instant', { ...MESSAGE, editedAt: 'ontem' }],
     ['no author', { ...MESSAGE, author: 'aninha' }],
     ['no removed flag', { ...MESSAGE, removed: null }],
     ['a flag not a boolean', { ...MESSAGE, canRemove: null }],
   ])('fails a message with %s', async (_name, value) => {
-    await expect(storeAnswering(value).store.postMessage(READER, ID, 'Oi', DEADLINE)).rejects.toBeInstanceOf(
+    await expect(storeAnswering(value).store.postMessage(READER, ID, 'Oi', null, DEADLINE)).rejects.toBeInstanceOf(
       SupabaseResponseError,
     );
   });
 
   it('keeps the text of a removed message the database still sent', async () => {
     await expect(
-      storeAnswering({ ...REMOVED, text: 'x' }).store.postMessage(READER, ID, 'Oi', DEADLINE),
+      storeAnswering({ ...REMOVED, text: 'x' }).store.postMessage(READER, ID, 'Oi', null, DEADLINE),
     ).resolves.toMatchObject({ removed: true, text: 'x' });
+  });
+
+  it('reads a message that is only an image, its text empty', async () => {
+    const created: JsonObject = fixtures.discussionsMessageCreatedImage.body.message;
+
+    await expect(storeAnswering(created).store.postMessage(READER, ID, '', IMAGE_ID, DEADLINE)).resolves.toMatchObject({
+      text: '',
+      image: { id: 'c3e5a7b9-4d6f-4b8c-8e2a-3f5b7d9f1e4a', width: 2048, height: 1536 },
+    });
   });
 
   it('runs the writes that answer nothing, each returning 1', async () => {
@@ -366,6 +421,8 @@ describe('SupabaseDiscussionStore', () => {
     ['OGA05', 'stale'],
     ['OGA06', 'invalid'],
     ['OGD01', 'nickname-required'],
+    ['OGD02', 'image-unusable'],
+    ['OGD03', 'invalid'],
     ['OGQ01', 'locked'],
     ['OGQ02', 'has-replies'],
     ['OGQ03', 'pins-full'],

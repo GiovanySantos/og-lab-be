@@ -259,6 +259,7 @@ export const DIARY_BODIES: Readonly<Record<DiaryBodyName, ErrorBody>> = {
 export type DiscussionBodyName =
   | 'forbidden'
   | 'hasReplies'
+  | 'imageUnusable'
   | 'invalidInput'
   | 'locked'
   | 'nicknameRequired'
@@ -268,12 +269,14 @@ export type DiscussionBodyName =
   | 'stale'
   | 'unavailable';
 
-/** The fixed error bodies of contracts/discussions/v1 (og-lab-fe fa83d87). */
+/** The fixed error bodies of contracts/discussions/v1 (og-lab-fe fa83d87; image-unusable from 323746b). */
 export const DISCUSSION_BODIES: Readonly<Record<DiscussionBodyName, ErrorBody>> = {
   /** forbidden.json */
   forbidden: { error: 'This request cannot use discussions.' },
   /** has-replies.json */
   hasReplies: { error: 'The discussion has replies by others.' },
+  /** image-unusable.json (readings chosen 15) */
+  imageUnusable: { error: 'The image cannot be attached.' },
   /** invalid-input.json */
   invalidInput: { error: 'Invalid discussion request.' },
   /** locked.json */

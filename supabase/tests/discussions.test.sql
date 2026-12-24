@@ -151,7 +151,7 @@ select ok(
 );
 select is(
   (select m - 'id' - 'createdAt' from jsonb_array_elements(public.discussion_list_messages('d2000000-0000-4000-8000-000000000002', (select id from created), null, null, 51) -> 'messages') m),
-  '{"author":{"nickname":"nina"},"text":"As de baixo começaram a amarelar. Solo com húmus.","editedAt":null,"isOpening":true,"removed":false,"canEdit":true,"canDelete":false,"canReport":false,"canRemove":false}'::jsonb,
+  '{"author":{"nickname":"nina"},"text":"As de baixo começaram a amarelar. Solo com húmus.","image":null,"editedAt":null,"isOpening":true,"removed":false,"canEdit":true,"canDelete":false,"canReport":false,"canRemove":false}'::jsonb,
   'the opening message is the feed''s first, and its author cannot delete it alone'
 );
 
@@ -240,7 +240,7 @@ from (select public.discussion_post_message('d2000000-0000-4000-8000-00000000000
 
 select is(
   (select body - 'id' - 'createdAt' from sent),
-  '{"author":{"nickname":"otto"},"text":"Normal no começo da flora.","editedAt":null,"isOpening":false,"removed":false,"canEdit":true,"canDelete":true,"canReport":false,"canRemove":false}'::jsonb,
+  '{"author":{"nickname":"otto"},"text":"Normal no começo da flora.","image":null,"editedAt":null,"isOpening":false,"removed":false,"canEdit":true,"canDelete":true,"canReport":false,"canRemove":false}'::jsonb,
   'the replier reads the new message with the contract''s shape'
 );
 select is(
@@ -357,7 +357,7 @@ select throws_ok(
 select is(public.discussion_remove_message('d2000000-0000-4000-8000-000000000005', (select id from created), (select id from sent), 'Ofensa.'), 1, 'a moderator removes the reply');
 select is(
   (select m - 'id' - 'createdAt' from jsonb_array_elements(public.discussion_list_messages('d2000000-0000-4000-8000-000000000002', (select id from created), null, null, 51) -> 'messages') m where not (m -> 'isOpening')::boolean),
-  '{"author":{"nickname":"otto"},"text":null,"editedAt":null,"isOpening":false,"removed":true,"canEdit":false,"canDelete":false,"canReport":false,"canRemove":false}'::jsonb,
+  '{"author":{"nickname":"otto"},"text":null,"image":null,"editedAt":null,"isOpening":false,"removed":true,"canEdit":false,"canDelete":false,"canReport":false,"canRemove":false}'::jsonb,
   'it stays in the feed, removed, with no text'
 );
 select ok(
