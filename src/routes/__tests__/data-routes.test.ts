@@ -329,6 +329,12 @@ describe('the data routes (data v1)', () => {
     use.admit.mockResolvedValueOnce({ kind: 'forbidden' });
     expectErrorFixture(await read(app, '/admin/data/health/routes?env=prod&range=24h'), fixtures.dataForbidden);
 
+    use.admit.mockResolvedValueOnce({ kind: 'second-factor-code-required' });
+    expectErrorFixture(await read(app, '/admin/data/health/routes?env=prod&range=24h'), fixtures.secondFactorCodeRequired);
+
+    use.admit.mockResolvedValueOnce({ kind: 'second-factor-enrollment-required' });
+    expectErrorFixture(await read(app, '/admin/data/health/usage'), fixtures.secondFactorEnrollmentRequired);
+
     use.admit.mockResolvedValueOnce({ kind: 'rate-limited', retryAfterSeconds: 42 });
 
     const limited = await read(app, '/admin/data/health/availability?range=24h');

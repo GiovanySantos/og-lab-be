@@ -1,0 +1,27 @@
+{
+  "endpoint": "GET /admin/second-factor",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "secondFactor": {
+      "level": "aal2",
+      "codeRequired": false,
+      "enrollmentRequired": false,
+      "requiredFrom": "2026-12-30T14:00:00.000Z",
+      "factors": [
+        {
+          "id": "7a3e9c15-2b4d-4f6a-8c1e-5d9b0a7f3e24",
+          "name": "Celular",
+          "createdAt": "2026-12-23T14:05:12.000Z"
+        },
+        {
+          "id": "c4f81b2e-6d3a-4e9c-b05f-2a7d9e1c8b63",
+          "name": "Tablet reserva",
+          "createdAt": "2026-12-23T14:09:40.000Z"
+        }
+      ]
+    }
+  }
+}

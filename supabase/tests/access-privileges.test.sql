@@ -7,7 +7,7 @@
 -- purge, account erasure, the export of one's own data, the privacy
 -- choices, the acceptance of the terms and the space for images, and since
 -- 2026-12-23 the images in diary and discussion messages, the erasure of
--- accounts deactivated for 24 months and Comunidade's tabs, messages, reads
+-- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
 -- and reports. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
@@ -85,7 +85,8 @@ insert into expected_tables values
   ('public.member_activity_days'),
   ('public.content_views'),
   ('public.media_images'),
-  ('public.media_space_decisions');
+  ('public.media_space_decisions'),
+  ('public.second_factor_policy');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -409,7 +410,11 @@ insert into expected_functions values
   ('public.community_lock_open_reports(uuid)', false, 'v'),
   ('public.community_admin_ignore(uuid,uuid)', false, 'v'),
   ('public.community_admin_delete_message(uuid,uuid)', false, 'v'),
-  ('public.community_admin_suspend(uuid,uuid,text,text,boolean)', false, 'v');
+  ('public.community_admin_suspend(uuid,uuid,text,text,boolean)', false, 'v'),
+  ('public.second_factor_list(uuid)', false, 's'),
+  ('public.second_factor_standing(uuid,uuid)', true, 's'),
+  ('public.second_factor_of(uuid,uuid)', true, 's'),
+  ('public.second_factor_record(uuid,uuid,text,integer)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

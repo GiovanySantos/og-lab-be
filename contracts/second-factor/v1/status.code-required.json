@@ -1,0 +1,22 @@
+{
+  "endpoint": "GET /admin/second-factor",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "secondFactor": {
+      "level": "aal1",
+      "codeRequired": true,
+      "enrollmentRequired": false,
+      "requiredFrom": "2026-12-30T14:00:00.000Z",
+      "factors": [
+        {
+          "id": "7a3e9c15-2b4d-4f6a-8c1e-5d9b0a7f3e24",
+          "name": "Celular",
+          "createdAt": "2026-12-23T14:05:12.000Z"
+        }
+      ]
+    }
+  }
+}

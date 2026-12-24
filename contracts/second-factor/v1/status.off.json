@@ -1,0 +1,16 @@
+{
+  "endpoint": "GET /admin/second-factor",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "secondFactor": {
+      "level": "aal1",
+      "codeRequired": false,
+      "enrollmentRequired": false,
+      "requiredFrom": "2026-12-30T14:00:00.000Z",
+      "factors": []
+    }
+  }
+}

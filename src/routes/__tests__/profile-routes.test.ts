@@ -208,6 +208,7 @@ describe('the profile routes (profile v1)', () => {
   it.each([
     { kind: 'current-wrong' as const, fixture: fixtures.profilePasswordCurrentWrong },
     { kind: 'weak' as const, fixture: fixtures.profilePasswordWeak },
+    { kind: 'code-required' as const, fixture: fixtures.secondFactorCodeRequired },
     { kind: 'unauthorized' as const, fixture: fixtures.unauthorized },
     { kind: 'unavailable' as const, fixture: fixtures.profileUnavailable },
   ])('POST /profile/password answers $kind with its fixture', async ({ kind, fixture }) => {

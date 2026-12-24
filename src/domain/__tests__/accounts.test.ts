@@ -24,6 +24,7 @@ import {
   type StoredLiveClass,
 } from '../accounts.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
+import type { Factor, FactorGateway, SecondFactorStanding, SecondFactorStore } from '../second-factor.js';
 import { ADMIN_ROLE_ID, type AccessContext } from '../students.js';
 
 const ADMIN: AccessContext = { ...STUDENT, id: '3b9e7d21-5a4f-4e8c-b6d0-2c7f1e9a8b35', roleIds: [ADMIN_ROLE_ID], isAdmin: true };
@@ -38,6 +39,17 @@ const ACCOUNT: Account = {
   roleIds: [COHORT_ROLE_ID],
   createdAt: Date.parse('2026-11-10T13:20:05Z'),
 };
+const NO_FACTOR: SecondFactorStanding = {
+  factors: [],
+  pendingFactorIds: [],
+  level: 'aal1',
+  codeAt: null,
+  requiredFrom: null,
+};
+const FACTORS: readonly Factor[] = [
+  { id: 'e2b7d4a9-1c6f-4a3e-9d8b-7f0c5e2a1b46', name: 'Celular', createdAt: Date.parse('2026-12-20T10:00:00Z') },
+  { id: '7c1d9e3f-2b4a-4f6e-8a0c-5d3b1e9f7a24', name: 'Tablet', createdAt: Date.parse('2026-12-21T10:00:00Z') },
+];
 const ROLE: Role = { id: COHORT_ROLE_ID, name: 'Turma 2026', isSystem: false, accountCount: 1, liveClassCount: 2 };
 const CLASS: StoredLiveClass = {
   id: 'lvc_8n2w5t',
@@ -138,6 +150,22 @@ function subject(actor: AccessContext = ADMIN) {
       Parameters<RecoveryTargets['recoveryTarget']>
     >(() => Promise.resolve({ eligible: true, invitePending: false })),
   };
+  const secondFactors = {
+    standing: jest.fn<ReturnType<SecondFactorStore['standing']>, Parameters<SecondFactorStore['standing']>>(() =>
+      Promise.resolve(NO_FACTOR),
+    ),
+    factorsOf: jest.fn<ReturnType<SecondFactorStore['factorsOf']>, Parameters<SecondFactorStore['factorsOf']>>(() =>
+      Promise.resolve(FACTORS),
+    ),
+    record: jest.fn<ReturnType<SecondFactorStore['record']>, Parameters<SecondFactorStore['record']>>(() =>
+      Promise.resolve(),
+    ),
+  };
+  const factors = {
+    deleteFactor: jest.fn<ReturnType<FactorGateway['deleteFactor']>, Parameters<FactorGateway['deleteFactor']>>(() =>
+      Promise.resolve('deleted'),
+    ),
+  };
   const clock = new ManualClock(NOW);
   const authentication = acceptingAuthentication(actor, clock);
   const limiters = { reads: new FixedLimiter(), writes: new FixedLimiter() };
@@ -152,13 +180,27 @@ function subject(actor: AccessContext = ADMIN) {
     store,
     directory,
     targets,
+    secondFactors,
+    factors,
     limiters,
     randomInt,
     clock,
     log,
   });
 
-  return { store, directory, targets, authentication, limiters, log, clock, randomInt, administration };
+  return {
+    store,
+    directory,
+    targets,
+    secondFactors,
+    factors,
+    authentication,
+    limiters,
+    log,
+    clock,
+    randomInt,
+    administration,
+  };
 }
 
 describe('the staff inputs (L5, L7, N10, N11, criterion 22)', () => {
@@ -296,6 +338,8 @@ describe('AccountAdministration.admit (criterion 19)', () => {
       store: s.store,
       directory: s.directory,
       targets: s.targets,
+      secondFactors: s.secondFactors,
+      factors: s.factors,
       limiters: { reads: new FixedLimiter({ admitted: false, retryAfterSeconds: 12 }), writes: new FixedLimiter() },
       randomInt: s.randomInt,
       clock: s.clock,
@@ -305,6 +349,126 @@ describe('AccountAdministration.admit (criterion 19)', () => {
     await expect(administration.admit('token', 'read', fixedDeadline())).resolves.toEqual({
       kind: 'rate-limited',
       retryAfterSeconds: 12,
+    });
+  });
+});
+
+describe('AccountAdministration.admit: the second factor (second factor v1)', () => {
+  it('reads the session\'s standing after the admin role and before the limit', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await s.administration.admit('token', 'read', deadline);
+
+    expect(s.secondFactors.standing).toHaveBeenCalledWith(ADMIN.id, ADMIN.sessionId, deadline);
+  });
+
+  it('reads no standing for a non-admin', async () => {
+    const s = subject(STUDENT);
+
+    await s.administration.admit('token', 'read', fixedDeadline());
+
+    expect(s.secondFactors.standing).not.toHaveBeenCalled();
+  });
+
+  it('admits an admin with a device only from a session that confirmed a code', async () => {
+    const s = subject();
+    s.secondFactors.standing.mockResolvedValue({ ...NO_FACTOR, factors: FACTORS });
+
+    await expect(s.administration.admit('token', 'write', fixedDeadline())).resolves.toEqual({
+      kind: 'second-factor-code-required',
+    });
+    expect(s.limiters.writes.taken).toEqual([]);
+
+    s.secondFactors.standing.mockResolvedValue({ ...NO_FACTOR, factors: FACTORS, level: 'aal2', codeAt: NOW });
+    await expect(s.administration.admit('token', 'write', fixedDeadline())).resolves.toEqual({
+      kind: 'admitted',
+      actor: ADMIN,
+    });
+  });
+
+  it('admits an admin without a device until the requirement starts, and refuses it from then on', async () => {
+    const s = subject();
+    s.secondFactors.standing.mockResolvedValue({ ...NO_FACTOR, requiredFrom: NOW + 1 });
+
+    await expect(s.administration.admit('token', 'read', fixedDeadline())).resolves.toMatchObject({ kind: 'admitted' });
+
+    s.secondFactors.standing.mockResolvedValue({ ...NO_FACTOR, requiredFrom: NOW });
+    await expect(s.administration.admit('token', 'read', fixedDeadline())).resolves.toEqual({
+      kind: 'second-factor-enrollment-required',
+    });
+  });
+});
+
+describe('AccountAdministration second factors of another account (second factor v1, «Recovery»)', () => {
+  it('lists another account\'s devices, or answers the database\'s refusal', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+
+    await expect(s.administration.secondFactorsOf(ADMIN, TARGET, deadline)).resolves.toEqual({
+      kind: 'done',
+      value: FACTORS,
+    });
+    expect(s.secondFactors.factorsOf).toHaveBeenCalledWith(ADMIN.id, TARGET, deadline);
+
+    s.secondFactors.factorsOf.mockRejectedValue(new AccessRefusedError('not-found'));
+    await expect(s.administration.secondFactorsOf(ADMIN, TARGET, deadline)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
+  });
+
+  it('removes every device through GoTrue\'s admin API and records how many in one audit row', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.factors.deleteFactor.mockResolvedValueOnce('not-found');
+
+    await expect(s.administration.removeSecondFactors(ADMIN, TARGET, deadline)).resolves.toEqual({
+      kind: 'done',
+      value: null,
+    });
+    expect(s.factors.deleteFactor.mock.calls).toEqual([
+      [TARGET, FACTORS[0]?.id, deadline],
+      [TARGET, FACTORS[1]?.id, deadline],
+    ]);
+    expect(s.secondFactors.record).toHaveBeenCalledWith(ADMIN.id, TARGET, 'second_factor_removed', 1, deadline);
+  });
+
+  it('answers done with no audit row when the account had no device left', async () => {
+    const s = subject();
+    s.secondFactors.factorsOf.mockResolvedValue([]);
+
+    await expect(s.administration.removeSecondFactors(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'done',
+      value: null,
+    });
+    expect(s.secondFactors.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses the admin\'s own account (self) before any read', async () => {
+    const s = subject();
+
+    await expect(s.administration.removeSecondFactors(ADMIN, ADMIN.id, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'self',
+    });
+    expect(s.secondFactors.factorsOf).not.toHaveBeenCalled();
+  });
+
+  it('answers the refusal of the read, removing nothing, and of the audit row', async () => {
+    const s = subject();
+    s.secondFactors.factorsOf.mockRejectedValueOnce(new AccessRefusedError('not-found'));
+
+    await expect(s.administration.removeSecondFactors(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'not-found',
+    });
+    expect(s.factors.deleteFactor).not.toHaveBeenCalled();
+
+    s.secondFactors.record.mockRejectedValueOnce(new AccessRefusedError('forbidden'));
+    await expect(s.administration.removeSecondFactors(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'forbidden',
     });
   });
 });

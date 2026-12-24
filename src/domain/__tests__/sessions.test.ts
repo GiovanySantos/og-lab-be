@@ -4,6 +4,7 @@ import { fixedDeadline, ManualClock } from '../../__tests__/support/manual-clock
 import { UNSEEN_PASSWORD_ALPHABET, type InviteAnswer, type MailAnswer, type RecoveryTarget } from '../accounts.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
 import type { PasswordBlocklist } from '../passwords.js';
+import type { SecondFactorAction, SecondFactorStanding } from '../second-factor.js';
 import {
   FAILED_SIGN_IN_FLOOR_MS,
   GOTRUE_RETRY_AFTER_SECONDS,
@@ -20,6 +21,8 @@ import {
   type CreateOutcome,
   type EmailLinkAnswer,
   type EmailLinkType,
+  type FactorChallengeAnswer,
+  type FactorVerifyAnswer,
   type Grant,
   type PasswordUpdateAnswer,
   type RefreshAnswer,
@@ -32,6 +35,15 @@ import type { Deadline } from '../time.js';
 const CLIENT: ClientAddress = { key: '203.0.113.7', forwarded: '203.0.113.7' };
 const GRANT: Grant = { accessToken: 'access-1', refreshToken: 'rt0000000002', expiresIn: 3_600 };
 const PENDING: AccessContext = { ...STUDENT, mustChangePassword: true };
+const FACTOR_ID = 'e2b7d4a9-1c6f-4a3e-9d8b-7f0c5e2a1b46';
+const CHALLENGE_ID = '0f6d2c1e-8a4b-4c3d-9e2f-1a2b3c4d5e6f';
+const STANDING: SecondFactorStanding = {
+  factors: [{ id: FACTOR_ID, name: 'Celular', createdAt: Date.parse('2026-12-20T10:00:00Z') }],
+  pendingFactorIds: [],
+  level: 'aal1',
+  codeAt: null,
+  requiredFrom: null,
+};
 /** Shaped like an Error, but not one: a rejection a dependency might give. */
 const NOT_AN_ERROR: Error = { name: 'Down', message: 'down' };
 
@@ -87,6 +99,18 @@ function subject(context: AccessContext = STUDENT) {
     Promise.resolve({ kind: 'invited', userId: context.id }),
   );
   const sendRecovery = jest.fn<Promise<MailAnswer>, [string, Deadline]>(() => Promise.resolve('sent'));
+  const challengeFactor = jest.fn<Promise<FactorChallengeAnswer>, [string, string, ClientAddress, Deadline]>(() =>
+    Promise.resolve({ kind: 'challenge', challengeId: CHALLENGE_ID }),
+  );
+  const verifyFactor = jest.fn<Promise<FactorVerifyAnswer>, [string, string, string, string, ClientAddress, Deadline]>(
+    () => Promise.resolve({ kind: 'granted', grant: GRANT }),
+  );
+  const standing = jest.fn<Promise<SecondFactorStanding>, [string, string, Deadline]>(() =>
+    Promise.resolve(STANDING),
+  );
+  const record = jest.fn<Promise<void>, [string, string, SecondFactorAction, number, Deadline]>(() =>
+    Promise.resolve(),
+  );
   const recoveryTarget = jest.fn<Promise<RecoveryTarget | null>, [string, Deadline]>(() =>
     Promise.resolve({ eligible: true, invitePending: false }),
   );
@@ -107,8 +131,9 @@ function subject(context: AccessContext = STUDENT) {
     passwordPerAccount: new CountingLimiter(),
     recoveryPerAddress: new CountingLimiter(),
     recoveryPerEmail: new CountingLimiter(),
+    secondFactorCodes: new CountingLimiter(),
   };
-  const gateway: AuthGateway = { signIn, refresh, updatePassword, verifyEmailLink };
+  const gateway: AuthGateway = { signIn, refresh, updatePassword, verifyEmailLink, challengeFactor, verifyFactor };
   const registry: SessionRegistry = { open, openFromLink, end, endByRefreshToken, passwordChanged };
   let blocklist: PasswordBlocklist | null = { has: (password) => password === 'qazwsxedcrfvtgbyhn' };
   const service = (): SessionService =>
@@ -117,6 +142,7 @@ function subject(context: AccessContext = STUDENT) {
       verifier: { verify },
       reader: { read: readContext },
       registry,
+      secondFactors: { standing, record },
       mailer: { invite, sendRecovery },
       targets: { recoveryTarget },
       randomInt: () => 0,
@@ -147,6 +173,10 @@ function subject(context: AccessContext = STUDENT) {
     sendRecovery,
     recoveryTarget,
     verifyCaptcha,
+    challengeFactor,
+    verifyFactor,
+    standing,
+    record,
     defer,
     deferred,
     log,
@@ -894,6 +924,172 @@ describe('SessionService.changePassword', () => {
   });
 });
 
+describe('SessionService.changePassword: the second factor', () => {
+  it('answers code-required when GoTrue asks the session for a code first (second factor v1)', async () => {
+    const s = subject(PENDING);
+    s.updatePassword.mockResolvedValue({ kind: 'second-factor-needed' });
+
+    await expect(
+      s.service().changePassword({ accessToken: 'access-1', newPassword: 'Uma frase longa e minha 1!' }, fixedDeadline()),
+    ).resolves.toEqual({ kind: 'code-required' });
+    expect(s.passwordChanged).not.toHaveBeenCalled();
+    expect(s.end).not.toHaveBeenCalled();
+  });
+});
+
+describe('SessionService.verifySecondFactor (second factor v1)', () => {
+  const CODE = { accessToken: 'access-1', factorId: FACTOR_ID, code: '123456', client: CLIENT };
+  const RAISED: Grant = { accessToken: 'access-aal2', refreshToken: 'rt0000000009', expiresIn: 3_600 };
+
+  it('takes the account\'s limit, challenges and verifies as the account with the client address, and issues the raised session', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.verifyFactor.mockResolvedValue({ kind: 'granted', grant: RAISED });
+
+    const outcome = await s.service().verifySecondFactor(CODE, deadline);
+
+    expect(outcome).toMatchObject({
+      kind: 'verified',
+      session: { refreshToken: 'rt0000000009', maxAgeSeconds: null, view: { accessToken: 'access-aal2' } },
+    });
+    expect(s.limiters.secondFactorCodes.taken).toEqual([STUDENT.id]);
+    expect(s.standing).toHaveBeenCalledWith(STUDENT.id, STUDENT.sessionId, deadline);
+    expect(s.challengeFactor).toHaveBeenCalledWith('access-1', FACTOR_ID, CLIENT, deadline);
+    expect(s.verifyFactor).toHaveBeenCalledWith('access-1', FACTOR_ID, CHALLENGE_ID, '123456', CLIENT, deadline);
+    expect(s.verify).toHaveBeenLastCalledWith('access-aal2');
+    expect(s.record).not.toHaveBeenCalled();
+  });
+
+  it('works during a pending password change, since GoTrue asks the code before the new password', async () => {
+    const s = subject(PENDING);
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toMatchObject({ kind: 'verified' });
+  });
+
+  it('records the registration it confirms, retrying once, and logs by name when the record fails', async () => {
+    const s = subject();
+    const deadline = fixedDeadline();
+    s.standing.mockResolvedValue({ ...STANDING, factors: [], pendingFactorIds: [FACTOR_ID] });
+    s.record.mockRejectedValueOnce(new Error('blip'));
+
+    await expect(s.service().verifySecondFactor(CODE, deadline)).resolves.toMatchObject({ kind: 'verified' });
+    expect(s.record.mock.calls).toEqual([
+      [STUDENT.id, STUDENT.id, 'second_factor_added', 1, deadline],
+      [STUDENT.id, STUDENT.id, 'second_factor_added', 1, deadline],
+    ]);
+
+    s.record.mockRejectedValue(new TypeError('down'));
+    await expect(s.service().verifySecondFactor(CODE, deadline)).resolves.toMatchObject({ kind: 'verified' });
+    s.record.mockRejectedValue(NOT_AN_ERROR);
+    await expect(s.service().verifySecondFactor(CODE, deadline)).resolves.toMatchObject({ kind: 'verified' });
+    expect(s.log.mock.calls).toEqual([
+      ['[session] the audit row of a new second factor failed: TypeError'],
+      ['[session] the audit row of a new second factor failed: NonError'],
+    ]);
+  });
+
+  it.each([
+    { label: 'no token', input: { ...CODE, accessToken: null } },
+  ])('answers unauthorized for $label, before the limit', async ({ input }) => {
+    const s = subject();
+
+    await expect(s.service().verifySecondFactor(input, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+    expect(s.limiters.secondFactorCodes.taken).toEqual([]);
+  });
+
+  it('answers unauthorized for a token that does not verify, before the limit', async () => {
+    const s = subject();
+    s.verify.mockRejectedValue(new InvalidAccessTokenError());
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+    expect(s.limiters.secondFactorCodes.taken).toEqual([]);
+  });
+
+  it('answers 429 past the account\'s limit, before GoTrue', async () => {
+    const s = subject();
+    s.limiters.secondFactorCodes.refuseWith = { admitted: false, retryAfterSeconds: 600 };
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterSeconds: 600,
+    });
+    expect(s.challengeFactor).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, FactorChallengeAnswer, object]>([
+    ['a refused challenge', { kind: 'refused' }, { kind: 'code-invalid' }],
+    ['a session GoTrue no longer has', { kind: 'session-gone' }, { kind: 'unauthorized' }],
+    ['GoTrue\'s 429', { kind: 'rate-limited' }, { kind: 'rate-limited', retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS }],
+  ])('answers %s on the challenge, verifying nothing', async (_case, answer, outcome) => {
+    const s = subject();
+    s.challengeFactor.mockResolvedValue(answer);
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual(outcome);
+    expect(s.verifyFactor).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, FactorVerifyAnswer, object]>([
+    ['a wrong code', { kind: 'refused' }, { kind: 'code-invalid' }],
+    ['a session GoTrue no longer has', { kind: 'session-gone' }, { kind: 'unauthorized' }],
+    ['GoTrue\'s 429', { kind: 'rate-limited' }, { kind: 'rate-limited', retryAfterSeconds: GOTRUE_RETRY_AFTER_SECONDS }],
+  ])('answers %s on the verify', async (_case, answer, outcome) => {
+    const s = subject();
+    s.verifyFactor.mockResolvedValue(answer);
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual(outcome);
+  });
+
+  it('throws on a refresh token of an unexpected form, setting no cookie', async () => {
+    const s = subject();
+    s.verifyFactor.mockResolvedValue({ kind: 'granted', grant: { ...RAISED, refreshToken: 'has space x' } });
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).rejects.toBeInstanceOf(RefreshTokenShapeError);
+  });
+
+  it('answers unauthorized when the raised token names another account, a closed session or one past its 7 days', async () => {
+    const s = subject();
+    const startedAt = s.clock.now();
+
+    s.verify
+      .mockResolvedValueOnce({ userId: STUDENT.id, sessionId: STUDENT.sessionId })
+      .mockResolvedValueOnce({ userId: 'another', sessionId: STUDENT.sessionId });
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+
+    s.readContext
+      .mockResolvedValueOnce(openRead(STUDENT, s.clock))
+      .mockResolvedValueOnce({ open: false, reason: 'expired' });
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+
+    s.readContext
+      .mockResolvedValueOnce(openRead(STUDENT, s.clock))
+      .mockResolvedValueOnce({
+        open: true,
+        context: STUDENT,
+        session: { remember: false, startedAt, endsAt: startedAt },
+      });
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual({ kind: 'unauthorized' });
+    expect(s.record).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable with the new refresh token when a step after GoTrue\'s verify fails, logging by name', async () => {
+    const s = subject();
+    s.verifyFactor.mockResolvedValue({ kind: 'granted', grant: RAISED });
+    s.readContext.mockResolvedValueOnce(openRead(STUDENT, s.clock)).mockRejectedValueOnce(new TypeError('down'));
+
+    await expect(s.service().verifySecondFactor(CODE, fixedDeadline())).resolves.toEqual({
+      kind: 'unavailable',
+      rotatedToken: 'rt0000000009',
+    });
+
+    s.readContext.mockResolvedValueOnce(openRead(STUDENT, s.clock)).mockRejectedValueOnce(NOT_AN_ERROR);
+    await s.service().verifySecondFactor(CODE, fixedDeadline());
+    expect(s.log.mock.calls).toEqual([
+      ['[session] a second factor code passed but a later step failed: TypeError'],
+      ['[session] a second factor code passed but a later step failed: NonError'],
+    ]);
+  });
+});
+
 describe('SessionService.requestRecovery (readings chosen 9 and 12)', () => {
   const REQUEST = { email: '  Ana@Example.COM ', captchaToken: 'XXXX.DUMMY.TOKEN.XXXX', client: CLIENT };
 
@@ -1117,6 +1313,17 @@ describe('SessionService.openEmailLink', () => {
     expect(s.openFromLink).not.toHaveBeenCalled();
     expect(s.end).toHaveBeenCalledTimes(1);
     expect(s.end.mock.calls[0]?.slice(0, 3)).toEqual([STUDENT.id, STUDENT.sessionId, 'expired']);
+  });
+
+  it('keeps the password of an account with a device, which GoTrue changes only after a code, and opens the link (second factor v1)', async () => {
+    const s = subject();
+    s.updatePassword.mockResolvedValueOnce({ kind: 'second-factor-needed' });
+
+    await expect(s.service().openEmailLink({ ...LINK, type: 'recovery' }, fixedDeadline())).resolves.toMatchObject({
+      kind: 'signed-in',
+    });
+    expect(s.openFromLink).toHaveBeenCalledTimes(1);
+    expect(s.end).not.toHaveBeenCalled();
   });
 
   it.each<PasswordUpdateAnswer>([{ kind: 'refused' }, { kind: 'reauthentication-needed' }])(

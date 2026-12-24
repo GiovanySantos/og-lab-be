@@ -157,6 +157,34 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   to its reading 1 (who reads a `message` image); the rest of it still
   follows `7a5ce5a`, since `91305c8` was branched before og-lab-fe has
   reading 8, so it matches neither commit until og-lab-fe merges both.
+- `second-factor/v1/`: the whole folder, its `README.md` included, for the
+  admins' second factor (`/admin/second-factor`, `POST
+  /session/second-factor`, `/admin/accounts/{id}/second-factor` and the gate's
+  `code-required.json` and `enrollment-required.json`), from og-lab-fe
+  `b1d0ea5` (on `833467f`, og-lab-fe PR 94, "Add the second factor contract v1 for admins
+  (TOTP)"). Every file of `second-factor/v1/` matches `b1d0ea5` byte for byte
+  (`cmp`).
+
+- `discussions/v1/`: its `README.md`, `changes.default.json`,
+  `message.created.json`, `message.default.json`, `messages.default.json`
+  and the new `message.created-image.json` and `image-unusable.json`, from
+  og-lab-fe `323746b` (branch `claude/fotos-discussoes`, "Amend the
+  discussions contract with images in messages", discussions v1, readings
+  chosen 15): a message, the opening one included, and its feed changes gain
+  `image`, and `POST /discussions` and `POST /discussions/{id}/messages` take
+  an `imageId`. `diaries/v1/README.md` (a discussion message's report entry
+  carries its image, readings chosen 19) and `media/v1/README.md` (who reads
+  a discussion message's image, reading 1) are copied again from the same
+  commit, which has both the diaries' images and reading 8, so every file of
+  `discussions/v1/`, `diaries/v1/` and `media/v1/` now matches `323746b`
+  byte for byte (`cmp`).
+
+- `media/v1/README.md` (reading 9, an account reads its own attached images
+  for the export of its data) and `profile/v1/README.md` (reading 11, the
+  export's `.zip` with the image files), as og-lab-be #71 took them; after
+  merging it, every copied file here (all but this README) matches og-lab-fe
+  `2339ad3` (og-lab-fe PR #93, "Photos in discussion messages", on its `dev`)
+  byte for byte (`cmp`).
 
 - `discussions/v1/`: its `README.md`, `changes.default.json`,
   `message.created.json`, `message.default.json`, `messages.default.json`

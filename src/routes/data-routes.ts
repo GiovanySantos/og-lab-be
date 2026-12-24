@@ -22,7 +22,7 @@ import {
 import { parseInsightRange, type InsightRange, type InsightsService } from '../domain/insights.js';
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
-import { PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY } from './contract-bodies.js';
+import { PASSWORD_CHANGE_REQUIRED_BODY, SECOND_FACTOR_BODIES, UNAUTHORIZED_BODY } from './contract-bodies.js';
 import { apiErrorHandler } from './request-guards.js';
 
 /** The bodies of data v1's errors (`contracts/data/v1/`). */
@@ -402,6 +402,12 @@ function refuseGate(response: Response, gate: Exclude<AdminGate, { kind: 'admitt
       return;
     case 'forbidden':
       response.status(403).json(DATA_BODIES.forbidden);
+      return;
+    case 'second-factor-code-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.codeRequired);
+      return;
+    case 'second-factor-enrollment-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.enrollmentRequired);
       return;
     case 'rate-limited':
       response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(DATA_BODIES.rateLimited);

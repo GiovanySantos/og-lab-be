@@ -161,6 +161,7 @@ describe('migration privileges', () => {
       '20261223150500_erase_inactive_accounts.sql',
       '20261223150600_let_owner_read_own_images.sql',
       '20261223190417_add_discussion_message_images.sql',
+      '20261223190500_create_second_factor.sql',
       '20261223200000_open_community_access_and_audit.sql',
       '20261223200100_create_community.sql',
       '20261223200200_add_community_to_privacy.sql',
@@ -1978,6 +1979,72 @@ describe('the images in discussion messages (20261223190417)', () => {
     );
     expect(code()).not.toContain('function public.discussion_create(');
     expect(code()).not.toContain('function public.discussion_post_message(');
+  });
+});
+
+describe('the admins\' second factor (20261223190500)', () => {
+  const SECOND_FACTOR = '20261223190500_create_second_factor.sql';
+  const BACKEND = [
+    'second_factor_standing(uuid, uuid)',
+    'second_factor_of(uuid, uuid)',
+    'second_factor_record(uuid, uuid, text, integer)',
+  ];
+
+  function code(name: string = SECOND_FACTOR): string {
+    return migration(name)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the policy table and every function, then grants select and the backend functions to the service role alone', () => {
+    expect(privilegeLines(SECOND_FACTOR)).toEqual([
+      revokeTable('second_factor_policy'),
+      grantSelect('second_factor_policy'),
+      ...['second_factor_list(uuid)', ...BACKEND].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...BACKEND.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(SECOND_FACTOR).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('enables row level security and declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create function /).slice(1);
+
+    expect(code()).toContain('alter table public.second_factor_policy enable row level security;');
+    expect(bodies).toHaveLength(BACKEND.length + 1);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable)\nsecurity definer\nset search_path = ''\n/);
+    }
+  });
+
+  it('starts the requirement 7 days after it runs, reads only confirmed TOTP devices, and keeps no name in the audit row', () => {
+    expect(code()).toContain("values (true, now() + interval '7 days');");
+    expect(code()).toContain("and f.status = 'verified';");
+    expect(code()).toContain("values (p_actor, p_action, p_target, jsonb_build_object('count', p_count));");
+    expect(code()).toContain('perform public.access_require_admin(p_actor);');
+  });
+
+  it('only widens the audit actions, keeping every earlier one', () => {
+    const actions = (text: string): string[] => [...text.matchAll(/'([a-z_.]+)'/g)].map((match) => String(match[1]));
+    const audit = (text: string): string => {
+      const from: string = text.slice(text.indexOf('alter table public.access_audit_log\n  add constraint'));
+
+      return from.slice(0, from.indexOf('\n  );'));
+    };
+
+    expect(actions(audit(code()))).toEqual([
+      ...actions(audit(code('20261222210000_add_media_space.sql'))),
+      'second_factor_added',
+      'second_factor_removed',
+    ]);
+  });
+
+  it('is additive: nothing dropped but the audit constraint it widens, nothing replaced', () => {
+    expect(code().replace('drop constraint access_audit_log_action_known', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column|create or replace/i,
+    );
   });
 });
 

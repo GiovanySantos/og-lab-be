@@ -23,7 +23,7 @@ import type { MemberGate } from '../domain/members.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
-import { MEDIA_BODIES, PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY } from './contract-bodies.js';
+import { MEDIA_BODIES, PASSWORD_CHANGE_REQUIRED_BODY, SECOND_FACTOR_BODIES, UNAUTHORIZED_BODY } from './contract-bodies.js';
 import { exactObject, type BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
@@ -364,6 +364,12 @@ function refuseAdminGate(response: Response, gate: Exclude<AdminGate, { readonly
       return;
     case 'forbidden':
       response.status(403).json(MEDIA_BODIES.forbidden);
+      return;
+    case 'second-factor-code-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.codeRequired);
+      return;
+    case 'second-factor-enrollment-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.enrollmentRequired);
       return;
     case 'rate-limited':
       response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(MEDIA_BODIES.rateLimited);

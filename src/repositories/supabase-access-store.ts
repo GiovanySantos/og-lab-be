@@ -171,20 +171,8 @@ export class SupabaseAccessStore
     countOf(await this.admin('admin_delete_role', { p_actor: actor, p_role: roleId }, deadline));
   }
 
-  /** Calls an admin function and turns its refusal SQLSTATE into the domain's refusal. */
-  private async admin(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
-    try {
-      return await this.functions.rpc(fn, args, deadline);
-    } catch (error) {
-      const refusal: AdminRefusal | undefined =
-        error instanceof SupabaseRestError ? REFUSALS.get(error.code ?? '') : undefined;
-
-      if (refusal !== undefined) {
-        throw new AccessRefusedError(refusal);
-      }
-
-      throw error;
-    }
+  private admin(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
+    return refusableRpc(this.functions, fn, args, deadline);
   }
 
   public async read(userId: string, sessionId: string, deadline: Deadline): Promise<AccessRead> {
@@ -440,6 +428,27 @@ export function toAccessRead(value: JsonValue | null, userId: string, sessionId:
     },
     session: { remember, startedAt, endsAt },
   };
+}
+
+/** Calls an admin function and turns its refusal SQLSTATE into the domain's refusal. */
+export async function refusableRpc(
+  functions: AccessFunctions,
+  fn: string,
+  args: JsonObject,
+  deadline: Deadline,
+): Promise<JsonValue | null> {
+  try {
+    return await functions.rpc(fn, args, deadline);
+  } catch (error) {
+    const refusal: AdminRefusal | undefined =
+      error instanceof SupabaseRestError ? REFUSALS.get(error.code ?? '') : undefined;
+
+    if (refusal !== undefined) {
+      throw new AccessRefusedError(refusal);
+    }
+
+    throw error;
+  }
 }
 
 export function objectOf(value: JsonValue | null): JsonObject {

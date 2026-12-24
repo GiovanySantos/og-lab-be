@@ -278,6 +278,7 @@ describe('SupabaseAuthGateway.updatePassword', () => {
     { status: 400, body: goTrueError('reauthentication_needed'), kind: 'reauthentication-needed' },
     { status: 403, body: goTrueError('session_not_found'), kind: 'session-gone' },
     { status: 401, body: goTrueError('bad_jwt'), kind: 'session-gone' },
+    { status: 401, body: goTrueError('insufficient_aal'), kind: 'second-factor-needed' },
     { status: 429, body: null, kind: 'rate-limited' },
   ])('maps $status to $kind (P7, L9)', async ({ status, body, kind }) => {
     await expect(
@@ -289,5 +290,152 @@ describe('SupabaseAuthGateway.updatePassword', () => {
     await expect(
       gatewayAnswering(500, null).gateway.updatePassword('t', 'p', fixedDeadline()),
     ).rejects.toBeInstanceOf(SupabaseAuthError);
+  });
+});
+
+describe('SupabaseAuthGateway factors (second factor v1)', () => {
+  const FACTOR_ID = 'e2b7d4a9-1c6f-4a3e-9d8b-7f0c5e2a1b46';
+  const CHALLENGE_ID = '0f6d2c1e-8a4b-4c3d-9e2f-1a2b3c4d5e6f';
+  const USER_ID = '3b9e7d21-5a4f-4e8c-b6d0-2c7f1e9a8b35';
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><path d="M0 0h7v7H0z"/></svg>';
+  const ENROLLED = {
+    id: FACTOR_ID,
+    type: 'totp',
+    friendly_name: 'Celular',
+    totp: {
+      qr_code: `<?xml version="1.0" encoding="UTF-8"?>\n<!-- Generated -->\n${SVG}\n`,
+      secret: 'JBSWY3DPEHPK3PXP',
+      uri: 'otpauth://totp/OG%20Lab:ana@example.com?secret=JBSWY3DPEHPK3PXP&issuer=OG%20Lab',
+    },
+  };
+
+  it('enrolls a TOTP factor as the account, keeping only the SVG element of the QR code', async () => {
+    const { gateway, send } = gatewayAnswering(200, ENROLLED);
+    const deadline = fixedDeadline();
+
+    await expect(gateway.enroll('person-token', 'Celular', deadline)).resolves.toEqual({
+      kind: 'enrolled',
+      enrollment: { factorId: FACTOR_ID, qrSvg: SVG, secret: 'JBSWY3DPEHPK3PXP', uri: ENROLLED.totp.uri },
+    });
+    expect(send).toHaveBeenCalledWith(
+      {
+        method: 'POST',
+        path: '/factors',
+        bearer: 'person-token',
+        body: { factor_type: 'totp', friendly_name: 'Celular', issuer: 'OG Lab' },
+      },
+      deadline,
+    );
+  });
+
+  it.each<{ status: number; body: JsonValue | null; kind: string }>([
+    { status: 422, body: goTrueError('mfa_factor_name_conflict'), kind: 'name-taken' },
+    { status: 403, body: goTrueError('insufficient_aal'), kind: 'code-required' },
+    { status: 401, body: goTrueError('bad_jwt'), kind: 'session-gone' },
+    { status: 429, body: null, kind: 'rate-limited' },
+  ])('maps an enroll answering $status to $kind', async ({ status, body, kind }) => {
+    await expect(gatewayAnswering(status, body).gateway.enroll('t', 'n', fixedDeadline())).resolves.toEqual({ kind });
+  });
+
+  it.each<{ label: string; status: number; body: JsonValue | null }>([
+    { label: 'a 422 of another kind', status: 422, body: goTrueError('too_many_enrolled_mfa_factors') },
+    { label: 'a 200 with no body', status: 200, body: null },
+    { label: 'a 200 with no totp', status: 200, body: { id: FACTOR_ID } },
+    { label: 'an id that is not a UUID', status: 200, body: { ...ENROLLED, id: 'x' } },
+    { label: 'no SVG', status: 200, body: { ...ENROLLED, totp: { ...ENROLLED.totp, qr_code: 'data:image/png;base64,AA' } } },
+    { label: 'no QR code', status: 200, body: { ...ENROLLED, totp: { secret: 'AB', uri: ENROLLED.totp.uri } } },
+    { label: 'a key outside base32', status: 200, body: { ...ENROLLED, totp: { ...ENROLLED.totp, secret: 'abc1' } } },
+    { label: 'no key', status: 200, body: { ...ENROLLED, totp: { qr_code: SVG, uri: ENROLLED.totp.uri } } },
+    { label: 'another URI', status: 200, body: { ...ENROLLED, totp: { ...ENROLLED.totp, uri: 'https://x' } } },
+    { label: 'no URI', status: 200, body: { ...ENROLLED, totp: { qr_code: SVG, secret: 'AB' } } },
+  ])('throws on an enroll answering $label', async ({ status, body }) => {
+    await expect(gatewayAnswering(status, body).gateway.enroll('t', 'n', fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseAuthError,
+    );
+  });
+
+  it('challenges as the account with the client address', async () => {
+    const { gateway, send } = gatewayAnswering(200, { id: CHALLENGE_ID, type: 'totp', expires_at: 1 });
+    const deadline = fixedDeadline();
+
+    await expect(gateway.challengeFactor('person-token', FACTOR_ID, CLIENT, deadline)).resolves.toEqual({
+      kind: 'challenge',
+      challengeId: CHALLENGE_ID,
+    });
+    expect(send).toHaveBeenCalledWith(
+      {
+        method: 'POST',
+        path: `/factors/${FACTOR_ID}/challenge`,
+        bearer: 'person-token',
+        forwardedFor: '2001:db8:1:2::7',
+        body: {},
+      },
+      deadline,
+    );
+  });
+
+  it('verifies a code as the account with the client address, and maps the raised tokens', async () => {
+    const { gateway, send } = gatewayAnswering(200, TOKENS);
+    const deadline = fixedDeadline();
+
+    await expect(
+      gateway.verifyFactor('person-token', FACTOR_ID, CHALLENGE_ID, '123456', CLIENT, deadline),
+    ).resolves.toEqual({
+      kind: 'granted',
+      grant: { accessToken: 'access.token.value', refreshToken: 'rt0000000001', expiresIn: 3_600 },
+    });
+    expect(send).toHaveBeenCalledWith(
+      {
+        method: 'POST',
+        path: `/factors/${FACTOR_ID}/verify`,
+        bearer: 'person-token',
+        forwardedFor: '2001:db8:1:2::7',
+        body: { challenge_id: CHALLENGE_ID, code: '123456' },
+      },
+      deadline,
+    );
+  });
+
+  it.each<{ status: number; body: JsonValue | null; kind: string }>([
+    { status: 404, body: goTrueError('mfa_factor_not_found'), kind: 'refused' },
+    { status: 422, body: goTrueError('mfa_verification_failed'), kind: 'refused' },
+    { status: 401, body: goTrueError('bad_jwt'), kind: 'session-gone' },
+    { status: 429, body: null, kind: 'rate-limited' },
+  ])('maps a challenge or a verify answering $status to $kind', async ({ status, body, kind }) => {
+    const { gateway } = gatewayAnswering(status, body);
+
+    await expect(gateway.challengeFactor('t', FACTOR_ID, CLIENT, fixedDeadline())).resolves.toEqual({ kind });
+    await expect(gateway.verifyFactor('t', FACTOR_ID, CHALLENGE_ID, '1', CLIENT, fixedDeadline())).resolves.toEqual({
+      kind,
+    });
+  });
+
+  it('throws on a challenge with no id or of an unknown answer, and on a verify of an unknown answer', async () => {
+    await expect(
+      gatewayAnswering(200, { id: 'x' }).gateway.challengeFactor('t', FACTOR_ID, CLIENT, fixedDeadline()),
+    ).rejects.toBeInstanceOf(SupabaseAuthError);
+    await expect(
+      gatewayAnswering(200, null).gateway.challengeFactor('t', FACTOR_ID, CLIENT, fixedDeadline()),
+    ).rejects.toBeInstanceOf(SupabaseAuthError);
+    await expect(
+      gatewayAnswering(500, null).gateway.verifyFactor('t', FACTOR_ID, CHALLENGE_ID, '1', CLIENT, fixedDeadline()),
+    ).rejects.toBeInstanceOf(SupabaseAuthError);
+  });
+
+  it('deletes a factor through the admin API, answering not-found for one already gone', async () => {
+    const { gateway, send } = gatewayAnswering(200, { id: FACTOR_ID });
+    const deadline = fixedDeadline();
+
+    await expect(gateway.deleteFactor(USER_ID, FACTOR_ID, deadline)).resolves.toBe('deleted');
+    expect(send).toHaveBeenCalledWith(
+      { method: 'DELETE', path: `/admin/users/${USER_ID}/factors/${FACTOR_ID}` },
+      deadline,
+    );
+    await expect(
+      gatewayAnswering(404, goTrueError('mfa_factor_not_found')).gateway.deleteFactor(USER_ID, FACTOR_ID, deadline),
+    ).resolves.toBe('not-found');
+    await expect(gatewayAnswering(500, null).gateway.deleteFactor(USER_ID, FACTOR_ID, deadline)).rejects.toBeInstanceOf(
+      SupabaseAuthError,
+    );
   });
 });

@@ -11,9 +11,17 @@ import type {
   ManagedLiveClass,
   Role,
 } from '../../domain/accounts.js';
+import type {
+  Factor,
+  OwnEnrollOutcome,
+  OwnGate,
+  OwnRemoveOutcome,
+  SecondFactorStanding,
+  SecondFactorStatus,
+} from '../../domain/second-factor.js';
 import { ADMIN_ROLE_ID, type AccessContext } from '../../domain/students.js';
-import { createAdminRouter, type AdminUseCases } from '../admin-routes.js';
-import { ADMIN_BODIES } from '../contract-bodies.js';
+import { createAdminRouter, type AdminUseCases, type SecondFactorUseCases } from '../admin-routes.js';
+import { ADMIN_BODIES, SECOND_FACTOR_BODIES } from '../contract-bodies.js';
 
 const ORIGIN = 'https://academia.example.com';
 const ADMIN: AccessContext = {
@@ -106,18 +114,86 @@ function doubles() {
       ReturnType<AdminUseCases['setLiveClassRoles']>,
       Parameters<AdminUseCases['setLiveClassRoles']>
     >(() => done(CLASS)),
+    secondFactorsOf: jest.fn<ReturnType<AdminUseCases['secondFactorsOf']>, Parameters<AdminUseCases['secondFactorsOf']>>(
+      () => done<readonly Factor[]>(FACTORS.slice(0, 1)),
+    ),
+    removeSecondFactors: jest.fn<
+      ReturnType<AdminUseCases['removeSecondFactors']>,
+      Parameters<AdminUseCases['removeSecondFactors']>
+    >(() => done(null)),
+  };
+}
+
+type FixtureFactor = (typeof fixtures.secondFactorStatusOn.body.secondFactor.factors)[number];
+
+function factorOf(fixture: FixtureFactor): Factor {
+  return { id: fixture.id, name: fixture.name, createdAt: Date.parse(fixture.createdAt) };
+}
+
+const FACTORS: readonly Factor[] = fixtures.secondFactorStatusOn.body.secondFactor.factors.map(factorOf);
+const STANDING: SecondFactorStanding = {
+  factors: FACTORS,
+  pendingFactorIds: [],
+  level: 'aal2',
+  codeAt: Date.parse('2026-12-23T14:10:00Z'),
+  requiredFrom: Date.parse('2026-12-30T14:00:00Z'),
+};
+
+function statusOf(body: {
+  readonly level: string;
+  readonly codeRequired: boolean;
+  readonly enrollmentRequired: boolean;
+  readonly requiredFrom: string;
+  readonly factors: readonly FixtureFactor[];
+}): SecondFactorStatus {
+  return {
+    level: body.level === 'aal2' ? 'aal2' : 'aal1',
+    codeRequired: body.codeRequired,
+    enrollmentRequired: body.enrollmentRequired,
+    requiredFrom: Date.parse(body.requiredFrom),
+    factors: body.factors.map(factorOf),
+  };
+}
+
+function ownDoubles() {
+  const enrollment = fixtures.secondFactorEnrollDefault.body.enrollment;
+
+  return {
+    admit: jest.fn<Promise<OwnGate>, Parameters<SecondFactorUseCases['admit']>>(() =>
+      Promise.resolve({ kind: 'admitted', actor: ADMIN, accessToken: 'access-token', standing: STANDING }),
+    ),
+    status: jest.fn<SecondFactorStatus, Parameters<SecondFactorUseCases['status']>>(() =>
+      statusOf(fixtures.secondFactorStatusOn.body.secondFactor),
+    ),
+    enroll: jest.fn<Promise<OwnEnrollOutcome>, Parameters<SecondFactorUseCases['enroll']>>(() =>
+      Promise.resolve({
+        kind: 'enrolled',
+        enrollment: {
+          factorId: enrollment.factorId,
+          qrSvg: Buffer.from(enrollment.qrCode.replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8'),
+          secret: enrollment.secret,
+          uri: enrollment.uri,
+        },
+      }),
+    ),
+    remove: jest.fn<Promise<OwnRemoveOutcome>, Parameters<SecondFactorUseCases['remove']>>(() =>
+      Promise.resolve({ kind: 'removed' }),
+    ),
   };
 }
 
 type Doubles = ReturnType<typeof doubles>;
 
-function appWith(admin: AdminUseCases | null): ReturnType<typeof createApp> {
+function appWith(
+  admin: AdminUseCases | null,
+  secondFactors: SecondFactorUseCases = ownDoubles(),
+): ReturnType<typeof createApp> {
   return createApp({
     routers: [
       createAdminRouter({
         clock: new ManualClock(),
         deadlineMs: 15_000,
-        service: admin === null ? null : { admin, appOrigin: ORIGIN },
+        service: admin === null ? null : { admin, secondFactors, appOrigin: ORIGIN },
       }),
     ],
   });
@@ -147,6 +223,8 @@ const CALLS: Readonly<Record<string, Call>> = {
     path: '/admin/live-classes/lvc_8n2w5t/roles',
     body: { roleIds: [COHORT], expectedRoleIds: [] },
   },
+  accountFactors: { method: 'get', path: `/admin/accounts/${ANA}/second-factor` },
+  accountFactorsRemove: { method: 'post', path: `/admin/accounts/${ANA}/second-factor/remove`, body: {} },
 };
 const ROUTES: readonly Call[] = Object.values(CALLS);
 
@@ -206,6 +284,8 @@ describe('the staff routes answer their fixtures (admin v1)', () => {
     { label: 'a role deleted', call: 'deleteRole', fixture: fixtures.adminRoleDelete },
     { label: 'the class list', call: 'classes', fixture: fixtures.adminLiveClasses },
     { label: 'a class\'s roles', call: 'classRoles', fixture: fixtures.adminLiveClass },
+    { label: 'another account\'s devices', call: 'accountFactors', fixture: fixtures.secondFactorAccountDefault },
+    { label: 'another account\'s devices removed', call: 'accountFactorsRemove', fixture: fixtures.secondFactorAccountRemoveDefault },
   ])('$label', async ({ call, fixture }) => {
     const route: Call | undefined = CALLS[call];
 
@@ -297,6 +377,8 @@ describe('refusals', () => {
     admin.deleteRole.mockResolvedValue(refused);
     admin.listLiveClasses.mockResolvedValue(refused);
     admin.setLiveClassRoles.mockResolvedValue(refused);
+    admin.secondFactorsOf.mockResolvedValue(refused);
+    admin.removeSecondFactors.mockResolvedValue(refused);
 
     for (const call of ROUTES) {
       expectErrorFixture(await send(appWith(admin), call), fixture);
@@ -307,6 +389,8 @@ describe('refusals', () => {
     { gate: { kind: 'unauthorized' }, fixture: fixtures.unauthorized },
     { gate: { kind: 'password-change-required' }, fixture: fixtures.passwordChangeRequired },
     { gate: { kind: 'forbidden' }, fixture: fixtures.adminForbidden },
+    { gate: { kind: 'second-factor-code-required' }, fixture: fixtures.secondFactorCodeRequired },
+    { gate: { kind: 'second-factor-enrollment-required' }, fixture: fixtures.secondFactorEnrollmentRequired },
     { gate: { kind: 'rate-limited', retryAfterSeconds: 60 }, fixture: fixtures.adminRateLimited },
   ])('answers the gate\'s $gate.kind on every route with no store call (criterion 19)', async ({ gate, fixture }) => {
     const admin = doubles();
@@ -393,10 +477,177 @@ describe('inputs (criteria 21, 22 and 29)', () => {
     { method: 'delete', path: '/admin/roles/%' },
     { method: 'put', path: '/admin/live-classes/lvc%/roles', body: { roleIds: [], expectedRoleIds: [] } },
     { method: 'put', path: '/admin/live-classes/lvc_8n2w5t/roles', body: { roleIds: ['turma'], expectedRoleIds: [] } },
+    { method: 'get', path: `/admin/accounts/${ANA.toUpperCase()}/second-factor` },
+    { method: 'post', path: '/admin/accounts/ana/second-factor/remove', body: {} },
+    { method: 'post', path: `/admin/accounts/${ANA}/second-factor/remove`, body: { all: true } },
   ])('answers invalid-input.json to $method $path with no store call', async (call) => {
     const admin = doubles();
 
     expectErrorFixture(await send(appWith(admin), call), fixtures.adminInvalidInput);
     expect(storeCalls(admin)).toBe(0);
+  });
+});
+
+describe('contract bodies (second factor v1)', () => {
+  it('match the fixtures copied from og-lab-fe', () => {
+    expect(SECOND_FACTOR_BODIES).toEqual({
+      codeInvalid: fixtures.secondFactorCodeInvalid.body,
+      codeRequired: fixtures.secondFactorCodeRequired.body,
+      enrollmentRequired: fixtures.secondFactorEnrollmentRequired.body,
+      factorNameTaken: fixtures.secondFactorFactorNameTaken.body,
+      lastFactor: fixtures.secondFactorLastFactor.body,
+      recentCodeRequired: fixtures.secondFactorRecentCodeRequired.body,
+      tooManyFactors: fixtures.secondFactorTooManyFactors.body,
+    });
+  });
+});
+
+describe('another account\'s devices (second factor v1, «Recovery»)', () => {
+  it('passes the target, answers account.none.json for none, and self.json for the admin\'s own', async () => {
+    const admin = doubles();
+    admin.secondFactorsOf.mockReturnValue(done<readonly Factor[]>([]));
+
+    const response = await send(appWith(admin), { method: 'get', path: `/admin/accounts/${ANA}/second-factor` });
+
+    expect(response.body).toEqual(fixtures.secondFactorAccountNone.body);
+    expect(admin.secondFactorsOf.mock.calls[0]?.slice(0, 2)).toEqual([ADMIN, ANA]);
+
+    admin.removeSecondFactors.mockResolvedValue({ kind: 'refused', refusal: 'self' });
+    expectErrorFixture(
+      await send(appWith(admin), { method: 'post', path: `/admin/accounts/${ADMIN.id}/second-factor/remove`, body: {} }),
+      fixtures.adminSelf,
+    );
+    expect(admin.removeSecondFactors.mock.calls[0]?.slice(0, 2)).toEqual([ADMIN, ADMIN.id]);
+  });
+});
+
+describe('the account\'s own devices (second factor v1)', () => {
+  const STATUS: Call = { method: 'get', path: '/admin/second-factor' };
+  const ENROLL: Call = { method: 'post', path: '/admin/second-factor/factors', body: { name: ' Celular ' } };
+  const FACTOR_ID: string = FACTORS[0]?.id ?? '';
+  const REMOVE: Call = { method: 'post', path: `/admin/second-factor/factors/${FACTOR_ID}/remove`, body: {} };
+  const OWN: readonly Call[] = [STATUS, ENROLL, REMOVE];
+
+  function expectFixture(response: request.Response, fixture: Fixture): void {
+    expect(response.status).toBe(fixture.status);
+    expect(response.get('Cache-Control')).toBe(fixture.headers['Cache-Control']);
+
+    if (fixture.body === null) {
+      expect(response.text).toBe('');
+    } else {
+      expect(response.body).toEqual(fixture.body);
+    }
+  }
+
+  it.each([
+    fixtures.secondFactorStatusOff,
+    fixtures.secondFactorStatusOn,
+    fixtures.secondFactorStatusCodeRequired,
+    fixtures.secondFactorStatusEnrollmentRequired,
+  ])('answers the status of the session as $body.secondFactor', async (fixture) => {
+    const own = ownDoubles();
+    own.status.mockReturnValue(statusOf(fixture.body.secondFactor));
+
+    expectFixture(await send(appWith(doubles(), own), STATUS), fixture);
+    expect(own.admit.mock.calls[0]?.slice(0, 2)).toEqual(['access-token', 'read']);
+    expect(own.status).toHaveBeenCalledWith(STANDING);
+  });
+
+  it('answers a null requiredFrom', async () => {
+    const own = ownDoubles();
+    own.status.mockReturnValue({ ...statusOf(fixtures.secondFactorStatusOff.body.secondFactor), requiredFrom: null });
+
+    const response = await send(appWith(doubles(), own), STATUS);
+
+    expect(response.body).toEqual({
+      secondFactor: { ...fixtures.secondFactorStatusOff.body.secondFactor, requiredFrom: null },
+    });
+  });
+
+  it('starts a registration with the trimmed name and the session\'s token, answering the QR code as a data URL', async () => {
+    const own = ownDoubles();
+
+    expectFixture(await send(appWith(doubles(), own), ENROLL), fixtures.secondFactorEnrollDefault);
+    expect(own.admit.mock.calls[0]?.slice(0, 2)).toEqual(['access-token', 'write']);
+    expect(own.enroll.mock.calls[0]?.slice(0, 4)).toEqual([ADMIN, STANDING, 'access-token', 'Celular']);
+  });
+
+  it.each<{ outcome: OwnEnrollOutcome; fixture: Parameters<typeof expectErrorFixture>[1] }>([
+    { outcome: { kind: 'code-required' }, fixture: fixtures.secondFactorCodeRequired },
+    { outcome: { kind: 'name-taken' }, fixture: fixtures.secondFactorFactorNameTaken },
+    { outcome: { kind: 'too-many' }, fixture: fixtures.secondFactorTooManyFactors },
+    { outcome: { kind: 'unauthorized' }, fixture: fixtures.unauthorized },
+    { outcome: { kind: 'rate-limited', retryAfterSeconds: 60 }, fixture: fixtures.adminRateLimited },
+  ])('answers a registration\'s $outcome.kind with its fixture', async ({ outcome, fixture }) => {
+    const own = ownDoubles();
+    own.enroll.mockResolvedValue(outcome);
+
+    expectErrorFixture(await send(appWith(doubles(), own), ENROLL), fixture);
+  });
+
+  it('removes one of the account\'s own devices', async () => {
+    const own = ownDoubles();
+
+    expectFixture(await send(appWith(doubles(), own), REMOVE), fixtures.secondFactorRemoveDefault);
+    expect(own.remove.mock.calls[0]?.slice(0, 3)).toEqual([ADMIN, STANDING, FACTOR_ID]);
+  });
+
+  it.each<{ outcome: OwnRemoveOutcome; fixture: Parameters<typeof expectErrorFixture>[1] }>([
+    { outcome: { kind: 'not-found' }, fixture: fixtures.adminNotFound },
+    { outcome: { kind: 'last-factor' }, fixture: fixtures.secondFactorLastFactor },
+    { outcome: { kind: 'recent-code-required' }, fixture: fixtures.secondFactorRecentCodeRequired },
+  ])('answers a removal\'s $outcome.kind with its fixture', async ({ outcome, fixture }) => {
+    const own = ownDoubles();
+    own.remove.mockResolvedValue(outcome);
+
+    expectErrorFixture(await send(appWith(doubles(), own), REMOVE), fixture);
+  });
+
+  it.each<{ gate: OwnGate; fixture: Parameters<typeof expectErrorFixture>[1] }>([
+    { gate: { kind: 'unauthorized' }, fixture: fixtures.unauthorized },
+    { gate: { kind: 'password-change-required' }, fixture: fixtures.passwordChangeRequired },
+    { gate: { kind: 'forbidden' }, fixture: fixtures.adminForbidden },
+    { gate: { kind: 'rate-limited', retryAfterSeconds: 60 }, fixture: fixtures.adminRateLimited },
+  ])('answers the gate\'s $gate.kind on every own route, never asking the staff gate', async ({ gate, fixture }) => {
+    const admin = doubles();
+    const own = ownDoubles();
+    own.admit.mockResolvedValue(gate);
+
+    for (const call of OWN) {
+      expectErrorFixture(await send(appWith(admin, own), call), fixture);
+    }
+
+    expect(admin.admit).not.toHaveBeenCalled();
+    expect(own.enroll).not.toHaveBeenCalled();
+    expect(own.remove).not.toHaveBeenCalled();
+  });
+
+  it.each<Call>([
+    { method: 'get', path: '/admin/second-factor?x=1' },
+    { method: 'post', path: '/admin/second-factor/factors', body: { name: '' } },
+    { method: 'post', path: '/admin/second-factor/factors', body: { name: 'x'.repeat(33) } },
+    { method: 'post', path: '/admin/second-factor/factors', body: { name: `Cel${String.fromCodePoint(0x200b)}` } },
+    { method: 'post', path: '/admin/second-factor/factors', body: { name: 7 } },
+    { method: 'post', path: '/admin/second-factor/factors', body: { name: 'Celular', issuer: 'x' } },
+    { method: 'post', path: '/admin/second-factor/factors/x/remove', body: {} },
+    { method: 'post', path: `/admin/second-factor/factors/${FACTOR_ID.toUpperCase()}/remove`, body: {} },
+    { method: 'post', path: `/admin/second-factor/factors/${FACTOR_ID}/remove`, body: { now: true } },
+  ])('answers invalid-input.json to $method $path', async (call) => {
+    const own = ownDoubles();
+
+    expectErrorFixture(await send(appWith(doubles(), own), call), fixtures.adminInvalidInput);
+    expect(own.status).not.toHaveBeenCalled();
+    expect(own.enroll).not.toHaveBeenCalled();
+    expect(own.remove).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable.json for an unexpected failure, and refuses a write from another origin', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const own = ownDoubles();
+    own.enroll.mockRejectedValue(new TypeError('GoTrue down'));
+
+    expectErrorFixture(await send(appWith(doubles(), own), ENROLL), fixtures.adminUnavailable);
+    expectErrorFixture(await send(appWith(doubles(), own), REMOVE, 'https://evil.example.com'), fixtures.adminForbidden);
+    jest.restoreAllMocks();
   });
 });

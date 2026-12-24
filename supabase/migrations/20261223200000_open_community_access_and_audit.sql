@@ -105,6 +105,8 @@ alter table public.access_audit_log
       'privacy_activity_metrics_changed',
       'legal_accepted',
       'media.space',
+      'second_factor_added',
+      'second_factor_removed',
       'community_message_removed',
       'community_report_ignored',
       'community_report_author_suspended'
