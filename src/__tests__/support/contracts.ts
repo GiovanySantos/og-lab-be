@@ -224,8 +224,10 @@ import roomsChangesDefault from '../../../contracts/creator-rooms/v1/changes.def
 import roomsChangesNone from '../../../contracts/creator-rooms/v1/changes.none.json';
 import roomsChangesReset from '../../../contracts/creator-rooms/v1/changes.reset.json';
 import roomsForbidden from '../../../contracts/creator-rooms/v1/forbidden.json';
+import roomsImageUnusable from '../../../contracts/creator-rooms/v1/image-unusable.json';
 import roomsInvalidInput from '../../../contracts/creator-rooms/v1/invalid-input.json';
 import roomsMessageCreated from '../../../contracts/creator-rooms/v1/message.created.json';
+import roomsMessageCreatedImage from '../../../contracts/creator-rooms/v1/message.created-image.json';
 import roomsMessageDefault from '../../../contracts/creator-rooms/v1/message.default.json';
 import roomsMessagesDefault from '../../../contracts/creator-rooms/v1/messages.default.json';
 import roomsMessagesEmpty from '../../../contracts/creator-rooms/v1/messages.empty.json';
@@ -537,8 +539,10 @@ export const fixtures = {
   roomsChangesNone,
   roomsChangesReset,
   roomsForbidden,
+  roomsImageUnusable,
   roomsInvalidInput,
   roomsMessageCreated,
+  roomsMessageCreatedImage,
   roomsMessageDefault,
   roomsMessagesDefault,
   roomsMessagesEmpty,

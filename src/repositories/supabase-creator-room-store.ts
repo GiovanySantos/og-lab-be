@@ -8,18 +8,31 @@ import {
 import type { Cursor, FeedChanges } from '../domain/diaries.js';
 import type { Deadline } from '../domain/time.js';
 import { instantOf, objectOf, type AccessFunctions } from './supabase-access-store.js';
-import { changesOf, cursorArgs, done, flagOf, idOf, listOf, textOf } from './supabase-diary-store.js';
+import {
+  changesOf,
+  cursorArgs,
+  done,
+  flagOf,
+  idOf,
+  imageOf,
+  listOf,
+  messageTextOf,
+  textOf,
+} from './supabase-diary-store.js';
 import { SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the room functions raise for a refusal: the access functions' own, and OGD01. */
+/** The SQLSTATEs the room functions raise for a refusal: the access functions' own, and OGD01 to OGD03 (as the diaries'). */
 const REFUSALS: ReadonlyMap<string, RoomRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
   ['OGD01', 'nickname-required'],
+  ['OGD02', 'image-unusable'],
+  ['OGD03', 'invalid'],
 ]);
 
 /**
- * The room functions of `20261220120000`, called under the service role.
+ * The room functions of `20261220120000` and `20261224010000` (the images),
+ * called under the service role.
  * Every write to the rooms' messages and reports happens inside them; each
  * call decides the access and the room's state again there.
  */
@@ -55,8 +68,21 @@ export class SupabaseCreatorRoomStore implements CreatorRoomStore {
     );
   }
 
-  public async post(reader: string, room: string, text: string, deadline: Deadline): Promise<RoomMessage> {
-    return roomMessageOf(await this.call('partner_room_post', { p_user: reader, p_space: room, p_text: text }, deadline));
+  /** The image, when named, is attached in the same transaction. */
+  public async post(
+    reader: string,
+    room: string,
+    text: string,
+    imageId: string | null,
+    deadline: Deadline,
+  ): Promise<RoomMessage> {
+    return roomMessageOf(
+      await this.call(
+        'partner_room_send_message',
+        { p_user: reader, p_space: room, p_text: text, p_image: imageId },
+        deadline,
+      ),
+    );
   }
 
   public async edit(reader: string, room: string, messageId: string, text: string, deadline: Deadline): Promise<RoomMessage> {
@@ -94,7 +120,7 @@ export class SupabaseCreatorRoomStore implements CreatorRoomStore {
   }
 }
 
-/** A message as `partner_room_message_json` writes it, or the read fails. */
+/** A message as `partner_room_message_json` writes it, or the read fails; `text` may be `""` beside an image. */
 function roomMessageOf(value: JsonValue | null): RoomMessage {
   const object: JsonObject = objectOf(value);
   const editedAt: JsonValue | undefined = object['editedAt'];
@@ -103,7 +129,8 @@ function roomMessageOf(value: JsonValue | null): RoomMessage {
     id: idOf(object, 'id'),
     authorNickname: textOf(objectOf(object['author'] ?? null), 'nickname'),
     isCreator: flagOf(object, 'isCreator'),
-    text: textOf(object, 'text'),
+    text: messageTextOf(object),
+    image: imageOf(object['image']),
     createdAt: instantOf(object['createdAt']),
     editedAt: editedAt === null ? null : instantOf(editedAt),
     canEdit: flagOf(object, 'canEdit'),

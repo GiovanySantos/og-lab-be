@@ -414,7 +414,9 @@ insert into expected_functions values
   ('public.second_factor_list(uuid)', false, 's'),
   ('public.second_factor_standing(uuid,uuid)', true, 's'),
   ('public.second_factor_of(uuid,uuid)', true, 's'),
-  ('public.second_factor_record(uuid,uuid,text,integer)', true, 'v');
+  ('public.second_factor_record(uuid,uuid,text,integer)', true, 'v'),
+  ('public.partner_room_messages_forget_image()', false, 'v'),
+  ('public.partner_room_send_message(uuid,uuid,text,uuid)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

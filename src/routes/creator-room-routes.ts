@@ -1,13 +1,13 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { CreatorRoomService, RoomAccess, RoomMessage, RoomRefusal, RoomResult } from '../domain/creator-rooms.js';
-import { isDiaryId, parseMessageText, type Cursor } from '../domain/diaries.js';
+import { isDiaryId, type Cursor } from '../domain/diaries.js';
 import type { MemberGate } from '../domain/members.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
 import { PASSWORD_CHANGE_REQUIRED_BODY, ROOM_BODIES, UNAUTHORIZED_BODY, type ErrorBody } from './contract-bodies.js';
-import { cursorOf, noBody, queryOf, sinceOf, type Query } from './diary-routes.js';
-import { exactObject, wellFormedString, type BodyValue } from './json-body.js';
+import { cursorOf, editedTextOf, imageBody, newMessageOf, noBody, queryOf, sinceOf, type Query } from './diary-routes.js';
+import type { BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
 type ParamsRequest = Request<Record<string, string>, object, BodyValue>;
@@ -30,6 +30,8 @@ const REFUSED: Readonly<Record<RoomRefusal, { readonly status: number; readonly 
   forbidden: { status: 403, body: ROOM_BODIES.forbidden },
   'not-found': { status: 404, body: ROOM_BODIES.notFound },
   'nickname-required': { status: 409, body: ROOM_BODIES.nicknameRequired },
+  invalid: { status: 400, body: ROOM_BODIES.invalidInput },
+  'image-unusable': { status: 422, body: ROOM_BODIES.imageUnusable },
 };
 
 /** A route's work once the account is admitted; `null` means the input was refused (400). */
@@ -158,13 +160,13 @@ export function createCreatorRoomRouter(dependencies: CreatorRoomRouteDependenci
     ROOM_PATH,
     route('message', [], async (member, request, _query, response, deadline) => {
       const room: string | null = idParam(request, 'id');
-      const text: string | null = textOf(request.body);
+      const message = newMessageOf(request.body);
 
-      if (room === null || text === null) {
+      if (room === null || message === null) {
         return null;
       }
 
-      const result = await rooms.post(member, room, text, deadline);
+      const result = await rooms.post(member, room, message, deadline);
 
       return () => {
         answer(response, result, 201, (message) => ({ message: messageBody(message) }));
@@ -177,7 +179,7 @@ export function createCreatorRoomRouter(dependencies: CreatorRoomRouteDependenci
     route('write', [], async (member, request, _query, response, deadline) => {
       const room: string | null = idParam(request, 'id');
       const messageId: string | null = idParam(request, 'messageId');
-      const text: string | null = textOf(request.body);
+      const text: string | null = editedTextOf(request.body);
 
       if (room === null || messageId === null || text === null) {
         return null;
@@ -216,13 +218,6 @@ function idParam(request: ParamsRequest, name: string): string | null {
   const value: string = String(request.params[name]);
 
   return isDiaryId(value) ? value : null;
-}
-
-/** A message's `text`: the body `{ "text" }`, its text as diaries v1 takes a message's. */
-function textOf(body: BodyValue): string | null {
-  const raw: string | null = wellFormedString(exactObject(body, ['text'])?.['text']);
-
-  return raw === null ? null : parseMessageText(raw);
 }
 
 function refuseGate(response: Response, gate: Exclude<MemberGate, { kind: 'admitted' }>): void {
@@ -265,6 +260,7 @@ function messageBody(message: RoomMessage): object {
     author: { nickname: message.authorNickname },
     isCreator: message.isCreator,
     text: message.text,
+    image: imageBody(message.image),
     createdAt: instant(message.createdAt),
     editedAt: message.editedAt === null ? null : instant(message.editedAt),
     canEdit: message.canEdit,

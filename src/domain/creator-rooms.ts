@@ -1,4 +1,12 @@
-import { MAX_FEED_CHANGES, MESSAGE_PAGE_SIZE, feedPageOf, type Cursor, type FeedChanges, type Page } from './diaries.js';
+import {
+  MAX_FEED_CHANGES,
+  MESSAGE_PAGE_SIZE,
+  feedPageOf,
+  type Cursor,
+  type FeedChanges,
+  type MessageImage,
+  type Page,
+} from './diaries.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { admitMember, type MemberGate } from './members.js';
 import type { AccessContext, AuthenticationDependencies } from './students.js';
@@ -7,13 +15,15 @@ import type { Deadline } from './time.js';
 /**
  * A message of a creator's room as its reader reads it (creator rooms v1,
  * «The model»): `isCreator` when the space's owner wrote it; the flags are
- * about the reader. Instants are milliseconds since the Unix epoch.
+ * about the reader. `text` is `""` for a message that is only an image
+ * (readings chosen 9). Instants are milliseconds since the Unix epoch.
  */
 export type RoomMessage = {
   readonly id: string;
   readonly authorNickname: string;
   readonly isCreator: boolean;
   readonly text: string;
+  readonly image: MessageImage | null;
   readonly createdAt: number;
   readonly editedAt: number | null;
   readonly canEdit: boolean;
@@ -21,8 +31,16 @@ export type RoomMessage = {
   readonly canReport: boolean;
 };
 
-/** Why a room request is refused, each with its own answer in creator rooms v1. */
-export type RoomRefusal = 'forbidden' | 'not-found' | 'nickname-required';
+/** A new message: `text` may be `""` only beside an `imageId` (readings chosen 9). */
+export type NewRoomMessage = { readonly text: string; readonly imageId: string | null };
+
+/**
+ * Why a room request is refused, each with its own answer in creator rooms
+ * v1: `image-unusable` when the `imageId` names no image the sender may
+ * attach, `invalid` when an edit would empty the text of a message with no
+ * image (readings chosen 9).
+ */
+export type RoomRefusal = 'forbidden' | 'not-found' | 'nickname-required' | 'invalid' | 'image-unusable';
 
 /** A refusal the room functions raised in the database. */
 export class RoomRefusedError extends Error {
@@ -43,7 +61,12 @@ export interface CreatorRoomStore {
   messages(reader: string, room: string, before: Cursor | null, limit: number, deadline: Deadline): Promise<readonly RoomMessage[]>;
   /** Since `since` (`null`: the version alone); a reset past `limit` changes. */
   changes(reader: string, room: string, since: string | null, limit: number, deadline: Deadline): Promise<FeedChanges<RoomMessage>>;
-  post(reader: string, room: string, text: string, deadline: Deadline): Promise<RoomMessage>;
+  /**
+   * `imageId` names the sender's own pending `message` image, attached in the
+   * same transaction (`image-unusable` otherwise); `text` may be `""` with one.
+   */
+  post(reader: string, room: string, text: string, imageId: string | null, deadline: Deadline): Promise<RoomMessage>;
+  /** The image stays; `invalid` when `text` is `""` and the message has no image. */
   edit(reader: string, room: string, messageId: string, text: string, deadline: Deadline): Promise<RoomMessage>;
   delete(reader: string, room: string, messageId: string, deadline: Deadline): Promise<void>;
   report(reader: string, room: string, messageId: string, deadline: Deadline): Promise<void>;
@@ -130,8 +153,14 @@ export class CreatorRoomService {
     return refusable(() => this.dependencies.store.changes(member.id, room, since, MAX_FEED_CHANGES, deadline));
   }
 
-  public post(member: AccessContext, room: string, text: string, deadline: Deadline): Promise<RoomResult<RoomMessage>> {
-    return refusable(() => this.dependencies.store.post(member.id, room, text, deadline));
+  /** A message, with the sender's pending image when `imageId` names one (readings chosen 9). */
+  public post(
+    member: AccessContext,
+    room: string,
+    message: NewRoomMessage,
+    deadline: Deadline,
+  ): Promise<RoomResult<RoomMessage>> {
+    return refusable(() => this.dependencies.store.post(member.id, room, message.text, message.imageId, deadline));
   }
 
   public edit(
