@@ -27,6 +27,7 @@ function messageOf(fixture: FixtureMessage): RoomMessage {
     authorNickname: fixture.author.nickname,
     isCreator: fixture.isCreator,
     text: fixture.text,
+    image: fixture.image,
     createdAt: Date.parse(fixture.createdAt),
     editedAt: fixture.editedAt === null ? null : Date.parse(fixture.editedAt),
     canEdit: fixture.canEdit,
@@ -198,7 +199,31 @@ describe('the creator room routes (creator rooms v1)', () => {
     it('POST /partners/{id}/messages answers message.created.json (201), counting the message limit', async () => {
       expectSuccess(await write(app, 'post', MESSAGES).send({ text: ' Vou testar.\nAté. ' }), fixtures.roomsMessageCreated);
       expect(rooms.admit).toHaveBeenCalledWith('access-1', 'message', expect.anything());
-      expect(rooms.post).toHaveBeenCalledWith(STUDENT, ROOM, 'Vou testar.\nAté.', expect.anything());
+      expect(rooms.post).toHaveBeenCalledWith(STUDENT, ROOM, { text: 'Vou testar.\nAté.', imageId: null }, expect.anything());
+    });
+
+    it('POST /partners/{id}/messages takes an imageId beside an empty text, answering message.created-image.json', async () => {
+      const imageId = 'e5a7c9e1-6f8a-4d0b-9a2c-4c6e8a0f3d7c';
+      rooms.post.mockImplementation(() => done(messageOf(fixtures.roomsMessageCreatedImage.body.message)));
+
+      expectSuccess(await write(app, 'post', MESSAGES).send({ text: ' ', imageId }), fixtures.roomsMessageCreatedImage);
+      expect(rooms.post).toHaveBeenCalledWith(STUDENT, ROOM, { text: '', imageId }, expect.anything());
+    });
+
+    it('POST /partners/{id}/messages answers image-unusable.json (422) for an image the account may not attach', async () => {
+      rooms.post.mockImplementation(() => refused('image-unusable'));
+
+      expectErrorFixture(
+        await write(app, 'post', MESSAGES).send({ text: '', imageId: 'e5a7c9e1-6f8a-4d0b-9a2c-4c6e8a0f3d7c' }),
+        fixtures.roomsImageUnusable,
+      );
+    });
+
+    it('PUT /partners/{id}/messages/{messageId} passes an empty text on, which the database refuses on a message with no image', async () => {
+      rooms.edit.mockImplementation(() => refused('invalid'));
+
+      expectErrorFixture(await write(app, 'put', ONE).send({ text: ' ' }), fixtures.roomsInvalidInput);
+      expect(rooms.edit).toHaveBeenCalledWith(STUDENT, ROOM, MESSAGE_ID, '', expect.anything());
     });
 
     it('POST /partners/{id}/messages answers nickname-required.json for an account with no nickname', async () => {
@@ -226,7 +251,11 @@ describe('the creator room routes (creator rooms v1)', () => {
       ['a malformed room id', 'post', '/partners/x/messages', { text: 'x' }],
       ['a malformed message id', 'put', `${MESSAGES}/x`, { text: 'x' }],
       ['a malformed room id', 'put', `/partners/x/messages/${MESSAGE_ID}`, { text: 'x' }],
-      ['an empty edit', 'put', ONE, { text: '' }],
+      ['an upper-case imageId', 'post', MESSAGES, { text: 'x', imageId: 'E5A7C9E1-6F8A-4D0B-9A2C-4C6E8A0F3D7C' }],
+      ['an imageId not a string', 'post', MESSAGES, { text: 'x', imageId: 1 }],
+      ['a long text beside an image', 'post', MESSAGES, { text: 'a'.repeat(4001), imageId: 'e5a7c9e1-6f8a-4d0b-9a2c-4c6e8a0f3d7c' }],
+      ['an imageId in an edit', 'put', ONE, { text: 'x', imageId: 'e5a7c9e1-6f8a-4d0b-9a2c-4c6e8a0f3d7c' }],
+      ['a long edit', 'put', ONE, { text: 'a'.repeat(4001) }],
     ])('refuses %s as invalid-input.json (%s)', async (_name, method, path, body) => {
       const sent = write(app, method, path);
 

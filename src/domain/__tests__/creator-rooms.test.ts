@@ -23,6 +23,7 @@ function message(index: number): RoomMessage {
     authorNickname: 'aninha',
     isCreator: false,
     text: `Mensagem ${String(index)}`,
+    image: null,
     createdAt: AT - index * 1000,
     editedAt: null,
     canEdit: true,
@@ -136,8 +137,10 @@ describe('CreatorRoomService', () => {
       value: { feedVersion: '7', reset: false, messages: [message(1)], deletedIds: [] },
     });
     expect(store.changes).toHaveBeenCalledWith(STUDENT.id, ROOM, '3', MAX_FEED_CHANGES, DEADLINE);
-    await expect(service.post(STUDENT, ROOM, 'Oi', DEADLINE)).resolves.toEqual({ kind: 'done', value: message(1) });
-    expect(store.post).toHaveBeenCalledWith(STUDENT.id, ROOM, 'Oi', DEADLINE);
+    await expect(service.post(STUDENT, ROOM, { text: 'Oi', imageId: null }, DEADLINE)).resolves.toEqual({ kind: 'done', value: message(1) });
+    expect(store.post).toHaveBeenCalledWith(STUDENT.id, ROOM, 'Oi', null, DEADLINE);
+    await service.post(STUDENT, ROOM, { text: '', imageId: MESSAGE_ID }, DEADLINE);
+    expect(store.post).toHaveBeenLastCalledWith(STUDENT.id, ROOM, '', MESSAGE_ID, DEADLINE);
     await expect(service.edit(STUDENT, ROOM, MESSAGE_ID, 'Olá', DEADLINE)).resolves.toEqual({ kind: 'done', value: message(1) });
     expect(store.edit).toHaveBeenCalledWith(STUDENT.id, ROOM, MESSAGE_ID, 'Olá', DEADLINE);
     await expect(service.delete(STUDENT, ROOM, MESSAGE_ID, DEADLINE)).resolves.toEqual({ kind: 'done', value: null });
@@ -152,9 +155,14 @@ describe('CreatorRoomService', () => {
     store.post.mockRejectedValue(new RoomRefusedError('nickname-required'));
     store.messages.mockRejectedValue(new Error('down'));
 
-    await expect(service.post(STUDENT, ROOM, 'Oi', DEADLINE)).resolves.toEqual({
+    await expect(service.post(STUDENT, ROOM, { text: 'Oi', imageId: null }, DEADLINE)).resolves.toEqual({
       kind: 'refused',
       refusal: 'nickname-required',
+    });
+    store.post.mockRejectedValue(new RoomRefusedError('image-unusable'));
+    await expect(service.post(STUDENT, ROOM, { text: '', imageId: MESSAGE_ID }, DEADLINE)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'image-unusable',
     });
     await expect(service.messages(STUDENT, ROOM, null, DEADLINE)).rejects.toThrow('down');
     expect(new RoomRefusedError('forbidden').message).toBe('The room functions refused the request.');

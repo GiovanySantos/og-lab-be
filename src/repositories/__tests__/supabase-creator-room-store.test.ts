@@ -19,6 +19,7 @@ const MAPPED_MESSAGE: RoomMessage = {
   authorNickname: 'aninha',
   isCreator: false,
   text: 'Testei semana passada no meu solo vivo.\nAs folhas novas vieram bem mais verdes em poucos dias.',
+  image: null,
   createdAt: Date.parse('2026-12-15T19:20:00.000Z'),
   editedAt: Date.parse('2026-12-15T20:20:00.000Z'),
   canEdit: true,
@@ -70,12 +71,28 @@ describe('SupabaseCreatorRoomStore', () => {
   it('sends and edits a message, as partner_room_message_json writes it', async () => {
     const { store, rpc } = storeAnswering(MESSAGE);
 
-    await expect(store.post(READER, ROOM, 'Oi', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
+    await expect(store.post(READER, ROOM, 'Oi', null, DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
     await expect(store.edit(READER, ROOM, MESSAGE_ID, 'Olá', DEADLINE)).resolves.toEqual(MAPPED_MESSAGE);
     expect(rpc.mock.calls.map((call) => [call[0], call[1]])).toEqual([
-      ['partner_room_post', { p_user: READER, p_space: ROOM, p_text: 'Oi' }],
+      ['partner_room_send_message', { p_user: READER, p_space: ROOM, p_text: 'Oi', p_image: null }],
       ['partner_room_edit', { p_user: READER, p_space: ROOM, p_message: MESSAGE_ID, p_text: 'Olá' }],
     ]);
+  });
+
+  it('sends a message that is only an image, the image attached with it', async () => {
+    const body: JsonObject = fixtures.roomsMessageCreatedImage.body.message;
+    const { store, rpc } = storeAnswering(body);
+    const imageId = 'e5a7c9e1-6f8a-4d0b-9a2c-4c6e8a0f3d7c';
+
+    await expect(store.post(READER, ROOM, '', imageId, DEADLINE)).resolves.toMatchObject({
+      text: '',
+      image: { id: imageId, width: 1536, height: 2048 },
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      'partner_room_send_message',
+      { p_user: READER, p_space: ROOM, p_text: '', p_image: imageId },
+      DEADLINE,
+    );
   });
 
   it.each([
@@ -85,10 +102,11 @@ describe('SupabaseCreatorRoomStore', () => {
     ['an author with no nickname', { ...MESSAGE, author: { nickname: null } }],
     ['no creator flag', { ...MESSAGE, isCreator: 'no' }],
     ['no text', { ...MESSAGE, text: null }],
+    ['an image with no size', { ...MESSAGE, image: { id: MESSAGE_ID } }],
     ['a malformed edit instant', { ...MESSAGE, editedAt: 'ontem' }],
     ['a flag not a boolean', { ...MESSAGE, canReport: null }],
   ])('fails a message with %s', async (_name, value) => {
-    await expect(storeAnswering(value).store.post(READER, ROOM, 'Oi', DEADLINE)).rejects.toBeInstanceOf(
+    await expect(storeAnswering(value).store.post(READER, ROOM, 'Oi', null, DEADLINE)).rejects.toBeInstanceOf(
       SupabaseResponseError,
     );
   });
@@ -111,6 +129,8 @@ describe('SupabaseCreatorRoomStore', () => {
     ['OGA01', 'forbidden'],
     ['OGA02', 'not-found'],
     ['OGD01', 'nickname-required'],
+    ['OGD02', 'image-unusable'],
+    ['OGD03', 'invalid'],
   ])('turns %s into the refusal %s', async (code, refusal) => {
     await expect(storeAnswering(new SupabaseRestError(400, code)).store.report(READER, ROOM, MESSAGE_ID, DEADLINE)).rejects.toEqual(
       new RoomRefusedError(refusal),

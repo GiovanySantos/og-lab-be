@@ -666,6 +666,16 @@ other id answers `not-found.json`. Every route needs `view` on
   `DELETE …/messages/{messageId}` (the author or the space's owner), and
   `POST …/messages/{messageId}/reports` (once per reader; the author answers
   403). A message carries `isCreator` when the owner wrote it.
+- Images (2026-12-24, readings chosen 9, `20261224010000`): `POST
+  …/messages` also takes `{ "text", "imageId" }`, the text then 0 to 4000
+  characters, and `partner_room_send_message` attaches the sender's own
+  pending `message` image in the same transaction (422
+  `image-unusable.json` for any other id); a message carries `image`, an
+  edit keeps it and may empty its text only beside it (400 otherwise). The
+  image is read by whoever reads the open room and by admins while the
+  message is reported; deleting the message, the space or the author's
+  account deletes it at once, a pause keeps it. `partner_room_post` stays
+  for the Worker before this one.
 - Limits per account: reads and writes count against `partnerReads` and
   `partnerWrites`, plus `roomMessages` (30 per minute) and `roomReports` (30
   per hour); 429 `rate-limited.json` with `Retry-After`.

@@ -233,3 +233,15 @@ them: the route tests compare statuses, pinned headers and bodies with these
 fixtures, and the access contract test compares `access/v1/` with the
 migrations. Production code never imports them, because
 `live/v1/join.default.json` holds a JWT-shaped fake signature.
+
+- `creator-rooms/v1/`: its `README.md`, `changes.default.json`,
+  `message.created.json`, `message.default.json`, `messages.default.json`
+  and the new `message.created-image.json` and `image-unusable.json`, with
+  `diaries/v1/README.md` (the room message entry carries its image, readings
+  chosen 18 and 19), `media/v1/README.md` (who reads a room message's image,
+  reading 1) and `partners/v1/README.md` (a summary's `lastMessage` has an
+  empty text for a message that is only an image), from og-lab-fe `161e799`
+  (branch `claude/project-thread-tg47rg`, "Amend the creator rooms contract
+  with images in messages", creator rooms v1, readings chosen 9). Every
+  copied file here (all but this README) matches `161e799` byte for byte
+  (`cmp`).

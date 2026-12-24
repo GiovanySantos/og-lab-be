@@ -361,12 +361,21 @@ export const PARTNER_BODIES: Readonly<Record<PartnerBodyName, ErrorBody>> = {
   unavailable: { error: 'Partners are temporarily unavailable.' },
 };
 
-export type RoomBodyName = 'forbidden' | 'invalidInput' | 'nicknameRequired' | 'notFound' | 'rateLimited' | 'unavailable';
+export type RoomBodyName =
+  | 'forbidden'
+  | 'imageUnusable'
+  | 'invalidInput'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'rateLimited'
+  | 'unavailable';
 
 /** The fixed error bodies of contracts/creator-rooms/v1 (og-lab-fe 2704349). */
 export const ROOM_BODIES: Readonly<Record<RoomBodyName, ErrorBody>> = {
   /** forbidden.json */
   forbidden: { error: 'This account cannot do that in this room.' },
+  /** image-unusable.json */
+  imageUnusable: { error: 'The image cannot be attached.' },
   /** invalid-input.json */
   invalidInput: { error: 'The request is invalid.' },
   /** nickname-required.json */

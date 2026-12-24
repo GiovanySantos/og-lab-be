@@ -165,6 +165,7 @@ describe('migration privileges', () => {
       '20261223200000_open_community_access_and_audit.sql',
       '20261223200100_create_community.sql',
       '20261223200200_add_community_to_privacy.sql',
+      '20261224010000_add_room_message_images.sql',
     ]);
   });
 
@@ -1979,6 +1980,74 @@ describe('the images in discussion messages (20261223190417)', () => {
     );
     expect(code()).not.toContain('function public.discussion_create(');
     expect(code()).not.toContain('function public.discussion_post_message(');
+  });
+});
+
+describe('images in the creators\' rooms (20261224010000)', () => {
+  const IMAGES = '20261224010000_add_room_message_images.sql';
+  const NEW = ['partner_room_messages_forget_image()', 'partner_room_send_message(uuid, uuid, text, uuid)'];
+  const CALLED = ['partner_room_send_message(uuid, uuid, text, uuid)'];
+  const REPLACED = ['partner_room_message_json', 'partner_room_edit', 'report_admin_entries', 'media_image_readable'];
+
+  function code(): string {
+    return migration(IMAGES)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the two new functions, then grants the one the backend calls to the service role', () => {
+    expect(privilegeLines(IMAGES)).toEqual([
+      ...NEW.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(IMAGES).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(NEW.length + REPLACED.length);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    for (const name of REPLACED) {
+      expect(code()).toContain(`create or replace function public.${name}(`);
+    }
+  });
+
+  it('attaches the image after every other check, and refuses an empty text without one', () => {
+    const send: string = code().split('create function public.partner_room_send_message(')[1] ?? '';
+
+    expect(send.indexOf('partner_room_find(p_user, p_space)')).toBeLessThan(send.indexOf('diary_require_nickname(p_user)'));
+    expect(send.indexOf("using errcode = 'OGD03'")).toBeLessThan(send.indexOf('discussion_attach_image(p_user, p_image)'));
+    expect(send.indexOf('discussion_attach_image(p_user, p_image)')).toBeLessThan(send.indexOf('insert into public.partner_room_messages'));
+    expect(code().match(/using errcode = 'OGD03';/g)).toHaveLength(2);
+  });
+
+  it('deletes the image of every message deleted, and carries it in the feed and the report queue', () => {
+    expect(code()).toContain('after delete on public.partner_room_messages\n  for each row\n  when (old.image_id is not null)');
+    expect(code()).toContain("'image', public.diary_image_json(p_message.image_id),");
+    expect(code()).toContain("'source', 'room',");
+    expect(code()).not.toContain("'image', 'null'::jsonb");
+  });
+
+  it('lets whoever reads the open room, and an admin while the message is reported, read its image', () => {
+    expect(code()).toContain("s.section_id = 'criadores' and s.published_at is not null and not s.paused");
+    expect(code()).toContain("public.partner_allows(p_user, 'criadores', 'view')");
+    expect(code()).toContain('from public.partner_room_reports r where r.message_id = v_message and r.resolution_id is null');
+    expect(code()).toContain(
+      "if v_image.state = 'attached' and (v_image.use = 'avatar' or v_image.user_id = p_user) then\n    return v_image.content_type;",
+    );
+  });
+
+  it('is additive: a nullable column and a wider check, no table or column dropped, the old post kept', () => {
+    expect(code()).toContain('add column image_id uuid references public.media_images (id) on delete set null;');
+    expect(code()).toContain('check (char_length(body) <= 4000);');
+    expect(code().replace('drop constraint partner_room_messages_body_length', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column/i,
+    );
+    expect(code()).not.toContain('function public.partner_room_post(');
   });
 });
 
