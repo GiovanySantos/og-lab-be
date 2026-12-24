@@ -147,6 +147,28 @@ import diariesReportsDefault from '../../../contracts/diaries/v1/reports.default
 import diariesReportsEmpty from '../../../contracts/diaries/v1/reports.empty.json';
 import diariesStale from '../../../contracts/diaries/v1/stale.json';
 import diariesUnavailable from '../../../contracts/diaries/v1/unavailable.json';
+import communityChangesDefault from '../../../contracts/community/v1/changes.default.json';
+import communityChangesNone from '../../../contracts/community/v1/changes.none.json';
+import communityChangesReset from '../../../contracts/community/v1/changes.reset.json';
+import communityForbidden from '../../../contracts/community/v1/forbidden.json';
+import communityImageUnusable from '../../../contracts/community/v1/image-unusable.json';
+import communityInvalidInput from '../../../contracts/community/v1/invalid-input.json';
+import communityMessageCreatedImage from '../../../contracts/community/v1/message.created-image.json';
+import communityMessageCreated from '../../../contracts/community/v1/message.created.json';
+import communityMessageDefault from '../../../contracts/community/v1/message.default.json';
+import communityMessagesDefault from '../../../contracts/community/v1/messages.default.json';
+import communityMessagesEmpty from '../../../contracts/community/v1/messages.empty.json';
+import communityNicknameRequired from '../../../contracts/community/v1/nickname-required.json';
+import communityNoContent from '../../../contracts/community/v1/no-content.json';
+import communityNotFound from '../../../contracts/community/v1/not-found.json';
+import communityPinnedDefault from '../../../contracts/community/v1/pinned.default.json';
+import communityPinnedNone from '../../../contracts/community/v1/pinned.none.json';
+import communityPinsFull from '../../../contracts/community/v1/pins-full.json';
+import communityRateLimited from '../../../contracts/community/v1/rate-limited.json';
+import communityTabDefault from '../../../contracts/community/v1/tab.default.json';
+import communityTabsDefault from '../../../contracts/community/v1/tabs.default.json';
+import communityTabsEmpty from '../../../contracts/community/v1/tabs.empty.json';
+import communityUnavailable from '../../../contracts/community/v1/unavailable.json';
 import discussionsChangesDefault from '../../../contracts/discussions/v1/changes.default.json';
 import discussionsChangesNone from '../../../contracts/discussions/v1/changes.none.json';
 import discussionsChangesReset from '../../../contracts/discussions/v1/changes.reset.json';
@@ -266,7 +288,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe 323746b, discussions v1 as of og-lab-fe 323746b, partners v1 as of og-lab-fe 30a94d1, access v1 as of 2f8591a; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,
@@ -438,6 +460,28 @@ export const fixtures = {
   diariesReportsEmpty,
   diariesStale,
   diariesUnavailable,
+  communityChangesDefault,
+  communityChangesNone,
+  communityChangesReset,
+  communityForbidden,
+  communityImageUnusable,
+  communityInvalidInput,
+  communityMessageCreatedImage,
+  communityMessageCreated,
+  communityMessageDefault,
+  communityMessagesDefault,
+  communityMessagesEmpty,
+  communityNicknameRequired,
+  communityNoContent,
+  communityNotFound,
+  communityPinnedDefault,
+  communityPinnedNone,
+  communityPinsFull,
+  communityRateLimited,
+  communityTabDefault,
+  communityTabsDefault,
+  communityTabsEmpty,
+  communityUnavailable,
   discussionsChangesDefault,
   discussionsChangesNone,
   discussionsChangesReset,

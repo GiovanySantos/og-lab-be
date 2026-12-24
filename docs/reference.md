@@ -279,8 +279,9 @@ Each has 120 reads and 60 writes per minute per account.
   as one JSON object, `{ export }` with `format` `oglab-export/1`, from
   `account_export` (`20261222160000`): the account, its sessions by date,
   activity, views, XP, overrides, audit events by action and time, diaries,
-  messages, discussions, partner spaces and room messages, reports filed,
-  pins, reads, live classes and image metadata, never another person's
+  messages, discussions, partner spaces, room messages and community
+  messages (since `20261223200200`), reports filed, pins, reads, live
+  classes and image metadata, never another person's
   identity or words. 5 per hour per account. The app then reads each own
   image under `/media/images/{id}` and saves one `.zip` with the files.
 - `GET /profile/privacy` and `PUT /profile/privacy` (`{ activityMetrics }`,
@@ -379,7 +380,9 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   and Discussões, each entry with its `source`, since 2026-12-18 one
   `source: "partner"` entry per published partner space with open reports,
   its reports oldest first, and since 2026-12-20 one `source: "room"` entry
-  per reported message of a creator's room, with its `room`; all by
+  per reported message of a creator's room, with its `room`, and since
+  2026-12-23 one `source: "community"` entry per reported message of a
+  Comunidade tab, with its `tab` and `image`; all by
   `lastReportedAt`, newest first, from `report_admin_entries`), `POST
   /admin/reports/{messageId}/ignore`, `…/delete-message` and `…/suspend`
   (`7d` or `30d` suspend until then, `none` bans; `deleteMessage` optional),
@@ -387,6 +390,11 @@ does not exist. Writes pass the origin guard (E2) and take 16 kB bodies.
   space alone). On a discussion message, deleting is the moderation's removal
   (reason «Removida em «Denúncias».», or the suspension's), and on an opening
   message it removes the whole discussion (`report_admin_*` functions). On a
+  community message, deleting is the moderation's removal too (reason
+  «Removida em «Denúncias».», or the suspension's): the message stays as
+  removed, its image is deleted, and `community_message_removed` is written
+  besides `community_report_ignored` or `community_report_author_suspended`
+  (`community_admin_*` functions, diaries v1 readings chosen 20). On a
   partner space, `ignore` closes its reports and `pause` pauses it as the
   moderation's pause does (`partner_paused`, with the admin and the reason),
   unless it is already paused, then closes them; `delete-message` and
@@ -502,6 +510,64 @@ public routes.
   with row level security on; every write goes through a `discussion_*`
   function or its triggers. `discussion_messages.image_id`
   (`20261223190417`) names a message's image in `media_images`.
+
+## Comunidade
+
+Comunidade (`contracts/community/v1/`, og-lab-fe `docs/specs/community.md`,
+2026-12-23) is a set of fixed tabs, each one continuous feed like a Discord
+text channel: three groups and twelve tabs, created by the migration
+`20261223200100` alone (`community_groups`, `community_tabs`), each on its
+catalogue page `comunidade.<tab>` (`20261223200000`). Each route needs an
+active account in standing `ok` with no pending change (401, or the auth
+contract's 403) and is decided by `access_decide` on the tab's page inside
+its `community_*` function, on every call, the area `comunidade` deciding
+when the page has no rule of its own: `view` to read, pin and mark read,
+`participate` to post and report, `moderate` to remove a message. The
+migration seeds `view` and `participate` for Novato on Básico and `moderate`
+for Moderador on the area, keeping a rule an admin already set. A tab the
+account may not view answers the same 404 as one that does not exist. Writes
+pass the origin guard (E2) and take 16 kB bodies. There are no public routes.
+
+- `GET /community/tabs` (the tabs the account may view, in order, each with
+  its group, its newest message, removed ones included, `lastActivityAt`,
+  `hasNew`, `pinned` and `canPost`), `GET /community/tabs/{tabId}`, `GET
+  /community/pinned` (the most recently pinned first, leaving out a tab the
+  account may no longer view), `PUT …/pin` (`{ pinned }`; ten pinned feeds of
+  every kind per account, Discussões' included; an eleventh answers 409
+  `pins-full.json`) and `POST …/read` (`hasNew` counts others' messages, not
+  removed, since the last read, or the last 7 days).
+- `GET …/messages` (50 per page, `before` cursor), `GET …/changes?since=` (as
+  Diários'; a removal comes back as a changed message with `removed: true`,
+  a delete in `deletedIds`), `POST …/messages` (`{ text }` or `{ text,
+  imageId }`; 409 `nickname-required.json` without a nickname, 422
+  `image-unusable.json` as Discussões'), `PUT …/messages/{messageId}` (the
+  author, while holding `participate` or `moderate`; the text alone, 0 to
+  4000 characters, an empty one only on a message with an image) and `DELETE`
+  (the author, for good), `POST …/messages/{messageId}/removal` (`moderate`,
+  a `reason` of 1 to 500 characters: the message stays as «Mensagem removida
+  pela moderação.» with `text` and `image` `null`, og-lab-be keeps who removed
+  it, when and why, closes its open reports and writes
+  `community_message_removed`) and `…/reports` (`participate`, not the
+  author; once per member and message, no reason). A removed message cannot
+  be edited, deleted, removed again or reported (403 `forbidden.json`).
+- Images as Discussões': `community_send_message` attaches the sender's own
+  pending `message` image in the same transaction; whoever may `view` the tab
+  reads it while the message is not removed, and admins while it has an open
+  report. A removal (in place or from «Denúncias»), a delete and the author's
+  erasure mark it deleted at once, by the triggers
+  `community_messages_forget_image` and `community_messages_removed_forget_image`.
+- Every response under `/community` carries `Cache-Control: no-store` and
+  `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex`.
+- Limits per account, counted together with Diários' and Discussões' (the
+  same limiter instances): 120 reads and 60 writes per minute, 30 messages
+  per minute and 30 reports per hour, and none of their own.
+- The tables are `community_groups`, `community_tabs`, `community_messages`,
+  `community_reads`, `community_reports`, `community_report_resolutions`,
+  `community_feed_heads` and `community_feed_deletions` (`20261223200100`),
+  and the pins live in `feed_pins` with kind `community_tab`; row level
+  security is on and every write goes through a `community_*` function or
+  its triggers. `20261223200200` adds them to the account erasure, the daily
+  purge (resolutions after 1 year, deletions after 30 days) and the export.
 
 ## Parceiros
 
@@ -678,10 +744,13 @@ serve the photos members send, in the environment's private R2 bucket
   message has an open report, read an image attached to a diary message
   (2026-12-23, see «Diários»); whoever may view the discussion, and admins
   while the message has an open report, read an image attached to a
-  discussion message (2026-12-23, see «Discussões»); and an account reads its
-  own attached images (media v1, reading 9, `20261223150600`), for the export
-  of its data. Anything else answers 404 `not-found.json`, an unknown id
-  included. Reads are 300 per minute per account; an image's 200
+  discussion message (2026-12-23, see «Discussões»); whoever may view the
+  tab, and admins while the message has an open report, read an image
+  attached to a community message that is not removed (2026-12-23, see
+  «Comunidade»); and an account reads its own attached images, whatever area
+  attached them (media v1, reading 9, `20261223150600`), for the export of
+  its data. Anything else answers 404 `not-found.json`, an
+  unknown id included. Reads are 300 per minute per account; an image's 200
   carries `Cache-Control: private, max-age=86400`.
 - The table is `media_images` (`20261221130000`), with row level security on
   and no grant beyond the service role's `select`; its `media_*` functions

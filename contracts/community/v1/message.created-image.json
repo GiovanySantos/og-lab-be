@@ -1,0 +1,28 @@
+{
+  "endpoint": "POST /community/tabs/{tabId}/messages",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "7b8c9d0e-1f2a-4b3c-8d4e-6f7a8b9c0d07",
+      "author": {
+        "nickname": "aninha"
+      },
+      "text": "",
+      "image": {
+        "id": "f6b8d0f2-7a9c-4ebe-8b3c-4d6e8a0c2b37",
+        "width": 2048,
+        "height": 1536
+      },
+      "createdAt": "2026-12-13T23:07:00.000Z",
+      "editedAt": null,
+      "removed": false,
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false,
+      "canRemove": false
+    }
+  }
+}

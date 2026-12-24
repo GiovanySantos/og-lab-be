@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /community/tabs/{tabId}/messages",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A nickname is required to post."
+  }
+}

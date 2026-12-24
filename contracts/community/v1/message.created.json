@@ -1,0 +1,24 @@
+{
+  "endpoint": "POST /community/tabs/{tabId}/messages",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "6a7b8c9d-0e1f-4a2b-9c3d-5e6f7a8b9c06",
+      "author": {
+        "nickname": "aninha"
+      },
+      "text": "Topo. Abro uma discussão pra organizar.",
+      "image": null,
+      "createdAt": "2026-12-13T23:05:00.000Z",
+      "editedAt": null,
+      "removed": false,
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false,
+      "canRemove": false
+    }
+  }
+}

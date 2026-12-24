@@ -295,6 +295,36 @@ export const DISCUSSION_BODIES: Readonly<Record<DiscussionBodyName, ErrorBody>> 
   unavailable: { error: 'Discussions are temporarily unavailable.' },
 };
 
+export type CommunityBodyName =
+  | 'forbidden'
+  | 'imageUnusable'
+  | 'invalidInput'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'pinsFull'
+  | 'rateLimited'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/community/v1 (og-lab-fe ceb98ab). */
+export const COMMUNITY_BODIES: Readonly<Record<CommunityBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This community action is not allowed.' },
+  /** image-unusable.json (readings chosen 8) */
+  imageUnusable: { error: 'The image cannot be attached.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid community request.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'A nickname is required to post.' },
+  /** not-found.json */
+  notFound: { error: 'Community tab or message not found.' },
+  /** pins-full.json */
+  pinsFull: { error: 'Too many pinned feeds.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many community requests for this account.' },
+  /** unavailable.json */
+  unavailable: { error: 'Community is temporarily unavailable.' },
+};
+
 export type PartnerBodyName =
   | 'forbidden'
   | 'invalidInput'

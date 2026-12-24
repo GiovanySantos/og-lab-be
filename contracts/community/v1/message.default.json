@@ -1,0 +1,24 @@
+{
+  "endpoint": "PUT /community/tabs/{tabId}/messages/{messageId}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "message": {
+      "id": "4e5f6a7b-8c9d-4e0f-9a1b-3c4d5e6f7a04",
+      "author": {
+        "nickname": "aninha"
+      },
+      "text": "Que foto boa! Bora fazer um em BH em março ou abril?",
+      "image": null,
+      "createdAt": "2026-12-13T14:46:00.000Z",
+      "editedAt": "2026-12-13T14:50:00.000Z",
+      "removed": false,
+      "canEdit": true,
+      "canDelete": true,
+      "canReport": false,
+      "canRemove": false
+    }
+  }
+}

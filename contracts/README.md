@@ -186,6 +186,44 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   `2339ad3` (og-lab-fe PR #93, "Photos in discussion messages", on its `dev`)
   byte for byte (`cmp`).
 
+- `discussions/v1/`: its `README.md`, `changes.default.json`,
+  `message.created.json`, `message.default.json`, `messages.default.json`
+  and the new `message.created-image.json` and `image-unusable.json`, from
+  og-lab-fe `323746b` (branch `claude/fotos-discussoes`, "Amend the
+  discussions contract with images in messages", discussions v1, readings
+  chosen 15): a message, the opening one included, and its feed changes gain
+  `image`, and `POST /discussions` and `POST /discussions/{id}/messages` take
+  an `imageId`. `diaries/v1/README.md` (a discussion message's report entry
+  carries its image, readings chosen 19) and `media/v1/README.md` (who reads
+  a discussion message's image, reading 1) are copied again from the same
+  commit, which has both the diaries' images and reading 8, so every file of
+  `discussions/v1/`, `diaries/v1/` and `media/v1/` now matches `323746b`
+  byte for byte (`cmp`).
+
+- `media/v1/README.md` (reading 9, an account reads its own attached images
+  for the export of its data) and `profile/v1/README.md` (reading 11, the
+  export's `.zip` with the image files), as og-lab-be #71 took them; after
+  merging it, every copied file here (all but this README) matches og-lab-fe
+  `2339ad3` (og-lab-fe PR #93, "Photos in discussion messages", on its `dev`)
+  byte for byte (`cmp`).
+
+- `community/v1/`: the whole folder, its `README.md` included, for the
+  `/community` routes, and `access/v1/README.md`,
+  `access/v1/catalog.default.json`, `access/v1/me.default.json`,
+  `diaries/v1/README.md` and `diaries/v1/reports.default.json` again, from
+  og-lab-fe `ceb98ab` (branch `claude/comunidade`, "Write the community v1
+  contract and its access and report queue amendments"): the twelve tab
+  pages `comunidade.<tab>` and their rules (access v1, readings chosen 3 and
+  13), and the admins' queue gains the community message entry (`source:
+  "community"`, diaries v1, readings chosen 20). Every file of
+  `community/v1/`, `access/v1/` and `diaries/v1/` matches `ceb98ab` byte for
+  byte (`cmp`). Then `access/v1/rules.default.json`,
+  `community/v1/tabs.default.json` and `diaries/v1/reports.default.json` from
+  og-lab-fe `83a274f` (same branch, "Add the Comunidade rules to the access
+  fixture and align two community fixtures"): the three `comunidade` rules,
+  «mural»'s `lastActivityAt` and the reported Boteco message's dates. Every
+  file of those folders matches `83a274f` byte for byte (`cmp`).
+
 The frontend's GoTrue fixtures (`auth/v1/login.*`, `refresh.*`, `logout.*`),
 deleted in `3811a9c`, were never copied here, so nothing is removed.
 

@@ -74,8 +74,8 @@ select ok(
 
 select is(
   (select count(*)::integer from public.access_pages),
-  16,
-  'sixteen pages'
+  28,
+  'twenty-eight pages'
 );
 
 select is(
@@ -92,6 +92,9 @@ select is(
     {"targetId": "diarios", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "diarios", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "comunidade", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "comunidade", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "comunidade", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "parceiros", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros.oficiais", "action": "create-space", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000304"]}},
@@ -101,12 +104,12 @@ select is(
     {"targetId": "discussoes.breeders", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes.breeders", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, and Parceiros (2026-12-17) to every member and its functions'
+  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, and Comunidade (2026-12-23) to every member, with moderate for Moderador'
 );
 
 select is(
   jsonb_array_length(public.admin_access_catalog('a4000000-0000-4000-8000-000000000001') -> 'pages'),
-  16,
+  28,
   'the catalogue lists every page'
 );
 
@@ -125,7 +128,8 @@ select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'gestao', 'view
 select is(
   public.admin_set_access_rule(
     'a4000000-0000-4000-8000-000000000001', 'comunidade', 'view',
-    '{"levelAndPlan": {"minLevelId": "aluno", "minPlanId": "intermediate"}, "roleIds": ["00000000-0000-4000-8000-000000000303"]}', null
+    '{"levelAndPlan": {"minLevelId": "aluno", "minPlanId": "intermediate"}, "roleIds": ["00000000-0000-4000-8000-000000000303"]}',
+    '{"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}'
   ),
   '{"targetId": "comunidade", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "aluno", "minPlanId": "intermediate"}, "roleIds": ["00000000-0000-4000-8000-000000000303"]}}'::jsonb,
   'a rule is written'
@@ -146,13 +150,13 @@ select is(
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'comunidade', 'view'), 'false area-rule comunidade', 'Novato on Básico does not reach Aluno on Médio');
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'participate', '{"levelAndPlan": null, "roleIds": []}', null) $$),
+  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'participate', '{"levelAndPlan": null, "roleIds": []}', '{"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}') $$),
   'OGA06',
   'a rule that allows no one is refused'
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'participate', '{"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000001"]}', null) $$),
+  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'comunidade', 'participate', '{"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000001"]}', '{"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}') $$),
   'OGA06',
   'the admin role cannot be in a rule'
 );

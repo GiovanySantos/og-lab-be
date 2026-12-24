@@ -1,0 +1,13 @@
+{
+  "endpoint": "GET /community/tabs/{tabId}/changes",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "feedVersion": "31",
+    "reset": true,
+    "messages": [],
+    "deletedIds": []
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "endpoint": "GET /community/tabs/{tabId}/messages",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "messages": [
+      {
+        "id": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d01",
+        "author": {
+          "nickname": "zion"
+        },
+        "text": "Encontro Pé Vermelho confirmado para 17/01, mesmo lugar do ano passado.",
+        "image": null,
+        "createdAt": "2026-12-12T01:10:00.000Z",
+        "editedAt": null,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      },
+      {
+        "id": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e02",
+        "author": {
+          "nickname": "cobalo"
+        },
+        "text": "Foto do encontro de sábado, valeu a todo mundo que colou!",
+        "image": {
+          "id": "d4f6a8c0-5e7b-4c9d-8f1a-2b4c6e8a0f15",
+          "width": 2048,
+          "height": 1365
+        },
+        "createdAt": "2026-12-13T02:31:00.000Z",
+        "editedAt": null,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      },
+      {
+        "id": "3d4e5f6a-7b8c-4d9e-8f0a-2b3c4d5e6f03",
+        "author": {
+          "nickname": "stoned"
+        },
+        "text": null,
+        "image": null,
+        "createdAt": "2026-12-13T11:02:00.000Z",
+        "editedAt": null,
+        "removed": true,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": false,
+        "canRemove": false
+      },
+      {
+        "id": "4e5f6a7b-8c9d-4e0f-9a1b-3c4d5e6f7a04",
+        "author": {
+          "nickname": "aninha"
+        },
+        "text": "Que foto boa! Bora fazer um em BH em março?",
+        "image": null,
+        "createdAt": "2026-12-13T14:46:00.000Z",
+        "editedAt": null,
+        "removed": false,
+        "canEdit": true,
+        "canDelete": true,
+        "canReport": false,
+        "canRemove": false
+      },
+      {
+        "id": "5f6a7b8c-9d0e-4f1a-8b2c-4d5e6f7a8b05",
+        "author": {
+          "nickname": "cobalo"
+        },
+        "text": "",
+        "image": {
+          "id": "e5a7c9e1-6f8b-4dad-9a2b-3c5d7f9b1a26",
+          "width": 1536,
+          "height": 2048
+        },
+        "createdAt": "2026-12-13T22:31:00.000Z",
+        "editedAt": null,
+        "removed": false,
+        "canEdit": false,
+        "canDelete": false,
+        "canReport": true,
+        "canRemove": false
+      }
+    ],
+    "nextBefore": null
+  }
+}

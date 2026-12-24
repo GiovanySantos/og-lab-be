@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /community route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Community is temporarily unavailable."
+  }
+}

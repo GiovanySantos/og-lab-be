@@ -1,0 +1,7 @@
+{
+  "endpoint": "POST /community/tabs/{tabId}/read, DELETE /community/tabs/{tabId}/messages/{messageId}, POST /community/tabs/{tabId}/messages/{messageId}/removal, POST /community/tabs/{tabId}/messages/{messageId}/reports",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}
