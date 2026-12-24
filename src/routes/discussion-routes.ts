@@ -1,5 +1,14 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { parseInstant, parseMessageText, parseQuery, parseReason, type Cursor, type FeedChanges } from '../domain/diaries.js';
+import type { JsonObject } from '../clients/json.js';
+import {
+  parseImageMessageText,
+  parseInstant,
+  parseMessageText,
+  parseQuery,
+  parseReason,
+  type Cursor,
+  type FeedChanges,
+} from '../domain/diaries.js';
 import {
   decodeListCursor,
   isDiscussionId,
@@ -30,7 +39,16 @@ import {
   UNAUTHORIZED_BODY,
   type ErrorBody,
 } from './contract-bodies.js';
-import { cursorOf, noBody, queryOf, sinceOf, type Query } from './diary-routes.js';
+import {
+  cursorOf,
+  editedTextOf,
+  imageBody,
+  newMessageOf,
+  noBody,
+  queryOf,
+  sinceOf,
+  type Query,
+} from './diary-routes.js';
 import { exactObject, stringArray, wellFormedString, type BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
@@ -78,6 +96,7 @@ const REFUSED: Readonly<Record<DiscussionRefusal, { readonly status: number; rea
   'has-replies': { status: 409, body: DISCUSSION_BODIES.hasReplies },
   'pins-full': { status: 409, body: DISCUSSION_BODIES.pinsFull },
   invalid: { status: 400, body: DISCUSSION_BODIES.invalidInput },
+  'image-unusable': { status: 422, body: DISCUSSION_BODIES.imageUnusable },
 };
 
 /** A route's work once the account is admitted; `null` means the input was refused (400). */
@@ -232,18 +251,19 @@ export function createDiscussionRouter(dependencies: DiscussionRouteDependencies
   router.post(
     '/discussions',
     route('create', [], async (member, request, _query, response, deadline) => {
-      const body = exactObject(request.body, ['forumId', 'topicIds', 'title', 'text']);
+      const body =
+        exactObject(request.body, ['forumId', 'topicIds', 'title', 'text']) ??
+        exactObject(request.body, ['forumId', 'topicIds', 'title', 'text', 'imageId']);
       const forumId: string | null = slugValue(body?.['forumId']);
       const topicIds: string[] | null = topicIdsOf(body?.['topicIds']);
       const title: string | null = titleOf(body?.['title']);
-      const rawText: string | null = wellFormedString(body?.['text']);
-      const text: string | null = rawText === null ? null : parseMessageText(rawText);
+      const opening = body === null ? null : openingOf(body);
 
-      if (forumId === null || topicIds === null || title === null || text === null) {
+      if (forumId === null || topicIds === null || title === null || opening === null) {
         return null;
       }
 
-      const result = await discussions.create(member, { forumId, topicIds, title, text }, deadline);
+      const result = await discussions.create(member, { forumId, topicIds, title, ...opening }, deadline);
 
       return () => {
         answer(response, result, 201, (discussion) => ({ discussion: discussionBody(discussion) }));
@@ -430,13 +450,13 @@ export function createDiscussionRouter(dependencies: DiscussionRouteDependencies
     '/discussions/:id/messages',
     route('message', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
-      const text: string | null = textOf(request.body);
+      const message = newMessageOf(request.body);
 
-      if (id === null || text === null) {
+      if (id === null || message === null) {
         return null;
       }
 
-      const result = await discussions.postMessage(member, id, text, deadline);
+      const result = await discussions.postMessage(member, id, message, deadline);
 
       return () => {
         answer(response, result, 201, (message) => ({ message: messageBody(message) }));
@@ -449,7 +469,7 @@ export function createDiscussionRouter(dependencies: DiscussionRouteDependencies
     route('write', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
       const messageId: string | null = idParam(request, 'messageId');
-      const text: string | null = textOf(request.body);
+      const text: string | null = editedTextOf(request.body);
 
       if (id === null || messageId === null || text === null) {
         return null;
@@ -537,10 +557,27 @@ function instantValue(value: BodyValue): number | null {
   return raw === null ? null : parseInstant(raw);
 }
 
-function textOf(body: BodyValue): string | null {
-  const raw: string | null = wellFormedString(exactObject(body, ['text'])?.['text']);
+/**
+ * The opening message of `POST /discussions`: `text`, 1 to 4000 characters,
+ * or 0 to 4000 beside an `imageId`, a lower-case UUID (readings chosen 15);
+ * whether the image may be attached is the store's to decide.
+ */
+function openingOf(body: JsonObject): { readonly text: string; readonly imageId: string | null } | null {
+  const raw: string | null = wellFormedString(body['text']);
 
-  return raw === null ? null : parseMessageText(raw);
+  if (raw === null) {
+    return null;
+  }
+  if (!('imageId' in body)) {
+    const text: string | null = parseMessageText(raw);
+
+    return text === null ? null : { text, imageId: null };
+  }
+
+  const imageId: string | null = wellFormedString(body['imageId']);
+  const text: string | null = parseImageMessageText(raw);
+
+  return imageId === null || !isDiscussionId(imageId) || text === null ? null : { text, imageId };
 }
 
 function reasonOf(body: BodyValue): string | null {
@@ -643,6 +680,7 @@ function messageBody(message: DiscussionMessage): object {
     id: message.id,
     author: { nickname: message.authorNickname },
     text: message.text,
+    image: imageBody(message.image),
     createdAt: instant(message.createdAt),
     editedAt: message.editedAt === null ? null : instant(message.editedAt),
     isOpening: message.isOpening,

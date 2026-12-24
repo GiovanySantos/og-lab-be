@@ -55,6 +55,7 @@ function message(index: number): DiscussionMessage {
     id: `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`,
     authorNickname: 'cobalo',
     text: `Mensagem ${String(index)}`,
+    image: null,
     createdAt: 2_000_000 - index,
     editedAt: null,
     isOpening: false,
@@ -309,7 +310,16 @@ describe('DiscussionService', () => {
 
     await service.forums(STUDENT, DEADLINE);
     await service.get(STUDENT, ID, DEADLINE);
-    await service.create(STUDENT, { forumId: 'duvidas', topicIds: ['organico'], title: 'Ácaro?', text: 'Ácaros AQUI' }, DEADLINE);
+    await service.create(
+      STUDENT,
+      { forumId: 'duvidas', topicIds: ['organico'], title: 'Ácaro?', text: 'Ácaros AQUI', imageId: null },
+      DEADLINE,
+    );
+    await service.create(
+      STUDENT,
+      { forumId: 'duvidas', topicIds: ['organico'], title: 'Só foto', text: '', imageId: MESSAGE_ID },
+      DEADLINE,
+    );
     await service.update(STUDENT, ID, { title: 'Ácaro!', topicIds: [] }, 5, DEADLINE);
     await expect(service.delete(STUDENT, ID, DEADLINE)).resolves.toEqual({ kind: 'done', value: null });
     await service.setStatus(STUDENT, ID, 'resolved', MESSAGE_ID, DEADLINE);
@@ -319,7 +329,8 @@ describe('DiscussionService', () => {
     await service.setPin(STUDENT, ID, true, DEADLINE);
     await expect(service.markRead(STUDENT, ID, DEADLINE)).resolves.toEqual({ kind: 'done', value: null });
     await service.changes(STUDENT, ID, '7', DEADLINE);
-    await service.postMessage(STUDENT, ID, 'Oi', DEADLINE);
+    await service.postMessage(STUDENT, ID, { text: 'Oi', imageId: null }, DEADLINE);
+    await service.postMessage(STUDENT, ID, { text: '', imageId: MESSAGE_ID }, DEADLINE);
     await service.editMessage(STUDENT, ID, MESSAGE_ID, 'Olá DE NOVO', DEADLINE);
     await expect(service.deleteMessage(STUDENT, ID, MESSAGE_ID, DEADLINE)).resolves.toEqual({ kind: 'done', value: null });
     await expect(service.removeMessage(STUDENT, ID, MESSAGE_ID, 'Ofensa', DEADLINE)).resolves.toEqual({
@@ -337,8 +348,22 @@ describe('DiscussionService', () => {
         topicIds: ['organico'],
         title: 'Ácaro?',
         text: 'Ácaros AQUI',
+        imageId: null,
         titleSearch: 'acaro?',
         textSearch: 'acaros aqui',
+      },
+      DEADLINE,
+    );
+    expect(store.create).toHaveBeenCalledWith(
+      STUDENT.id,
+      {
+        forumId: 'duvidas',
+        topicIds: ['organico'],
+        title: 'Só foto',
+        text: '',
+        imageId: MESSAGE_ID,
+        titleSearch: 'so foto',
+        textSearch: '',
       },
       DEADLINE,
     );
@@ -351,7 +376,8 @@ describe('DiscussionService', () => {
     expect(store.setPin).toHaveBeenCalledWith(STUDENT.id, ID, true, DEADLINE);
     expect(store.markRead).toHaveBeenCalledWith(STUDENT.id, ID, DEADLINE);
     expect(store.changes).toHaveBeenCalledWith(STUDENT.id, ID, '7', MAX_FEED_CHANGES, DEADLINE);
-    expect(store.postMessage).toHaveBeenCalledWith(STUDENT.id, ID, 'Oi', DEADLINE);
+    expect(store.postMessage).toHaveBeenCalledWith(STUDENT.id, ID, 'Oi', null, DEADLINE);
+    expect(store.postMessage).toHaveBeenCalledWith(STUDENT.id, ID, '', MESSAGE_ID, DEADLINE);
     expect(store.editMessage).toHaveBeenCalledWith(STUDENT.id, ID, MESSAGE_ID, 'Olá DE NOVO', 'ola de novo', DEADLINE);
     expect(store.deleteMessage).toHaveBeenCalledWith(STUDENT.id, ID, MESSAGE_ID, DEADLINE);
     expect(store.removeMessage).toHaveBeenCalledWith(STUDENT.id, ID, MESSAGE_ID, 'Ofensa', DEADLINE);
@@ -363,7 +389,22 @@ describe('DiscussionService', () => {
 
     store.postMessage.mockRejectedValue(new DiscussionRefusedError('locked'));
 
-    await expect(service.postMessage(STUDENT, ID, 'Oi', DEADLINE)).resolves.toEqual({ kind: 'refused', refusal: 'locked' });
+    await expect(service.postMessage(STUDENT, ID, { text: 'Oi', imageId: null }, DEADLINE)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'locked',
+    });
+
+    store.postMessage.mockRejectedValue(new DiscussionRefusedError('image-unusable'));
+    store.editMessage.mockRejectedValue(new DiscussionRefusedError('invalid'));
+
+    await expect(service.postMessage(STUDENT, ID, { text: '', imageId: MESSAGE_ID }, DEADLINE)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'image-unusable',
+    });
+    await expect(service.editMessage(STUDENT, ID, MESSAGE_ID, '', DEADLINE)).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'invalid',
+    });
   });
 
   it('throws any other failure, for a 503', async () => {

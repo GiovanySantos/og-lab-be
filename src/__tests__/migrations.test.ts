@@ -160,6 +160,7 @@ describe('migration privileges', () => {
       '20261223140516_add_diary_message_images.sql',
       '20261223150500_erase_inactive_accounts.sql',
       '20261223150600_let_owner_read_own_images.sql',
+      '20261223190417_add_discussion_message_images.sql',
     ]);
   });
 
@@ -1899,5 +1900,80 @@ describe('the images in diary messages (20261223140516)', () => {
       /drop (table|column|function|constraint)|rename |alter column/i,
     );
     expect(code()).not.toContain('function public.diary_post_message(');
+  });
+});
+
+describe('the images in discussion messages (20261223190417)', () => {
+  const IMAGES = '20261223190417_add_discussion_message_images.sql';
+  const NEW = [
+    'discussion_messages_forget_image()',
+    'discussions_forget_images()',
+    'discussion_attach_image(uuid, uuid)',
+    'discussion_start(uuid, text, text[], text, text, text, text, uuid)',
+    'discussion_send_message(uuid, uuid, text, uuid)',
+  ];
+  const CALLED = ['discussion_start(uuid, text, text[], text, text, text, text, uuid)', 'discussion_send_message(uuid, uuid, text, uuid)'];
+  const REPLACED = ['discussion_message_json', 'discussion_edit_message', 'report_admin_entries', 'media_image_readable'];
+
+  function code(): string {
+    return migration(IMAGES)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('revokes the five new functions, then grants the two the backend calls to the service role', () => {
+    expect(privilegeLines(IMAGES)).toEqual([
+      ...NEW.map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(IMAGES).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    expect(bodies).toHaveLength(NEW.length + REPLACED.length);
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    for (const name of REPLACED) {
+      expect(code()).toContain(`create or replace function public.${name}(`);
+    }
+  });
+
+  it('attaches only the sender\'s own pending message image before it expires, and refuses an empty text without one', () => {
+    expect(code()).toContain(
+      "where id = p_image\n    and user_id = p_user\n    and use = 'message'\n    and state = 'pending'\n    and expires_at > now();",
+    );
+    expect(code()).toContain("using errcode = 'OGD02';");
+    expect(code().match(/using errcode = 'OGD03';/g)).toHaveLength(3);
+  });
+
+  it('deletes the image of every message deleted or removed, and of every message of a removed discussion', () => {
+    expect(code()).toContain('after delete on public.discussion_messages\n  for each row\n  when (old.image_id is not null)');
+    expect(code()).toContain(
+      'after update of removed_at on public.discussion_messages\n  for each row\n  when (old.removed_at is null and new.removed_at is not null and old.image_id is not null)',
+    );
+    expect(code()).toContain(
+      'after update of removed_at on public.discussions\n  for each row\n  when (old.removed_at is null and new.removed_at is not null)',
+    );
+    expect(code()).toContain("'image', case when p_message.removed_at is null then public.diary_image_json(p_message.image_id) end,");
+  });
+
+  it('keeps, in media_image_readable, the account reading its own attached images that 20261223150600 set before it', () => {
+    expect(code()).toContain(
+      "if v_image.state = 'attached' and (v_image.use = 'avatar' or v_image.user_id = p_user) then\n    return v_image.content_type;",
+    );
+  });
+
+  it('is additive: a nullable column and a wider check, no table or column dropped, the old functions kept', () => {
+    expect(code()).toContain('add column image_id uuid references public.media_images (id) on delete set null;');
+    expect(code()).toContain('check (char_length(body) <= 4000);');
+    expect(code().replace('drop constraint discussion_messages_body_length', '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column/i,
+    );
+    expect(code()).not.toContain('function public.discussion_create(');
+    expect(code()).not.toContain('function public.discussion_post_message(');
   });
 });

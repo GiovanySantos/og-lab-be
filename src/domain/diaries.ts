@@ -91,7 +91,7 @@ export type MessageReportEntry = {
   readonly messageId: string;
   readonly author: { readonly accountId: string; readonly nickname: string; readonly isAdmin: boolean };
   readonly text: string;
-  /** The message's image; always `null` for a discussion's and a room's (readings chosen 19). */
+  /** The message's image, a diary's or a discussion's; always `null` for a room's (readings chosen 19). */
   readonly image: MessageImage | null;
   readonly sentAt: number;
   readonly firstReportedAt: number;
