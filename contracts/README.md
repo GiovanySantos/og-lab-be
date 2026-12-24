@@ -157,6 +157,13 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   to its reading 1 (who reads a `message` image); the rest of it still
   follows `7a5ce5a`, since `91305c8` was branched before og-lab-fe has
   reading 8, so it matches neither commit until og-lab-fe merges both.
+- `second-factor/v1/`: the whole folder, its `README.md` included, for the
+  admins' second factor (`/admin/second-factor`, `POST
+  /session/second-factor`, `/admin/accounts/{id}/second-factor` and the gate's
+  `code-required.json` and `enrollment-required.json`), from og-lab-fe
+  `b1d0ea5` (on `833467f`, og-lab-fe PR 94, "Add the second factor contract v1 for admins
+  (TOTP)"). Every file of `second-factor/v1/` matches `b1d0ea5` byte for byte
+  (`cmp`).
 
 - `discussions/v1/`: its `README.md`, `changes.default.json`,
   `message.created.json`, `message.default.json`, `messages.default.json`

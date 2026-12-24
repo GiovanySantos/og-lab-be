@@ -358,6 +358,7 @@ describe('ProfileService', () => {
     it.each([
       { answer: { kind: 'refused' as const }, outcome: { kind: 'weak' } },
       { answer: { kind: 'session-gone' as const }, outcome: { kind: 'unauthorized' } },
+      { answer: { kind: 'second-factor-needed' as const }, outcome: { kind: 'code-required' } },
       { answer: { kind: 'rate-limited' as const }, outcome: { kind: 'rate-limited', retryAfterSeconds: 60 } },
     ])('maps GoTrue\'s $answer.kind to $outcome.kind', async ({ answer, outcome }) => {
       const { service, gateway, store } = setup();

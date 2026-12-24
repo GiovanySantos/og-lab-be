@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/second-factor/factors",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This account already has a device with this name."
+  }
+}

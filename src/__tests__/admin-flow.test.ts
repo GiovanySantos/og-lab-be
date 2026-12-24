@@ -545,7 +545,11 @@ describe('the staff routes against GoTrue and PostgREST stand-ins', () => {
       await staff('post', `/admin/accounts/${ANA}/password-reset`, admin.token).send({}),
       fixtures.adminInactive,
     );
-    expect(fake.journal.slice(before)).toEqual(['POST /rest/v1/rpc/access_context', 'POST /rest/v1/rpc/admin_get_account']);
+    expect(fake.journal.slice(before)).toEqual([
+      'POST /rest/v1/rpc/access_context',
+      'POST /rest/v1/rpc/second_factor_standing',
+      'POST /rest/v1/rpc/admin_get_account',
+    ]);
     expect(fake.mailbox).toEqual([]);
   });
 

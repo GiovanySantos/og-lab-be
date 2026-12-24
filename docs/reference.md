@@ -178,6 +178,31 @@ admin may drop their own `admin` role only while another admin who can sign
 in remains: active, with no pending change or an unexpired one, and neither
 banned nor deleted at GoTrue (`last-admin.json` otherwise).
 
+The admins' second factor (contracts/second-factor/v1, migration
+`20261223190500`, `docs/decisions/2026-12-23-admin-two-factor.md`) is an
+authenticator app (TOTP) that Supabase Auth keeps as a factor. `GET
+/admin/second-factor` answers the session's level (`aal1` or `aal2`), whether
+it must confirm a code or register a device, `requiredFrom` and the confirmed
+devices; it also works during a pending password change. `POST
+/admin/second-factor/factors` (`{ name }`) starts a registration through
+GoTrue as the account and answers the QR code as an SVG `data:` URL, the key
+and the URI; `POST /session/second-factor` (`{ factorId, code }`) confirms a
+code, which also confirms a registration, and answers a session body with a
+new `aal2` access token and a new refresh cookie. `POST
+/admin/second-factor/factors/{id}/remove` removes one of the account's own
+devices from a session that confirmed a code within 5 minutes, never the
+last; `GET` and `POST …/remove` under `/admin/accounts/{id}/second-factor`
+let another admin read and remove every device of an account (never their
+own), through GoTrue's admin API, with one audit row. Every staff route, every
+«Dados» route and the media space answer `code-required.json` to an admin
+with a device whose session is at `aal1`, and `enrollment-required.json` to
+one without a device once `second_factor_policy.required_from` has passed
+(7 days after the migration ran; see [infra.md](infra.md)); «Denúncias» is
+not gated. The forced and the profile's password changes answer
+`code-required.json` to such a session, since GoTrue refuses them at `aal1`.
+Limits: 10 codes per 15 minutes and 10 registrations per hour per account;
+the other routes count toward the staff limits.
+
 Access by area (contracts/access/v1, og-lab-fe decision "Roles, plans and
 access by area", 2026-12-08) lives in the database: the catalogue of levels
 (Novato to Breeder), plans, areas, pages and actions, fixed by migration; the

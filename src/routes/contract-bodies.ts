@@ -45,6 +45,33 @@ export const PASSWORD_WEAK_BODY: ErrorBody = { error: 'This password cannot be u
 /** contracts/session/v1/password.not-required.json */
 export const PASSWORD_NOT_REQUIRED_BODY: ErrorBody = { error: 'No password change is pending.' };
 
+export type SecondFactorBodyName =
+  | 'codeInvalid'
+  | 'codeRequired'
+  | 'enrollmentRequired'
+  | 'factorNameTaken'
+  | 'lastFactor'
+  | 'recentCodeRequired'
+  | 'tooManyFactors';
+
+/** The fixed error bodies of contracts/second-factor/v1. */
+export const SECOND_FACTOR_BODIES: Readonly<Record<SecondFactorBodyName, ErrorBody>> = {
+  /** code-invalid.json */
+  codeInvalid: { error: 'The code is not valid.' },
+  /** code-required.json */
+  codeRequired: { error: 'This session must confirm a code from a registered device.' },
+  /** enrollment-required.json */
+  enrollmentRequired: { error: 'This account must register a device first.' },
+  /** factor-name-taken.json */
+  factorNameTaken: { error: 'This account already has a device with this name.' },
+  /** last-factor.json */
+  lastFactor: { error: "This is the account's only device." },
+  /** recent-code-required.json */
+  recentCodeRequired: { error: 'Confirm a code from a registered device first.' },
+  /** too-many-factors.json */
+  tooManyFactors: { error: 'This account has the most devices allowed.' },
+};
+
 export type AdminBodyName =
   | 'emailTaken'
   | 'forbidden'

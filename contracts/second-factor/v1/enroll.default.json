@@ -1,0 +1,15 @@
+{
+  "endpoint": "POST /admin/second-factor/factors",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "enrollment": {
+      "factorId": "e2b7d4a9-1c6f-4a3e-9d8b-7f0c5e2a1b46",
+      "qrCode": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyOSAyOSI+PHBhdGggZD0iTTAgMGg3djdIMHoiLz48L3N2Zz4=",
+      "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+      "uri": "otpauth://totp/OG%20Lab:bruno.lima@example.com?algorithm=SHA1&digits=6&issuer=OG%20Lab&period=30&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+    }
+  }
+}

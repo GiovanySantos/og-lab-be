@@ -1,10 +1,13 @@
 import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
 import type { AccountDirectory, DirectoryAnswer, InviteAnswer, MailAnswer } from '../domain/accounts.js';
+import type { Enrollment, EnrollAnswer, FactorGateway } from '../domain/second-factor.js';
 import type {
   AuthGateway,
   ClientAddress,
   EmailLinkAnswer,
   EmailLinkType,
+  FactorChallengeAnswer,
+  FactorVerifyAnswer,
   Grant,
   PasswordUpdateAnswer,
   RefreshAnswer,
@@ -14,7 +17,7 @@ import type { Deadline } from '../domain/time.js';
 
 /** One GoTrue call: its path under `/auth/v1`, and what it carries besides the secret key. */
 export type AuthCall = {
-  readonly method: 'GET' | 'POST' | 'PUT';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   readonly path: string;
   readonly query?: Readonly<Record<string, string>>;
   /** The person's own access token, for a call that acts as them. */
@@ -63,13 +66,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LINK_REFUSALS: ReadonlySet<number> = new Set([400, 401, 403, 404, 422]);
 /** A ban that outlives any account: GoTrue's longest duration in hours (P2). */
 const BANNED_FOR = '876000h';
+/** The issuer an authenticator app shows beside the account (second factor v1). */
+const TOTP_ISSUER = 'OG Lab';
+/** GoTrue's refusals of a challenge or a code: no such factor or challenge, a wrong or expired code. */
+const FACTOR_REFUSALS: ReadonlySet<number> = new Set([404, 422]);
+/** The SVG element of GoTrue's QR code, which comes with an XML prolog and a comment. */
+const SVG_ELEMENT = /<svg[\s\S]*<\/svg>/;
 
 /**
  * GoTrue, mapped to the codes the premises recorded (P1 to P3, P7, P9 and
  * M9): the session side, and the admin API the staff panel uses. Any answer
  * this does not name is thrown, so the route answers 503.
  */
-export class SupabaseAuthGateway implements AuthGateway, AccountDirectory {
+export class SupabaseAuthGateway implements AuthGateway, AccountDirectory, FactorGateway {
   public constructor(private readonly api: AuthApi) {}
 
   /**
@@ -287,12 +296,177 @@ export class SupabaseAuthGateway implements AuthGateway, AccountDirectory {
       return { kind: 'reauthentication-needed' };
     }
 
+    if (code === 'insufficient_aal') {
+      return { kind: 'second-factor-needed' };
+    }
+
     if (reply.status === 401 || reply.status === 403) {
       return { kind: 'session-gone' };
     }
 
     throw new SupabaseAuthError(reply.status);
   }
+
+  /**
+   * GoTrue's enroll as the account (second factor v1): a TOTP factor, left
+   * unverified until a code from it is confirmed. A name already used, even
+   * by an unfinished registration, answers `mfa_factor_name_conflict`; a
+   * second device from a session at `aal1`, `insufficient_aal`.
+   */
+  public async enroll(accessToken: string, name: string, deadline: Deadline): Promise<EnrollAnswer> {
+    const reply: AuthReply = await this.api.send(
+      {
+        method: 'POST',
+        path: '/factors',
+        bearer: accessToken,
+        body: { factor_type: 'totp', friendly_name: name, issuer: TOTP_ISSUER },
+      },
+      deadline,
+    );
+    const code: string | null = goTrueErrorCode(reply.body);
+
+    if (reply.status === 200) {
+      return { kind: 'enrolled', enrollment: enrollmentOf(reply) };
+    }
+
+    if (reply.status === 429) {
+      return { kind: 'rate-limited' };
+    }
+
+    if (code === 'mfa_factor_name_conflict') {
+      return { kind: 'name-taken' };
+    }
+
+    if (code === 'insufficient_aal') {
+      return { kind: 'code-required' };
+    }
+
+    if (reply.status === 401) {
+      return { kind: 'session-gone' };
+    }
+
+    throw new SupabaseAuthError(reply.status);
+  }
+
+  /**
+   * A challenge as the account. GoTrue keeps the client's address with it
+   * and refuses a code from another, so the challenge and the verify both
+   * carry the client's address.
+   */
+  public async challengeFactor(
+    accessToken: string,
+    factorId: string,
+    client: ClientAddress,
+    deadline: Deadline,
+  ): Promise<FactorChallengeAnswer> {
+    const reply: AuthReply = await this.api.send(
+      {
+        method: 'POST',
+        path: `/factors/${encodeURIComponent(factorId)}/challenge`,
+        bearer: accessToken,
+        forwardedFor: client.forwarded,
+        body: {},
+      },
+      deadline,
+    );
+    const challengeId: string | null = readString(asObject(reply.body) ?? {}, 'id');
+
+    if (reply.status === 200 && challengeId !== null && UUID.test(challengeId)) {
+      return { kind: 'challenge', challengeId };
+    }
+
+    return factorRefusal(reply);
+  }
+
+  /** The code of a challenge: a grant for the same session, now at `aal2`. */
+  public async verifyFactor(
+    accessToken: string,
+    factorId: string,
+    challengeId: string,
+    code: string,
+    client: ClientAddress,
+    deadline: Deadline,
+  ): Promise<FactorVerifyAnswer> {
+    const reply: AuthReply = await this.api.send(
+      {
+        method: 'POST',
+        path: `/factors/${encodeURIComponent(factorId)}/verify`,
+        bearer: accessToken,
+        forwardedFor: client.forwarded,
+        body: { challenge_id: challengeId, code },
+      },
+      deadline,
+    );
+
+    if (reply.status === 200) {
+      return { kind: 'granted', grant: grantOf(reply) };
+    }
+
+    return factorRefusal(reply);
+  }
+
+  /** The admin API's removal of a factor, verified or not. */
+  public async deleteFactor(userId: string, factorId: string, deadline: Deadline): Promise<'deleted' | 'not-found'> {
+    const reply: AuthReply = await this.api.send(
+      {
+        method: 'DELETE',
+        path: `/admin/users/${encodeURIComponent(userId)}/factors/${encodeURIComponent(factorId)}`,
+      },
+      deadline,
+    );
+
+    if (reply.status === 200) {
+      return 'deleted';
+    }
+
+    if (reply.status === 404) {
+      return 'not-found';
+    }
+
+    throw new SupabaseAuthError(reply.status);
+  }
+}
+
+/** A challenge's or a verify's refusal, or the call fails. */
+function factorRefusal(reply: AuthReply): { readonly kind: 'refused' | 'session-gone' | 'rate-limited' } {
+  if (reply.status === 429) {
+    return { kind: 'rate-limited' };
+  }
+
+  if (FACTOR_REFUSALS.has(reply.status)) {
+    return { kind: 'refused' };
+  }
+
+  if (reply.status === 401) {
+    return { kind: 'session-gone' };
+  }
+
+  throw new SupabaseAuthError(reply.status);
+}
+
+/** A registration's id, QR code, key and URI, or the call fails. */
+function enrollmentOf(reply: AuthReply): Enrollment {
+  const object: JsonObject = asObject(reply.body) ?? {};
+  const totp: JsonObject = asObject(object['totp']) ?? {};
+  const factorId: string | null = readString(object, 'id');
+  const qrCode: string | null = readString(totp, 'qr_code');
+  const secret: string | null = readString(totp, 'secret');
+  const uri: string | null = readString(totp, 'uri');
+  const svg: RegExpExecArray | null = qrCode === null ? null : SVG_ELEMENT.exec(qrCode);
+
+  if (
+    factorId === null ||
+    !UUID.test(factorId) ||
+    svg === null ||
+    secret === null ||
+    !/^[A-Z2-7]+=*$/.test(secret) ||
+    uri === null ||
+    !uri.startsWith('otpauth://totp/')
+  ) {
+    throw new SupabaseAuthError(reply.status);
+  }
+
+  return { factorId, qrSvg: svg[0], secret, uri };
 }
 
 /** A grant's tokens and lifetime, or the call fails. */

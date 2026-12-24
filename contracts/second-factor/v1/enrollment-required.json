@@ -1,0 +1,10 @@
+{
+  "endpoint": "every route of contracts/admin/v1 and contracts/data/v1, GET and PUT /admin/media/space, GET /admin/accounts/{id}/second-factor, POST /admin/accounts/{id}/second-factor/remove",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This account must register a device first."
+  }
+}

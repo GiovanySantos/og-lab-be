@@ -17,6 +17,15 @@ import {
   type Role,
 } from '../domain/accounts.js';
 import { LIVE_CLASS_ID } from '../domain/live-classes.js';
+import {
+  parseFactorName,
+  type Factor,
+  type OwnEnrollOutcome,
+  type OwnGate,
+  type OwnRemoveOutcome,
+  type SecondFactorService,
+  type SecondFactorStatus,
+} from '../domain/second-factor.js';
 import { GOTRUE_RETRY_AFTER_SECONDS } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
@@ -24,6 +33,7 @@ import { bearerToken } from './academy-routes.js';
 import {
   ADMIN_BODIES,
   PASSWORD_CHANGE_REQUIRED_BODY,
+  SECOND_FACTOR_BODIES,
   UNAUTHORIZED_BODY,
   type AdminBodyName,
 } from './contract-bodies.js';
@@ -50,13 +60,22 @@ export type AdminUseCases = Pick<
   | 'deleteRole'
   | 'listLiveClasses'
   | 'setLiveClassRoles'
+  | 'secondFactorsOf'
+  | 'removeSecondFactors'
 >;
+
+/** An admin's own devices (second factor v1). */
+export type SecondFactorUseCases = Pick<SecondFactorService, 'admit' | 'status' | 'enroll' | 'remove'>;
 
 export type AdminRouteDependencies = {
   readonly clock: Clock;
   readonly deadlineMs: number;
   /** `null` when a variable they need is missing or invalid: every route answers 503. */
-  readonly service: { readonly admin: AdminUseCases; readonly appOrigin: string } | null;
+  readonly service: {
+    readonly admin: AdminUseCases;
+    readonly secondFactors: SecondFactorUseCases;
+    readonly appOrigin: string;
+  } | null;
 };
 
 /** Each refusal's answer in admin v1. */
@@ -102,7 +121,7 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
     return router;
   }
 
-  const { admin } = service;
+  const { admin, secondFactors } = service;
   const route =
     (access: 'read' | 'write', work: Work) =>
     async (request: IdRequest, response: Response, next: NextFunction): Promise<void> => {
@@ -353,6 +372,130 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
     }),
   );
 
+  router.get(
+    '/admin/accounts/:id/second-factor',
+    route('read', async (actor, request, response, deadline) => {
+      if (!isUuid(request.params.id)) {
+        return null;
+      }
+
+      const result = await admin.secondFactorsOf(actor, request.params.id, deadline);
+
+      return () => {
+        answer(response, result, 200, (factors) => ({ secondFactor: { factors: factors.map(factorBody) } }));
+      };
+    }),
+  );
+
+  router.post(
+    '/admin/accounts/:id/second-factor/remove',
+    route('write', async (actor, request, response, deadline) => {
+      if (!isUuid(request.params.id) || exactObject(request.body, []) === null) {
+        return null;
+      }
+
+      const result = await admin.removeSecondFactors(actor, request.params.id, deadline);
+
+      return () => {
+        if (result.kind === 'refused') {
+          refuse(response, result.refusal);
+        } else {
+          response.status(204).end();
+        }
+      };
+    }),
+  );
+
+  /**
+   * The account's own devices: the same checks as the other routes but the
+   * gate, since these are how an admin gets through it, and the reading
+   * also during a pending password change.
+   */
+  const ownRoute =
+    (access: 'read' | 'write', work: OwnWork) =>
+    async (request: IdRequest, response: Response, next: NextFunction): Promise<void> => {
+      const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
+
+      try {
+        const gate: OwnGate = await secondFactors.admit(bearerToken(request.get('authorization')), access, deadline);
+
+        if (gate.kind !== 'admitted') {
+          refuseGate(response, gate);
+          return;
+        }
+
+        const send: (() => void) | null = await work(gate, request, response, deadline);
+
+        if (send === null) {
+          response.status(400).json(ADMIN_BODIES.invalidInput);
+        } else {
+          send();
+        }
+      } catch (error) {
+        next(error);
+      } finally {
+        deadline.stop();
+      }
+    };
+
+  router.get(
+    '/admin/second-factor',
+    ownRoute('read', (gate, request, response) => {
+      if (request.originalUrl.includes('?')) {
+        return Promise.resolve(null);
+      }
+
+      const status: SecondFactorStatus = secondFactors.status(gate.standing);
+
+      return Promise.resolve(() => {
+        response.status(200).json({ secondFactor: statusBody(status) });
+      });
+    }),
+  );
+
+  router.post(
+    '/admin/second-factor/factors',
+    ownRoute('write', async (gate, request, response, deadline) => {
+      const name: string | null = textOf(exactObject(request.body, ['name'])?.['name'], parseFactorName);
+
+      if (name === null) {
+        return null;
+      }
+
+      const outcome: OwnEnrollOutcome = await secondFactors.enroll(
+        gate.actor,
+        gate.standing,
+        gate.accessToken,
+        name,
+        deadline,
+      );
+
+      return () => {
+        answerEnroll(response, outcome);
+      };
+    }),
+  );
+
+  router.post(
+    '/admin/second-factor/factors/:id/remove',
+    ownRoute('write', async (gate, request, response, deadline) => {
+      if (!isUuid(request.params.id) || exactObject(request.body, []) === null) {
+        return null;
+      }
+
+      const outcome: OwnRemoveOutcome = await secondFactors.remove(
+        gate.actor,
+        gate.standing,
+        request.params.id,
+        deadline,
+      );
+
+      return () => {
+        answerRemove(response, outcome);
+      };
+    }),
+  );
+
   router.use(
     '/admin',
     apiErrorHandler('[admin]', { invalidInput: ADMIN_BODIES.invalidInput, unavailable: ADMIN_BODIES.unavailable }),
@@ -360,6 +503,14 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
 
   return router;
 }
+
+/** An own-device route's work once the admin is admitted; `null` means the input was refused (400). */
+type OwnWork = (
+  gate: Extract<OwnGate, { kind: 'admitted' }>,
+  request: IdRequest,
+  response: Response,
+  deadline: Deadline,
+) => Promise<null | (() => void)>;
 
 type RoleSets = { readonly roleIds: readonly string[]; readonly expectedRoleIds: readonly string[] };
 
@@ -410,7 +561,10 @@ function accountsQuery(url: string): { search: string | null; page: number } | n
   return (rawSearch !== null && search === null) || page === null ? null : { search, page };
 }
 
-function refuseGate(response: Response, gate: Exclude<AdminGate, { kind: 'admitted' }>): void {
+function refuseGate(
+  response: Response,
+  gate: Exclude<AdminGate, { kind: 'admitted' }> | Exclude<OwnGate, { kind: 'admitted' }>,
+): void {
   switch (gate.kind) {
     case 'unauthorized':
       response.status(401).json(UNAUTHORIZED_BODY);
@@ -421,10 +575,77 @@ function refuseGate(response: Response, gate: Exclude<AdminGate, { kind: 'admitt
     case 'forbidden':
       response.status(403).json(ADMIN_BODIES.forbidden);
       return;
+    case 'second-factor-code-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.codeRequired);
+      return;
+    case 'second-factor-enrollment-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.enrollmentRequired);
+      return;
     case 'rate-limited':
       response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(ADMIN_BODIES.rateLimited);
       return;
   }
+}
+
+function answerEnroll(response: Response, outcome: OwnEnrollOutcome): void {
+  switch (outcome.kind) {
+    case 'enrolled':
+      response.status(201).json({
+        enrollment: {
+          factorId: outcome.enrollment.factorId,
+          qrCode: `data:image/svg+xml;base64,${Buffer.from(outcome.enrollment.qrSvg, 'utf8').toString('base64')}`,
+          secret: outcome.enrollment.secret,
+          uri: outcome.enrollment.uri,
+        },
+      });
+      return;
+    case 'code-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.codeRequired);
+      return;
+    case 'name-taken':
+      response.status(409).json(SECOND_FACTOR_BODIES.factorNameTaken);
+      return;
+    case 'too-many':
+      response.status(409).json(SECOND_FACTOR_BODIES.tooManyFactors);
+      return;
+    case 'unauthorized':
+      response.status(401).json(UNAUTHORIZED_BODY);
+      return;
+    case 'rate-limited':
+      response.status(429).set('Retry-After', String(outcome.retryAfterSeconds)).json(ADMIN_BODIES.rateLimited);
+      return;
+  }
+}
+
+function answerRemove(response: Response, outcome: OwnRemoveOutcome): void {
+  switch (outcome.kind) {
+    case 'removed':
+      response.status(204).end();
+      return;
+    case 'not-found':
+      response.status(404).json(ADMIN_BODIES.notFound);
+      return;
+    case 'last-factor':
+      response.status(409).json(SECOND_FACTOR_BODIES.lastFactor);
+      return;
+    case 'recent-code-required':
+      response.status(403).json(SECOND_FACTOR_BODIES.recentCodeRequired);
+      return;
+  }
+}
+
+function statusBody(status: SecondFactorStatus): object {
+  return {
+    level: status.level,
+    codeRequired: status.codeRequired,
+    enrollmentRequired: status.enrollmentRequired,
+    requiredFrom: status.requiredFrom === null ? null : new Date(status.requiredFrom).toISOString(),
+    factors: status.factors.map(factorBody),
+  };
+}
+
+function factorBody(factor: Factor): object {
+  return { id: factor.id, name: factor.name, createdAt: new Date(factor.createdAt).toISOString() };
 }
 
 function refuse(response: Response, refusal: AdminRefusal): void {

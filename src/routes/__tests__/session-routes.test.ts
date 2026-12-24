@@ -10,6 +10,7 @@ import type {
   PasswordOutcome,
   RecoveryOutcome,
   RefreshOutcome,
+  SecondFactorOutcome,
   SessionView,
 } from '../../domain/sessions.js';
 import type { Deadline } from '../../domain/time.js';
@@ -38,6 +39,7 @@ type LogoutInput = Parameters<SessionUseCases['logout']>[0];
 type PasswordInput = Parameters<SessionUseCases['changePassword']>[0];
 type RecoveryInput = Parameters<SessionUseCases['requestRecovery']>[0];
 type EmailLinkInput = Parameters<SessionUseCases['openEmailLink']>[0];
+type SecondFactorInput = Parameters<SessionUseCases['verifySecondFactor']>[0];
 
 function doubles() {
   const create = jest.fn<Promise<CreateOutcome>, [CreateInput, Deadline]>(() =>
@@ -67,7 +69,14 @@ function doubles() {
     }),
   );
 
-  return { create, refresh, logout, changePassword, requestRecovery, openEmailLink };
+  const verifySecondFactor = jest.fn<Promise<SecondFactorOutcome>, [SecondFactorInput, Deadline]>(() =>
+    Promise.resolve({
+      kind: 'verified',
+      session: { view: fixtures.secondFactorVerifyDefault.body.session, refreshToken: 'Vn6qM3xT8bLs', maxAgeSeconds: null },
+    }),
+  );
+
+  return { create, refresh, logout, changePassword, requestRecovery, openEmailLink, verifySecondFactor };
 }
 
 function appWith(
@@ -385,6 +394,7 @@ describe('POST /session/password (criteria 1 and 8)', () => {
     { outcome: { kind: 'unauthorized' }, fixture: fixtures.unauthorized },
     { outcome: { kind: 'not-required' }, fixture: fixtures.sessionPasswordNotRequired },
     { outcome: { kind: 'weak' }, fixture: fixtures.sessionPasswordWeak },
+    { outcome: { kind: 'code-required' }, fixture: fixtures.secondFactorCodeRequired },
     { outcome: { kind: 'unavailable' }, fixture: fixtures.sessionUnavailable },
     { outcome: { kind: 'rate-limited', retryAfterSeconds: 900 }, fixture: fixtures.sessionRateLimited },
   ])('answers $outcome.kind with its fixture', async ({ outcome, fixture }) => {
@@ -403,6 +413,82 @@ describe('POST /session/password (criteria 1 and 8)', () => {
       expect(sessions.changePassword).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('POST /session/second-factor (second factor v1)', () => {
+  const FACTOR_ID = '7a3e9c15-2b4d-4f6a-8c1e-5d9b0a7f3e24';
+  const BODY = { factorId: FACTOR_ID, code: '012345' };
+
+  it('answers verify.default.json with the replaced browser-session cookie, passing the Bearer, the inputs and the address', async () => {
+    const sessions = doubles();
+    const response = await post(appWith(sessions), '/session/second-factor')
+      .set('Authorization', 'Bearer access-token')
+      .send(BODY);
+
+    expect(response.status).toBe(200);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.secondFactorVerifyDefault.body);
+    expectCookieForm(response.get('Set-Cookie')?.[0], fixtures.secondFactorVerifyDefault.headers['Set-Cookie']);
+    expect(sessions.verifySecondFactor.mock.calls[0]?.[0]).toEqual({
+      accessToken: 'access-token',
+      factorId: FACTOR_ID,
+      code: '012345',
+      client: { key: '127.0.0.1', forwarded: '127.0.0.1' },
+    });
+  });
+
+  it('answers verify.remember.json with Max-Age', async () => {
+    const sessions = doubles();
+    sessions.verifySecondFactor.mockResolvedValue({
+      kind: 'verified',
+      session: { view: fixtures.secondFactorVerifyRemember.body.session, refreshToken: 'Vn6qM3xT8bLs', maxAgeSeconds: 604_500 },
+    });
+
+    const response = await post(appWith(sessions), '/session/second-factor').send(BODY);
+
+    expect(response.body).toEqual(fixtures.secondFactorVerifyRemember.body);
+    expectCookieForm(response.get('Set-Cookie')?.[0], fixtures.secondFactorVerifyRemember.headers['Set-Cookie']);
+  });
+
+  it.each<{ outcome: SecondFactorOutcome; fixture: Parameters<typeof expectErrorFixture>[1] }>([
+    { outcome: { kind: 'unauthorized' }, fixture: fixtures.unauthorized },
+    { outcome: { kind: 'code-invalid' }, fixture: fixtures.secondFactorCodeInvalid },
+    { outcome: { kind: 'rate-limited', retryAfterSeconds: 900 }, fixture: fixtures.sessionRateLimited },
+  ])('answers $outcome.kind with its fixture and no cookie', async ({ outcome, fixture }) => {
+    const sessions = doubles();
+    sessions.verifySecondFactor.mockResolvedValue(outcome);
+
+    const response = await post(appWith(sessions), '/session/second-factor').send(BODY);
+
+    expectErrorFixture(response, fixture);
+    expect(response.get('Set-Cookie')).toBeUndefined();
+  });
+
+  it('answers unavailable.json and sets the new cookie when a step after GoTrue\'s verify failed', async () => {
+    const sessions = doubles();
+    sessions.verifySecondFactor.mockResolvedValue({ kind: 'unavailable', rotatedToken: 'Vn6qM3xT8bLs' });
+
+    const response = await post(appWith(sessions), '/session/second-factor').send(BODY);
+
+    expectErrorFixture(response, fixtures.sessionUnavailable);
+    expectCookieForm(response.get('Set-Cookie')?.[0], fixtures.secondFactorVerifyDefault.headers['Set-Cookie']);
+  });
+
+  it.each([
+    {},
+    { factorId: FACTOR_ID },
+    { factorId: FACTOR_ID, code: '12345' },
+    { factorId: FACTOR_ID, code: '1234567' },
+    { factorId: FACTOR_ID, code: 123456 },
+    { factorId: FACTOR_ID.toUpperCase(), code: '123456' },
+    { factorId: 'celular', code: '123456' },
+    { factorId: FACTOR_ID, code: '123456', remember: true },
+  ])('answers invalid-input.json for %j', async (body) => {
+    const sessions = doubles();
+
+    expectErrorFixture(await post(appWith(sessions), '/session/second-factor').send(body), fixtures.sessionInvalidInput);
+    expect(sessions.verifySecondFactor).not.toHaveBeenCalled();
+  });
 });
 
 describe('POST /session/password-recovery (readings chosen 9, 12 and 13)', () => {
@@ -557,7 +643,7 @@ describe('POST /session/email-link', () => {
 });
 
 describe('every session route', () => {
-  it.each(['/session', '/session/refresh', '/session/logout', '/session/password', '/session/password-recovery', '/session/email-link'])(
+  it.each(['/session', '/session/refresh', '/session/logout', '/session/password', '/session/password-recovery', '/session/email-link', '/session/second-factor'])(
     'answers forbidden.json to a cross-origin write of %s before the parser (E2)',
     async (path) => {
       const sessions = doubles();
@@ -571,7 +657,7 @@ describe('every session route', () => {
     },
   );
 
-  it.each(['/session', '/session/refresh', '/session/logout', '/session/password', '/session/password-recovery', '/session/email-link'])(
+  it.each(['/session', '/session/refresh', '/session/logout', '/session/password', '/session/password-recovery', '/session/email-link', '/session/second-factor'])(
     'answers unavailable.json on %s when its configuration is missing',
     async (path) => {
       const app = createApp({

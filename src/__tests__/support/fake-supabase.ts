@@ -129,6 +129,14 @@ export class FakeSupabase {
   /** `user id|version` pairs. */
   public readonly rulesAcceptances = new Set<string>();
   public override: FakeOverride | null = null;
+  /** What second_factor_standing answers (20261223190500): no device, never required, unless a test sets it. */
+  public secondFactorStanding: JsonObject = {
+    factors: [],
+    pendingFactorIds: [],
+    level: 'aal1',
+    codeAt: null,
+    requiredFrom: null,
+  };
   private tokenCount = 0;
 
   public constructor(
@@ -524,6 +532,8 @@ export class FakeSupabase {
     switch (fn) {
       case 'access_context':
         return { status: 200, body: this.accessContext(user, session) };
+      case 'second_factor_standing':
+        return { status: 200, body: this.secondFactorStanding };
       case 'session_open': {
         const status: FakeStatus | undefined = this.status.get(user);
 
