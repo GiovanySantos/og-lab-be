@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/community/tabs",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A community group with this name already exists."
+  }
+}

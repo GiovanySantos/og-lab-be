@@ -1,0 +1,21 @@
+{
+  "endpoint": "PUT /admin/community/tabs/{tabId}/archived",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "tab": {
+      "id": "memes",
+      "name": "Memes",
+      "description": "Só os bons.",
+      "group": {
+        "id": "boteco",
+        "name": "Boteco do OG"
+      },
+      "archived": true,
+      "messageCount": 1240,
+      "imageCount": 86
+    }
+  }
+}

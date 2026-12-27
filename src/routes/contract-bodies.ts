@@ -297,22 +297,28 @@ export const DISCUSSION_BODIES: Readonly<Record<DiscussionBodyName, ErrorBody>> 
 
 export type CommunityBodyName =
   | 'forbidden'
+  | 'groupTaken'
   | 'imageUnusable'
   | 'invalidInput'
+  | 'nameTaken'
   | 'nicknameRequired'
   | 'notFound'
   | 'pinsFull'
   | 'rateLimited'
   | 'unavailable';
 
-/** The fixed error bodies of contracts/community/v1 (og-lab-fe ceb98ab). */
+/** The fixed error bodies of contracts/community/v1 (og-lab-fe ceb98ab, and the tab management of 2026-12-27). */
 export const COMMUNITY_BODIES: Readonly<Record<CommunityBodyName, ErrorBody>> = {
   /** forbidden.json */
   forbidden: { error: 'This community action is not allowed.' },
+  /** group-taken.json (readings chosen 12) */
+  groupTaken: { error: 'A community group with this name already exists.' },
   /** image-unusable.json (readings chosen 8) */
   imageUnusable: { error: 'The image cannot be attached.' },
   /** invalid-input.json */
   invalidInput: { error: 'Invalid community request.' },
+  /** name-taken.json (readings chosen 12) */
+  nameTaken: { error: 'A community tab with this name already exists.' },
   /** nickname-required.json */
   nicknameRequired: { error: 'A nickname is required to post.' },
   /** not-found.json */

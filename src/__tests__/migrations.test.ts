@@ -166,6 +166,7 @@ describe('migration privileges', () => {
       '20261223200100_create_community.sql',
       '20261223200200_add_community_to_privacy.sql',
       '20261224010000_add_room_message_images.sql',
+      '20261227120000_manage_community_tabs.sql',
     ]);
   });
 
@@ -2242,5 +2243,67 @@ describe('Comunidade (20261223200000, 20261223200100 and 20261223200200)', () =>
         .replace('drop constraint discussion_messages_removal_whole', ''),
     ).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
     expect(migration(PRIVACY).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+});
+
+describe('managing Comunidade\'s tabs (20261227120000)', () => {
+  const NAME = '20261227120000_manage_community_tabs.sql';
+  const HELPERS = ['community_managed_tab_json(public.community_tabs)', 'community_name_valid(text, integer, integer)'];
+  const CALLED = [
+    'community_admin_tabs(uuid)',
+    'community_admin_create_tab(uuid, text, text, text, text, text, text)',
+    'community_admin_set_archived(uuid, text, boolean)',
+    'community_admin_delete_tab(uuid, text)',
+  ];
+  const REPLACED = ['access_audit_log_refuse_change()', 'community_allows(uuid, text, text)', 'community_find_message(text, uuid)'];
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('runs the admins\' functions under the service role alone and keeps the replaced ones closed', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.access_audit_log_refuse_change() from ${EVERYONE};`,
+      ...[
+        'community_allows(uuid, text, text)',
+        'community_find_message(text, uuid)',
+        'community_managed_tab_json(public.community_tabs)',
+        'community_admin_tabs(uuid)',
+        'community_name_valid(text, integer, integer)',
+        ...CALLED.slice(1),
+      ].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(HELPERS.length + CALLED.length + REPLACED.length);
+  });
+
+  it('is additive: a nullable column, and the audit check only widens', () => {
+    expect(code()).toContain('alter table public.community_tabs\n  add column archived_at timestamptz;');
+    for (const action of ['community_tab_created', 'community_tab_archived', 'community_tab_unarchived']) {
+      expect(code()).toContain(`'${action}'`);
+    }
+    expect(code().replace(/drop constraint access_audit_log_action_known/, '')).not.toMatch(
+      /drop (table|column|function|constraint)|rename |alter column/i,
+    );
+  });
+
+  it('lets audit rows go only inside the deletion of a tab, and only those that name it', () => {
+    expect(code()).toContain("v_tab text := nullif(current_setting('oglab.community_tab_delete', true), '');");
+    expect(code()).toContain("perform set_config('oglab.community_tab_delete', p_tab, true);");
+    expect(code()).toContain("perform set_config('oglab.community_tab_delete', '', true);");
   });
 });

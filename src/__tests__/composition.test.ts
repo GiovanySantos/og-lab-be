@@ -5,14 +5,16 @@ import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
 import {
   composeApplication,
+  composeCommunityServices,
   composeImageCleanups,
+  composeSupabase,
   composeLiveClassServices,
   detached,
   logClientError,
   sweepEnvironmentImages,
   warnEnvironmentInactiveAccounts,
 } from '../composition.js';
-import { readApplicationConfiguration, readLiveConfiguration } from '../config.js';
+import { readApplicationConfiguration, readLiveConfiguration, readSessionConfiguration } from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
@@ -1444,6 +1446,30 @@ describe('the images (media v1)', () => {
     expect(prod.delete).toHaveBeenCalledWith([`img/${IMAGE_ID}`]);
     expect(calls).toEqual(['media_images_due', 'media_image_forget']);
     expect(info.mock.calls).toEqual([['[prod] [media] removed 1 image files']]);
+  });
+
+  it('leaves the admins\' tab routes out of Comunidade without the staff gate', () => {
+    const infrastructure = { fetch: postgrest([]).fetch, clock: new ManualClock(NOW) };
+    const environment = {
+      NODE_ENV: 'development',
+      SUPABASE_URL: 'https://local.supabase.example.com',
+      SUPABASE_SERVICE_ROLE_KEY: SECRETS.SUPABASE_SERVICE_ROLE_KEY,
+      APP_ORIGIN: 'http://127.0.0.1:5173',
+    };
+    const settings = readLiveConfiguration(environment).supabase;
+
+    expect(settings).not.toBeNull();
+
+    if (settings !== null) {
+      const services = composeCommunityServices(
+        readSessionConfiguration(environment),
+        infrastructure,
+        composeSupabase(settings, infrastructure),
+      );
+
+      expect(services?.community).toBeDefined();
+      expect(services?.tabs).toBeNull();
+    }
   });
 
   it('reads each environment\'s removal backlog from its own project only', () => {

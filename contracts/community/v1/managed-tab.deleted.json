@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /admin/community/tabs/{tabId}",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

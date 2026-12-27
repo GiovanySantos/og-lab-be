@@ -1,0 +1,21 @@
+{
+  "endpoint": "POST /admin/community/tabs",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "tab": {
+      "id": "plantas-raras",
+      "name": "Plantas raras",
+      "description": "Mudas e genéticas difíceis de achar: troca de experiências.",
+      "group": {
+        "id": "cultivo",
+        "name": "Cultivo"
+      },
+      "archived": false,
+      "messageCount": 0,
+      "imageCount": 0
+    }
+  }
+}

@@ -30,6 +30,7 @@ import {
   sinceOf,
   type Query,
 } from './diary-routes.js';
+import { communityTabRoutes, unavailableCommunityTabRoutes, type CommunityTabUseCases } from './community-tab-routes.js';
 import { exactObject, wellFormedString, type BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
@@ -57,7 +58,12 @@ export type CommunityRouteDependencies = {
   readonly clock: Clock;
   readonly deadlineMs: number;
   /** `null` when a variable they need is missing or invalid: every route answers 503. */
-  readonly service: { readonly community: CommunityUseCases; readonly appOrigin: string } | null;
+  readonly service: {
+    readonly community: CommunityUseCases;
+    /** The admins' tab management; `null` when the staff gate is not configured, and `/admin/community` answers 503. */
+    readonly tabs: CommunityTabUseCases | null;
+    readonly appOrigin: string;
+  } | null;
 };
 
 /** Each refusal's answer in community v1. */
@@ -80,7 +86,8 @@ type Work = (
 ) => Promise<null | (() => void)>;
 
 /**
- * Comunidade's routes (community v1), under `/community`. Each runs E2's
+ * Comunidade's routes (community v1), under `/community`, and the admins'
+ * tab management under `/admin/community` (`community-tab-routes.ts`). Each runs E2's
  * guard and the 16 kB body parser first; then the token, an active account
  * in standing `ok`, no pending change, the account's limits (Diários'
  * family, readings chosen 9), and its input, before any store call. The
@@ -95,8 +102,15 @@ export function createCommunityRouter(dependencies: CommunityRouteDependencies):
     router.use('/community', (_request: Request, response: Response) => {
       response.status(503).json(COMMUNITY_BODIES.unavailable);
     });
+    unavailableCommunityTabRoutes(router);
 
     return router;
+  }
+
+  if (service.tabs === null) {
+    unavailableCommunityTabRoutes(router);
+  } else {
+    communityTabRoutes(router, dependencies, service.tabs, service.appOrigin);
   }
 
   const { community } = service;
