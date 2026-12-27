@@ -29,6 +29,7 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { CommunityService } from './domain/community.js';
+import { CommunityTabsService } from './domain/community-tabs.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
@@ -64,6 +65,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseCommunityStore } from './repositories/supabase-community-store.js';
+import { SupabaseCommunityTabStore } from './repositories/supabase-community-tab-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
 import { SupabaseCreatorRoomStore } from './repositories/supabase-creator-room-store.js';
@@ -782,6 +784,7 @@ export function composeCommunityServices(
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
   scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+  admin: AdminRouteDependencies['service'] = null,
 ): CommunityRouteDependencies['service'] {
   if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
     return null;
@@ -796,6 +799,10 @@ export function composeCommunityServices(
       store: new SupabaseCommunityStore(shared.postgrest),
       limiters: { reads, writes, messages, reports },
     }),
+    tabs:
+      admin === null
+        ? null
+        : new CommunityTabsService({ admission: admin.admin, store: new SupabaseCommunityTabStore(shared.postgrest) }),
   };
 }
 
@@ -1069,7 +1076,7 @@ export function composeEnvironment(
     createCommunityRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeCommunityServices(session, infrastructure, shared, scope),
+      service: composeCommunityServices(session, infrastructure, shared, scope, admin),
     }),
     // Before Parceiros' router, so /partners/{id}/messages answers with the rooms' bodies.
     createCreatorRoomRouter({

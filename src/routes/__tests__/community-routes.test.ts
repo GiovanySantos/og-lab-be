@@ -121,7 +121,7 @@ function appWith(community: CommunityUseCases | null): ReturnType<typeof createA
       createCommunityRouter({
         clock: new ManualClock(),
         deadlineMs: 15_000,
-        service: community === null ? null : { community, appOrigin: ORIGIN },
+        service: community === null ? null : { community, tabs: null, appOrigin: ORIGIN },
       }),
     ],
   });

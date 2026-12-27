@@ -568,6 +568,28 @@ pass the origin guard (E2) and take 16 kB bodies. There are no public routes.
   security is on and every write goes through a `community_*` function or
   its triggers. `20261223200200` adds them to the account erasure, the daily
   purge (resolutions after 1 year, deletions after 30 days) and the export.
+- Managing the tabs (2026-12-27, community v1 readings chosen 12 to 14,
+  `20261227120000`, `docs/decisions/2026-12-27-community-tab-management.md`):
+  `GET /admin/community/tabs` (the groups and every tab, archived ones
+  included, with `archived`, `messageCount` and `imageCount`), `POST
+  /admin/community/tabs` (`{ name, description, groupId }` or `{ name,
+  description, groupName }`; the id is the name's slug, 409
+  `name-taken.json` or `group-taken.json`; the tab goes last in its group,
+  a new group last in the list, with its page `comunidade.<id>`, writing
+  `community_tab_created`), `PUT /admin/community/tabs/{tabId}/archived`
+  (`{ archived }`, writing `community_tab_archived` or
+  `community_tab_unarchived`) and `DELETE /admin/community/tabs/{tabId}`
+  (204). They pass the origin guard and the 8 kB parser, then the staff gate
+  (`AccountAdministration.admit`: admin, second factor, the staff limits)
+  and answer community v1's bodies; the `community_admin_*` functions check
+  the admin again. An archived tab (`community_tabs.archived_at`) is seen by
+  admins alone, in the members' routes too, and refuses every write (`OGA01`).
+  Deleting a tab removes its messages (their images by the existing
+  triggers), reads, feed heads and deletions, report resolutions, pins, the
+  rules and overrides of its page, the page, an emptied group and every audit
+  row about the tab, the only audit delete besides the purge and the
+  erasure, allowed by `access_audit_log_refuse_change` only while the setting
+  `oglab.community_tab_delete` names that tab.
 
 ## Parceiros
 

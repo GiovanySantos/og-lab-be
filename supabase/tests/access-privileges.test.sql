@@ -8,7 +8,8 @@
 -- choices, the acceptance of the terms and the space for images, and since
 -- 2026-12-23 the images in diary and discussion messages, the erasure of
 -- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
--- and reports. Read with the has_*_privilege
+-- and reports, and since 2026-12-27 the admins' creating, archiving and
+-- deleting of Comunidade's tabs. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -416,7 +417,13 @@ insert into expected_functions values
   ('public.second_factor_of(uuid,uuid)', true, 's'),
   ('public.second_factor_record(uuid,uuid,text,integer)', true, 'v'),
   ('public.partner_room_messages_forget_image()', false, 'v'),
-  ('public.partner_room_send_message(uuid,uuid,text,uuid)', true, 'v');
+  ('public.partner_room_send_message(uuid,uuid,text,uuid)', true, 'v'),
+  ('public.community_managed_tab_json(public.community_tabs)', false, 's'),
+  ('public.community_admin_tabs(uuid)', true, 's'),
+  ('public.community_name_valid(text,integer,integer)', false, 'i'),
+  ('public.community_admin_create_tab(uuid,text,text,text,text,text,text)', true, 'v'),
+  ('public.community_admin_set_archived(uuid,text,boolean)', true, 'v'),
+  ('public.community_admin_delete_tab(uuid,text)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

@@ -18,3 +18,5 @@ The backend's shape (migrations `20261223200000`, `20261223200100` and `20261223
 - **A fix found on the way.** Erasing a moderator who had removed a discussion or a discussion message failed: `account_erase` sets `removed_by` to null there, which `discussions_removal_whole` and `discussion_messages_removal_whole` refused. Both checks now let a removed row lose `removed_by`, as `community_messages_removal_whole` does; they only widen.
 - **Routes and limits.** `CommunityService` and `SupabaseCommunityStore` serve `/community` through `createCommunityRouter`, with the origin guard, the 16 kB parser, `Cache-Control: no-store` and `X-Robots-Tag`, and count against Diários' family limiters, the very instances, with none of their own.
 - **Expand/contract.** Every change adds tables, functions, triggers, rows and audit actions, widens checks, or replaces functions keeping their signatures; the Worker before this one never meets a community message.
+
+Later: see [2026-12-27-community-tab-management.md](2026-12-27-community-tab-management.md).

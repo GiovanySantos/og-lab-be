@@ -151,6 +151,12 @@ import communityChangesDefault from '../../../contracts/community/v1/changes.def
 import communityChangesNone from '../../../contracts/community/v1/changes.none.json';
 import communityChangesReset from '../../../contracts/community/v1/changes.reset.json';
 import communityForbidden from '../../../contracts/community/v1/forbidden.json';
+import communityGroupTaken from '../../../contracts/community/v1/group-taken.json';
+import communityManagedDefault from '../../../contracts/community/v1/managed.default.json';
+import communityManagedTabCreated from '../../../contracts/community/v1/managed-tab.created.json';
+import communityManagedTabDefault from '../../../contracts/community/v1/managed-tab.default.json';
+import communityManagedTabDeleted from '../../../contracts/community/v1/managed-tab.deleted.json';
+import communityNameTaken from '../../../contracts/community/v1/name-taken.json';
 import communityImageUnusable from '../../../contracts/community/v1/image-unusable.json';
 import communityInvalidInput from '../../../contracts/community/v1/invalid-input.json';
 import communityMessageCreatedImage from '../../../contracts/community/v1/message.created-image.json';
@@ -290,7 +296,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,
@@ -467,6 +473,12 @@ export const fixtures = {
   communityChangesReset,
   communityForbidden,
   communityImageUnusable,
+  communityGroupTaken,
+  communityManagedDefault,
+  communityManagedTabCreated,
+  communityManagedTabDefault,
+  communityManagedTabDeleted,
+  communityNameTaken,
   communityInvalidInput,
   communityMessageCreatedImage,
   communityMessageCreated,
