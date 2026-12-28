@@ -174,7 +174,7 @@ describe('migration privileges', () => {
       '20261228160000_add_library_to_privacy.sql',
       '20261228170000_create_superadmin_role.sql',
       '20261228203117_create_beta_reports.sql',
-      '20261228210000_add_library_audiences.sql',
+      '20261228220000_add_library_audiences.sql',
     ]);
   });
 
@@ -2641,8 +2641,8 @@ describe('the closed beta\'s bug reports (20261228203117)', () => {
   });
 });
 
-describe('20261228210000_add_library_audiences.sql', () => {
-  const NAME = '20261228210000_add_library_audiences.sql';
+describe('20261228220000_add_library_audiences.sql', () => {
+  const NAME = '20261228220000_add_library_audiences.sql';
 
   it('adds library_audiences alone, for the service role only', () => {
     expect(privilegeLines(NAME)).toEqual([
