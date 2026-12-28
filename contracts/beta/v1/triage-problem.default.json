@@ -1,0 +1,46 @@
+{
+  "endpoint": "GET /admin/beta/problems/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "problem": {
+      "id": "5b0f4c1e-7d2a-4c8e-9a61-3f2b8d6e1c07",
+      "reference": "P-07",
+      "title": "Envio de foto fica carregando quando o feed responde 503",
+      "layer": "backend",
+      "area": "Diários",
+      "rootCause": "O envio não tenta de novo depois de um 503 durante a atualização dos feeds, e a tela não sai de «Enviando».",
+      "reach": "Fotos nas Discussões e na Comunidade usam o mesmo envio.",
+      "status": "investigating",
+      "pullRequests": "og-lab-be PR 97",
+      "createdAt": "2026-12-26T15:00:00.000Z",
+      "updatedAt": "2026-12-28T14:02:00.000Z",
+      "reportCount": 7,
+      "blockedCount": 3,
+      "lastReportAt": "2026-12-28T13:41:40.000Z"
+    },
+    "reports": [
+      {
+        "id": "0c6e2f1a-4b3d-4e5f-8a9b-1c2d3e4f5a42",
+        "reference": "R-0042",
+        "createdAt": "2026-12-28T13:41:40.000Z",
+        "kind": "broken",
+        "blocked": true,
+        "text": "Tentei mandar uma foto no meu diário. Ficou carregando e a foto não apareceu. Esperava ver a foto na conversa.",
+        "page": "/diarios/8f3c2a10-1b2c-4d3e-9f40-5a6b7c8d9e01",
+        "nickname": "daniel",
+        "withAccount": true,
+        "hasImage": true,
+        "problem": {
+          "id": "5b0f4c1e-7d2a-4c8e-9a61-3f2b8d6e1c07",
+          "reference": "P-07",
+          "title": "Envio de foto fica carregando quando o feed responde 503"
+        },
+        "dismissed": false,
+        "similarCount": 6
+      }
+    ]
+  }
+}

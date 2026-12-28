@@ -1,0 +1,15 @@
+{
+  "endpoint": "GET /admin/beta/reports?view=dismissed",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "counts": {
+      "untriaged": 0,
+      "linked": 0,
+      "dismissed": 0
+    },
+    "reports": []
+  }
+}

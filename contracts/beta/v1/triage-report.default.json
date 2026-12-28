@@ -1,0 +1,93 @@
+{
+  "endpoint": "GET /admin/beta/reports/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "report": {
+      "id": "0c6e2f1a-4b3d-4e5f-8a9b-1c2d3e4f5a42",
+      "reference": "R-0042",
+      "createdAt": "2026-12-28T13:41:40.000Z",
+      "kind": "broken",
+      "blocked": true,
+      "text": "Tentei mandar uma foto no meu diário. Ficou carregando e a foto não apareceu. Esperava ver a foto na conversa.",
+      "page": "/diarios/8f3c2a10-1b2c-4d3e-9f40-5a6b7c8d9e01",
+      "nickname": "daniel",
+      "withAccount": true,
+      "hasImage": true,
+      "problem": null,
+      "dismissed": false,
+      "similarCount": 6,
+      "fingerprint": "/diarios/:id POST /media/images 503",
+      "imageId": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+      "context": {
+        "appVersion": "2026.12.27-4f1c",
+        "device": [
+          {
+            "label": "Navegador",
+            "value": "Safari 18"
+          },
+          {
+            "label": "Sistema",
+            "value": "iOS 18.2"
+          },
+          {
+            "label": "Janela",
+            "value": "390 × 844"
+          }
+        ],
+        "steps": [
+          {
+            "at": 0,
+            "kind": "page",
+            "text": "/diarios",
+            "bad": false
+          },
+          {
+            "at": 8000,
+            "kind": "request",
+            "text": "GET /diaries → 200 em 180 ms (7c1e0a2b)",
+            "bad": false
+          },
+          {
+            "at": 346000,
+            "kind": "page",
+            "text": "/diarios/:id",
+            "bad": false
+          },
+          {
+            "at": 363000,
+            "kind": "tap",
+            "text": "Anexar foto",
+            "bad": false
+          },
+          {
+            "at": 367000,
+            "kind": "request",
+            "text": "POST /media/images → 503 em 2100 ms (7c1e0a2c)",
+            "bad": true
+          },
+          {
+            "at": 367100,
+            "kind": "notice",
+            "text": "Não foi possível enviar a foto.",
+            "bad": true
+          }
+        ]
+      },
+      "account": {
+        "nickname": "daniel",
+        "roles": [
+          "Turma 2026"
+        ],
+        "sessionStartedAt": "2026-12-28T11:40:00.000Z"
+      },
+      "suggestion": {
+        "id": "5b0f4c1e-7d2a-4c8e-9a61-3f2b8d6e1c07",
+        "reference": "P-07",
+        "title": "Envio de foto fica carregando quando o feed responde 503"
+      }
+    }
+  }
+}

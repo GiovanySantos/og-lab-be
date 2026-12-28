@@ -50,6 +50,23 @@ import betaRateLimited from '../../../contracts/beta/v1/rate-limited.json';
 import betaRepeated from '../../../contracts/beta/v1/repeated.json';
 import betaReportRequest from '../../../contracts/beta/v1/report.request.json';
 import betaUnavailable from '../../../contracts/beta/v1/unavailable.json';
+import betaTriageSummary from '../../../contracts/beta/v1/triage-summary.default.json';
+import betaTriageReports from '../../../contracts/beta/v1/triage-reports.default.json';
+import betaTriageReportsEmpty from '../../../contracts/beta/v1/triage-reports.empty.json';
+import betaTriageReport from '../../../contracts/beta/v1/triage-report.default.json';
+import betaTriageReportLinked from '../../../contracts/beta/v1/triage-report.linked.json';
+import betaTriageRequest from '../../../contracts/beta/v1/triage.request.json';
+import betaTriageProblems from '../../../contracts/beta/v1/triage-problems.default.json';
+import betaTriageProblemsEmpty from '../../../contracts/beta/v1/triage-problems.empty.json';
+import betaTriageProblem from '../../../contracts/beta/v1/triage-problem.default.json';
+import betaTriageProblemCreated from '../../../contracts/beta/v1/triage-problem.created.json';
+import betaTriageProblemSaved from '../../../contracts/beta/v1/triage-problem.saved.json';
+import betaProblemRequest from '../../../contracts/beta/v1/problem.request.json';
+import betaTriageForbidden from '../../../contracts/beta/v1/triage-forbidden.json';
+import betaTriageNotFound from '../../../contracts/beta/v1/triage-not-found.json';
+import betaTriageInvalidInput from '../../../contracts/beta/v1/triage-invalid-input.json';
+import betaTriageRateLimited from '../../../contracts/beta/v1/triage-rate-limited.json';
+import betaTriageUnavailable from '../../../contracts/beta/v1/triage-unavailable.json';
 import telemetryAccepted from '../../../contracts/telemetry/v1/accepted.json';
 import telemetryClientErrorRequest from '../../../contracts/telemetry/v1/client-error.request.json';
 import telemetryForbidden from '../../../contracts/telemetry/v1/forbidden.json';
@@ -391,6 +408,23 @@ export const fixtures = {
   betaRepeated,
   betaReportRequest,
   betaUnavailable,
+  betaTriageSummary,
+  betaTriageReports,
+  betaTriageReportsEmpty,
+  betaTriageReport,
+  betaTriageReportLinked,
+  betaTriageRequest,
+  betaTriageProblems,
+  betaTriageProblemsEmpty,
+  betaTriageProblem,
+  betaTriageProblemCreated,
+  betaTriageProblemSaved,
+  betaProblemRequest,
+  betaTriageForbidden,
+  betaTriageNotFound,
+  betaTriageInvalidInput,
+  betaTriageRateLimited,
+  betaTriageUnavailable,
   telemetryAccepted,
   telemetryClientErrorRequest,
   telemetryForbidden,

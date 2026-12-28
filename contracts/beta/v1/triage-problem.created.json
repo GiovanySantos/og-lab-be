@@ -1,0 +1,25 @@
+{
+  "endpoint": "POST /admin/beta/problems",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "problem": {
+      "id": "5b0f4c1e-7d2a-4c8e-9a61-3f2b8d6e1c07",
+      "reference": "P-07",
+      "title": "Envio de foto fica carregando quando o feed responde 503",
+      "layer": "backend",
+      "area": "Diários",
+      "rootCause": "",
+      "reach": "",
+      "status": "new",
+      "pullRequests": "",
+      "createdAt": "2026-12-28T14:05:00.000Z",
+      "updatedAt": "2026-12-28T14:05:00.000Z",
+      "reportCount": 0,
+      "blockedCount": 0,
+      "lastReportAt": null
+    }
+  }
+}

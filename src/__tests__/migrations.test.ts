@@ -174,6 +174,7 @@ describe('migration privileges', () => {
       '20261228160000_add_library_to_privacy.sql',
       '20261228170000_create_superadmin_role.sql',
       '20261228203117_create_beta_reports.sql',
+      '20261228213000_triage_beta_reports.sql',
       '20261228220000_add_library_audiences.sql',
     ]);
   });
@@ -2638,6 +2639,62 @@ describe('the closed beta\'s bug reports (20261228203117)', () => {
     expect(code()).toContain("select cron.schedule('beta-reports-purge', '27 6 * * *', 'select public.beta_reports_purge()');");
     expect(code()).toContain('references auth.users (id) on delete cascade');
     expect(code().indexOf("'betaReports'")).toBeLessThan(code().indexOf("'liveClasses'"));
+  });
+});
+
+describe('the triage of the bug reports (20261228213000)', () => {
+  const NAME = '20261228213000_triage_beta_reports.sql';
+  const BACKEND = [
+    'beta_admin_summary(uuid)',
+    'beta_admin_reports(uuid, text)',
+    'beta_admin_report(uuid, uuid)',
+    'beta_admin_triage_report(uuid, uuid, uuid, boolean)',
+    'beta_admin_problems(uuid)',
+    'beta_admin_problem(uuid, uuid)',
+    'beta_admin_save_problem(uuid, uuid, text, text, text, text, text, text, text)',
+  ];
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('closes the problems, their sequence and the helpers, and grants the service role select and the backend functions', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      revokeTable('beta_problems'),
+      grantSelect('beta_problems'),
+      `revoke all on sequence public.beta_problems_number_seq from ${EVERYONE};`,
+      `revoke all on function public.beta_admin_problem_json(public.beta_problems) from ${EVERYONE};`,
+      `revoke all on function public.beta_admin_report_json(public.beta_reports) from ${EVERYONE};`,
+      `revoke all on function public.beta_admin_report_full_json(public.beta_reports) from ${EVERYONE};`,
+      ...BACKEND.flatMap((fn) => [
+        `revoke all on function public.${fn} from ${EVERYONE};`,
+        `grant execute on function public.${fn} to service_role;`,
+      ]),
+      `revoke all on function public.media_image_readable(uuid, uuid) from ${EVERYONE};`,
+      'grant execute on function public.media_image_readable(uuid, uuid) to service_role;',
+    ]);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function SECURITY DEFINER with an empty search_path, each admin function checking the actor first', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const each of bodies) {
+      expect(each).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(11);
+    expect(bodies.filter((each) => each.startsWith('beta_admin_') && !each.includes('_json(')).every((each) =>
+      /begin\n  perform public\.access_require_admin\(p_actor\);/.test(each),
+    )).toBe(true);
+  });
+
+  it('is additive: nullable columns on the reports and a problem that outlives them', () => {
+    expect(code()).toContain('add column problem_id uuid references public.beta_problems (id) on delete set null,');
+    expect(code()).toContain('add column dismissed_at timestamptz,');
+    expect(code()).not.toMatch(/drop (table|column|function)/);
   });
 });
 

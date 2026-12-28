@@ -11,7 +11,7 @@
 -- and reports, since 2026-12-27 the admins' creating, archiving and
 -- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels and
 -- their management, the Biblioteca's texts, chapters, blocks, audiences
--- and reading places, and the closed beta's bug reports.
+-- and reading places, and the closed beta's bug reports and their triage.
 -- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -97,7 +97,8 @@ insert into expected_tables values
   ('public.library_chapters'),
   ('public.library_blocks'),
   ('public.library_progress'),
-  ('public.beta_reports');
+  ('public.beta_reports'),
+  ('public.beta_problems');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -479,7 +480,17 @@ insert into expected_functions values
   ('public.operator_grant_superadmin(text)', false, 'v'),
   ('public.beta_reports_forget_image()', false, 'v'),
   ('public.beta_report_create(uuid,uuid,uuid,text,boolean,text,uuid,text,text,jsonb)', true, 'v'),
-  ('public.beta_reports_purge()', false, 'v');
+  ('public.beta_reports_purge()', false, 'v'),
+  ('public.beta_admin_problem_json(public.beta_problems)', false, 's'),
+  ('public.beta_admin_report_json(public.beta_reports)', false, 's'),
+  ('public.beta_admin_report_full_json(public.beta_reports)', false, 's'),
+  ('public.beta_admin_summary(uuid)', true, 's'),
+  ('public.beta_admin_reports(uuid,text)', true, 's'),
+  ('public.beta_admin_report(uuid,uuid)', true, 's'),
+  ('public.beta_admin_triage_report(uuid,uuid,uuid,boolean)', true, 'v'),
+  ('public.beta_admin_problems(uuid)', true, 's'),
+  ('public.beta_admin_problem(uuid,uuid)', true, 's'),
+  ('public.beta_admin_save_problem(uuid,uuid,text,text,text,text,text,text,text)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
@@ -577,11 +588,11 @@ select is(
     select array_agg(format('%s %s %s', q.name, r.name, p.privilege) order by 1)
     from (select name from outsider_roles union all select 'service_role') r
     cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(privilege)
-    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq', 'public.media_space_decisions_id_seq', 'public.beta_reports_number_seq']) as q(name)
+    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq', 'public.media_space_decisions_id_seq', 'public.beta_reports_number_seq', 'public.beta_problems_number_seq']) as q(name)
     where has_sequence_privilege(r.name, q.name, p.privilege)
   ),
   null,
-  'nobody but its owner may use the audit log, XP event, space decision and beta report sequences'
+  'nobody but its owner may use the audit log, XP event, space decision, beta report and beta problem sequences'
 );
 
 select is(

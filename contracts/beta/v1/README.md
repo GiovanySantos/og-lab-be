@@ -39,3 +39,38 @@ What the backend adds, never the app: the account, its `@apelido`, its role name
 ## Retention
 
 A report is erased 180 days after it was sent, with its image; an erased account takes its reports. The account's own reports are in `GET /profile/export` under `betaReports`.
+
+## Triage
+
+«Gestão» › «Bugs» (owner, 2026-12-28: the canvas «Aba Bugs na Gestão»): the admins' management of the reported bugs, never a conversation with the tester. Nothing in it writes to the tester or sends anything. A report is the symptom; a problem is the cause. Each report is linked to one problem, dismissed (not a bug, a repeat), or waits untriaged. Problems hold no personal data and stay when their reports are erased after 180 days.
+
+Every route is under `/admin/beta`, behind admin v1's gate (the token, an active account, no pending password change, the admin role read from the database, the second factor of second-factor v1, the staff limits) and the write guard on writes; a JSON body of at most 8 kB; no route sets a cookie. Times are ISO 8601 in UTC.
+
+| Route | Answer |
+|---|---|
+| `GET /admin/beta/summary` | `triage-summary.default.json`: the untriaged reports, for the counter on «Gestão» |
+| `GET /admin/beta/reports?view=untriaged\|linked\|dismissed` | `triage-reports.default.json`, `triage-reports.empty.json`: each view's count and its reports, newest first, at most 300 |
+| `GET /admin/beta/reports/{id}` | `triage-report.default.json`: the report with what the app captured (`context`), the account as the server read it, the image's id (readable by the admins at `GET /media/images/{id}`) and `suggestion`, the problem of the most recent linked report with the same fingerprint |
+| `PUT /admin/beta/reports/{id}/triage` | Body `triage.request.json`: exactly `{ "to": "problem", "problemId" }`, `{ "to": "dismissed" }` or `{ "to": "untriaged" }`. Answers `triage-report.linked.json` |
+| `GET /admin/beta/problems` | `triage-problems.default.json`, `triage-problems.empty.json`: every problem, the most recently changed first, with its reports counted |
+| `POST /admin/beta/problems` | Body `problem.request.json`. Answers `triage-problem.created.json` (201) |
+| `GET /admin/beta/problems/{id}` | `triage-problem.default.json`: the problem and its reports, newest first |
+| `PUT /admin/beta/problems/{id}` | Body `problem.request.json`, the problem's seven fields replaced. Answers `triage-problem.saved.json` |
+
+A list's report: `id`, `reference`, `createdAt`, `kind`, `blocked`, `text`, `page`, `nickname` (the author's `@apelido` when sent, or `null`), `withAccount`, `hasImage`, `problem` (`{ "id", "reference", "title" }` or `null`), `dismissed` and `similarCount` (the other reports with the same fingerprint). An opened report adds `fingerprint`, `imageId`, `context` (as sent), `account` (`{ "nickname", "roles", "sessionStartedAt" }` or `null`) and `suggestion`.
+
+A problem's fields, each NFC and trimmed, with no control character but line breaks and tabs in `rootCause` and `reach`:
+
+| Field | Rule |
+|---|---|
+| `title` | 1 to 120 code points |
+| `layer` | `front`, `backend`, `database`, `infra`, `product` or `text` |
+| `area` | Up to 60: the app's area, as «Diários» |
+| `rootCause` | Up to 2000: «Causa de raiz» |
+| `reach` | Up to 2000: «Onde mais esse padrão aparece» |
+| `status` | `new` («Novo»), `investigating` («Investigando»), `fixed` («Corrigido»), `released` («No ar») or `wont-fix` («Não vamos corrigir») |
+| `pullRequests` | Up to 500: the pull requests that fix it |
+
+A problem adds `id`, `reference` (`P-` and at least 2 digits), `createdAt`, `updatedAt`, `reportCount`, `blockedCount` (its reports whose tester could not go on) and `lastReportAt` (or `null`).
+
+Errors: `unauthorized.json` and `password-change-required.json` of admin v1, `code-required.json` and `enrollment-required.json` of second-factor v1; `triage-forbidden.json` (403, not an admin, or the write guard); `triage-invalid-input.json` (400, a body, a query or an id off its shape, an unknown view); `triage-not-found.json` (404, no such report, problem or route); `triage-rate-limited.json` (429, the staff limits); `triage-unavailable.json` (503).
