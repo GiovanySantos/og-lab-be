@@ -9,7 +9,8 @@
 -- 2026-12-23 the images in diary and discussion messages, the erasure of
 -- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
 -- and reports, and since 2026-12-27 the admins' creating, archiving and
--- deleting of Comunidade's tabs. Read with the has_*_privilege
+-- deleting of Comunidade's tabs, and since 2026-12-28 the Biblioteca's texts,
+-- chapters, blocks, audiences and reading places. Read with the has_*_privilege
 -- functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -87,7 +88,12 @@ insert into expected_tables values
   ('public.content_views'),
   ('public.media_images'),
   ('public.media_space_decisions'),
-  ('public.second_factor_policy');
+  ('public.second_factor_policy'),
+  ('public.library_texts'),
+  ('public.library_text_audience_roles'),
+  ('public.library_chapters'),
+  ('public.library_blocks'),
+  ('public.library_progress');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -423,7 +429,35 @@ insert into expected_functions values
   ('public.community_name_valid(text,integer,integer)', false, 'i'),
   ('public.community_admin_create_tab(uuid,text,text,text,text,text,text)', true, 'v'),
   ('public.community_admin_set_archived(uuid,text,boolean)', true, 'v'),
-  ('public.community_admin_delete_tab(uuid,text)', true, 'v');
+  ('public.community_admin_delete_tab(uuid,text)', true, 'v'),
+  ('public.library_allows(uuid,text)', false, 's'),
+  ('public.library_can_edit(uuid,public.library_texts)', false, 's'),
+  ('public.library_sees_all(uuid,public.library_texts)', false, 's'),
+  ('public.library_audience_allows(uuid,public.library_texts)', false, 's'),
+  ('public.library_readable(uuid,public.library_texts)', false, 's'),
+  ('public.library_find_text(uuid,uuid,boolean)', false, 'v'),
+  ('public.library_find_own_text(uuid,uuid)', false, 'v'),
+  ('public.library_find_chapter(uuid,public.library_texts,uuid,boolean)', false, 'v'),
+  ('public.library_audience_json(public.library_texts)', false, 's'),
+  ('public.library_summary_json(public.library_texts,uuid,boolean,boolean)', false, 's'),
+  ('public.library_text_json(public.library_texts,uuid)', false, 's'),
+  ('public.library_chapter_json(public.library_chapters,boolean)', false, 's'),
+  ('public.library_write_audience(uuid,jsonb)', false, 'v'),
+  ('public.library_touch(uuid)', false, 'v'),
+  ('public.library_list_texts(uuid)', true, 's'),
+  ('public.library_list_mine(uuid)', true, 's'),
+  ('public.library_get_text(uuid,uuid)', true, 'v'),
+  ('public.library_get_chapter(uuid,uuid,uuid)', true, 'v'),
+  ('public.library_save_progress(uuid,uuid,uuid,uuid,integer)', true, 'v'),
+  ('public.library_create_text(uuid,text,text,text,text,text,text,jsonb)', true, 'v'),
+  ('public.library_update_text(uuid,uuid,text,text,text,text,text,jsonb)', true, 'v'),
+  ('public.library_set_text_status(uuid,uuid,text)', true, 'v'),
+  ('public.library_order_chapters(uuid,uuid,uuid[])', true, 'v'),
+  ('public.library_delete_text(uuid,uuid)', true, 'v'),
+  ('public.library_create_chapter(uuid,uuid,text)', true, 'v'),
+  ('public.library_save_chapter(uuid,uuid,uuid,text,integer,jsonb)', true, 'v'),
+  ('public.library_set_chapter_status(uuid,uuid,uuid,text)', true, 'v'),
+  ('public.library_delete_chapter(uuid,uuid,uuid)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
