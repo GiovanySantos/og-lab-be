@@ -393,11 +393,12 @@ for the recording requirements.
   and by «Deploy Cloudflare». Nothing in `src/` imports it, and the root
   `package.json` does not change. `types/cloudflare.d.ts` declares by hand the
   few Workers modules the Worker entry imports.
-- **Selected dependency:** `wrangler@4.173.1`, pinned exactly with no caret,
-  published 2026-12-10 (seventeen days before this update, past the seven
-  days the project's Dependabot cooldown asks). The first pin, of 2026-12-08,
-  was `wrangler@4.169.1` (published 2026-11-29); Dependabot moved it to
-  4.171.0 on 2026-12-14 (#42) and to 4.173.1 on 2026-12-27.
+- **Selected dependency:** `wrangler@4.176.0`, pinned exactly with no caret,
+  published 2026-12-17 (eleven days before this update, past the seven days
+  the project's Dependabot cooldown asks). The first pin, of 2026-12-08, was
+  `wrangler@4.169.1` (published 2026-11-29); Dependabot moved it to 4.171.0
+  on 2026-12-14 (#42), to 4.173.1 on 2026-12-27 (#78) and to 4.176.0 on
+  2026-12-28.
 - **Dependency path:** `wrangler` → `miniflare`, `workerd` (platform binaries
   as optional dependencies), `esbuild` (likewise), `unenv` and their own
   dependencies. With `--ignore-scripts` the binaries still install, as
@@ -431,6 +432,8 @@ for the recording requirements.
   change. `npm ci --prefix deploy --ignore-scripts` and `npm audit --prefix
   deploy` (zero vulnerabilities) passed, and `wrangler deploy --dry-run`
   bundled the Worker.
+- **Update of 2026-12-28:** 4.176.0 brings `miniflare@5.20261216.0`, which
+  still declares `ws@8.23.1`. The same checks passed.
 
 ### DD-009: Override `ws` in wrangler's `miniflare`
 
@@ -467,8 +470,10 @@ for the recording requirements.
 - **Recorded:** 2026-12-08
 - **Scope:** Both stages of the `Dockerfile`: `node:24-alpine`, the Node
   runtime kept beside the Worker so moving to a VPS is only a deploy change.
-- **Selected dependency:** `node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54`
-  (Node 24.23.0 when pinned, 2026-12-08), the Node major of `.nvmrc`.
+- **Selected dependency:** `node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f`
+  (Node 24.24.0, proposed by Dependabot on 2026-12-28), the Node major of
+  `.nvmrc`. The first pin, of 2026-12-08, was `sha256:c20202e3…` (Node
+  24.23.0).
 - **Reason:** A tag moves; a digest is the exact image that was built and
   checked. Dependabot's `docker` entry proposes new digests weekly, seven
   days old at least, and ignores Node majors.
