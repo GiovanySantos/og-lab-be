@@ -722,8 +722,8 @@ between the browser and Cloudflare Realtime SFU, never through og-lab-be.
   Comunidade's write limit and 10 tickets a minute per account) checks
   `participate` on the channel's page and the nickname (`voice_admit`), then
   reserves a place in the room: `201` with a ticket of 30 s, `403`
-  `forbidden`, `nickname-required`, `404`, or `409` `room-full`.
-- `GET /voice/socket?ticket=` is answered by `src/worker.ts` before Express:
+  `forbidden`, `404`, or `409` `nickname-required` or `room-full`.
+- `GET /voice/socket?channel=&ticket=` is answered by `src/worker.ts` before Express:
   `404` with no known environment, `400` for a malformed query, `426` without
   `Upgrade: websocket`, `503` without the SFU settings or the bindings, `403`
   when `Origin` is not the environment's `APP_ORIGIN_*`; then the room spends
