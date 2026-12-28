@@ -366,12 +366,26 @@ describe('SupabaseAccessStore as the staff panel\'s functions', () => {
       args: { p_actor: ACTOR, p_role: COHORT },
       result: null,
     },
+    {
+      label: 'eraseAccount',
+      answer: { erased: true },
+      call: (store, deadline) => store.eraseAccount(ACTOR, USER, deadline).then(() => null),
+      fn: 'admin_erase_account',
+      args: { p_actor: ACTOR, p_user: USER },
+      result: null,
+    },
   ])('$label calls $fn as the actor and maps its answer', async ({ answer, call, fn, args, result }) => {
     const { store, rpc } = storeAnswering(answer);
     const deadline = fixedDeadline();
 
     await expect(call(store, deadline)).resolves.toEqual(result);
     expect(rpc).toHaveBeenCalledWith(fn, args, deadline);
+  });
+
+  it.each<JsonValue | null>([{ erased: false }, {}, null])('refuses an erasure answer of %j as off-contract', async (answer) => {
+    const { store } = storeAnswering(answer);
+
+    await expect(store.eraseAccount(ACTOR, USER, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
   });
 
   it('reads an empty display name as null', async () => {

@@ -17,6 +17,8 @@ Every route needs `Authorization: Bearer <access token>` of an active account th
 | `PATCH /admin/accounts/{id}` | `{ "displayName" }` |
 | `POST /admin/accounts/{id}/deactivate`, `/reactivate`, `/password-reset` | `{}` |
 | `PUT /admin/accounts/{id}/roles` | `{ "roleIds", "expectedRoleIds" }` |
+| `DELETE /admin/accounts/{id}` | none |
+| `GET /admin/me` | none |
 | `GET /admin/roles` | none |
 | `POST /admin/roles`, `PATCH /admin/roles/{id}` | `{ "name" }` |
 | `DELETE /admin/roles/{id}` | none |
@@ -38,12 +40,14 @@ Inputs (L5, L7, N11), checked before any store or GoTrue call; anything else get
 | Route | Success | Specific errors |
 |---|---|---|
 | `GET /admin/accounts` | `accounts.default.json`, `accounts.empty.json` (200) | |
-| `POST /admin/accounts` | `account-create.default.json` (201) | `email-taken.json` (409) |
+| `POST /admin/accounts` | `account-create.default.json` (201) | `email-taken.json`, `system-role.json` (409) |
 | `PATCH /admin/accounts/{id}` | `account.default.json` (200) | |
 | `POST /admin/accounts/{id}/deactivate` | `account.default.json` | `self.json`, `target-is-admin.json`, `last-admin.json` (409) |
 | `POST /admin/accounts/{id}/reactivate` | `account.default.json` | |
 | `POST /admin/accounts/{id}/password-reset` | `password-reset.default.json` (202) | `self.json`, `target-is-admin.json`, `inactive.json` (409) |
-| `PUT /admin/accounts/{id}/roles` | `account.default.json` | `target-is-admin.json`, `last-admin.json`, `stale.json` (409) |
+| `PUT /admin/accounts/{id}/roles` | `account.default.json` | `target-is-admin.json`, `last-admin.json`, `stale.json`, `system-role.json` (409) |
+| `DELETE /admin/accounts/{id}` | `account-delete.default.json` (204) | `forbidden.json` (403) for an admin who is not the superadmin; `self.json`, `target-is-admin.json` (409) |
+| `GET /admin/me` | `me.default.json`, `me.superadmin.json` (200) | |
 | `GET /admin/roles` | `roles.default.json` (200) | |
 | `POST /admin/roles` | `role-create.default.json` (201) | `name-taken.json` (409) |
 | `PATCH /admin/roles/{id}` | `role.default.json` (200) | `name-taken.json`, `system-role.json` (409) |
@@ -68,7 +72,8 @@ Shared by every route:
 - **Account**: `{ "id", "email", "displayName", "status", "mustChangePassword", "roleIds", "createdAt" }`. `displayName` is a string or `null`; `status` is `"active"` or `"inactive"`, and `"inactive"` also covers an account with no `account_status` row; `mustChangePassword` is a boolean; `createdAt` is GoTrue's creation instant in UTC as `toISOString()` writes it.
 - **List**: `{ "accounts": [account], "page", "pageSize": 25, "total" }`, `total` counting every match.
 - **Create**: `{ "account" }`, the new account with `mustChangePassword: true`: it has no password until the person sets one from the invite. **Reset**: no body. Neither answer carries a password, and no response of this contract ever does.
-- **Role**: `{ "id", "name", "isSystem", "accountCount", "liveClassCount" }`, inside `{ "roles": [role] }` for the list and `{ "role": role }` for one. The `admin` role has the fixed id `00000000-0000-4000-8000-000000000001` and `isSystem: true`.
+- **Role**: `{ "id", "name", "isSystem", "accountCount", "liveClassCount" }`, inside `{ "roles": [role] }` for the list and `{ "role": role }` for one. The `admin` role has the fixed id `00000000-0000-4000-8000-000000000001` and `isSystem: true`; the `superadmin` role the fixed id `00000000-0000-4000-8000-000000000002` and `isSystem: true`.
+- **Me**: `{ "me": { "isSuperadmin" } }`, a boolean: whether the signed-in admin holds the `superadmin` role, read from the database on the request.
 - **Live class**: `{ "id", "title", "startsAt", "status", "roleIds" }`, inside `{ "liveClasses": [class] }` for the list and `{ "liveClass": class }` for one. `status` is `"scheduled"` or `"live"`; `startsAt` carries the class's offset, as in academy v1.
 
 ## Invites and resets by e-mail
@@ -95,3 +100,5 @@ Where the spec leaves a choice, the contract takes the reading that fails closed
 10. **Exact keys.** Each body has exactly the keys above; a missing or extra key or a wrong type makes it off-contract in the app's validator.
 11. **The same people as the session contract.** Ana Souza is a student holding «Turma 2026»; Bruno Lima holds `admin`; Carla Mendes is inactive; the account of `daniel.rocha@example.com` was created outside the panel, has no name and no `account_status` row.
 12. **No admin acts on another admin.** Deactivating, resetting the password of, or removing the `admin` role from an account that holds `admin`, other than the signed-in one, answers `target-is-admin.json`; only the operator, with direct SQL, may do these to an admin. `self.json` still wins for the signed-in account, and an admin may still drop their own `admin` role while another admin who can sign in remains (`last-admin.json` otherwise). Reactivating or renaming an admin, and adding roles to one, stay allowed.
+13. **The superadmin acts on the other admins.** One account at most holds the system role `superadmin`, on top of `admin`; only the operator's script gives it, and nothing takes it away. The superadmin may do to an admin who is not the superadmin everything an admin may do to an account that holds no `admin`: rename, deactivate, reactivate, reset the password, remove `admin`, and the access contract's standing, level, plan, XP and exceptions. Nobody acts on the superadmin's account through the panel: every such action, and reading or removing its second-factor devices, answers `target-is-admin.json`. A role set that adds or removes `superadmin`, or that drops `admin` from the superadmin's own account, and a new account given `superadmin`, answer `system-role.json`. The app asks `GET /admin/me` to tell which actions to offer.
+14. **Erasing an account.** `DELETE /admin/accounts/{id}` erases the account at once and for good, as the erasure of an account that asked for it (LGPD): its profile, sessions, content and roles go, the audit rows lose its id, and its photos are removed within the hour. Only the superadmin may call it (`forbidden.json` for any other admin), on any account but its own (`self.json`) and the superadmin's (`target-is-admin.json`). An unknown id is `not-found.json`; a repeat after a success is `not-found.json` too.

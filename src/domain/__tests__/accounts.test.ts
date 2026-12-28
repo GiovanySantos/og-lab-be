@@ -6,7 +6,9 @@ import {
   AccountAdministration,
   ACCOUNTS_PAGE_SIZE,
   generateUnseenPassword,
+  isSuperadmin,
   isUuid,
+  mayActOn,
   parseDisplayName,
   parseEmail,
   parsePage,
@@ -25,9 +27,10 @@ import {
 } from '../accounts.js';
 import { ADMITTED, type Admission, type AttemptLimiter } from '../limits.js';
 import type { Factor, FactorGateway, SecondFactorStanding, SecondFactorStore } from '../second-factor.js';
-import { ADMIN_ROLE_ID, type AccessContext } from '../students.js';
+import { ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID, type AccessContext } from '../students.js';
 
 const ADMIN: AccessContext = { ...STUDENT, id: '3b9e7d21-5a4f-4e8c-b6d0-2c7f1e9a8b35', roleIds: [ADMIN_ROLE_ID], isAdmin: true };
+const SUPERADMIN: AccessContext = { ...ADMIN, roleIds: [ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID] };
 const TARGET = '6f1c2a4e-8b3d-4c7a-9e21-5d0b7a3c9f14';
 const NOW = Date.parse('2026-11-12T22:30:00Z');
 const ACCOUNT: Account = {
@@ -125,6 +128,10 @@ function subject(actor: AccessContext = ADMIN) {
     deleteRole: jest.fn<ReturnType<AccessAdministration['deleteRole']>, Parameters<AccessAdministration['deleteRole']>>(() =>
       Promise.resolve(),
     ),
+    eraseAccount: jest.fn<
+      ReturnType<AccessAdministration['eraseAccount']>,
+      Parameters<AccessAdministration['eraseAccount']>
+    >(() => Promise.resolve()),
   };
   const directory = {
     invite: jest.fn<ReturnType<AccountDirectory['invite']>, Parameters<AccountDirectory['invite']>>(() =>
@@ -940,6 +947,117 @@ describe('AccountAdministration accounts', () => {
         kind: 'refused',
         refusal: 'not-found',
       });
+    });
+  });
+
+  describe('the superadmin (20261228170000)', () => {
+    const OTHER_ADMIN: Account = { ...ACCOUNT, roleIds: [ADMIN_ROLE_ID] };
+    const OTHER_SUPERADMIN: Account = { ...ACCOUNT, roleIds: [ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID] };
+
+    it('tells who may act on whom', () => {
+      expect(mayActOn(ADMIN, [COHORT_ROLE_ID])).toBe(true);
+      expect(mayActOn(ADMIN, [ADMIN_ROLE_ID])).toBe(false);
+      expect(mayActOn(SUPERADMIN, [ADMIN_ROLE_ID, COHORT_ROLE_ID])).toBe(true);
+      expect(mayActOn(SUPERADMIN, [ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID])).toBe(false);
+      expect(mayActOn(SUPERADMIN, [SUPERADMIN_ROLE_ID])).toBe(false);
+      expect(mayActOn(ADMIN, [SUPERADMIN_ROLE_ID])).toBe(false);
+      expect(isSuperadmin(SUPERADMIN)).toBe(true);
+      expect(isSuperadmin(ADMIN)).toBe(false);
+    });
+
+    it('deactivates, reactivates, renames and resets another admin', async () => {
+      const s = subject(SUPERADMIN);
+      const deadline = fixedDeadline();
+      s.store.getAccount.mockResolvedValue(OTHER_ADMIN);
+
+      await expect(s.administration.deactivate(SUPERADMIN, TARGET, deadline)).resolves.toMatchObject({ kind: 'done' });
+      await expect(s.administration.reactivate(SUPERADMIN, TARGET, deadline)).resolves.toMatchObject({ kind: 'done' });
+      await expect(s.administration.renameAccount(SUPERADMIN, TARGET, 'Outro Nome', deadline)).resolves.toMatchObject({
+        kind: 'done',
+      });
+      await expect(s.administration.resetPassword(SUPERADMIN, TARGET, deadline)).resolves.toEqual({
+        kind: 'done',
+        value: null,
+      });
+      await expect(
+        s.administration.setAccountRoles(SUPERADMIN, TARGET, [COHORT_ROLE_ID], [ADMIN_ROLE_ID], deadline),
+      ).resolves.toMatchObject({ kind: 'done' });
+      expect(s.directory.ban).toHaveBeenCalledTimes(1);
+      expect(s.directory.unban).toHaveBeenCalledTimes(1);
+      expect(s.store.preparePasswordReset).toHaveBeenCalledTimes(1);
+      expect(s.store.setAccountRoles).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses another superadmin, before any write or GoTrue call', async () => {
+      const s = subject(SUPERADMIN);
+      const deadline = fixedDeadline();
+      s.store.getAccount.mockResolvedValue(OTHER_SUPERADMIN);
+      const refused = { kind: 'refused', refusal: 'target-is-admin' };
+
+      await expect(s.administration.deactivate(SUPERADMIN, TARGET, deadline)).resolves.toEqual(refused);
+      await expect(s.administration.reactivate(SUPERADMIN, TARGET, deadline)).resolves.toEqual(refused);
+      await expect(s.administration.renameAccount(SUPERADMIN, TARGET, 'Outro Nome', deadline)).resolves.toEqual(refused);
+      await expect(s.administration.resetPassword(SUPERADMIN, TARGET, deadline)).resolves.toEqual(refused);
+      await expect(
+        s.administration.setAccountRoles(SUPERADMIN, TARGET, [], [ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID], deadline),
+      ).resolves.toEqual(refused);
+      expect(s.directory.ban).not.toHaveBeenCalled();
+      expect(s.directory.unban).not.toHaveBeenCalled();
+      expect(s.directory.rename).not.toHaveBeenCalled();
+      expect(s.store.setAccountRoles).not.toHaveBeenCalled();
+    });
+
+    it('never creates an account holding superadmin, before GoTrue', async () => {
+      const s = subject(SUPERADMIN);
+      s.store.listRoles.mockResolvedValue([ROLE, { ...ROLE, id: SUPERADMIN_ROLE_ID, name: 'superadmin', isSystem: true }]);
+
+      await expect(
+        s.administration.createAccount(
+          SUPERADMIN,
+          { email: 'e@example.com', displayName: 'E', roleIds: [SUPERADMIN_ROLE_ID] },
+          fixedDeadline(),
+        ),
+      ).resolves.toEqual({ kind: 'refused', refusal: 'system-role' });
+      expect(s.directory.invite).not.toHaveBeenCalled();
+    });
+
+    it('erases another account through the store', async () => {
+      const s = subject(SUPERADMIN);
+      const deadline = fixedDeadline();
+
+      await expect(s.administration.eraseAccount(SUPERADMIN, TARGET, deadline)).resolves.toEqual({
+        kind: 'done',
+        value: null,
+      });
+      expect(s.store.eraseAccount).toHaveBeenCalledWith(SUPERADMIN.id, TARGET, deadline);
+    });
+
+    it('refuses an erasure by an admin who is not the superadmin, and of the actor\'s own account, before the store', async () => {
+      const s = subject(SUPERADMIN);
+
+      await expect(s.administration.eraseAccount(ADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'forbidden',
+      });
+      await expect(s.administration.eraseAccount(SUPERADMIN, SUPERADMIN.id, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'self',
+      });
+      expect(s.store.eraseAccount).not.toHaveBeenCalled();
+    });
+
+    it('passes on the database\'s refusals of an erasure and throws any other failure', async () => {
+      const s = subject(SUPERADMIN);
+      const failure = new Error('database down');
+      s.store.eraseAccount
+        .mockRejectedValueOnce(new AccessRefusedError('target-is-admin'))
+        .mockRejectedValueOnce(failure);
+
+      await expect(s.administration.eraseAccount(SUPERADMIN, TARGET, fixedDeadline())).resolves.toEqual({
+        kind: 'refused',
+        refusal: 'target-is-admin',
+      });
+      await expect(s.administration.eraseAccount(SUPERADMIN, TARGET, fixedDeadline())).rejects.toBe(failure);
     });
   });
 

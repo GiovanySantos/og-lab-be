@@ -143,7 +143,8 @@ insert into admin_calls values
   ('admin_set_account_progression', 'select public.admin_set_account_progression(%L, ''a2000000-0000-4000-8000-000000000004'', true, false)'),
   ('admin_adjust_account_xp', 'select public.admin_adjust_account_xp(%L, ''a2000000-0000-4000-8000-000000000004'', 10, ''Teste.'')'),
   ('admin_add_account_override', 'select public.admin_add_account_override(%L, ''a2000000-0000-4000-8000-000000000004'', ''comunidade'', ''view'', ''allow'', ''Teste.'', null)'),
-  ('admin_remove_account_override', 'select public.admin_remove_account_override(%L, ''a2000000-0000-4000-8000-000000000004'', gen_random_uuid())');
+  ('admin_remove_account_override', 'select public.admin_remove_account_override(%L, ''a2000000-0000-4000-8000-000000000004'', gen_random_uuid())'),
+  ('admin_erase_account', 'select public.admin_erase_account(%L, ''a2000000-0000-4000-8000-000000000004'')');
 
 select set_eq(
   $$ select proname::text from pg_proc where pronamespace = 'public'::regnamespace and proname like 'admin\_%' $$,

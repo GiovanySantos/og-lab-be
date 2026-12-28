@@ -1,7 +1,13 @@
 import { isSelfAction } from './access.js';
 import type { Admission, AttemptLimiter } from './limits.js';
 import { liveClassStatus, type LiveClassStatus } from './live-classes.js';
-import { ADMIN_ROLE_ID, authenticate, type AccessContext, type AuthenticationDependencies } from './students.js';
+import {
+  ADMIN_ROLE_ID,
+  SUPERADMIN_ROLE_ID,
+  authenticate,
+  type AccessContext,
+  type AuthenticationDependencies,
+} from './students.js';
 import {
   secondFactorVerdict,
   type Factor,
@@ -121,6 +127,8 @@ export interface AccessAdministration {
   createRole(actor: string, name: string, deadline: Deadline): Promise<Role>;
   renameRole(actor: string, roleId: string, name: string, deadline: Deadline): Promise<Role>;
   deleteRole(actor: string, roleId: string, deadline: Deadline): Promise<void>;
+  /** Erases the account at once (`admin_erase_account`); only a superadmin may. */
+  eraseAccount(actor: string, userId: string, deadline: Deadline): Promise<void>;
 }
 
 export type DirectoryAnswer = 'done' | 'not-found';
@@ -200,6 +208,25 @@ export class MailRateLimitedError extends Error {
   public constructor() {
     super('GoTrue refused to send the e-mail now.');
   }
+}
+
+/**
+ * Whether `actor` may act on another account holding `targetRoleIds` (L-3,
+ * 20261228170000): any account that holds neither admin nor superadmin; an
+ * admin who is not a superadmin, when the actor is a superadmin; never a
+ * superadmin. The signed-in account itself is the self rules'.
+ */
+export function mayActOn(actor: AccessContext, targetRoleIds: readonly string[]): boolean {
+  if (targetRoleIds.includes(SUPERADMIN_ROLE_ID)) {
+    return false;
+  }
+
+  return !targetRoleIds.includes(ADMIN_ROLE_ID) || actor.roleIds.includes(SUPERADMIN_ROLE_ID);
+}
+
+/** Whether the account holds the superadmin role. */
+export function isSuperadmin(actor: AccessContext): boolean {
+  return actor.roleIds.includes(SUPERADMIN_ROLE_ID);
 }
 
 export function isUuid(value: string): boolean {
@@ -378,6 +405,10 @@ export class AccountAdministration {
         throw new AccessRefusedError('invalid-input');
       }
 
+      if (input.roleIds.includes(SUPERADMIN_ROLE_ID)) {
+        throw new AccessRefusedError('system-role');
+      }
+
       const invited: InviteAnswer = await directory.invite(input.email, deadline);
 
       if (invited.kind === 'rate-limited') {
@@ -414,7 +445,7 @@ export class AccountAdministration {
     return refusable(async () => {
       const current: Account = await store.getAccount(actor.id, userId, deadline);
 
-      if (!isSelfAction(actor.id, userId) && current.roleIds.includes(ADMIN_ROLE_ID)) {
+      if (!isSelfAction(actor.id, userId) && !mayActOn(actor, current.roleIds)) {
         throw new AccessRefusedError('target-is-admin');
       }
 
@@ -485,7 +516,7 @@ export class AccountAdministration {
 
       const target: Account = await store.getAccount(actor.id, userId, deadline);
 
-      if (target.roleIds.includes(ADMIN_ROLE_ID)) {
+      if (!mayActOn(actor, target.roleIds)) {
         throw new AccessRefusedError('target-is-admin');
       }
 
@@ -519,7 +550,12 @@ export class AccountAdministration {
     });
   }
 
-  /** A set that removes admin from another admin is refused (L-3); the database re-checks it under its lock. */
+  /**
+   * A set that removes admin from another admin is refused (L-3) unless a
+   * superadmin removes it from an admin who is not one; another superadmin's
+   * roles never change, and no set adds or removes superadmin (system-role).
+   * The database re-checks all of it under its lock.
+   */
   public setAccountRoles(
     actor: AccessContext,
     userId: string,
@@ -535,6 +571,29 @@ export class AccountAdministration {
       }
 
       return store.setAccountRoles(actor.id, userId, roleIds, expectedRoleIds, deadline);
+    });
+  }
+
+  /**
+   * `DELETE /admin/accounts/{id}`: a superadmin erases another account at once,
+   * an admin's included (owner, 2026-12-28). Refuses before the database an
+   * actor who is not a superadmin (forbidden) and the actor's own account
+   * (self); the database re-checks both, the account (not-found) and another
+   * superadmin (target-is-admin), under its lock.
+   */
+  public eraseAccount(actor: AccessContext, userId: string, deadline: Deadline): Promise<AdminResult<null>> {
+    if (!isSuperadmin(actor)) {
+      return Promise.resolve({ kind: 'refused', refusal: 'forbidden' });
+    }
+
+    if (isSelfAction(actor.id, userId)) {
+      return Promise.resolve({ kind: 'refused', refusal: 'self' });
+    }
+
+    return refusable(async () => {
+      await this.dependencies.store.eraseAccount(actor.id, userId, deadline);
+
+      return null;
     });
   }
 
@@ -604,8 +663,9 @@ export class AccountAdministration {
 
   /**
    * Only the operator, with direct SQL, deactivates, reactivates, resets,
-   * renames or demotes an admin (L-3, L-1): the panel refuses another account
-   * that holds admin, read from the database, before any GoTrue call; the
+   * renames or demotes an admin (L-3, L-1), and a superadmin an admin who is
+   * not one (20261228170000): the panel refuses any other account that holds
+   * admin or superadmin, read from the database, before any GoTrue call; the
    * read also refuses an unknown id (not-found). The signed-in account is the
    * self rule's (or, for its own roles, the last-admin rule's).
    */
@@ -616,7 +676,7 @@ export class AccountAdministration {
 
     const target: Account = await this.dependencies.store.getAccount(actor.id, userId, deadline);
 
-    if (target.roleIds.includes(ADMIN_ROLE_ID)) {
+    if (!mayActOn(actor, target.roleIds)) {
       throw new AccessRefusedError('target-is-admin');
     }
   }

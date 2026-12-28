@@ -19,7 +19,7 @@ import type {
   SecondFactorStanding,
   SecondFactorStatus,
 } from '../../domain/second-factor.js';
-import { ADMIN_ROLE_ID, type AccessContext } from '../../domain/students.js';
+import { ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID, type AccessContext } from '../../domain/students.js';
 import { createAdminRouter, type AdminUseCases, type SecondFactorUseCases } from '../admin-routes.js';
 import { ADMIN_BODIES, SECOND_FACTOR_BODIES } from '../contract-bodies.js';
 
@@ -121,6 +121,9 @@ function doubles() {
       ReturnType<AdminUseCases['removeSecondFactors']>,
       Parameters<AdminUseCases['removeSecondFactors']>
     >(() => done(null)),
+    eraseAccount: jest.fn<ReturnType<AdminUseCases['eraseAccount']>, Parameters<AdminUseCases['eraseAccount']>>(() =>
+      done(null),
+    ),
   };
 }
 
@@ -213,6 +216,8 @@ const CALLS: Readonly<Record<string, Call>> = {
   reactivate: { method: 'post', path: `/admin/accounts/${ANA}/reactivate`, body: {} },
   reset: { method: 'post', path: `/admin/accounts/${ANA}/password-reset`, body: {} },
   accountRoles: { method: 'put', path: `/admin/accounts/${ANA}/roles`, body: { roleIds: [COHORT], expectedRoleIds: [] } },
+  erase: { method: 'delete', path: `/admin/accounts/${ANA}` },
+  me: { method: 'get', path: '/admin/me' },
   roles: { method: 'get', path: '/admin/roles' },
   createRole: { method: 'post', path: '/admin/roles', body: { name: 'Monitoria' } },
   renameRole: { method: 'patch', path: `/admin/roles/${COHORT}`, body: { name: 'Mentoria avançada' } },
@@ -278,6 +283,8 @@ describe('the staff routes answer their fixtures (admin v1)', () => {
     { label: 'a reactivation', call: 'reactivate', fixture: fixtures.adminAccount },
     { label: 'a reset', call: 'reset', fixture: fixtures.adminPasswordReset },
     { label: 'an account\'s roles', call: 'accountRoles', fixture: fixtures.adminAccount },
+    { label: 'an account erased', call: 'erase', fixture: fixtures.adminAccountDelete },
+    { label: 'the signed-in admin', call: 'me', fixture: fixtures.adminMe },
     { label: 'the role list', call: 'roles', fixture: fixtures.adminRoles },
     { label: 'a new role', call: 'createRole', fixture: fixtures.adminRoleCreate },
     { label: 'a role renamed', call: 'renameRole', fixture: fixtures.adminRole },
@@ -345,6 +352,35 @@ describe('the staff routes answer their fixtures (admin v1)', () => {
   });
 });
 
+describe('the superadmin\'s routes (admin v1, readings 13 and 14)', () => {
+  it('answers me.superadmin.json to the superadmin', async () => {
+    const admin = doubles();
+    admin.admit.mockResolvedValue({ kind: 'admitted', actor: { ...ADMIN, roleIds: [ADMIN_ROLE_ID, SUPERADMIN_ROLE_ID] } });
+
+    const response = await send(appWith(admin), { method: 'get', path: '/admin/me' }).expect(200);
+
+    expect(response.body).toEqual(fixtures.adminMeSuperadmin.body);
+    expect(response.get('Cache-Control')).toBe(fixtures.adminMeSuperadmin.headers['Cache-Control']);
+  });
+
+  it('erases the account the path names, with an empty object for a body too', async () => {
+    const admin = doubles();
+
+    await send(appWith(admin), { method: 'delete', path: `/admin/accounts/${ANA}`, body: {} }).expect(204);
+    expect(admin.eraseAccount.mock.calls[0]?.slice(0, 2)).toEqual([ADMIN, ANA]);
+  });
+
+  it.each<Call>([
+    { method: 'delete', path: '/admin/accounts/not-a-uuid' },
+    { method: 'delete', path: `/admin/accounts/${ANA}`, body: { confirm: true } },
+  ])('refuses $path with invalid-input before the use case', async (call) => {
+    const admin = doubles();
+
+    expectErrorFixture(await send(appWith(admin), call), fixtures.adminInvalidInput);
+    expect(admin.eraseAccount).not.toHaveBeenCalled();
+  });
+});
+
 describe('refusals', () => {
   it.each<{ refusal: AdminRefusal; fixture: Parameters<typeof expectErrorFixture>[1] }>([
     { refusal: 'forbidden', fixture: fixtures.adminForbidden },
@@ -379,8 +415,10 @@ describe('refusals', () => {
     admin.setLiveClassRoles.mockResolvedValue(refused);
     admin.secondFactorsOf.mockResolvedValue(refused);
     admin.removeSecondFactors.mockResolvedValue(refused);
+    admin.eraseAccount.mockResolvedValue(refused);
 
-    for (const call of ROUTES) {
+    // GET /admin/me reads only the admitted account, so it has no refusal of its own.
+    for (const call of ROUTES.filter((route) => route !== CALLS['me'])) {
       expectErrorFixture(await send(appWith(admin), call), fixture);
     }
   });

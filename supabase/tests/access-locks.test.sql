@@ -13,7 +13,7 @@
 
 begin;
 
-select plan(5);
+select plan(6);
 
 create extension if not exists dblink with schema extensions;
 
@@ -76,7 +76,8 @@ insert into write_calls values
   ('admin_set_account_progression', $$ select public.admin_set_account_progression('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', true, false) $$),
   ('admin_adjust_account_xp', $$ select public.admin_adjust_account_xp('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 10, 'Teste.') $$),
   ('admin_add_account_override', $$ select public.admin_add_account_override('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', 'comunidade', 'view', 'allow', 'Teste.', null) $$),
-  ('admin_remove_account_override', $$ select public.admin_remove_account_override('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', gen_random_uuid()) $$);
+  ('admin_remove_account_override', $$ select public.admin_remove_account_override('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002', gen_random_uuid()) $$),
+  ('admin_erase_account', $$ select public.admin_erase_account('a3000000-0000-4000-8000-000000000001', 'a3000000-0000-4000-8000-000000000002') $$);
 
 select set_eq(
   $$
@@ -101,6 +102,12 @@ select is(
   pg_temp.outcome($$ select public.operator_grant_admin('lock.student.pgtap@example.com') $$),
   '55P03',
   'the operator''s grant waits for the lock too'
+);
+
+select is(
+  pg_temp.outcome($$ select public.operator_grant_superadmin('lock.student.pgtap@example.com') $$),
+  '55P03',
+  'the operator''s superadmin grant waits for the lock too'
 );
 
 select is(

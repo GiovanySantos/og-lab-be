@@ -20,7 +20,7 @@ import {
 import type { Deadline } from '../domain/time.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the access functions raise for a refusal (20261130120500, 20261208120100). */
+/** The SQLSTATEs the access functions raise for a refusal (20261130120500, 20261208120100, 20261228170000). */
 const REFUSALS: ReadonlyMap<string, AdminRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
@@ -169,6 +169,16 @@ export class SupabaseAccessStore
 
   public async deleteRole(actor: string, roleId: string, deadline: Deadline): Promise<void> {
     countOf(await this.admin('admin_delete_role', { p_actor: actor, p_role: roleId }, deadline));
+  }
+
+  public async eraseAccount(actor: string, userId: string, deadline: Deadline): Promise<void> {
+    const answer: JsonObject = objectOf(
+      await this.admin('admin_erase_account', { p_actor: actor, p_user: userId }, deadline),
+    );
+
+    if (answer['erased'] !== true) {
+      throw new SupabaseResponseError();
+    }
   }
 
   private admin(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {

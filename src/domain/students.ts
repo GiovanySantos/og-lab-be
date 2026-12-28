@@ -2,6 +2,11 @@ import type { Clock, Deadline } from './time.js';
 
 /** The system role «admin», seeded with this fixed id by its migration (L7). */
 export const ADMIN_ROLE_ID = '00000000-0000-4000-8000-000000000001';
+/**
+ * The system role on top of admin (20261228170000): one account at most, given
+ * only by the operator's script, which may act on the other admins.
+ */
+export const SUPERADMIN_ROLE_ID = '00000000-0000-4000-8000-000000000002';
 
 /** What a verified access token proves: the account and its GoTrue session. */
 export type VerifiedToken = {

@@ -22,6 +22,7 @@ Byte-identical copies of fixtures owned by the frontend repository, og-lab-fe:
   routes (`3811a9c`); `target-is-admin.json` and the `README.md` again from
   og-lab-fe `96d82c0` ("Refuse admin actions on another admin, and write down
   the academy 403", og-lab-fe PR #24; security audit L-3).
+- `admin/v1/README.md`, `self.json`, `system-role.json` and `target-is-admin.json` again, and the new `account-delete.default.json`, `me.default.json` and `me.superadmin.json`, from og-lab-fe `3572218` ("Let the superadmin manage the other admins and erase accounts in «Pessoa»"): readings chosen 13 and 14, the superadmin.
 - The `README.md` of `live/v1/`, `session/v1/` and `admin/v1/` again from
   `c1e19fa`, their current wording in og-lab-fe: they point at the auth layer
   spec in og-lab-fe's history and say both copies stay byte-identical.

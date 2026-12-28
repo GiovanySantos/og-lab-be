@@ -1,0 +1,36 @@
+-- Grants the superadmin role to an existing admin: the operator's script
+-- (owner, 2026-12-28; docs/decisions/2026-12-28-superadmin.md). Versioned
+-- and idempotent; never run through the UI. Nothing in the app grants or
+-- removes this role, and the database keeps it to one account and never
+-- lets it go once granted.
+--
+-- Run it with psql, passing the account's e-mail as a variable:
+--
+--   psql "<connection>" -v ON_ERROR_STOP=1 -v email=person@example.com \
+--     -f supabase/scripts/grant-superadmin.sql
+--
+-- For the local stack, from the repository root:
+--
+--   docker exec -i supabase_db_og-lab-be psql -U postgres -d postgres \
+--     -v ON_ERROR_STOP=1 -v email=person@example.com \
+--     < supabase/scripts/grant-superadmin.sql
+--
+-- Or, in the Supabase SQL editor, replace :'email' below with the quoted
+-- address, such as 'person@example.com'.
+--
+-- What it does (public.operator_grant_superadmin, executable by postgres
+-- only):
+-- - an unknown e-mail raises OGA02, and nothing changes;
+-- - an account that is not an active admin raises SQLSTATE 55000: grant
+--   admin first (grant-first-admin.sql) or reactivate it;
+-- - while any other account holds superadmin, raises 55000: one account at
+--   most holds it;
+-- - otherwise grants it, writes one access_audit_log row with a null actor
+--   and answers 'superadmin_granted'; a second run answers 'no change'.
+--
+-- The role then stays: its row in user_roles refuses any update or delete,
+-- and the account cannot be deleted while it holds it. Taking it away needs
+-- someone with the database owner's rights to disable the trigger
+-- user_roles_superadmin_kept on purpose, in one transaction.
+
+select public.operator_grant_superadmin(:'email');

@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /admin/accounts/{id}/deactivate, POST /admin/accounts/{id}/password-reset, PUT /admin/accounts/{id}/roles",
+  "endpoint": "PATCH /admin/accounts/{id}, POST /admin/accounts/{id}/deactivate, POST /admin/accounts/{id}/reactivate, POST /admin/accounts/{id}/password-reset, PUT /admin/accounts/{id}/roles, DELETE /admin/accounts/{id}",
   "status": 409,
   "headers": {
     "Cache-Control": "no-store"
