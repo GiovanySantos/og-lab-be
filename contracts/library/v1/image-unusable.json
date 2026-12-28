@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /library/texts/{textId}/chapters/{chapterId}",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "An image cannot be attached."
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "endpoint": "GET /library/texts",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "texts": [
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+        "title": "Solo vivo na prática",
+        "author": "Mariana Duarte",
+        "topic": "Cultivo",
+        "description": "Como montar e manter um substrato com vida, da primeira mistura à décima colheita.",
+        "cover": {
+          "color": "verde"
+        },
+        "source": "pdf",
+        "createdBy": {
+          "nickname": "zion"
+        },
+        "chapterCount": 3,
+        "readingMinutes": 48,
+        "publishedAt": "2026-12-20T14:00:00.000Z",
+        "updatedAt": "2026-12-26T18:12:00.000Z",
+        "progress": {
+          "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+          "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f14",
+          "percent": 42
+        }
+      },
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e02",
+        "title": "Genética sem mistério",
+        "author": "Equipe OG Lab",
+        "topic": "Genética",
+        "description": "Fenótipo, genótipo e o que observar antes de escolher uma semente.",
+        "cover": {
+          "color": "ambar"
+        },
+        "source": "app",
+        "createdBy": {
+          "nickname": "zion"
+        },
+        "chapterCount": 5,
+        "readingMinutes": 31,
+        "publishedAt": "2026-12-18T12:30:00.000Z",
+        "updatedAt": "2026-12-18T12:30:00.000Z",
+        "progress": null
+      },
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e03",
+        "title": "Guia de pragas comuns",
+        "author": "Rafael Nogueira",
+        "topic": "Manejo",
+        "description": "Identificar, prevenir e tratar as pragas que mais aparecem no indoor.",
+        "cover": {
+          "color": "terra"
+        },
+        "source": "epub",
+        "createdBy": {
+          "nickname": "stoned"
+        },
+        "chapterCount": 8,
+        "readingMinutes": 95,
+        "publishedAt": "2026-12-11T09:00:00.000Z",
+        "updatedAt": "2026-12-15T10:40:00.000Z",
+        "progress": {
+          "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3031",
+          "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f40",
+          "percent": 100
+        }
+      }
+    ]
+  }
+}

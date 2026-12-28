@@ -1,0 +1,387 @@
+import { asArray, type JsonObject, type JsonValue } from '../clients/json.js';
+import {
+  BLOCK_TYPES,
+  CHAPTER_STATUSES,
+  COVER_COLORS,
+  LibraryRefusedError,
+  TEXT_SOURCES,
+  TEXT_STATUSES,
+  isLibraryId,
+  type Audience,
+  type Block,
+  type Chapter,
+  type ChapterEntry,
+  type ChapterSave,
+  type ChapterStatus,
+  type Emphasis,
+  type LibraryRefusal,
+  type LibraryStore,
+  type LibraryText,
+  type MyText,
+  type NewText,
+  type ShelfText,
+  type TextDetails,
+  type TextProgress,
+  type TextStatus,
+  type TextSummary,
+} from '../domain/library.js';
+import type { Deadline } from '../domain/time.js';
+import { instantOf, objectOf, type AccessFunctions } from './supabase-access-store.js';
+import { done, flagOf, imageOf, listOf } from './supabase-diary-store.js';
+import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
+
+/**
+ * The SQLSTATEs the library functions raise for a refusal: the access
+ * functions' own, OGD01 and OGD02 (as the diaries') and OGL01, the text's
+ * limits (library v1, readings chosen 6).
+ */
+const REFUSALS: ReadonlyMap<string, LibraryRefusal> = new Map([
+  ['OGA01', 'forbidden'],
+  ['OGA02', 'not-found'],
+  ['OGA05', 'stale'],
+  ['OGA06', 'invalid'],
+  ['OGD01', 'nickname-required'],
+  ['OGD02', 'image-unusable'],
+  ['OGL01', 'limit-reached'],
+]);
+
+/**
+ * The library functions of `20261228150000`, called under the service role.
+ * Every write happens inside them; each call decides the access, the
+ * audience and the authorship again there.
+ */
+export class SupabaseLibraryStore implements LibraryStore {
+  public constructor(private readonly functions: AccessFunctions) {}
+
+  public async shelf(reader: string, deadline: Deadline): Promise<readonly ShelfText[]> {
+    return listOf(await this.call('library_list_texts', { p_user: reader }, deadline), 'texts').map(shelfTextOf);
+  }
+
+  public async mine(reader: string, deadline: Deadline): Promise<readonly MyText[]> {
+    return listOf(await this.call('library_list_mine', { p_user: reader }, deadline), 'texts').map(myTextOf);
+  }
+
+  public async text(reader: string, textId: string, deadline: Deadline): Promise<LibraryText> {
+    return textOf(await this.call('library_get_text', { p_user: reader, p_text: textId }, deadline));
+  }
+
+  public async chapter(reader: string, textId: string, chapterId: string, deadline: Deadline): Promise<Chapter> {
+    return chapterOf(await this.call('library_get_chapter', { p_user: reader, p_text: textId, p_chapter: chapterId }, deadline));
+  }
+
+  public async saveProgress(reader: string, textId: string, progress: TextProgress, deadline: Deadline): Promise<void> {
+    done(
+      await this.call(
+        'library_save_progress',
+        { p_user: reader, p_text: textId, p_chapter: progress.chapterId, p_block: progress.blockId, p_percent: progress.percent },
+        deadline,
+      ),
+    );
+  }
+
+  public async createText(reader: string, text: NewText, deadline: Deadline): Promise<LibraryText> {
+    return textOf(
+      await this.call(
+        'library_create_text',
+        { p_user: reader, ...detailsArgs(text), p_source: text.source, p_audience: audienceArg(text.audience) },
+        deadline,
+      ),
+    );
+  }
+
+  public async updateText(reader: string, textId: string, details: TextDetails, deadline: Deadline): Promise<LibraryText> {
+    return textOf(
+      await this.call(
+        'library_update_text',
+        { p_user: reader, p_text: textId, ...detailsArgs(details), p_audience: audienceArg(details.audience) },
+        deadline,
+      ),
+    );
+  }
+
+  public async setTextStatus(reader: string, textId: string, status: TextStatus, deadline: Deadline): Promise<LibraryText> {
+    return textOf(await this.call('library_set_text_status', { p_user: reader, p_text: textId, p_status: status }, deadline));
+  }
+
+  public async orderChapters(reader: string, textId: string, chapterIds: readonly string[], deadline: Deadline): Promise<LibraryText> {
+    return textOf(
+      await this.call('library_order_chapters', { p_user: reader, p_text: textId, p_chapters: [...chapterIds] }, deadline),
+    );
+  }
+
+  public async deleteText(reader: string, textId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('library_delete_text', { p_user: reader, p_text: textId }, deadline));
+  }
+
+  public async createChapter(reader: string, textId: string, title: string, deadline: Deadline): Promise<Chapter> {
+    return chapterOf(await this.call('library_create_chapter', { p_user: reader, p_text: textId, p_title: title }, deadline));
+  }
+
+  public async saveChapter(reader: string, textId: string, chapterId: string, save: ChapterSave, deadline: Deadline): Promise<Chapter> {
+    const blocks: JsonObject[] = save.blocks.map((block) => ({
+      id: block.id,
+      type: block.type,
+      level: block.level,
+      ordered: block.ordered,
+      text: block.text,
+      imageId: block.imageId,
+      emphasis: block.emphasis.map((span) => ({ start: span.start, end: span.end, style: span.style })),
+    }));
+
+    return chapterOf(
+      await this.call(
+        'library_save_chapter',
+        { p_user: reader, p_text: textId, p_chapter: chapterId, p_title: save.title, p_expected: save.expectedVersion, p_blocks: blocks },
+        deadline,
+      ),
+    );
+  }
+
+  public async setChapterStatus(
+    reader: string,
+    textId: string,
+    chapterId: string,
+    status: ChapterStatus,
+    deadline: Deadline,
+  ): Promise<Chapter> {
+    return chapterOf(
+      await this.call('library_set_chapter_status', { p_user: reader, p_text: textId, p_chapter: chapterId, p_status: status }, deadline),
+    );
+  }
+
+  public async deleteChapter(reader: string, textId: string, chapterId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('library_delete_chapter', { p_user: reader, p_text: textId, p_chapter: chapterId }, deadline));
+  }
+
+  /** Calls a library function and turns its refusal SQLSTATE into the domain's refusal. */
+  private async call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
+    try {
+      return await this.functions.rpc(fn, args, deadline);
+    } catch (error) {
+      const refusal: LibraryRefusal | undefined =
+        error instanceof SupabaseRestError ? REFUSALS.get(error.code ?? '') : undefined;
+
+      if (refusal !== undefined) {
+        throw new LibraryRefusedError(refusal);
+      }
+
+      throw error;
+    }
+  }
+}
+
+function detailsArgs(details: TextDetails): JsonObject {
+  return {
+    p_title: details.title,
+    p_author: details.author,
+    p_topic: details.topic,
+    p_description: details.description,
+    p_cover: details.cover,
+  };
+}
+
+function audienceArg(audience: Audience): JsonValue {
+  return audience === null
+    ? null
+    : {
+        levelAndPlan:
+          audience.levelAndPlan === null
+            ? null
+            : { minLevelId: audience.levelAndPlan.minLevelId, minPlanId: audience.levelAndPlan.minPlanId },
+        roleIds: [...audience.roleIds],
+      };
+}
+
+/** The string at `key`, `""` included, or the read fails. */
+function stringOf(object: JsonObject, key: string): string {
+  const value: JsonValue | undefined = object[key];
+
+  if (typeof value !== 'string') {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
+}
+
+function countOf(object: JsonObject, key: string): number {
+  const value: JsonValue | undefined = object[key];
+
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
+}
+
+function uuidOf(object: JsonObject, key: string): string {
+  const value: JsonValue | undefined = object[key];
+
+  if (!isLibraryId(value)) {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
+}
+
+function nullableUuidOf(object: JsonObject, key: string): string | null {
+  return object[key] === null ? null : uuidOf(object, key);
+}
+
+function nullableInstantOf(object: JsonObject, key: string): number | null {
+  const value: JsonValue | undefined = object[key];
+
+  return value === null ? null : instantOf(value);
+}
+
+function memberOf<T extends string>(values: readonly T[], value: JsonValue | undefined): T {
+  const found: T | undefined = values.find((candidate) => candidate === value);
+
+  if (found === undefined) {
+    throw new SupabaseResponseError();
+  }
+
+  return found;
+}
+
+function summaryOf(object: JsonObject): TextSummary {
+  return {
+    id: uuidOf(object, 'id'),
+    title: stringOf(object, 'title'),
+    author: stringOf(object, 'author'),
+    topic: stringOf(object, 'topic'),
+    description: stringOf(object, 'description'),
+    cover: memberOf(COVER_COLORS, objectOf(object['cover'] ?? null)['color']),
+    source: memberOf(TEXT_SOURCES, object['source']),
+    creatorNickname: stringOf(objectOf(object['createdBy'] ?? null), 'nickname'),
+    chapterCount: countOf(object, 'chapterCount'),
+    readingMinutes: countOf(object, 'readingMinutes'),
+    publishedAt: nullableInstantOf(object, 'publishedAt'),
+    updatedAt: instantOf(object['updatedAt']),
+  };
+}
+
+function progressOf(value: JsonValue | undefined): TextProgress | null {
+  if (value === null) {
+    return null;
+  }
+
+  const object: JsonObject = objectOf(value ?? null);
+  const percent: number = countOf(object, 'percent');
+
+  if (percent > 100) {
+    throw new SupabaseResponseError();
+  }
+
+  return { chapterId: uuidOf(object, 'chapterId'), blockId: uuidOf(object, 'blockId'), percent };
+}
+
+function shelfTextOf(value: JsonValue): ShelfText {
+  const object: JsonObject = objectOf(value);
+
+  return { ...summaryOf(object), progress: progressOf(object['progress']) };
+}
+
+function myTextOf(value: JsonValue): MyText {
+  const object: JsonObject = objectOf(value);
+
+  return { ...summaryOf(object), status: memberOf(TEXT_STATUSES, object['status']) };
+}
+
+function audienceOf(value: JsonValue | undefined): Audience {
+  if (value === null) {
+    return null;
+  }
+
+  const object: JsonObject = objectOf(value ?? null);
+  const level: JsonValue | undefined = object['levelAndPlan'];
+  const roles: JsonValue[] | null = asArray(object['roleIds']);
+
+  if (roles === null || !roles.every(isLibraryId)) {
+    throw new SupabaseResponseError();
+  }
+
+  const levelObject: JsonObject | null = level === null ? null : objectOf(level ?? null);
+
+  return {
+    levelAndPlan:
+      levelObject === null
+        ? null
+        : { minLevelId: stringOf(levelObject, 'minLevelId'), minPlanId: stringOf(levelObject, 'minPlanId') },
+    roleIds: roles,
+  };
+}
+
+function chapterEntryOf(value: JsonValue): ChapterEntry {
+  const object: JsonObject = objectOf(value);
+
+  return {
+    id: uuidOf(object, 'id'),
+    title: stringOf(object, 'title'),
+    status: memberOf(CHAPTER_STATUSES, object['status']),
+    wordCount: countOf(object, 'wordCount'),
+  };
+}
+
+function textOf(value: JsonValue | null): LibraryText {
+  const object: JsonObject = objectOf(value);
+
+  return {
+    ...shelfTextOf(object),
+    status: memberOf(TEXT_STATUSES, object['status']),
+    audience: audienceOf(object['audience']),
+    canEdit: flagOf(object, 'canEdit'),
+    canArchive: flagOf(object, 'canArchive'),
+    chapters: listOf(object, 'chapters').map(chapterEntryOf),
+  };
+}
+
+function emphasisOf(value: JsonValue): Emphasis {
+  const object: JsonObject = objectOf(value);
+
+  return {
+    start: countOf(object, 'start'),
+    end: countOf(object, 'end'),
+    style: memberOf(['bold', 'italic'] as const, object['style']),
+  };
+}
+
+function blockOf(value: JsonValue): Block {
+  const object: JsonObject = objectOf(value);
+  const level: JsonValue | undefined = object['level'];
+  const ordered: JsonValue | undefined = object['ordered'];
+
+  if ((level !== null && level !== 2 && level !== 3) || (ordered !== null && typeof ordered !== 'boolean')) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    id: uuidOf(object, 'id'),
+    type: memberOf(BLOCK_TYPES, object['type']),
+    level,
+    ordered,
+    text: stringOf(object, 'text'),
+    image: imageOf(object['image']),
+    emphasis: listOf(object, 'emphasis').map(emphasisOf),
+  };
+}
+
+function chapterOf(value: JsonValue | null): Chapter {
+  const object: JsonObject = objectOf(value);
+  const version: number = countOf(object, 'version');
+
+  if (version < 1) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    id: uuidOf(object, 'id'),
+    textId: uuidOf(object, 'textId'),
+    title: stringOf(object, 'title'),
+    status: memberOf(CHAPTER_STATUSES, object['status']),
+    version,
+    blocks: listOf(object, 'blocks').map(blockOf),
+    previousId: nullableUuidOf(object, 'previousId'),
+    nextId: nullableUuidOf(object, 'nextId'),
+    updatedAt: instantOf(object['updatedAt']),
+  };
+}

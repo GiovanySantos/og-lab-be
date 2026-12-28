@@ -596,9 +596,26 @@ pass the origin guard (E2) and take 16 kB bodies. There are no public routes.
 Biblioteca (og-lab-fe `contracts/library/v1/`, 2026-12-28) is the area of
 study texts: a Professor writes a text in the app or sends a file that the
 app reads on their device, so only chapters and blocks ever reach
-og-lab-be, never the file. As of 2026-12-28 the database is in place and no
-route serves it yet; the routes come with the plan's phase 3, and image
-blocks with its phase 4, when media v1 gains the library's use.
+og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
+(the plan's phase 3, `src/routes/library-routes.ts`, `LibraryService` in
+`src/domain/library.ts`, `SupabaseLibraryStore`); image blocks come with its
+phase 4, when media v1 gains the library's use.
+
+- Routes: `GET /library/texts` (the shelf: the published texts the reader
+  may read, with their place), `GET /library/mine` (the texts the reader
+  created, every status), `GET /library/texts/{textId}` (the text and its
+  chapter list), `GET …/chapters/{chapterId}` (one chapter's blocks), `PUT
+  …/progress` (the reader's place), `POST /library/texts`, `PUT
+  /library/texts/{textId}` and `…/status`, `PUT …/chapters` (the order),
+  `DELETE /library/texts/{textId}`, `POST …/chapters`, `PUT
+  …/chapters/{chapterId}` and `…/status`, and `DELETE
+  …/chapters/{chapterId}`. Each needs an active account in standing `ok`
+  with no pending change (401, or the auth contract's 403), and is decided
+  inside its `library_*` function on every call. Writes pass the origin
+  guard and take 16 kB bodies, except a chapter's save, which takes 1 MiB
+  (at most 2,000 blocks and 200,000 characters, checked again in the
+  database). Reads and writes share Diários' family limits. The responses
+  are `no-store` and `noindex`; there are no public routes.
 
 - The tables are `library_texts` (title, author, topic, description, cover
   colour, source, status `draft`, `published` or `archived`, the audience's
@@ -623,8 +640,11 @@ blocks with its phase 4, when media v1 gains the library's use.
   image blocks (`OGL01`, a new code; the image count from phase 4), a
   chapter at most 2,000 blocks and
   200,000 characters. Every image block is `OGD02` for now.
-- The texts and places go with their account by cascade; the export and the
-  erasure's other steps cover them when the routes that write them ship.
+- The texts and places go with their account by cascade, which is the
+  erasure's whole step for them. Since `20261228160000` the export
+  (`account_export`) carries `libraryTexts` (the texts the account created,
+  with their chapters and blocks) and `libraryProgress` (its places), before
+  `liveClasses`.
 
 ## Parceiros
 

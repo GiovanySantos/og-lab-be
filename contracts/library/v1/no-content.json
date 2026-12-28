@@ -1,0 +1,7 @@
+{
+  "endpoint": "PUT /library/texts/{textId}/progress, DELETE /library/texts/{textId}, DELETE /library/texts/{textId}/chapters/{chapterId}",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

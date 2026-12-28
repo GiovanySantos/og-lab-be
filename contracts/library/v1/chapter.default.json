@@ -1,0 +1,110 @@
+{
+  "endpoint": "GET /library/texts/{textId}/chapters/{chapterId}, PUT /library/texts/{textId}/chapters/{chapterId}, PUT /library/texts/{textId}/chapters/{chapterId}/status",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "chapter": {
+      "id": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+      "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+      "title": "Montando o substrato",
+      "status": "published",
+      "version": 7,
+      "blocks": [
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f10",
+          "type": "heading",
+          "level": 2,
+          "ordered": null,
+          "text": "A receita base",
+          "image": null,
+          "emphasis": []
+        },
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f11",
+          "type": "paragraph",
+          "level": null,
+          "ordered": null,
+          "text": "Um bom substrato vivo começa com três partes que se equilibram: estrutura, nutrição e aeração. Nenhuma delas funciona sozinha.",
+          "image": null,
+          "emphasis": [
+            {
+              "start": 64,
+              "end": 73,
+              "style": "bold"
+            },
+            {
+              "start": 75,
+              "end": 83,
+              "style": "bold"
+            },
+            {
+              "start": 86,
+              "end": 93,
+              "style": "bold"
+            }
+          ]
+        },
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f12",
+          "type": "list",
+          "level": null,
+          "ordered": false,
+          "text": "Um terço de turfa ou fibra de coco\nUm terço de húmus de minhoca\nUm terço de perlita ou casca de arroz carbonizada",
+          "image": null,
+          "emphasis": []
+        },
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f13",
+          "type": "quote",
+          "level": null,
+          "ordered": null,
+          "text": "O solo não é um suporte: é um organismo que precisa comer.",
+          "image": null,
+          "emphasis": []
+        },
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f14",
+          "type": "paragraph",
+          "level": null,
+          "ordered": null,
+          "text": "Misture tudo seco, umedeça até a mistura grudar levemente na mão e deixe descansar por três semanas antes do plantio.",
+          "image": null,
+          "emphasis": [
+            {
+              "start": 87,
+              "end": 99,
+              "style": "italic"
+            }
+          ]
+        },
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f15",
+          "type": "image",
+          "level": null,
+          "ordered": null,
+          "text": "A mistura pronta, antes do descanso.",
+          "image": {
+            "id": "5e2d1c0b-9a8f-4e7d-8c6b-5a4f3e2d1c0b",
+            "width": 1280,
+            "height": 853
+          },
+          "emphasis": []
+        },
+        {
+          "id": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f16",
+          "type": "note",
+          "level": null,
+          "ordered": null,
+          "text": "Na aula ao vivo de quinta mostro a textura certa. Tragam dúvidas!",
+          "image": null,
+          "emphasis": []
+        }
+      ],
+      "previousId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3001",
+      "nextId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3003",
+      "updatedAt": "2026-12-26T18:12:00.000Z"
+    }
+  }
+}

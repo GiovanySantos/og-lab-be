@@ -171,6 +171,7 @@ describe('migration privileges', () => {
       '20261228130000_create_voice_channels.sql',
       '20261228140000_manage_voice_channels.sql',
       '20261228150000_create_library.sql',
+      '20261228160000_add_library_to_privacy.sql',
     ]);
   });
 
@@ -2468,5 +2469,27 @@ describe('20261228150000_create_library.sql', () => {
 
   it('is additive: new tables and functions only', () => {
     expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column|create or replace/i);
+  });
+});
+
+describe('20261228160000_add_library_to_privacy.sql', () => {
+  const NAME = '20261228160000_add_library_to_privacy.sql';
+
+  it('replaces account_export alone, keeping its signature and privileges', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(migration(NAME).split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(migration(NAME)).toContain("create or replace function public.account_export(p_user uuid)\nreturns jsonb\nlanguage plpgsql\nstable\nsecurity definer\nset search_path = ''\n");
+    expect(migration(NAME)).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('adds the library keys before liveClasses', () => {
+    const code: string = migration(NAME);
+
+    expect(code.indexOf("'libraryTexts'")).toBeLessThan(code.indexOf("'libraryProgress'"));
+    expect(code.indexOf("'libraryProgress'")).toBeLessThan(code.indexOf("'liveClasses'"));
   });
 });

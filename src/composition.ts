@@ -31,6 +31,7 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { CommunityService } from './domain/community.js';
+import { LibraryService } from './domain/library.js';
 import { VoiceService, type VoiceRooms } from './domain/voice.js';
 import { CommunityTabsService } from './domain/community-tabs.js';
 import { DiscussionService } from './domain/discussions.js';
@@ -68,6 +69,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseCommunityStore } from './repositories/supabase-community-store.js';
+import { SupabaseLibraryStore } from './repositories/supabase-library-store.js';
 import { SupabaseVoiceStore } from './repositories/supabase-voice-store.js';
 import { SupabaseCommunityTabStore } from './repositories/supabase-community-tab-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
@@ -107,6 +109,7 @@ import { createDataRouter, type DataRouteDependencies } from './routes/data-rout
 import { createVoiceRouter, type VoiceRouteDependencies } from './routes/voice-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createCommunityRouter, type CommunityRouteDependencies } from './routes/community-routes.js';
+import { createLibraryRouter, type LibraryRouteDependencies } from './routes/library-routes.js';
 import { createDiscussionRouter, type DiscussionRouteDependencies } from './routes/discussion-routes.js';
 import { createPartnerRouter, type PartnerRouteDependencies } from './routes/partner-routes.js';
 import { createCreatorRoomRouter, type CreatorRoomRouteDependencies } from './routes/creator-room-routes.js';
@@ -827,6 +830,33 @@ export function composeCommunityServices(
 }
 
 /**
+ * Biblioteca's routes (library v1) need what Diários' need; without them they
+ * answer 503. They count against Diários' family reads and writes, the very
+ * instances (readings chosen 10), and have no limit of their own.
+ */
+export function composeLibraryServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): LibraryRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { reads, writes } = familyLimiters(scope.limiters);
+
+  return {
+    appOrigin: configuration.appOrigin,
+    library: new LibraryService({
+      authentication: shared.authentication,
+      store: new SupabaseLibraryStore(shared.postgrest),
+      limiters: { reads, writes },
+    }),
+  };
+}
+
+/**
  * «Canais»' routes (voice v1) need what the session BFF needs, the Realtime
  * SFU's settings and the environment's rooms; without them they answer 503.
  * Per account, the community routes' reads and writes (Diários' family) and
@@ -1136,6 +1166,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeCommunityServices(session, infrastructure, shared, scope, admin),
+    }),
+    createLibraryRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeLibraryServices(session, infrastructure, shared, scope),
     }),
     createVoiceRouter({
       clock: infrastructure.clock,

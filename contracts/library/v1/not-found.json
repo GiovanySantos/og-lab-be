@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /library route",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Library text not found."
+  }
+}

@@ -6,6 +6,7 @@ import { asObject, readString, type JsonObject, type JsonValue } from '../client
 import {
   composeApplication,
   composeCommunityServices,
+  composeLibraryServices,
   composeImageCleanups,
   composeSupabase,
   composeLiveClassServices,
@@ -1510,6 +1511,28 @@ describe('the images (media v1)', () => {
       expect(services?.community).toBeDefined();
       expect(services?.tabs).toBeNull();
     }
+  });
+
+  it('composes Biblioteca\'s routes with the project, and none without it', () => {
+    const infrastructure = { fetch: postgrest([]).fetch, clock: new ManualClock(NOW) };
+    const environment = {
+      NODE_ENV: 'development',
+      SUPABASE_URL: 'https://local.supabase.example.com',
+      SUPABASE_SERVICE_ROLE_KEY: SECRETS.SUPABASE_SERVICE_ROLE_KEY,
+      APP_ORIGIN: 'http://127.0.0.1:5173',
+    };
+    const settings = readLiveConfiguration(environment).supabase;
+
+    expect(settings).not.toBeNull();
+
+    if (settings !== null) {
+      const services = composeLibraryServices(readSessionConfiguration(environment), infrastructure, composeSupabase(settings, infrastructure));
+
+      expect(services?.library).toBeDefined();
+      expect(services?.appOrigin).toBe('http://127.0.0.1:5173');
+    }
+
+    expect(composeLibraryServices(readSessionConfiguration(environment), infrastructure, null)).toBeNull();
   });
 
   it('reads each environment\'s removal backlog from its own project only', () => {
