@@ -251,3 +251,8 @@ migrations. Production code never imports them, because
   from og-lab-fe `1c02720` (og-lab-fe PR #107, "Add the library v1
   contract"). Every file of `library/v1/` matches `1c02720` byte for byte
   (`cmp`).
+- `beta/v1/`: the whole folder, its `README.md` included, for `POST /beta/reports`
+  (the closed beta's bug reports, 2026-12-28), written here and in og-lab-fe in
+  paired pull requests (og-lab-be #90, og-lab-fe #114, `41dd9f6`), with
+  `profile/v1/legal.default.json` and `legal.pending.json` at privacy version
+  2026-12-30. Every file of `beta/v1/` matches `41dd9f6` byte for byte (`cmp`).
