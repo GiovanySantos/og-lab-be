@@ -55,7 +55,10 @@
         "id": "biblioteca",
         "name": "Biblioteca",
         "actions": [
-          "view"
+          "view",
+          "participate",
+          "create-content",
+          "moderate"
         ]
       },
       {
@@ -166,7 +169,10 @@
         "name": "Biblioteca",
         "gate": "rules",
         "actions": [
-          "view"
+          "view",
+          "participate",
+          "create-content",
+          "moderate"
         ]
       },
       {

@@ -63,8 +63,8 @@ select is(
 
 select is(
   (select array_agg(name order by id) from public.roles where id::text like '00000000-0000-4000-8000-0000000003%'),
-  array['Mestre', 'Moderador', 'COOP', 'Parceiro OG Lab', 'Empreendedor', 'Criador de conteúdo'],
-  'the six functions are seeded with their fixed ids'
+  array['Mestre', 'Moderador', 'COOP', 'Parceiro OG Lab', 'Empreendedor', 'Criador de conteúdo', 'Professor'],
+  'the seven functions are seeded with their fixed ids'
 );
 
 select ok(
@@ -95,6 +95,8 @@ select is(
     {"targetId": "comunidade", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "comunidade", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "comunidade", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
+    {"targetId": "biblioteca", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000307"]}},
+    {"targetId": "biblioteca", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "parceiros", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros.oficiais", "action": "create-space", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000304"]}},
@@ -104,7 +106,7 @@ select is(
     {"targetId": "discussoes.breeders", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes.breeders", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, and Comunidade (2026-12-23) to every member, with moderate for Moderador'
+  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, and Comunidade (2026-12-23) to every member, with moderate for Moderador, and give Biblioteca (2026-12-28) create-content for Professor and moderate for Moderador'
 );
 
 select is(
@@ -168,7 +170,7 @@ select is(
 );
 
 select is(
-  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'biblioteca', 'moderate', null, null) $$),
+  pg_temp.outcome($$ select public.admin_set_access_rule('a4000000-0000-4000-8000-000000000001', 'inicio', 'moderate', null, null) $$),
   'OGA02',
   'an action the target does not have is not found'
 );
