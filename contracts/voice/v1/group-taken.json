@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /voice/channels",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A voice group with this name already exists."
+  }
+}

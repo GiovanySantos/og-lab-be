@@ -193,7 +193,7 @@ describe('the voice usage', () => {
         ]),
       ),
     );
-    const rooms = jest.fn(() => ({ occupancy, reserve: jest.fn() }));
+    const rooms = jest.fn(() => ({ occupancy, reserve: jest.fn(), listeners: jest.fn(), close: jest.fn() }));
     const service = new HealthService({
       admission: { admit: jest.fn() },
       readings: readings(),

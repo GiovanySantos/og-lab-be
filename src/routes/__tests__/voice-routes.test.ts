@@ -31,6 +31,10 @@ function doubles() {
     admit: fn<'admit'>().mockResolvedValue({ kind: 'admitted', member: STUDENT }),
     channels: fn<'channels'>().mockImplementation(() => done(CHANNELS)),
     ticket: fn<'ticket'>().mockImplementation(() => done(TICKET)),
+    listeners: fn<'listeners'>().mockImplementation(() => done(fixtures.voicePeopleDefault.body.people)),
+    groups: fn<'groups'>().mockImplementation(() => done(fixtures.voiceManageDefault.body.groups)),
+    create: fn<'create'>().mockImplementation(() => done(fixtures.voiceChannelCreated.body.channel)),
+    remove: fn<'remove'>().mockImplementation(() => done(null)),
   };
 }
 
@@ -54,6 +58,12 @@ function ticket(app: ReturnType<typeof createApp>, channel: string = CHANNEL): r
     .set('Content-Type', 'application/json')
     .set('Authorization', 'Bearer access-1');
 }
+
+function write(app: ReturnType<typeof createApp>, method: 'post' | 'delete', path: string): request.Test {
+  return request(app)[method](path).set('Origin', ORIGIN).set('Content-Type', 'application/json').set('Authorization', 'Bearer access-1');
+}
+
+const NEW_CHANNEL = { name: '  Cultivo indoor ', description: 'Estufa e luz.', capacity: 20, groupId: 'comunidade-og' };
 
 function list(app: ReturnType<typeof createApp>, path = '/voice/channels'): request.Test {
   return request(app).get(path).set('Authorization', 'Bearer access-1');
@@ -112,6 +122,95 @@ describe('the voice routes (voice v1)', () => {
     expectErrorFixture(await ticket(app).send('{'), fixtures.voiceInvalidInput);
     expect(voice.ticket).not.toHaveBeenCalled();
     expect(voice.channels).not.toHaveBeenCalled();
+  });
+
+  it('GET /voice/channels/{channelId}/people answers people.default.json and people.empty.json, counting the read limit', async () => {
+    expectSuccess(await list(app, `/voice/channels/${CHANNEL}/people`), fixtures.voicePeopleDefault);
+    expect(voice.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+    expect(voice.listeners).toHaveBeenCalledWith(STUDENT, CHANNEL, expect.anything());
+
+    voice.listeners.mockImplementation(() => done([]));
+    expectSuccess(await list(app, `/voice/channels/${CHANNEL}/people`), fixtures.voicePeopleEmpty);
+
+    voice.listeners.mockImplementation(() => refused('not-found'));
+    expectErrorFixture(await list(app, `/voice/channels/${CHANNEL}/people`), fixtures.voiceNotFound);
+    expectErrorFixture(await list(app, '/voice/channels/Papo/people'), fixtures.voiceInvalidInput);
+  });
+
+  it('GET /voice/manage answers manage.default.json, or forbidden.json without moderate', async () => {
+    expectSuccess(await list(app, '/voice/manage'), fixtures.voiceManageDefault);
+    expect(voice.groups).toHaveBeenCalledWith(STUDENT, expect.anything());
+
+    voice.groups.mockImplementation(() => refused('forbidden'));
+    expectErrorFixture(await list(app, '/voice/manage'), fixtures.voiceForbidden);
+    expectErrorFixture(await list(app, '/voice/manage?x=1'), fixtures.voiceInvalidInput);
+    expectErrorFixture(await list(app, '/voice/manage').set('Content-Type', 'application/json').send({ a: 1 }), fixtures.voiceInvalidInput);
+    expectErrorFixture(await list(app).set('Content-Type', 'application/json').send({ a: 1 }), fixtures.voiceInvalidInput);
+    expect(voice.channels).not.toHaveBeenCalled();
+  });
+
+  it('POST /voice/channels creates a channel in a group or a new one, counting the write limit', async () => {
+    expectSuccess(await write(app, 'post', '/voice/channels').send(NEW_CHANNEL), fixtures.voiceChannelCreated);
+    expect(voice.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(voice.create).toHaveBeenLastCalledWith(
+      STUDENT,
+      { name: 'Cultivo indoor', description: 'Estufa e luz.', capacity: 20, place: { kind: 'group', groupId: 'comunidade-og' } },
+      expect.anything(),
+    );
+
+    await write(app, 'post', '/voice/channels').send({ name: NEW_CHANNEL.name, description: '', capacity: 20, groupName: ' Rádio OG ' });
+    expect(voice.create).toHaveBeenLastCalledWith(
+      STUDENT,
+      { name: 'Cultivo indoor', description: '', capacity: 20, place: { kind: 'new-group', name: 'Rádio OG' } },
+      expect.anything(),
+    );
+  });
+
+  it.each<[VoiceRefusal, Parameters<typeof expectErrorFixture>[1]]>([
+    ['forbidden', fixtures.voiceForbidden],
+    ['not-found', fixtures.voiceNotFound],
+    ['invalid', fixtures.voiceInvalidInput],
+    ['channel-taken', fixtures.voiceChannelTaken],
+    ['group-taken', fixtures.voiceGroupTaken],
+  ])('answers the creation\'s refusal %s with its fixture', async (refusal, fixture) => {
+    voice.create.mockImplementation(() => refused(refusal));
+    expectErrorFixture(await write(app, 'post', '/voice/channels').send(NEW_CHANNEL), fixture);
+  });
+
+  it.each<[string, object]>([
+    ['no body', {}],
+    ['both groups', { ...NEW_CHANNEL, groupName: 'Rádio' }],
+    ['an extra key', { ...NEW_CHANNEL, extra: 1 }],
+    ['an empty name', { ...NEW_CHANNEL, name: '  ' }],
+    ['a long name', { ...NEW_CHANNEL, name: 'a'.repeat(41) }],
+    ['a name that is not text', { ...NEW_CHANNEL, name: 1 }],
+    ['a description with a break', { ...NEW_CHANNEL, description: 'a\nb' }],
+    ['a long description', { ...NEW_CHANNEL, description: 'a'.repeat(301) }],
+    ['a capacity of 1', { ...NEW_CHANNEL, capacity: 1 }],
+    ['a capacity of 51', { ...NEW_CHANNEL, capacity: 51 }],
+    ['a fractional capacity', { ...NEW_CHANNEL, capacity: 2.5 }],
+    ['a capacity in text', { ...NEW_CHANNEL, capacity: '20' }],
+    ['a malformed group', { ...NEW_CHANNEL, groupId: 'Boteco' }],
+    ['a group that is not text', { ...NEW_CHANNEL, groupId: 3 }],
+    ['an empty new group', { name: 'Cultivo', description: '', capacity: 20, groupName: ' ' }],
+  ])('refuses a new channel with %s before any store call', async (_name, body) => {
+    expectErrorFixture(await write(app, 'post', '/voice/channels').send(body), fixtures.voiceInvalidInput);
+    expect(voice.create).not.toHaveBeenCalled();
+  });
+
+  it('DELETE /voice/channels/{channelId} answers 204 with no body, counting the write limit', async () => {
+    const response = await write(app, 'delete', `/voice/channels/${CHANNEL}`);
+
+    expect(response.status).toBe(fixtures.voiceChannelDeleted.status);
+    expect(response.get('Cache-Control')).toBe(fixtures.voiceChannelDeleted.headers['Cache-Control']);
+    expect(response.text).toBe('');
+    expect(voice.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(voice.remove).toHaveBeenCalledWith(STUDENT, CHANNEL, expect.anything());
+
+    voice.remove.mockImplementation(() => refused('not-found'));
+    expectErrorFixture(await write(app, 'delete', `/voice/channels/${CHANNEL}`), fixtures.voiceNotFound);
+    expectErrorFixture(await write(app, 'delete', '/voice/channels/Papo'), fixtures.voiceInvalidInput);
+    expectErrorFixture(await write(app, 'delete', `/voice/channels/${CHANNEL}`).send({ a: 1 }), fixtures.voiceInvalidInput);
   });
 
   it('refuses a write from another origin before the gate', async () => {

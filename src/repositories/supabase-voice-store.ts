@@ -3,6 +3,8 @@ import type { Deadline } from '../domain/time.js';
 import {
   VoiceRefusedError,
   isChannelId,
+  type ChannelRow,
+  type CreatedChannel,
   type VoiceChannel,
   type VoiceGroup,
   type VoiceRefusal,
@@ -10,20 +12,28 @@ import {
   type VoiceStore,
 } from '../domain/voice.js';
 import { objectOf, type AccessFunctions } from './supabase-access-store.js';
-import { flagOf, listOf, textOf } from './supabase-diary-store.js';
+import { done, flagOf, listOf, textOf } from './supabase-diary-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
-/** The SQLSTATEs the voice functions raise for a refusal: the access functions' own and OGD01 (as the diaries'). */
+/**
+ * The SQLSTATEs the voice functions raise for a refusal: the access
+ * functions' own, OGD01 (as the diaries'), OGA07 (a channel's id taken, as a
+ * role's name) and OGC01 (a group's id taken, as Comunidade's).
+ */
 const REFUSALS: ReadonlyMap<string, VoiceRefusal> = new Map([
   ['OGA01', 'forbidden'],
   ['OGA02', 'not-found'],
+  ['OGA06', 'invalid'],
+  ['OGA07', 'channel-taken'],
+  ['OGC01', 'group-taken'],
   ['OGD01', 'nickname-required'],
 ]);
 
 /**
- * The voice functions of `20261228130000`, called under the service role;
- * each call decides the access to the channel's page again there. Nothing
- * about a room is ever written to the database.
+ * The voice functions of `20261228130000` and `20261228140000`, called under
+ * the service role; each call decides the access to the channel's page, or
+ * to the page `canais` for managing, again there. Nothing about a room is
+ * ever written to the database.
  */
 export class SupabaseVoiceStore implements VoiceStore {
   public constructor(private readonly functions: AccessFunctions) {}
@@ -41,6 +51,38 @@ export class SupabaseVoiceStore implements VoiceStore {
       nickname: textOf(object, 'nickname'),
       moderator: flagOf(object, 'moderator'),
     };
+  }
+
+  public async requireView(reader: string, channelId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('voice_require_view', { p_user: reader, p_channel: channelId }, deadline));
+  }
+
+  public async groups(actor: string, deadline: Deadline): Promise<readonly VoiceGroup[]> {
+    return listOf(await this.call('voice_manage_groups', { p_actor: actor }, deadline), 'groups').map(groupOf);
+  }
+
+  public async create(actor: string, channel: ChannelRow, deadline: Deadline): Promise<CreatedChannel> {
+    const value: JsonValue | null = await this.call(
+      'voice_manage_create_channel',
+      {
+        p_actor: actor,
+        p_id: channel.id,
+        p_name: channel.name,
+        p_description: channel.description,
+        p_capacity: channel.capacity,
+        p_group: channel.groupId,
+        p_new_group: channel.newGroup?.id ?? null,
+        p_group_name: channel.newGroup?.name ?? null,
+      },
+      deadline,
+    );
+    const created: JsonObject = objectOf(objectOf(value)['channel'] ?? null);
+
+    return { id: slugOf(created, 'id'), name: textOf(created, 'name') };
+  }
+
+  public async remove(actor: string, channelId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('voice_manage_delete_channel', { p_actor: actor, p_channel: channelId }, deadline));
   }
 
   private async call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {

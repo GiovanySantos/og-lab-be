@@ -710,7 +710,8 @@ other id answers `not-found.json`. Every route needs `view` on
 ### Canais (voice v1)
 
 The voice rooms (og-lab-fe `docs/specs/voice.md`, `contracts/voice/v1/`,
-[decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md)).
+[decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md),
+[decisions/2026-12-28-voice-channel-management.md](decisions/2026-12-28-voice-channel-management.md)).
 Everyone enters muted and may turn the microphone on at will; the audio goes
 between the browser and Cloudflare Realtime SFU, never through og-lab-be.
 
@@ -723,6 +724,20 @@ between the browser and Cloudflare Realtime SFU, never through og-lab-be.
   `participate` on the channel's page and the nickname (`voice_admit`), then
   reserves a place in the room: `201` with a ticket of 30 s, `403`
   `forbidden`, `404`, or `409` `nickname-required` or `room-full`.
+- `GET /voice/channels/{channelId}/people` (member gate, Comunidade's read
+  limit) checks `view` on the channel's page (`voice_require_view`, `404`
+  otherwise), then asks the channel's `VoiceRoomObject` who is in it now:
+  each nickname with `micOn` and `speaking`, in the order they entered.
+- `GET /voice/manage`, `POST /voice/channels` and `DELETE
+  /voice/channels/{channelId}` (member gate; the writes with the origin guard
+  and Comunidade's write limit) let whoever holds `moderate` on the page
+  `canais` (Moderador and admins) read the groups, create a channel in a group
+  or a new one (`voice_manage_create_channel`: the ids from the names, letters
+  and `-` only; `409` `channel-taken` or `group-taken`) and delete one
+  (`voice_manage_delete_channel`: the channel, its page with its rules and
+  exceptions and its emptied group, then `VoiceRoomObject.shut`, which closes
+  everyone in the room with `4004` and drops its tickets). `403` for anyone
+  else.
 - `GET /voice/socket?channel=&ticket=` is answered by `src/worker.ts` before Express:
   `404` with no known environment, `400` for a malformed query, `426` without
   `Upgrade: websocket`, `503` without the SFU settings or the bindings, `403`
@@ -738,7 +753,8 @@ between the browser and Cloudflare Realtime SFU, never through og-lab-be.
   database or the logs; the account is kept in the room only as its SHA-256.
 - `20261228130000` seeds the area `canais`, its page and one page per
   channel, the rules (view and participate from Novato on Básico, moderate to
-  Moderador) and the fixed `voice_groups` and `voice_channels`.
+  Moderador) and the first `voice_groups` and `voice_channels`;
+  `20261228140000` adds the management functions above.
 - On Node there are no rooms, so `/voice` answers 503.
 
 ### Dados (data v1)

@@ -9,7 +9,8 @@
 -- 2026-12-23 the images in diary and discussion messages, the erasure of
 -- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
 -- and reports, since 2026-12-27 the admins' creating, archiving and
--- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels.
+-- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels and
+-- their management.
 -- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -429,7 +430,12 @@ insert into expected_functions values
   ('public.voice_allows(uuid,text,text)', false, 's'),
   ('public.voice_channel_json(public.voice_channels,uuid)', false, 's'),
   ('public.voice_list_channels(uuid)', true, 's'),
-  ('public.voice_admit(uuid,text)', true, 's');
+  ('public.voice_admit(uuid,text)', true, 's'),
+  ('public.voice_require_manager(uuid)', false, 's'),
+  ('public.voice_manage_groups(uuid)', true, 's'),
+  ('public.voice_manage_create_channel(uuid,text,text,text,integer,text,text,text)', true, 'v'),
+  ('public.voice_manage_delete_channel(uuid,text)', true, 'v'),
+  ('public.voice_require_view(uuid,text)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

@@ -16,7 +16,7 @@ function bindings(overrides: Partial<Record<string, WorkerBindings[string]>> = {
         names.push(name);
         return {};
       },
-      get: () => ({ reserve: jest.fn(), fetch: roomFetch }),
+      get: () => ({ reserve: jest.fn(), listeners: jest.fn(), shut: jest.fn(), fetch: roomFetch }),
     },
     VOICE_DIRECTORY: { idFromName: () => ({}), get: () => ({ read: jest.fn(), report: jest.fn() }) },
     REALTIME_APP_ID: 'a'.repeat(32),

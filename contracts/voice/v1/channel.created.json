@@ -1,0 +1,13 @@
+{
+  "endpoint": "POST /voice/channels",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "channel": {
+      "id": "cultivo-indoor",
+      "name": "Cultivo indoor"
+    }
+  }
+}

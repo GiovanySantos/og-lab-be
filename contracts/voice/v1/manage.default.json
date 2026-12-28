@@ -1,0 +1,23 @@
+{
+  "endpoint": "GET /voice/manage",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "groups": [
+      {
+        "id": "comunidade-og",
+        "name": "Comunidade OG"
+      },
+      {
+        "id": "boteco",
+        "name": "Boteco do OG"
+      },
+      {
+        "id": "ti",
+        "name": "Grupo da T.I."
+      }
+    ]
+  }
+}

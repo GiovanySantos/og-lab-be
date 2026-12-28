@@ -428,7 +428,9 @@ export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
 };
 
 export type VoiceBodyName =
+  | 'channelTaken'
   | 'forbidden'
+  | 'groupTaken'
   | 'invalidInput'
   | 'nicknameRequired'
   | 'notFound'
@@ -438,8 +440,12 @@ export type VoiceBodyName =
 
 /** The fixed error bodies of contracts/voice/v1 (og-lab-fe, 2026-12-28). */
 export const VOICE_BODIES: Readonly<Record<VoiceBodyName, ErrorBody>> = {
+  /** channel-taken.json */
+  channelTaken: { error: 'A voice channel with this name already exists.' },
   /** forbidden.json */
   forbidden: { error: 'This voice action is not allowed.' },
+  /** group-taken.json */
+  groupTaken: { error: 'A voice group with this name already exists.' },
   /** invalid-input.json */
   invalidInput: { error: 'Invalid voice request.' },
   /** nickname-required.json */

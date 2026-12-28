@@ -46,9 +46,71 @@ describe('SupabaseVoiceStore', () => {
     expect(rpc).toHaveBeenCalledWith('voice_admit', { p_user: READER, p_channel: 'boteco' }, DEADLINE);
   });
 
+  it('checks the view from voice_require_view', async () => {
+    const { store, rpc } = storeAnswering(1);
+
+    await expect(store.requireView(READER, 'boteco', DEADLINE)).resolves.toBeUndefined();
+    expect(rpc).toHaveBeenCalledWith('voice_require_view', { p_user: READER, p_channel: 'boteco' }, DEADLINE);
+    await expect(storeAnswering(0).store.requireView(READER, 'boteco', DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('lists the groups from voice_manage_groups', async () => {
+    const { store, rpc } = storeAnswering(fixtures.voiceManageDefault.body);
+
+    expect(await store.groups(READER, DEADLINE)).toEqual(fixtures.voiceManageDefault.body.groups);
+    expect(rpc).toHaveBeenCalledWith('voice_manage_groups', { p_actor: READER }, DEADLINE);
+  });
+
+  it('creates a channel with voice_manage_create_channel, in a group or a new one', async () => {
+    const { store, rpc } = storeAnswering(fixtures.voiceChannelCreated.body);
+    const row = { id: 'cultivo-indoor', name: 'Cultivo indoor', description: '', capacity: 20 };
+
+    expect(await store.create(READER, { ...row, groupId: 'boteco', newGroup: null }, DEADLINE)).toEqual(fixtures.voiceChannelCreated.body.channel);
+    expect(rpc).toHaveBeenLastCalledWith(
+      'voice_manage_create_channel',
+      {
+        p_actor: READER,
+        p_id: 'cultivo-indoor',
+        p_name: 'Cultivo indoor',
+        p_description: '',
+        p_capacity: 20,
+        p_group: 'boteco',
+        p_new_group: null,
+        p_group_name: null,
+      },
+      DEADLINE,
+    );
+
+    await store.create(READER, { ...row, groupId: null, newGroup: { id: 'radio', name: 'Rádio' } }, DEADLINE);
+    expect(rpc).toHaveBeenLastCalledWith(
+      'voice_manage_create_channel',
+      expect.objectContaining({ p_group: null, p_new_group: 'radio', p_group_name: 'Rádio' }),
+      DEADLINE,
+    );
+  });
+
+  it.each<[string, JsonValue]>([
+    ['no channel', {}],
+    ['a bad id', { channel: { id: 'Cultivo', name: 'Cultivo' } }],
+  ])('fails on a creation with %s', async (_name, answer) => {
+    await expect(
+      storeAnswering(answer).store.create(READER, { id: 'cultivo', name: 'Cultivo', description: '', capacity: 2, groupId: 'ti', newGroup: null }, DEADLINE),
+    ).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('deletes a channel with voice_manage_delete_channel', async () => {
+    const { store, rpc } = storeAnswering(1);
+
+    await expect(store.remove(READER, 'boteco', DEADLINE)).resolves.toBeUndefined();
+    expect(rpc).toHaveBeenCalledWith('voice_manage_delete_channel', { p_actor: READER, p_channel: 'boteco' }, DEADLINE);
+  });
+
   it.each<[string, VoiceRefusal]>([
     ['OGA01', 'forbidden'],
     ['OGA02', 'not-found'],
+    ['OGA06', 'invalid'],
+    ['OGA07', 'channel-taken'],
+    ['OGC01', 'group-taken'],
     ['OGD01', 'nickname-required'],
   ])('turns %s into the refusal %s', async (code, refusal) => {
     await expect(storeAnswering(new SupabaseRestError(400, code)).store.admit(READER, 'boteco', DEADLINE)).rejects.toEqual(
