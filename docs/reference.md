@@ -591,6 +591,41 @@ pass the origin guard (E2) and take 16 kB bodies. There are no public routes.
   erasure, allowed by `access_audit_log_refuse_change` only while the setting
   `oglab.community_tab_delete` names that tab.
 
+## Biblioteca
+
+Biblioteca (og-lab-fe `contracts/library/v1/`, 2026-12-28) is the area of
+study texts: a Professor writes a text in the app or sends a file that the
+app reads on their device, so only chapters and blocks ever reach
+og-lab-be, never the file. As of 2026-12-28 the database is in place and no
+route serves it yet; the routes come with the plan's phase 3, and image
+blocks with its phase 4, when media v1 gains the library's use.
+
+- The tables are `library_texts` (title, author, topic, description, cover
+  colour, source, status `draft`, `published` or `archived`, the audience's
+  minimum level and plan, `published_at`), `library_text_audience_roles`
+  (the audience's functions), `library_chapters` (order, title, status,
+  `version`, and the character and word counts kept by each save),
+  `library_blocks` (order, type, `body`, `emphasis` and a Portuguese
+  `search` vector with a GIN index) and `library_progress` (one place per
+  reader and text), all from `20261228150000`, with row level security on;
+  every write goes through a `library_*` function.
+- Access is decided by `access_decide` on the area `biblioteca` inside each
+  function, on every call: `view` to read, `create-content` to create texts
+  and edit one's own, `moderate` to read every text and archive any. A
+  text's creator holding `create-content`, a holder of `moderate` and an
+  admin read it whatever its status; anyone else reads it when it is
+  published, has a published chapter and its audience (open, or a minimum
+  level and plan, or a function) allows them. A text the account may not
+  read is `OGA02`, as one that does not exist.
+- A chapter is saved whole against its `version` (`OGA05` when stale): a
+  block sent with its id keeps it, one with a null id is new, one not sent
+  is deleted. A text holds at most 300 chapters, 2,000,000 characters and 300
+  image blocks (`OGL01`, a new code; the image count from phase 4), a
+  chapter at most 2,000 blocks and
+  200,000 characters. Every image block is `OGD02` for now.
+- The texts and places go with their account by cascade; the export and the
+  erasure's other steps cover them when the routes that write them ship.
+
 ## Parceiros
 
 Parceiros (`contracts/partners/v1/`, og-lab-fe `docs/specs/partners.md`,

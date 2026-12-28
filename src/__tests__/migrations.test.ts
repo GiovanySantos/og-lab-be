@@ -170,6 +170,7 @@ describe('migration privileges', () => {
       '20261228120000_open_library_access.sql',
       '20261228130000_create_voice_channels.sql',
       '20261228140000_manage_voice_channels.sql',
+      '20261228150000_create_library.sql',
     ]);
   });
 
@@ -2398,5 +2399,74 @@ describe('the voice channels\' management (20261228140000)', () => {
   it('is additive: new functions and comments, no schema change', () => {
     expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter (table|column)|create or replace/i);
     expect(code()).toContain("perform public.voice_require_manager(p_actor);");
+  });
+});
+
+describe('20261228150000_create_library.sql', () => {
+  const NAME = '20261228150000_create_library.sql';
+  const TABLES = ['library_texts', 'library_text_audience_roles', 'library_chapters', 'library_blocks', 'library_progress'];
+  const HELPERS = [
+    'library_allows(uuid, text)',
+    'library_can_edit(uuid, public.library_texts)',
+    'library_sees_all(uuid, public.library_texts)',
+    'library_audience_allows(uuid, public.library_texts)',
+    'library_readable(uuid, public.library_texts)',
+    'library_find_text(uuid, uuid, boolean)',
+    'library_find_own_text(uuid, uuid)',
+    'library_find_chapter(uuid, public.library_texts, uuid, boolean)',
+    'library_audience_json(public.library_texts)',
+    'library_summary_json(public.library_texts, uuid, boolean, boolean)',
+    'library_text_json(public.library_texts, uuid)',
+    'library_chapter_json(public.library_chapters, boolean)',
+    'library_write_audience(uuid, jsonb)',
+    'library_touch(uuid)',
+  ];
+  const CALLED = [
+    'library_list_texts(uuid)',
+    'library_list_mine(uuid)',
+    'library_get_text(uuid, uuid)',
+    'library_get_chapter(uuid, uuid, uuid)',
+    'library_save_progress(uuid, uuid, uuid, uuid, integer)',
+    'library_create_text(uuid, text, text, text, text, text, text, jsonb)',
+    'library_update_text(uuid, uuid, text, text, text, text, text, jsonb)',
+    'library_set_text_status(uuid, uuid, text)',
+    'library_order_chapters(uuid, uuid, uuid[])',
+    'library_delete_text(uuid, uuid)',
+    'library_create_chapter(uuid, uuid, text)',
+    'library_save_chapter(uuid, uuid, uuid, text, integer, jsonb)',
+    'library_set_chapter_status(uuid, uuid, uuid, text)',
+    'library_delete_chapter(uuid, uuid, uuid)',
+  ];
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('closes every new table but to the service role\'s reads, and runs the library functions under the service role alone', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...CALLED].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    for (const table of TABLES) {
+      expect(code()).toContain(`alter table public.${table} enable row level security;`);
+    }
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(HELPERS.length + CALLED.length);
+  });
+
+  it('is additive: new tables and functions only', () => {
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column|create or replace/i);
   });
 });
