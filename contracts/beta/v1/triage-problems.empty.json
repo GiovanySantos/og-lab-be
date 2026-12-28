@@ -1,0 +1,10 @@
+{
+  "endpoint": "GET /admin/beta/problems",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "problems": []
+  }
+}

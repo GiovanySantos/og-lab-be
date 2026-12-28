@@ -892,6 +892,21 @@ and the database adds the account's `@apelido`, roles and session start.
 and `GET /profile/export` lists the account's own under `betaReports`. See
 [decisions/2026-12-28-beta-reports.md](decisions/2026-12-28-beta-reports.md).
 
+The admins triage those reports in «Gestão» › «Bugs» under `/admin/beta`
+(`contracts/beta/v1/`, «Triage», `src/routes/bug-triage-routes.ts`): `GET
+/admin/beta/summary` (the untriaged count), `GET
+/admin/beta/reports?view=untriaged|linked|dismissed`, `GET
+/admin/beta/reports/{id}` (with the captured context, the look-alikes'
+count and the suggested problem), `PUT /admin/beta/reports/{id}/triage` (`{
+"to": "problem", "problemId" }`, `{ "to": "dismissed" }` or `{ "to":
+"untriaged" }`), and `GET`, `POST /admin/beta/problems` and `GET`, `PUT
+/admin/beta/problems/{id}` (title, layer, area, root cause, reach, status,
+pull requests). They share the staff gate, the second factor and the staff
+limits; nothing is sent to the tester. `beta_problems` and the reports'
+`problem_id` and `dismissed_at` come from `20261228213000`, and an admin reads
+a report's image at `GET /media/images/{id}`. See
+[decisions/2026-12-28-bug-triage.md](decisions/2026-12-28-bug-triage.md).
+
 ### Images (media v1)
 
 `POST /media/images?use=avatar|message` and `GET /media/images/{id}`

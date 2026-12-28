@@ -1,0 +1,46 @@
+{
+  "endpoint": "GET /admin/beta/reports?view=untriaged",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "counts": {
+      "untriaged": 2,
+      "linked": 13,
+      "dismissed": 2
+    },
+    "reports": [
+      {
+        "id": "0c6e2f1a-4b3d-4e5f-8a9b-1c2d3e4f5a42",
+        "reference": "R-0042",
+        "createdAt": "2026-12-28T13:41:40.000Z",
+        "kind": "broken",
+        "blocked": true,
+        "text": "Tentei mandar uma foto no meu diário. Ficou carregando e a foto não apareceu. Esperava ver a foto na conversa.",
+        "page": "/diarios/8f3c2a10-1b2c-4d3e-9f40-5a6b7c8d9e01",
+        "nickname": "daniel",
+        "withAccount": true,
+        "hasImage": true,
+        "problem": null,
+        "dismissed": false,
+        "similarCount": 6
+      },
+      {
+        "id": "0c6e2f1a-4b3d-4e5f-8a9b-1c2d3e4f5a41",
+        "reference": "R-0041",
+        "createdAt": "2026-12-27T22:10:05.000Z",
+        "kind": "broken",
+        "blocked": true,
+        "text": "O código de verificação não chega no meu e-mail.",
+        "page": "/entrar",
+        "nickname": null,
+        "withAccount": false,
+        "hasImage": false,
+        "problem": null,
+        "dismissed": false,
+        "similarCount": 0
+      }
+    ]
+  }
+}

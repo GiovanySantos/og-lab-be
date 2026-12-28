@@ -42,6 +42,7 @@ import { warnInactiveAccounts, type InactivityRun } from './domain/inactive-acco
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
 import { BetaReportService } from './domain/beta-reports.js';
+import { BugTriageService } from './domain/bug-triage.js';
 import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
 import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
@@ -83,6 +84,7 @@ import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.j
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
 import { SupabaseBetaReportStore } from './repositories/supabase-beta-report-store.js';
+import { SupabaseBugTriageStore } from './repositories/supabase-bug-triage-store.js';
 import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accounts.js';
 import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
@@ -120,6 +122,7 @@ import { createHomeRouter, type HomeRouteDependencies } from './routes/home-rout
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
 import { createBetaRouter, type BetaRouteDependencies } from './routes/beta-routes.js';
+import { createBugTriageRouter, type BugTriageRouteDependencies } from './routes/bug-triage-routes.js';
 import { createMediaRouter, type MediaRouteDependencies } from './routes/media-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
@@ -742,6 +745,24 @@ export function composeBetaServices(
 }
 
 /**
+ * «Gestão» › «Bugs» (beta v1, «Triage») shares the staff routes' gate, and so
+ * their limits; without it or Supabase it answers 503.
+ */
+export function composeBugTriageServices(
+  admin: AdminRouteDependencies['service'],
+  shared: SupabaseServices | null,
+): BugTriageRouteDependencies['service'] {
+  if (admin === null || shared === null) {
+    return null;
+  }
+
+  return {
+    appOrigin: admin.appOrigin,
+    triage: new BugTriageService({ admission: admin.admin, store: new SupabaseBugTriageStore(shared.postgrest) }),
+  };
+}
+
+/**
  * The per-account limits of Diários' family, one set per limiter factory, so
  * Diários, Discussões (owner, 2026-12-14) and Comunidade (community v1,
  * readings chosen 9) count together, in process
@@ -1238,6 +1259,12 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeDataServices(admin, analytics, infrastructure, shared, cleanup, voice),
+    }),
+    // Before the staff router, so /admin/beta answers with the triage's bodies.
+    createBugTriageRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeBugTriageServices(admin, shared),
     }),
     createAdminRouter({
       clock: infrastructure.clock,

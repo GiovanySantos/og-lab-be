@@ -1,0 +1,11 @@
+# 2026-12-28: «Gestão» › «Bugs» triages the reports into problems, and never talks to the tester
+
+Decided by: the owner («a aba de atendimento não está bem pensada, isso não é uma conversa com o usuário, é gestão de bug reportado, apenas isso», and «aprovo» on the canvas «Aba Bugs na Gestão», which dropped the contact page, the conversations and the e-mails to the tester first proposed). The backend shape below by the Tech Lead; og-lab-fe owns `contracts/beta/v1/`. The owner can reverse it.
+
+- **Reports and problems.** A report is the symptom; a problem (`beta_problems`, `20261228213000`) is the cause: a title, the layer (front, backend, database, infra, product or text), the area, the root cause, where else the same pattern shows, the status (new, investigating, fixed, released, won't fix) and the pull requests. Each report is linked to one problem (`beta_reports.problem_id`), dismissed (`dismissed_at`: not a bug, a repeat), or waits untriaged; never both, by a check.
+- **Grouping helps, the admin decides.** An opened report counts its look-alikes (the same fingerprint) and suggests the problem of the most recent linked one; linking is always an admin's tap.
+- **Routes.** `/admin/beta` (`src/routes/bug-triage-routes.ts`, `BugTriageService` in `src/domain/bug-triage.ts`, port `BugTriageStore`, `SupabaseBugTriageStore`), mounted before the staff router, behind the staff gate (`AccountAdministration.admit`: admin role, second factor, the staff limits) and the write guard. The `beta_admin_*` functions check the admin again. `GET /admin/beta/summary` feeds the counter on «Gestão», the only notice the team gets: no e-mail, no message.
+- **Nothing reaches the tester.** No route answers, notifies or e-mails whoever reported; the triage writes nothing they see.
+- **Images.** `media_image_readable` lets an admin read a report's image, and nobody else but its author.
+- **Retention.** Reports still go after 180 days (`docs/decisions/2026-12-28-beta-reports.md`); a problem holds no personal data and stays, its count going down as its reports go. No audit rows: the triage changes no account, access or content.
+- **Expand/contract.** `20261228213000` adds a table, two nullable columns, new functions and a replaced `media_image_readable` with its signature; the Worker before this one calls none of them and never writes the new columns.
