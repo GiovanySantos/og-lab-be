@@ -92,6 +92,19 @@ describe('SupabasePartnerStore', () => {
     );
   });
 
+  it('reads a creator whose room\'s newest message is only an image, its text ""', async () => {
+    const summary: JsonObject = { ...SUMMARY, lastMessage: { text: '', createdAt: AT } };
+
+    await expect(
+      storeAnswering({ partners: [summary] }).store.list(READER, { section: null, search: '', after: null, limit: 21 }, DEADLINE),
+    ).resolves.toEqual([
+      {
+        ...summaryOf(first(fixtures.partnersPartnersDefault.body.partners)),
+        lastMessage: { text: '', createdAt: Date.parse(AT) },
+      },
+    ]);
+  });
+
   it('lists coupons with the section and the four-part cursor', async () => {
     const { store, rpc } = storeAnswering(fixtures.partnersCouponsDefault.body);
 
