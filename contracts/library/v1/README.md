@@ -43,6 +43,7 @@ Every route needs `Authorization: Bearer <access token>` of an active account in
 | `GET /library/texts/{textId}/chapters/{chapterId}` | none | as above, and the chapter one the reader can open |
 | `PUT /library/texts/{textId}/progress` | `{ "chapterId", "blockId", "percent" }` | as `GET /library/texts/{textId}` |
 | `GET /library/mine` | none | `create-content` |
+| `GET /library/audiences` | none | `create-content` |
 | `POST /library/texts` | `{ "title", "author", "topic", "description", "cover", "source", "audience" }` | `create-content` |
 | `PUT /library/texts/{textId}` | `{ "title", "author", "topic", "description", "cover", "audience" }` | author |
 | `PUT /library/texts/{textId}/status` | `{ "status" }` | author; `archived` also `moderate` |
@@ -84,6 +85,7 @@ A `{textId}` that names no text the reader may read answers `not-found.json`, ne
 | `GET .../chapters/{chapterId}` | `chapter.default.json` (200) | |
 | `PUT .../progress`, `DELETE /library/texts/{textId}`, `DELETE .../chapters/{chapterId}` | `no-content.json` (204) | |
 | `GET /library/mine` | `mine.default.json`, `mine.empty.json` (200) | |
+| `GET /library/audiences` | `audiences.default.json` (200) | |
 | `POST /library/texts` | `text.created.json` (201) | `nickname-required.json` (409) |
 | `PUT /library/texts/{textId}`, `PUT .../status`, `PUT /library/texts/{textId}/chapters` | `text.author.json` (200) | |
 | `POST .../chapters` | `chapter.created.json` (201) | `limit-reached.json` (409) |
@@ -96,7 +98,7 @@ Shared by every route:
 |---|---|---|
 | `invalid-input.json` | 400 | An input above is refused, or the body is malformed JSON, over its size, in an unsupported charset, compressed, or shorter or longer than its `Content-Length`. |
 | `contracts/auth/v1/unauthorized.json` | 401 | As in access v1. Reused, with no copy here. |
-| `forbidden.json` | 403 | The reader may read the text but the route needs its author or `moderate`, the reader lacks `create-content` on `GET /library/mine` or `POST /library/texts`, or the origin checks (E2) refused a write. |
+| `forbidden.json` | 403 | The reader may read the text but the route needs its author or `moderate`, the reader lacks `create-content` on `GET /library/mine`, `GET /library/audiences` or `POST /library/texts`, or the origin checks (E2) refused a write. |
 | `contracts/auth/v1/password-change-required.json` | 403 | The account must change its password first. Reused, with no copy here. |
 | `not-found.json` | 404 | The `{textId}` names no text the reader may read, or the `{chapterId}` no chapter of it the reader can open. |
 | `rate-limited.json` | 429 | A per-account limit. Adds `Retry-After`. |
@@ -116,3 +118,4 @@ Shared by every route:
 10. **Limits.** The library routes share the per-account limits of Diários, Discussões and Comunidade (reads and writes), so a member cannot double their rate by spreading over areas.
 11. **Rights.** The platform makes no claim about who owns a text's rights: they are the responsibility of the community's owner (the owner, 2026-12-28). No route asks for a confirmation of rights.
 12. **The proxies.** `/library` is a new backend prefix: the change that first calls it adds it to the dev proxy and the hosting Worker, and no app route may start with it. The app's own page is `/biblioteca`.
+13. **Choosing who reads** (2026-12-28, the owner: «quem cria o texto deve ter controle disso»). `GET /library/audiences` answers `{ "levels", "plans", "roles" }`, what an `audience` may name, so a Professor chooses without access v1's admin-only catalogue: `levels` and `plans` each `{ "id", "name" }` in rank order, as in access v1's catalogue; `roles` each `{ "id", "name" }`, every role but the system roles (`admin`, and `superadmin` where it exists), by name in code point order, then by `id`. It shows names only, never who holds a role. The app keeps the answer while the editor is open; a level, plan or role gone since is refused by the save as before (`invalid-input.json`).

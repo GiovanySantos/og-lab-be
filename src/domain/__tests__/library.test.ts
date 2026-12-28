@@ -247,6 +247,7 @@ describe('LibraryService', () => {
     return {
       shelf: jest.fn<ReturnType<S['shelf']>, Parameters<S['shelf']>>(() => Promise.resolve([])),
       mine: jest.fn<ReturnType<S['mine']>, Parameters<S['mine']>>(() => Promise.resolve([])),
+      audiences: jest.fn<ReturnType<S['audiences']>, Parameters<S['audiences']>>(() => Promise.resolve({ levels: [], plans: [], roles: [] })),
       text: jest.fn<ReturnType<S['text']>, Parameters<S['text']>>(() => Promise.resolve(TEXT)),
       chapter: jest.fn<ReturnType<S['chapter']>, Parameters<S['chapter']>>(() => Promise.resolve(CHAPTER)),
       saveProgress: jest.fn<ReturnType<S['saveProgress']>, Parameters<S['saveProgress']>>(() => Promise.resolve()),
@@ -281,6 +282,8 @@ describe('LibraryService', () => {
 
     expect(await service.shelf(STUDENT, DEADLINE)).toEqual({ kind: 'done', value: [] });
     expect(await service.mine(STUDENT, DEADLINE)).toEqual({ kind: 'done', value: [] });
+    expect(await service.audiences(STUDENT, DEADLINE)).toEqual({ kind: 'done', value: { levels: [], plans: [], roles: [] } });
+    expect(store.audiences).toHaveBeenCalledWith(STUDENT.id, DEADLINE);
     expect(await service.text(STUDENT, ID, DEADLINE)).toEqual({ kind: 'done', value: TEXT });
     expect(await service.chapter(STUDENT, ID, OTHER, DEADLINE)).toEqual({ kind: 'done', value: CHAPTER });
     expect(await service.saveProgress(STUDENT, ID, progress, DEADLINE)).toEqual({ kind: 'done', value: null });

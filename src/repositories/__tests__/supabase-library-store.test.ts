@@ -64,6 +64,24 @@ describe('SupabaseLibraryStore', () => {
     expect(shelf[1]?.progress).toBeNull();
   });
 
+  it('reads what an audience may name from library_audiences', async () => {
+    const { store, rpc } = storeAnswering(fixtures.libraryAudiencesDefault.body);
+    const options = await store.audiences(READER, DEADLINE);
+
+    expect(rpc).toHaveBeenCalledWith('library_audiences', { p_user: READER }, DEADLINE);
+    expect(options).toEqual(fixtures.libraryAudiencesDefault.body);
+  });
+
+  it.each<[string, JsonValue]>([
+    ['no roles', { levels: [], plans: [] }],
+    ['a role that is not a UUID', { levels: [], plans: [], roles: [{ id: 'mestre', name: 'Mestre' }] }],
+    ['a level with no id', { levels: [{ id: '', name: 'Novato' }], plans: [], roles: [] }],
+    ['a plan with no name', { levels: [], plans: [{ id: 'basic', name: '' }], roles: [] }],
+    ['a level that is not an object', { levels: ['novato'], plans: [], roles: [] }],
+  ])('refuses audience choices with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.audiences(READER, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
   it('reads the author\'s texts from library_list_mine, drafts with no publishedAt', async () => {
     const { store, rpc } = storeAnswering(MINE_JSON);
     const mine = await store.mine(READER, DEADLINE);

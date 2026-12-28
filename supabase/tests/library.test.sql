@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(64);
+select plan(68);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -125,6 +125,32 @@ select is(
 select is(
   jsonb_array_length(public.library_list_mine('ce000000-0000-4000-8000-000000000002') -> 'texts'),
   1, 'the Professor lists their draft'
+);
+
+-- What an audience may name (readings chosen 13).
+
+select throws_ok(
+  $$ select public.library_audiences('ce000000-0000-4000-8000-000000000004') $$,
+  'OGA01', null, 'a member without create-content cannot list the audience choices'
+);
+select is(
+  (select array_agg(value ->> 'id' order by ordinality)
+   from jsonb_array_elements(public.library_audiences('ce000000-0000-4000-8000-000000000002') -> 'levels') with ordinality),
+  (select array_agg(id order by rank) from public.access_levels),
+  'the Professor gets the levels in rank order'
+);
+select is(
+  (select array_agg(value ->> 'id' order by ordinality)
+   from jsonb_array_elements(public.library_audiences('ce000000-0000-4000-8000-000000000002') -> 'roles') with ordinality),
+  (select array_agg(id::text order by name collate "C", id) from public.roles where not is_system),
+  'the Professor gets every role but the system ones, by name'
+);
+select is(
+  (select array_agg(distinct key order by key)
+   from jsonb_array_elements(public.library_audiences('ce000000-0000-4000-8000-000000000002') -> 'roles') as r(value),
+        jsonb_object_keys(r.value) as key),
+  array['id', 'name'],
+  'a role shows its id and name, never who holds it'
 );
 
 -- A draft is read only by its author, the moderators and the admins

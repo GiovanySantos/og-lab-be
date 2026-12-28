@@ -55,6 +55,16 @@ export type TextSummary = {
 /** A text of the shelf, with the reader's place. */
 export type ShelfText = TextSummary & { readonly progress: TextProgress | null };
 
+/** A level, a plan or a role an audience may name, by name. */
+export type AudienceChoice = { readonly id: string; readonly name: string };
+
+/** What an audience may name (`GET /library/audiences`, reading 13). */
+export type AudienceOptions = {
+  readonly levels: readonly AudienceChoice[];
+  readonly plans: readonly AudienceChoice[];
+  readonly roles: readonly AudienceChoice[];
+};
+
 /** A text the reader created (`GET /library/mine`). */
 export type MyText = TextSummary & { readonly status: TextStatus };
 
@@ -137,6 +147,7 @@ export class LibraryRefusedError extends Error {
 export interface LibraryStore {
   shelf(reader: string, deadline: Deadline): Promise<readonly ShelfText[]>;
   mine(reader: string, deadline: Deadline): Promise<readonly MyText[]>;
+  audiences(reader: string, deadline: Deadline): Promise<AudienceOptions>;
   text(reader: string, textId: string, deadline: Deadline): Promise<LibraryText>;
   chapter(reader: string, textId: string, chapterId: string, deadline: Deadline): Promise<Chapter>;
   saveProgress(reader: string, textId: string, progress: TextProgress, deadline: Deadline): Promise<void>;
@@ -453,6 +464,10 @@ export class LibraryService {
 
   public mine(member: AccessContext, deadline: Deadline): Promise<LibraryResult<readonly MyText[]>> {
     return refusable(() => this.dependencies.store.mine(member.id, deadline));
+  }
+
+  public audiences(member: AccessContext, deadline: Deadline): Promise<LibraryResult<AudienceOptions>> {
+    return refusable(() => this.dependencies.store.audiences(member.id, deadline));
   }
 
   public text(member: AccessContext, textId: string, deadline: Deadline): Promise<LibraryResult<LibraryText>> {

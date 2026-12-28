@@ -460,6 +460,7 @@ insert into expected_functions values
   ('public.library_touch(uuid)', false, 'v'),
   ('public.library_list_texts(uuid)', true, 's'),
   ('public.library_list_mine(uuid)', true, 's'),
+  ('public.library_audiences(uuid)', true, 's'),
   ('public.library_get_text(uuid,uuid)', true, 'v'),
   ('public.library_get_chapter(uuid,uuid,uuid)', true, 'v'),
   ('public.library_save_progress(uuid,uuid,uuid,uuid,integer)', true, 'v'),

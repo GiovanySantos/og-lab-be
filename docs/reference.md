@@ -621,7 +621,9 @@ phase 4, when media v1 gains the library's use.
 
 - Routes: `GET /library/texts` (the shelf: the published texts the reader
   may read, with their place), `GET /library/mine` (the texts the reader
-  created, every status), `GET /library/texts/{textId}` (the text and its
+  created, every status), `GET /library/audiences` (the levels, plans and
+  roles but the system ones a creator may name as readers, names only), `GET
+  /library/texts/{textId}` (the text and its
   chapter list), `GET …/chapters/{chapterId}` (one chapter's blocks), `PUT
   …/progress` (the reader's place), `POST /library/texts`, `PUT
   /library/texts/{textId}` and `…/status`, `PUT …/chapters` (the order),
