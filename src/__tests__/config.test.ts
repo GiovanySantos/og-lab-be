@@ -2,6 +2,7 @@ import {
   LIVE_CLASS_VARIABLES,
   readLiveConfiguration,
   readAnalyticsConfiguration,
+  readVoiceConfiguration,
   readNoticeConfiguration,
   readApplicationConfiguration,
   readSessionConfiguration,
@@ -330,6 +331,26 @@ describe('readSessionConfiguration', () => {
       turnstileSecretKey: null,
       invalid: ['APP_ORIGIN', 'TURNSTILE_SECRET_KEY', 'TRUST_PROXY'],
     });
+  });
+});
+
+describe('readVoiceConfiguration', () => {
+  const VALID = { REALTIME_APP_ID: 'fedcba9876543210fedcba9876543210', REALTIME_APP_TOKEN: 'realtime-app-token-0001' };
+
+  it('reads the Realtime SFU app id and its token', () => {
+    expect(readVoiceConfiguration({ ...VALID, REALTIME_APP_TOKEN: ' realtime-app-token-0001\n' })).toEqual({
+      settings: { appId: VALID.REALTIME_APP_ID, appToken: VALID.REALTIME_APP_TOKEN },
+      invalid: [],
+    });
+  });
+
+  it.each([
+    [{ REALTIME_APP_TOKEN: VALID.REALTIME_APP_TOKEN }, ['REALTIME_APP_ID']],
+    [{ ...VALID, REALTIME_APP_ID: 'not-an-app-id' }, ['REALTIME_APP_ID']],
+    [{ ...VALID, REALTIME_APP_TOKEN: 'has a space in it, so no' }, ['REALTIME_APP_TOKEN']],
+    [{}, ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN']],
+  ])('names a missing or invalid variable, never its value, and keeps no settings', (environment, invalid) => {
+    expect(readVoiceConfiguration(environment)).toEqual({ settings: null, invalid });
   });
 });
 

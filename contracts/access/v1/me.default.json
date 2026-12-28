@@ -178,6 +178,48 @@
             "view",
             "participate"
           ]
+        },
+        {
+          "id": "canais",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "canais.papo-de-cultivo",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "canais.pra-live",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "canais.boteco",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "canais.games",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
+          "id": "canais.ti",
+          "actions": [
+            "view",
+            "participate"
+          ]
         }
       ]
     }

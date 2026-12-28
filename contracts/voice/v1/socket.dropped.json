@@ -1,0 +1,10 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "server",
+  "message": {
+    "type": "dropped",
+    "mids": [
+      "1"
+    ]
+  }
+}

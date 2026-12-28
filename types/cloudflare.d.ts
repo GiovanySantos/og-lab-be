@@ -1,7 +1,8 @@
 // The few Workers runtime modules the Worker entry uses, declared by hand
 // instead of adding @cloudflare/workers-types, whose globals clash with
-// @types/node. Only src/worker.ts and src/clients/limiter-objects.ts import
-// them; wrangler resolves them at bundle time and Jest mocks them.
+// @types/node. Only src/worker.ts, src/clients/limiter-objects.ts and
+// src/clients/voice-objects.ts import them; wrangler resolves them at bundle
+// time and Jest mocks them.
 
 declare module 'cloudflare:node' {
   /** The Worker handler that serves the `node:http` server listening on `port`. */
@@ -13,12 +14,44 @@ declare module 'cloudflare:node' {
 declare module 'cloudflare:workers' {
   type SqlValue = ArrayBuffer | string | number | null;
 
+  /**
+   * A WebSocket a Durable Object accepted for hibernation. Its attachment is
+   * declared as the one thing this Worker keeps there: a voice room's person
+   * (src/clients/voice-objects.ts).
+   */
+  export interface HibernatableSocket {
+    readonly readyState: number;
+    send(message: string): void;
+    close(code?: number, reason?: string): void;
+    serializeAttachment(value: import('../src/clients/voice-objects.js').SocketAttachment): void;
+    deserializeAttachment(): import('../src/clients/voice-objects.js').SocketAttachment | null;
+  }
+
   export interface DurableObjectState {
     readonly storage: {
       readonly sql: {
         exec(query: string, ...bindings: (string | number)[]): Iterable<Record<string, SqlValue>>;
       };
+      /** Schedules the object's `alarm()`; one at a time. */
+      setAlarm(scheduledTime: number): Promise<void>;
+      getAlarm(): Promise<number | null>;
     };
+    /** Keeps the socket open while the object hibernates; events arrive at its `webSocket*` methods. */
+    acceptWebSocket(socket: HibernatableSocket): void;
+    getWebSockets(): HibernatableSocket[];
+    /** Answers `request` with `response` without waking the object. */
+    setWebSocketAutoResponse(pair: WebSocketRequestResponsePair): void;
+    /** When the socket's last automatic response was sent; `null` if never. */
+    getWebSocketAutoResponseTimestamp(socket: HibernatableSocket): Date | null;
+  }
+
+  /** The Workers runtime's pair of connected WebSockets: `0` goes to the client, `1` stays. */
+  export type SocketPair = { readonly 0: HibernatableSocket; readonly 1: HibernatableSocket };
+
+  /** A request text and its automatic response (`ping` and `pong`). */
+  export interface WebSocketRequestResponsePair {
+    readonly request: string;
+    readonly response: string;
   }
 
   /** The base class whose subclasses' public methods are callable by RPC. */
@@ -40,3 +73,12 @@ declare module '*.txt' {
   const text: string;
   export default text;
 }
+
+/** The Workers runtime's WebSocket pair constructor (a global there, absent on Node). */
+declare const WebSocketPair: new () => import('cloudflare:workers').SocketPair;
+
+/** The Workers runtime's automatic response constructor (a global there, absent on Node). */
+declare const WebSocketRequestResponsePair: new (
+  request: string,
+  response: string,
+) => import('cloudflare:workers').WebSocketRequestResponsePair;

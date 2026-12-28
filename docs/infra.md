@@ -21,6 +21,7 @@ operational settings stay outside the repository.
 | 2026-12-09 | «Esqueci minha senha» carries a **Cloudflare Turnstile** token (security review L-2), so knowing a member's e-mail is not enough to spend that e-mail's recovery limit or the project's e-mail budget. One Turnstile widget, in managed mode, lists both hostnames (`oglab.app.br`, `beta.oglab.app.br`); its secret is the one Worker secret **`TURNSTILE_SECRET_KEY`**, shared by both environments, and its public site key goes to the frontend. `oglab-api` verifies each token with siteverify (3 s), checking `success`, the environment's own app host and the action `password-recovery`, and fails closed (503) when siteverify cannot answer. See «Turnstile» below and [decisions.md](decisions.md). |
 | 2026-12-21 | The images' bytes live in two **private R2 buckets**, `oglab-media-prod` and `oglab-media-beta`, bound to `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`: no public URL (r2.dev or custom domain), no CORS, no API token; only the Worker reads or writes them. The old bucket `og-lab` (public URL on, never used) is deleted, and `og-lab-poc` stays for the live class tests. An hourly **Cron Trigger** on `oglab-api` removes the files that fell due. See «Images» below and [decisions.md](decisions.md). |
 | 2026-12-22 | An account **deactivated for 24 months** is warned by e-mail and erased 30 days later (LGPD retention). The hourly Cron Trigger sends the warning through **Resend's e-mail API** with its own key, `NOTICE_RESEND_API_KEY` (sending access only), from `NOTICE_FROM` with replies to `NOTICE_REPLY_TO`, all three shared by both environments; the database schedules the erasure only after a sent warning, so without them nothing is erased for inactivity. See «Inactivity warnings» below and [decisions.md](decisions.md). |
+| 2026-12-28 | «Canais», the voice rooms, run on **Cloudflare Realtime SFU**: the audio goes between each browser and the SFU, and `oglab-api` holds the SFU app's token (`REALTIME_APP_ID`, `REALTIME_APP_TOKEN`, shared by both environments) and negotiates every track. Each room is a Durable Object, `VoiceRoomObject`, with WebSocket Hibernation, and each environment's rooms report to one `VoiceDirectoryObject`. See «Voice channels» below and [decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md). |
 
 ## Architecture
 
@@ -29,7 +30,7 @@ browser ──https──▶ oglab.app.br       (Worker oglab-app-prod) ─┐
 browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ service binding
                                                                │ /session /admin /academy /access
                                                                │ /profile /home /diaries /discussions
-                                                               │ /partners /telemetry
+                                                               │ /partners /telemetry /voice
                                                                │ x-env-id: prod | beta
                                                                │ X-Forwarded-For: <CF-Connecting-IP>
                                                                ▼
@@ -42,6 +43,9 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            │                     oglab-media-beta (MEDIA_BETA)
                                            ├─ Durable Objects RateLimiterObject, JoinLimiterObject
                                            │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
+                                           ├─ GET /voice/socket ─▶ Durable Objects VoiceRoomObject
+                                           │  (prod:<channel>) and VoiceDirectoryObject (prod:voice)
+                                           │  ─▶ Realtime SFU (rtc.live.cloudflare.com, REALTIME_APP_TOKEN)
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
                                               and oglab_client_errors (CLIENT_ERRORS)
   Cron Trigger 17 * * * * on oglab-api: removes the image files that fell due
@@ -55,8 +59,9 @@ Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
 - Each frontend Worker gets a small script (og-lab-fe's change) that forwards
   the API paths (`/session`, `/admin`, `/academy`, `/access`, `/profile`,
   `/home`, `/diaries`, `/discussions`, `/partners` and `/telemetry`; `/media`
-  joins them with the profile photo's change in og-lab-fe, and `/community`
-  with Comunidade's, community v1 reading 11) to
+  joins them with the profile photo's change in og-lab-fe, `/community`
+  with Comunidade's, community v1 reading 11, and `/voice` with «Canais»',
+  its socket's `101` passed through as it comes) to
   `oglab-api` through its service
   binding, **strips any `x-env-id` the browser sent and sets its own**, and
   sets `X-Forwarded-For` to the request's `CF-Connecting-IP`, replacing any
@@ -126,6 +131,7 @@ the other environment keeps working.
 | `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN` | Worker secrets for «Dados» › «Saúde» (`/admin/data/health`, see [monitoring.md](monitoring.md)), shared by both environments: «Deploy Cloudflare» uploads them only when the GitHub secret `CF_ANALYTICS_TOKEN` is set, with `CLOUDFLARE_ACCOUNT_ID` as the account id. Missing or invalid, they are logged by name and only `/admin/data/health` answers 503. | The same, in `.env`; usually left empty locally. |
 | `TURNSTILE_SECRET_KEY` | A Worker secret, uploaded by «Deploy Cloudflare» from the GitHub `production` environment; one value for both environments (see «Turnstile»). Missing or invalid, it is logged by name and `POST /session/password-recovery` answers 503 while every other route works. | The same; locally, Cloudflare's test secret `1x0000000000000000000000000000000AA` (always passes) with the frontend's test site key. In development only siteverify's `success` is compared, since the test keys answer a hostname and an action of their own. |
 | `NOTICE_RESEND_API_KEY`, `NOTICE_FROM`, `NOTICE_REPLY_TO` | Worker secrets for the inactivity warning, shared by both environments: «Deploy Cloudflare» uploads the three only when the GitHub secret `NOTICE_RESEND_API_KEY` is set. Missing or invalid, the hourly run logs their names and warns nobody, so nobody is erased for inactivity; every route works. | The same, in `.env`; usually left empty locally. |
+| `REALTIME_APP_ID`, `REALTIME_APP_TOKEN` | Worker secrets for «Canais», shared by both environments: «Deploy Cloudflare» uploads the two only when the GitHub secret `REALTIME_APP_TOKEN` is set, with the variable `REALTIME_APP_ID`. Missing or invalid, they are logged by name and only `/voice` answers 503. | Not used: the rooms need the Worker's Durable Objects, so `/voice` answers 503 on Node. |
 
 ### Development
 
@@ -154,13 +160,15 @@ only in its deploy job, which runs in the `production` environment.
 | `TURNSTILE_SECRET_KEY` | The Turnstile widget's **secret key** (see «Turnstile»). One value: the one widget serves both hostnames. |
 | `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
 | `NOTICE_RESEND_API_KEY` | Optional. A Resend API key with **Sending access** restricted to the sending domain, for the inactivity warning; a key of its own, not the SMTP one Supabase Auth uses. Unset, the deploy skips the three notice settings and nobody is warned or erased for inactivity. |
+| `REALTIME_APP_TOKEN` | Optional. The Realtime SFU app's **App Secret**, shown once when the app is created (see «Voice channels»). Unset, the deploy skips the two voice settings and `/voice` answers 503. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
 `CF_ANALYTICS_TOKEN` when the latter is set, and `NOTICE_RESEND_API_KEY`,
-`NOTICE_FROM` and `NOTICE_REPLY_TO` when the key is set. Secrets left out are
-not deleted from the Worker.
+`NOTICE_FROM` and `NOTICE_REPLY_TO` when the key is set, and `REALTIME_APP_ID`
+and `REALTIME_APP_TOKEN` when the token is set. Secrets left out are not
+deleted from the Worker.
 
 ### Variables of the GitHub `production` environment
 
@@ -170,6 +178,7 @@ not deleted from the Worker.
 | `APP_ORIGIN_BETA` | `https://beta.oglab.app.br` |
 | `NOTICE_FROM` | Optional, with `NOTICE_RESEND_API_KEY`: the warning's sender, an address of the verified domain or `Name <address>`, for example `OG Lab <nao-responda@oglab.app.br>` |
 | `NOTICE_REPLY_TO` | Optional, with `NOTICE_RESEND_API_KEY`: the address that answers the warning, the installation's privacy contact (for example `privacidade@oglab.app.br`, once it receives mail) |
+| `REALTIME_APP_ID` | Optional, with `REALTIME_APP_TOKEN`: the Realtime SFU app's **App ID**, 32 lowercase hexadecimal characters |
 
 ## Hosted projects
 
@@ -342,6 +351,30 @@ main moves («Deploy main»)
 - **No cron of its own.** It shares `17 * * * *` with the image removal, so
   the account's free Cron Triggers are not spent; an hourly run that finds
   nobody due costs one database call per environment.
+
+## Voice channels (2026-12-28)
+
+- **Before the first deploy that serves «Canais»**, the owner creates one
+  Realtime SFU app in the Cloudflare panel (Realtime › Serverless SFU), which
+  shows its App ID and, once, its App Secret; then saves the App ID as the
+  variable `REALTIME_APP_ID` and the secret as the secret `REALTIME_APP_TOKEN`
+  of the GitHub `production` environment. The next «Deploy main» uploads the
+  two. One app serves both environments: the rooms of each are separate
+  Durable Objects, and «Saúde» reads the app's egress as a whole.
+- **What it costs.** Realtime SFU charges only the audio it sends out, US$ 0.05
+  per GB past 1,000 GB a month that it shares with TURN for free. Each voice
+  forwarded to each listener is about 48 kbps, so the room caps the voices it
+  forwards at 6 and everyone enters muted; `GET /admin/data/health/voice`
+  reads the month's egress for the «Saúde» tile «Canais de voz». No payment
+  method is needed while the month stays inside the free tier.
+- **Durable Objects.** A room's socket is hibernatable: the ping and pong
+  every 20 s is answered by the runtime without waking the room, and an
+  incoming message counts as 1/20 of a request. The `speaking` messages are
+  capped at 4 a second per person, so a busy room of six hours stays well
+  under the free plan's 100,000 requests a day. The classes come with the
+  Worker migration `v2` (`new_sqlite_classes`), which the deploy applies.
+- Nothing about a room is stored outside its Durable Object, which forgets a
+  person when their socket closes and the tickets after 30 s.
 
 ## Free plan limits
 

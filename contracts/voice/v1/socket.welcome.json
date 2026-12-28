@@ -1,0 +1,11 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "server",
+  "message": {
+    "type": "welcome",
+    "participantId": "p-7f3a9c2e",
+    "channelId": "papo-de-cultivo",
+    "capacity": 50,
+    "moderator": false
+  }
+}

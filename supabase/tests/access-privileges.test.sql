@@ -8,10 +8,10 @@
 -- choices, the acceptance of the terms and the space for images, and since
 -- 2026-12-23 the images in diary and discussion messages, the erasure of
 -- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
--- and reports, and since 2026-12-27 the admins' creating, archiving and
--- deleting of Comunidade's tabs, and since 2026-12-28 the Biblioteca's texts,
--- chapters, blocks, audiences and reading places. Read with the has_*_privilege
--- functions, which count grants to public, never from a catalogue's grantee
+-- and reports, since 2026-12-27 the admins' creating, archiving and
+-- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels and
+-- the Biblioteca's texts, chapters, blocks, audiences and reading places.
+-- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
 begin;
@@ -89,6 +89,8 @@ insert into expected_tables values
   ('public.media_images'),
   ('public.media_space_decisions'),
   ('public.second_factor_policy'),
+  ('public.voice_groups'),
+  ('public.voice_channels'),
   ('public.library_texts'),
   ('public.library_text_audience_roles'),
   ('public.library_chapters'),
@@ -430,6 +432,10 @@ insert into expected_functions values
   ('public.community_admin_create_tab(uuid,text,text,text,text,text,text)', true, 'v'),
   ('public.community_admin_set_archived(uuid,text,boolean)', true, 'v'),
   ('public.community_admin_delete_tab(uuid,text)', true, 'v'),
+  ('public.voice_allows(uuid,text,text)', false, 's'),
+  ('public.voice_channel_json(public.voice_channels,uuid)', false, 's'),
+  ('public.voice_list_channels(uuid)', true, 's'),
+  ('public.voice_admit(uuid,text)', true, 's'),
   ('public.library_allows(uuid,text)', false, 's'),
   ('public.library_can_edit(uuid,public.library_texts)', false, 's'),
   ('public.library_sees_all(uuid,public.library_texts)', false, 's'),

@@ -1,0 +1,8 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "client",
+  "message": {
+    "type": "pull",
+    "participantId": "p-1b2c3d4e"
+  }
+}

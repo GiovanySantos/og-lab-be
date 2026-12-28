@@ -54,6 +54,18 @@ import dataRoutesDefault from '../../../contracts/data/v1/routes.default.json';
 import dataRoutesEmpty from '../../../contracts/data/v1/routes.empty.json';
 import dataStorageDefault from '../../../contracts/data/v1/storage.default.json';
 import dataStorageEmpty from '../../../contracts/data/v1/storage.empty.json';
+import voiceForbidden from '../../../contracts/voice/v1/forbidden.json';
+import voiceInvalidInput from '../../../contracts/voice/v1/invalid-input.json';
+import voiceNicknameRequired from '../../../contracts/voice/v1/nickname-required.json';
+import voiceNotFound from '../../../contracts/voice/v1/not-found.json';
+import voiceRateLimited from '../../../contracts/voice/v1/rate-limited.json';
+import voiceRoomFull from '../../../contracts/voice/v1/room-full.json';
+import voiceUnavailable from '../../../contracts/voice/v1/unavailable.json';
+import voiceChannelsDefault from '../../../contracts/voice/v1/channels.default.json';
+import voiceChannelsEmpty from '../../../contracts/voice/v1/channels.empty.json';
+import voiceTicketDefault from '../../../contracts/voice/v1/ticket.default.json';
+import dataVoiceDefault from '../../../contracts/data/v1/voice.default.json';
+import dataVoiceEmpty from '../../../contracts/data/v1/voice.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
 import dataSummaryEmpty from '../../../contracts/data/v1/summary.empty.json';
 import dataUnavailable from '../../../contracts/data/v1/unavailable.json';
@@ -296,7 +308,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,
@@ -590,6 +602,18 @@ export const fixtures = {
   dataRoutesEmpty,
   dataStorageDefault,
   dataStorageEmpty,
+  dataVoiceDefault,
+  dataVoiceEmpty,
+  voiceForbidden,
+  voiceInvalidInput,
+  voiceNicknameRequired,
+  voiceNotFound,
+  voiceRateLimited,
+  voiceRoomFull,
+  voiceUnavailable,
+  voiceChannelsDefault,
+  voiceChannelsEmpty,
+  voiceTicketDefault,
   dataSummaryDefault,
   dataSummaryEmpty,
   dataUnavailable,

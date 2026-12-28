@@ -1,0 +1,8 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "client",
+  "message": {
+    "type": "speaking",
+    "on": true
+  }
+}

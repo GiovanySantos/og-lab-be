@@ -3,6 +3,7 @@ import type { AdminGate } from '../domain/accounts.js';
 import {
   FREE_PLAN_DAILY,
   R2_FREE_MONTHLY,
+  VOICE_FREE_MONTHLY_EGRESS_BYTES,
   RANGE_MINUTES,
   parseHealthEnvironment,
   parseHealthRange,
@@ -18,6 +19,7 @@ import {
   type RouteHealth,
   type StorageHealth,
   type TargetAvailability,
+  type VoiceHealth,
 } from '../domain/health.js';
 import { parseInsightRange, type InsightRange, type InsightsService } from '../domain/insights.js';
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
@@ -40,7 +42,7 @@ export const DATA_BODIES = {
 /** The «Saúde» use cases the routes call. */
 export type HealthUseCases = Pick<
   HealthService,
-  'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage' | 'storage'
+  'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage' | 'storage' | 'voice'
 >;
 
 /** The «Insights» use cases the routes call. */
@@ -83,6 +85,11 @@ export function scopedQuery(originalUrl: string): Scoped | null {
   const range = parseHealthRange(parameters?.get('range'));
 
   return environment === null || range === null ? null : { environment, range };
+}
+
+/** `?env=prod|beta`. */
+export function environmentQuery(originalUrl: string): HealthEnvironment | null {
+  return parseHealthEnvironment(queryParameters(originalUrl, ['env'])?.get('env'));
 }
 
 /** `?range=1h|24h|7d|30d`. */
@@ -376,6 +383,27 @@ function healthRoutes(
           bucket: { ...storage.bucket },
           uploads: { ...storage.uploads },
           cleanup: { ...storage.cleanup },
+        },
+      });
+    }),
+  );
+
+  router.get(
+    '/admin/data/health/voice',
+    route(admit, environmentQuery, async (env, response, deadline) => {
+      const now = new Date(clock.now());
+      const voice: VoiceHealth = await health.voice(env, now, deadline);
+
+      response.status(200).json({
+        voice: {
+          env,
+          generatedAt: now.toISOString(),
+          monthStart: voice.monthStart.toISOString(),
+          resetsAt: voice.resetsAt.toISOString(),
+          egressBytes: { used: voice.egressBytes, limit: VOICE_FREE_MONTHLY_EGRESS_BYTES },
+          forecastBytes: voice.forecastBytes,
+          costUsd: { ...voice.costUsd },
+          rooms: { ...voice.rooms },
         },
       });
     }),

@@ -1,0 +1,11 @@
+{
+  "endpoint": "any /voice route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many voice requests for this account."
+  }
+}

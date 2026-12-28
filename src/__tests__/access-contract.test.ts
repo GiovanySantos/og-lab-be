@@ -128,6 +128,20 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     }
     return true;
   }
+  // 20261228130000: pages placed after the catalogue's last page, which an
+  // admin's new Comunidade tab may have moved; a fresh database has none.
+  const appended =
+    /^insert into public\.access_pages \(id, area_id, name, gate, position, actions\)\s*select page\.id, '([^']+)', page\.name, '([^']+)', base\.top \+ page\.n, array\[([^\]]*)\]\s*from \(select coalesce\(max\(position\), 0\) as top from public\.access_pages\) as base\s*cross join \(\s*values([\s\S]*)\) as page \(n, id, name\)$/.exec(
+      statement,
+    );
+  if (appended) {
+    const [, areaId = '', gate = '', actions = '', rows = ''] = appended;
+    const top = Math.max(0, ...[...seeds.pages.values()].map((page) => page.position));
+    for (const [, n, id = '', name = ''] of rows.matchAll(/\((\d+), '([^']+)', '([^']+)'\)/g)) {
+      seeds.pages.set(id, { id, areaId, name, gate, position: top + Number(n), actions: textArray(actions) });
+    }
+    return true;
+  }
   const actionsUpdate = /^update public\.access_(areas|pages)\s+set actions = array\[([^\]]*)\]\s+where id = '([^']+)'$/.exec(statement);
   if (actionsUpdate) {
     const [, table, actions = '', id = ''] = actionsUpdate;

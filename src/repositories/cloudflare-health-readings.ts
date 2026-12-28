@@ -18,6 +18,7 @@ import {
   type StorageReading,
   type TargetAvailability,
   type TrafficBucket,
+  type VoiceUsageReadings,
 } from '../domain/health.js';
 import type { Deadline } from '../domain/time.js';
 
@@ -127,6 +128,17 @@ export const STORAGE_QUERY = `query Storage($accountTag: string!, $monthStart: T
       storage: r2StorageAdaptiveGroups(limit: 10000, filter: { datetime_geq: $storageStart, datetime_leq: $end }, orderBy: [datetime_DESC]) {
         max { objectCount payloadSize metadataSize }
         dimensions { bucketName datetime }
+      }
+    }
+  }
+}`;
+
+/** The bytes the voice app's SFU sent this month (`callsUsageAdaptiveGroups`). */
+export const VOICE_QUERY = `query Voice($accountTag: string!, $appId: string!, $start: Time!, $end: Time!) {
+  viewer {
+    accounts(filter: { accountTag: $accountTag }) {
+      calls: callsUsageAdaptiveGroups(limit: 10000, filter: { appId: $appId, datetime_geq: $start, datetime_leq: $end }) {
+        sum { egressBytes }
       }
     }
   }
@@ -293,7 +305,7 @@ function instant(row: JsonObject, key: string): string {
  * the wrong shape is an `AnalyticsSourceError`; nothing from Cloudflare's
  * answer reaches the error.
  */
-export class CloudflareHealthReadings implements HealthReadings {
+export class CloudflareHealthReadings implements HealthReadings, VoiceUsageReadings {
   public constructor(private readonly options: { readonly api: AnalyticsApi; readonly accountId: string }) {}
 
   public async summary(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthSummary> {
@@ -540,6 +552,16 @@ export class CloudflareHealthReadings implements HealthReadings {
         rateLimited: byStatus.get(429) ?? 0,
       },
     };
+  }
+
+  public async voiceEgress(appId: string, monthStart: Date, now: Date, deadline: Deadline): Promise<number> {
+    const account: JsonObject = await this.account(
+      VOICE_QUERY,
+      { accountTag: this.options.accountId, appId, start: monthStart.toISOString(), end: now.toISOString() },
+      deadline,
+    );
+
+    return groups(account, 'calls').reduce((sum, group) => sum + count(part(group, 'sum'), 'egressBytes'), 0);
   }
 
   /** The account object of a GraphQL answer, or the call fails. */

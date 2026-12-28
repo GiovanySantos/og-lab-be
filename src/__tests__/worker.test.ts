@@ -74,6 +74,8 @@ describe('the Worker entry', () => {
     expect(Object.keys(worker.default)).toEqual(['fetch', 'scheduled']);
     expect(typeof worker.RateLimiterObject).toBe('function');
     expect(typeof worker.JoinLimiterObject).toBe('function');
+    expect(typeof worker.VoiceRoomObject).toBe('function');
+    expect(typeof worker.VoiceDirectoryObject).toBe('function');
 
     const limiter = infrastructure?.limiters?.('prod').attempts('signInPerAddress', {
       limit: 20,
@@ -171,6 +173,33 @@ describe('the Worker entry', () => {
 
     await expect(worker.default.fetch(incoming, {}, {})).resolves.toBe(answer);
     expect(handler.fetch).toHaveBeenCalledWith(incoming, {}, {});
+  });
+
+  it('answers the voice socket before Express, from the room of the request\'s environment', async () => {
+    const worker = loadWorker();
+    const incoming = new Request('https://api.internal/voice/socket?ticket=x', { headers: { 'x-env-id': 'local' } });
+
+    const answer = await worker.default.fetch(incoming, {}, {});
+
+    expect(answer.status).toBe(404);
+    expect(handler.fetch).not.toHaveBeenCalledWith(incoming, {}, {});
+  });
+
+  it.each<[string, Partial<WorkerBindings>, boolean]>([
+    ['neither', {}, false],
+    ['the rooms alone', { VOICE_ROOMS: { idFromName: () => ({}), get: jest.fn() } }, false],
+    ['the directory alone', { VOICE_DIRECTORY: { idFromName: () => ({}), get: jest.fn() } }, false],
+    [
+      'both',
+      { VOICE_ROOMS: { idFromName: () => ({}), get: jest.fn() }, VOICE_DIRECTORY: { idFromName: () => ({}), get: jest.fn() } },
+      true,
+    ],
+  ])('hands the voice rooms only when both bindings are bound: %s', (_name, voice, handed) => {
+    bindings = { ...baseBindings, ...voice };
+    loadWorker();
+    bindings = baseBindings;
+
+    expect(composeApplication.mock.calls[0]?.[1].voiceRooms?.('prod') !== null).toBe(handed);
   });
 
   it('hands each environment its own image bucket, and none to another', () => {
