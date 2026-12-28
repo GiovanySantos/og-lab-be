@@ -393,10 +393,11 @@ for the recording requirements.
   and by «Deploy Cloudflare». Nothing in `src/` imports it, and the root
   `package.json` does not change. `types/cloudflare.d.ts` declares by hand the
   few Workers modules the Worker entry imports.
-- **Selected dependency:** `wrangler@4.169.1`, pinned exactly with no caret,
-  published 2026-11-29 (nine days before this change; 4.171.0 and 4.171.1, of
-  2026-12-03 and 2026-12-07, were younger than the seven days the project's
-  Dependabot cooldown asks).
+- **Selected dependency:** `wrangler@4.173.1`, pinned exactly with no caret,
+  published 2026-12-10 (seventeen days before this update, past the seven
+  days the project's Dependabot cooldown asks). The first pin, of 2026-12-08,
+  was `wrangler@4.169.1` (published 2026-11-29); Dependabot moved it to
+  4.171.0 on 2026-12-14 (#42) and to 4.173.1 on 2026-12-27.
 - **Dependency path:** `wrangler` → `miniflare`, `workerd` (platform binaries
   as optional dependencies), `esbuild` (likewise), `unenv` and their own
   dependencies. With `--ignore-scripts` the binaries still install, as
@@ -425,10 +426,15 @@ for the recording requirements.
 - **Revisit/remove when:** Dependabot proposes a release (weekly, seven days
   old at least) or a wrangler advisory appears. Re-run the dry run and the
   pipeline on each update.
+- **Update of 2026-12-27:** 4.173.1 brings `miniflare@5.20261208.1`, which
+  declares `ws@8.23.1` itself, so DD-009's override was removed in the same
+  change. `npm ci --prefix deploy --ignore-scripts` and `npm audit --prefix
+  deploy` (zero vulnerabilities) passed, and `wrangler deploy --dry-run`
+  bundled the Worker.
 
 ### DD-009: Override `ws` in wrangler's `miniflare`
 
-- **Status:** Active
+- **Status:** Removed 2026-12-27 (kept for history)
 - **Recorded:** 2026-12-08
 - **Scope:** The npm override `"ws": "8.23.1"` in `deploy/package.json`,
   deploy tooling only. The app and the Worker bundle do not contain `ws`.
@@ -449,6 +455,11 @@ for the recording requirements.
 - **Revisit/remove when:** The pinned wrangler's `miniflare` declares `ws`
   8.23.0 or later itself. Remove the override then and confirm with `npm ci
   --prefix deploy --ignore-scripts` and `npm audit --prefix deploy`.
+- **Removal (2026-12-27):** `wrangler@4.173.1` (DD-008) resolves
+  `miniflare@5.20261208.1`, which declares `ws@8.23.1` itself. The
+  `overrides` block left `deploy/package.json`; `npm ls --prefix deploy ws`
+  shows `ws@8.23.1` without `overridden`, and `npm audit --prefix deploy`
+  reports zero vulnerabilities.
 
 ### DD-010: Pin the Docker base image by digest
 
