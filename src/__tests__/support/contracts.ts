@@ -103,6 +103,7 @@ import adminAccountCreate from '../../../contracts/admin/v1/account-create.defau
 import adminAccount from '../../../contracts/admin/v1/account.default.json';
 import adminAccountsDefault from '../../../contracts/admin/v1/accounts.default.json';
 import adminAccountsEmpty from '../../../contracts/admin/v1/accounts.empty.json';
+import adminAccountDelete from '../../../contracts/admin/v1/account-delete.default.json';
 import adminEmailTaken from '../../../contracts/admin/v1/email-taken.json';
 import adminForbidden from '../../../contracts/admin/v1/forbidden.json';
 import adminInactive from '../../../contracts/admin/v1/inactive.json';
@@ -110,6 +111,8 @@ import adminInvalidInput from '../../../contracts/admin/v1/invalid-input.json';
 import adminLastAdmin from '../../../contracts/admin/v1/last-admin.json';
 import adminLiveClass from '../../../contracts/admin/v1/live-class.default.json';
 import adminLiveClasses from '../../../contracts/admin/v1/live-classes.default.json';
+import adminMe from '../../../contracts/admin/v1/me.default.json';
+import adminMeSuperadmin from '../../../contracts/admin/v1/me.superadmin.json';
 import adminNameTaken from '../../../contracts/admin/v1/name-taken.json';
 import adminNotFound from '../../../contracts/admin/v1/not-found.json';
 import adminPasswordReset from '../../../contracts/admin/v1/password-reset.default.json';
@@ -417,6 +420,7 @@ export const fixtures = {
   adminAccount,
   adminAccountsDefault,
   adminAccountsEmpty,
+  adminAccountDelete,
   adminEmailTaken,
   adminForbidden,
   adminInactive,
@@ -424,6 +428,8 @@ export const fixtures = {
   adminLastAdmin,
   adminLiveClass,
   adminLiveClasses,
+  adminMe,
+  adminMeSuperadmin,
   adminNameTaken,
   adminNotFound,
   adminPasswordReset,

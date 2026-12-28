@@ -172,6 +172,7 @@ describe('migration privileges', () => {
       '20261228140000_manage_voice_channels.sql',
       '20261228150000_create_library.sql',
       '20261228160000_add_library_to_privacy.sql',
+      '20261228170000_create_superadmin_role.sql',
     ]);
   });
 
@@ -2493,3 +2494,104 @@ describe('20261228160000_add_library_to_privacy.sql', () => {
     expect(code.indexOf("'libraryProgress'")).toBeLessThan(code.indexOf("'liveClasses'"));
   });
 });
+
+describe('the superadmin (20261228170000)', () => {
+  const NAME = '20261228170000_create_superadmin_role.sql';
+  const SUPERADMIN = "'00000000-0000-4000-8000-000000000002'";
+  const HELPERS = ['access_holds_superadmin(uuid)', 'access_refuse_protected_target(uuid, uuid)'];
+  const REPLACED_HELPERS = ['access_require_other_member(uuid, uuid)'];
+  const CALLED = [
+    'admin_set_active(uuid, uuid, boolean)',
+    'admin_prepare_password_reset(uuid, uuid)',
+    'admin_set_account_roles(uuid, uuid, uuid[], uuid[])',
+    'admin_record_rename(uuid, uuid, text, text)',
+    'admin_register_account(uuid, uuid, uuid[])',
+    'second_factor_of(uuid, uuid)',
+    'admin_erase_account(uuid, uuid)',
+  ];
+  const OPERATOR = ['operator_grant_superadmin(text)'];
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  function body(name: string): string {
+    const start: number = code().search(new RegExp(`function public\\.${name}\\(`));
+    const end: number = code().indexOf('\n$$;', start);
+
+    expect(start).toBeGreaterThan(-1);
+    return code().slice(start, end);
+  }
+
+  it('closes the trigger and the helpers, keeps the operator\'s function to its owner and grants the called ones to the service role', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.user_roles_keep_superadmin() from ${EVERYONE};`,
+      ...[...HELPERS, ...REPLACED_HELPERS, ...CALLED, ...OPERATOR].map(
+        (signature) => `revoke all on function public.${signature} from ${EVERYONE};`,
+      ),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates or replaces SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const each of bodies) {
+      expect(each).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(1 + HELPERS.length + REPLACED_HELPERS.length + CALLED.length + OPERATOR.length);
+  });
+
+  it('seeds the role with its fixed id, setting the system-role trigger aside for that insert alone', () => {
+    expect(code()).toContain(
+      `alter table public.roles disable trigger roles_system_protected;\n\ninsert into public.roles (id, name, is_system)\nvalues (${SUPERADMIN}, 'superadmin', true);\n\nalter table public.roles enable trigger roles_system_protected;`,
+    );
+  });
+
+  it('lets one account at most hold it, and never removes or moves its row', () => {
+    expect(code()).toContain(
+      `create unique index user_roles_one_superadmin_key\n  on public.user_roles (role_id)\n  where role_id = ${SUPERADMIN};`,
+    );
+    expect(code()).toContain(
+      'create trigger user_roles_superadmin_kept\n  before update or delete on public.user_roles\n  for each row execute function public.user_roles_keep_superadmin();',
+    );
+    expect(body('user_roles_keep_superadmin')).toContain(`if old.role_id = ${SUPERADMIN} then`);
+    expect(body('operator_grant_superadmin')).toContain('another account already holds the superadmin role');
+  });
+
+  it('only widens the audit check', () => {
+    expect(code()).toContain("      'community_tab_unarchived',\n      'operator_grant_superadmin',\n      'account_erased'\n    )");
+  });
+
+  it('refuses another admin through one rule in every replaced function, before any write', () => {
+    for (const name of ['access_require_other_member', 'admin_set_active', 'admin_prepare_password_reset', 'admin_record_rename', 'admin_erase_account']) {
+      const each: string = body(name);
+
+      expect(each).toContain('perform public.access_refuse_protected_target(p_actor, p_user);');
+      expect(each).not.toContain("role_id = '00000000-0000-4000-8000-000000000001'");
+      const firstWrite: number = each.search(/insert into|update public|delete from|account_erase\(/);
+
+      expect(firstWrite === -1 || each.indexOf('access_refuse_protected_target') < firstWrite).toBe(true);
+    }
+    expect(body('access_refuse_protected_target')).toContain(
+      'and (public.access_holds_superadmin(p_user) or not public.access_holds_superadmin(p_actor)) then',
+    );
+  });
+
+  it('never adds or removes superadmin through a role set or a new account', () => {
+    expect(body('admin_set_account_roles')).toContain("using errcode = 'OGA08'");
+    expect(body('admin_register_account')).toContain(`if ${SUPERADMIN} = any (p_role_ids) then`);
+  });
+
+  it('erases only for a superadmin, never the actor', () => {
+    const each: string = body('admin_erase_account');
+
+    expect(each.indexOf('not public.access_holds_superadmin(p_actor)')).toBeLessThan(each.indexOf('account_erase(p_user)'));
+    expect(each.indexOf("errcode = 'OGA03'")).toBeLessThan(each.indexOf('account_erase(p_user)'));
+  });
+});
+

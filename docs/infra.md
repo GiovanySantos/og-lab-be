@@ -202,6 +202,10 @@ deleted from the Worker.
   `supabase/scripts/grant-first-admin.sql` (its header shows how), after the
   migrations. Never run `supabase/seed.sql` against a hosted project: it plants
   an account with a public password.
+- The superadmin, one account per project at most, is granted the same way
+  with `supabase/scripts/grant-superadmin.sql`, to an account that is already
+  an active admin. Once granted it stays: the database refuses to remove it
+  (see `docs/decisions/2026-12-28-superadmin.md`).
 - The migration `20261208130000` revokes postgres's default privileges in
   `public` from `anon`, `authenticated` and (for functions) `PUBLIC`, and each
   migration still revokes explicitly.

@@ -375,6 +375,19 @@ do primeiro deploy, que aplica as migrations (veja
 [docs/infra.md](docs/infra.md)). Nunca rode o `supabase/seed.sql` num projeto
 hospedado.
 
+O cargo `superadmin`, acima do `admin`, deixa uma única conta agir sobre os
+outros admins (editar, desativar, redefinir senha, tirar o cargo) e apagar
+contas de vez. Ele também só vem do operador, com
+`supabase/scripts/grant-superadmin.sql`, para uma conta que já é admin ativa,
+e o banco recusa uma segunda conta e recusa tirar o cargo depois de dado (veja
+`docs/decisions/2026-12-28-superadmin.md`):
+
+```sh
+docker exec -i supabase_db_og-lab-be psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 -v email=default@example.com \
+  < supabase/scripts/grant-superadmin.sql
+```
+
 ## 7. Testes e checks
 
 | Comando | O que faz | O que precisa no ar |

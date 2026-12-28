@@ -154,7 +154,8 @@ The staff panel's routes, under the admin v1 contract (`contracts/admin/v1/`),
 answer only an active account holding the `admin` role, read from the
 database on each request: accounts (`GET`, `POST /admin/accounts`, `PATCH
 /admin/accounts/{id}`, `POST …/deactivate`, `…/reactivate`,
-`…/password-reset`, `PUT …/roles`), roles (`GET`, `POST /admin/roles`,
+`…/password-reset`, `PUT …/roles`, `DELETE /admin/accounts/{id}`), the
+signed-in admin (`GET /admin/me`), roles (`GET`, `POST /admin/roles`,
 `PATCH`, `DELETE /admin/roles/{id}`) and live-class access (`GET
 /admin/live-classes`, `PUT /admin/live-classes/{id}/roles`), with 120 reads
 and 60 writes per minute per account. A new account is created by GoTrue's
@@ -178,6 +179,20 @@ admin may drop their own `admin` role only while another admin who can sign
 in remains: active, with no pending change or an unexpired one, and neither
 banned nor deleted at GoTrue (`last-admin.json` otherwise).
 
+The superadmin (migration `20261228170000`,
+`docs/decisions/2026-12-28-superadmin.md`) is the one exception: the system
+role `superadmin` (`00000000-0000-4000-8000-000000000002`), on top of
+`admin`, held by one account at most, given only by the operator's
+`supabase/scripts/grant-superadmin.sql` and never taken away (a unique index
+and a trigger on `user_roles`). The superadmin may do to any admin who is not
+the superadmin all of the above, and the access contract's standing, level,
+plan, XP and exceptions; nobody acts on the superadmin through the app, and
+no role set or new account adds or removes `superadmin` (`system-role.json`).
+`DELETE /admin/accounts/{id}` lets the superadmin alone (`forbidden.json`
+otherwise) erase any other account at once through `account_erase`, with
+one `account_erased` audit row that keeps no trace of the account. `GET
+/admin/me` answers `{ "me": { "isSuperadmin" } }`.
+
 The admins' second factor (contracts/second-factor/v1, migration
 `20261223190500`, `docs/decisions/2026-12-23-admin-two-factor.md`) is an
 authenticator app (TOTP) that Supabase Auth keeps as a factor. `GET
@@ -193,7 +208,7 @@ new `aal2` access token and a new refresh cookie. `POST
 devices from a session that confirmed a code within 5 minutes, never the
 last; `GET` and `POST …/remove` under `/admin/accounts/{id}/second-factor`
 let another admin read and remove every device of an account (never their
-own), through GoTrue's admin API, with one audit row. Every staff route, every
+own, nor the superadmin's), through GoTrue's admin API, with one audit row. Every staff route, every
 «Dados» route and the media space answer `code-required.json` to an admin
 with a device whose session is at `aal1`, and `enrollment-required.json` to
 one without a device once `second_factor_policy.required_from` has passed
@@ -325,6 +340,9 @@ The first admin is granted by the operator with `supabase/scripts/grant-first-ad
 on an existing account (see the script's header): it registers the account
 if it has no `account_status` row, grants `admin` and arms the forced change.
 It refuses an inactive account, whose GoTrue ban only «Reativar» lifts.
+The superadmin is granted the same way, with
+`supabase/scripts/grant-superadmin.sql`, to an active admin while nobody
+holds the role.
 
 ## Diários
 

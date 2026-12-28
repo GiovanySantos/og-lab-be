@@ -1,5 +1,5 @@
 {
-  "endpoint": "PATCH /admin/roles/{id}, DELETE /admin/roles/{id}",
+  "endpoint": "PATCH /admin/roles/{id}, DELETE /admin/roles/{id}, POST /admin/accounts, PUT /admin/accounts/{id}/roles",
   "status": 409,
   "headers": {
     "Cache-Control": "no-store"

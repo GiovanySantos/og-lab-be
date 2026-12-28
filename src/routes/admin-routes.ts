@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
   ACCOUNTS_PAGE_SIZE,
+  isSuperadmin,
   isUuid,
   parseDisplayName,
   parseEmail,
@@ -54,6 +55,7 @@ export type AdminUseCases = Pick<
   | 'reactivate'
   | 'resetPassword'
   | 'setAccountRoles'
+  | 'eraseAccount'
   | 'listRoles'
   | 'createRole'
   | 'renameRole'
@@ -272,6 +274,35 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
         answer(response, result, 200, (account) => ({ account: accountBody(account) }));
       };
     }),
+  );
+
+  router.delete(
+    '/admin/accounts/:id',
+    route('write', async (actor, request, response, deadline) => {
+      if (!isUuid(request.params.id) || !(request.body === undefined || exactObject(request.body, []) !== null)) {
+        return null;
+      }
+
+      const result = await admin.eraseAccount(actor, request.params.id, deadline);
+
+      return () => {
+        if (result.kind === 'refused') {
+          refuse(response, result.refusal);
+        } else {
+          response.status(204).end();
+        }
+      };
+    }),
+  );
+
+  /** The signed-in admin's own standing in «Gestão»: whether it may act on the other admins. */
+  router.get(
+    '/admin/me',
+    route('read', (actor, _request, response) =>
+      Promise.resolve(() => {
+        response.status(200).json({ me: { isSuperadmin: isSuperadmin(actor) } });
+      }),
+    ),
   );
 
   router.get(

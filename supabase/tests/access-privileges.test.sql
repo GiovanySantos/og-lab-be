@@ -469,7 +469,12 @@ insert into expected_functions values
   ('public.library_create_chapter(uuid,uuid,text)', true, 'v'),
   ('public.library_save_chapter(uuid,uuid,uuid,text,integer,jsonb)', true, 'v'),
   ('public.library_set_chapter_status(uuid,uuid,uuid,text)', true, 'v'),
-  ('public.library_delete_chapter(uuid,uuid,uuid)', true, 'v');
+  ('public.library_delete_chapter(uuid,uuid,uuid)', true, 'v'),
+  ('public.user_roles_keep_superadmin()', false, 'v'),
+  ('public.access_holds_superadmin(uuid)', false, 's'),
+  ('public.access_refuse_protected_target(uuid,uuid)', false, 's'),
+  ('public.admin_erase_account(uuid,uuid)', true, 'v'),
+  ('public.operator_grant_superadmin(text)', false, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
