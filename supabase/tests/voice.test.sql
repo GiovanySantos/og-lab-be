@@ -1,4 +1,4 @@
--- «Canais» (20261228120000, contracts/voice/v1): the catalogue area, pages
+-- «Canais» (20261228130000, contracts/voice/v1): the catalogue area, pages
 -- and seeded rules, the fixed channels and their order, a hidden channel,
 -- the reader's flags, and the admission with its refusals.
 -- Everything rolls back. Runs with `supabase test db`.

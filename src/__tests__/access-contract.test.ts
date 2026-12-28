@@ -128,7 +128,7 @@ function applySeed(seeds: Seeds, statement: string): boolean {
     }
     return true;
   }
-  // 20261228120000: pages placed after the catalogue's last page, which an
+  // 20261228130000: pages placed after the catalogue's last page, which an
   // admin's new Comunidade tab may have moved; a fresh database has none.
   const appended =
     /^insert into public\.access_pages \(id, area_id, name, gate, position, actions\)\s*select page\.id, '([^']+)', page\.name, '([^']+)', base\.top \+ page\.n, array\[([^\]]*)\]\s*from \(select coalesce\(max\(position\), 0\) as top from public\.access_pages\) as base\s*cross join \(\s*values([\s\S]*)\) as page \(n, id, name\)$/.exec(
@@ -255,6 +255,16 @@ describe('contracts/access/v1 against the migrations', () => {
     expect(roleIds('parceiros.oficiais', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000304']);
     expect(roleIds('parceiros.empreendedores', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000305']);
     expect(roleIds('parceiros.criadores', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000306']);
+  });
+
+  it('gives Biblioteca its four actions as 20261228120000 sets, create-content to Professor and moderate to Moderador, and leaves it closed to members', () => {
+    const actions = ['view', 'participate', 'create-content', 'moderate'];
+    expect(catalog.areas.find((area) => area.id === 'biblioteca')?.actions).toEqual(actions);
+    expect(catalog.pages.find((page) => page.id === 'biblioteca')?.actions).toEqual(actions);
+    expect(seeds.rules.get(ruleKey('biblioteca', 'create-content'))?.rule).toEqual({ levelAndPlan: null, roleIds: ['00000000-0000-4000-8000-000000000307'] });
+    expect(seeds.rules.get(ruleKey('biblioteca', 'moderate'))?.rule).toEqual({ levelAndPlan: null, roleIds: ['00000000-0000-4000-8000-000000000302'] });
+    expect(seeds.rules.has(ruleKey('biblioteca', 'view'))).toBe(false);
+    expect(seeds.rules.has(ruleKey('biblioteca', 'participate'))).toBe(false);
   });
 
   it('seeds no moderate rule for Diários, so only admins moderate', () => {

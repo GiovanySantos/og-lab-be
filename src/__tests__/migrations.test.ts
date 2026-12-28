@@ -167,7 +167,8 @@ describe('migration privileges', () => {
       '20261223200200_add_community_to_privacy.sql',
       '20261224010000_add_room_message_images.sql',
       '20261227120000_manage_community_tabs.sql',
-      '20261228120000_create_voice_channels.sql',
+      '20261228120000_open_library_access.sql',
+      '20261228130000_create_voice_channels.sql',
     ]);
   });
 
@@ -2309,8 +2310,17 @@ describe('managing Comunidade\'s tabs (20261227120000)', () => {
   });
 });
 
-describe('the voice channels (20261228120000)', () => {
-  const NAME = '20261228120000_create_voice_channels.sql';
+describe('20261228120000_open_library_access.sql', () => {
+  const NAME = '20261228120000_open_library_access.sql';
+
+  it('only seeds the catalogue: no function, no table and no privilege change', () => {
+    expect(privilegeLines(NAME)).toEqual([]);
+    expect(migration(NAME)).not.toMatch(/create (?:or replace )?(?:function|table)/);
+  });
+});
+
+describe('the voice channels (20261228130000)', () => {
+  const NAME = '20261228130000_create_voice_channels.sql';
   const TABLES = ['voice_groups', 'voice_channels'];
   const HELPERS = ['voice_allows(uuid, text, text)', 'voice_channel_json(public.voice_channels, uuid)'];
   const CALLED = ['voice_list_channels(uuid)', 'voice_admit(uuid, text)'];

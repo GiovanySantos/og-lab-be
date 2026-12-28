@@ -208,10 +208,10 @@ access by area", 2026-12-08) lives in the database: the catalogue of levels
 (Novato to Breeder), plans, areas, pages and actions, fixed by migration; the
 rules «Acesso» edits; each account's level, plan, standing, progression and
 XP (`account_access`, defaults when it has no row); per-account exceptions
-(`account_overrides`); and the append-only `xp_events`. The six functions
-(Mestre, Moderador, COOP, Parceiro OG Lab, Empreendedor, Criador de conteúdo)
-are ordinary roles with the fixed ids `00000000-0000-4000-8000-000000000301`
-to `…306`. `access_decide` gives the decision for one account, target and
+(`account_overrides`); and the append-only `xp_events`. The seven functions
+(Mestre, Moderador, COOP, Parceiro OG Lab, Empreendedor, Criador de conteúdo,
+Professor) are ordinary roles with the fixed ids
+`00000000-0000-4000-8000-000000000301` to `…307`. `access_decide` gives the decision for one account, target and
 action, in the contract's order (admin, inactive, standing, deny, allow, page
 rule, area rule, closed); `access_context` and `session_open` refuse a
 suspended or banned account as a deactivated one, and suspending or banning
@@ -736,7 +736,7 @@ between the browser and Cloudflare Realtime SFU, never through og-lab-be.
   second per person at most, and a socket closes after 20 refused messages in
   a minute or 60 s without a ping. Nothing about a room is written to the
   database or the logs; the account is kept in the room only as its SHA-256.
-- `20261228120000` seeds the area `canais`, its page and one page per
+- `20261228130000` seeds the area `canais`, its page and one page per
   channel, the rules (view and participate from Novato on Básico, moderate to
   Moderador) and the fixed `voice_groups` and `voice_channels`.
 - On Node there are no rooms, so `/voice` answers 503.

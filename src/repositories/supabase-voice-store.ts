@@ -21,7 +21,7 @@ const REFUSALS: ReadonlyMap<string, VoiceRefusal> = new Map([
 ]);
 
 /**
- * The voice functions of `20261228120000`, called under the service role;
+ * The voice functions of `20261228130000`, called under the service role;
  * each call decides the access to the channel's page again there. Nothing
  * about a room is ever written to the database.
  */

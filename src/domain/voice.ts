@@ -51,7 +51,7 @@ export class VoiceRefusedError extends Error {
 }
 
 /**
- * The voice functions of `20261228120000`, under the service role. Each call
+ * The voice functions of `20261228130000`, under the service role. Each call
  * decides the access to the channel's page again in the database; a refusal
  * rejects with `VoiceRefusedError`.
  */
