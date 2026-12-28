@@ -10,8 +10,8 @@
 -- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
 -- and reports, since 2026-12-27 the admins' creating, archiving and
 -- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels and
--- their management, and the Biblioteca's texts, chapters, blocks, audiences
--- and reading places.
+-- their management, the Biblioteca's texts, chapters, blocks, audiences
+-- and reading places, and the closed beta's bug reports.
 -- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -96,7 +96,8 @@ insert into expected_tables values
   ('public.library_text_audience_roles'),
   ('public.library_chapters'),
   ('public.library_blocks'),
-  ('public.library_progress');
+  ('public.library_progress'),
+  ('public.beta_reports');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -475,7 +476,10 @@ insert into expected_functions values
   ('public.access_holds_superadmin(uuid)', false, 's'),
   ('public.access_refuse_protected_target(uuid,uuid)', false, 's'),
   ('public.admin_erase_account(uuid,uuid)', true, 'v'),
-  ('public.operator_grant_superadmin(text)', false, 'v');
+  ('public.operator_grant_superadmin(text)', false, 'v'),
+  ('public.beta_reports_forget_image()', false, 'v'),
+  ('public.beta_report_create(uuid,uuid,uuid,text,boolean,text,uuid,text,text,jsonb)', true, 'v'),
+  ('public.beta_reports_purge()', false, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');
@@ -573,11 +577,11 @@ select is(
     select array_agg(format('%s %s %s', q.name, r.name, p.privilege) order by 1)
     from (select name from outsider_roles union all select 'service_role') r
     cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) as p(privilege)
-    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq', 'public.media_space_decisions_id_seq']) as q(name)
+    cross join unnest(array['public.access_audit_log_id_seq', 'public.xp_events_id_seq', 'public.media_space_decisions_id_seq', 'public.beta_reports_number_seq']) as q(name)
     where has_sequence_privilege(r.name, q.name, p.privilege)
   ),
   null,
-  'nobody but its owner may use the audit log, XP event and space decision sequences'
+  'nobody but its owner may use the audit log, XP event, space decision and beta report sequences'
 );
 
 select is(

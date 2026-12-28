@@ -41,6 +41,7 @@ import { HealthService, type HealthEnvironment, type ImageCleanupReadings } from
 import { warnInactiveAccounts, type InactivityRun } from './domain/inactive-accounts.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
+import { BetaReportService } from './domain/beta-reports.js';
 import { ClientErrorService, type ClientErrorReport } from './domain/client-errors.js';
 import { MyAccessService } from './domain/my-access.js';
 import { requestJoin, type JoinRequestDependencies } from './domain/join-request.js';
@@ -81,6 +82,7 @@ import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.j
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
+import { SupabaseBetaReportStore } from './repositories/supabase-beta-report-store.js';
 import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accounts.js';
 import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
@@ -117,6 +119,7 @@ import { createEnvironmentRouter } from './routes/environment-selection.js';
 import { createHomeRouter, type HomeRouteDependencies } from './routes/home-routes.js';
 import { createAccessRouter, type AccessRouteDependencies } from './routes/access-routes.js';
 import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes/telemetry-routes.js';
+import { createBetaRouter, type BetaRouteDependencies } from './routes/beta-routes.js';
 import { createMediaRouter, type MediaRouteDependencies } from './routes/media-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
@@ -703,6 +706,42 @@ export function composeTelemetryServices(
 }
 
 /**
+ * `POST /beta/reports` (beta v1) needs what the session BFF needs; without it
+ * it answers 503. 10 reports an hour per account, and 5 an hour per address
+ * for a report sent without a session.
+ */
+export function composeBetaServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): BetaRouteDependencies['service'] {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  return {
+    appOrigin: configuration.appOrigin,
+    reports: new BetaReportService({
+      authentication: shared.authentication,
+      store: new SupabaseBetaReportStore(shared.postgrest),
+      memberLimiter: scope.limiters.attempts('betaReports', {
+        limit: 10,
+        windowMs: 60 * MINUTE,
+        maxKeys: MAX_LIMITER_KEYS,
+        atCap: 'refuse',
+      }),
+      addressLimiter: scope.limiters.attempts('betaAnonymousReports', {
+        limit: 5,
+        windowMs: 60 * MINUTE,
+        maxKeys: MAX_LIMITER_KEYS,
+        atCap: 'refuse',
+      }),
+    }),
+  };
+}
+
+/**
  * The per-account limits of Diários' family, one set per limiter factory, so
  * Diários, Discussões (owner, 2026-12-14) and Comunidade (community v1,
  * readings chosen 9) count together, in process
@@ -1224,6 +1263,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeTelemetryServices(session, infrastructure, shared, scope),
+    }),
+    createBetaRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeBetaServices(session, infrastructure, shared, scope),
     }),
   );
 

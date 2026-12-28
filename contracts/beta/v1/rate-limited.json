@@ -1,0 +1,11 @@
+{
+  "endpoint": "POST /beta/reports",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "3600"
+  },
+  "body": {
+    "error": "Too many reports."
+  }
+}

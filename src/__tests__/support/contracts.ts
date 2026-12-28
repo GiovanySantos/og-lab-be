@@ -42,6 +42,14 @@ import mediaUploadAvatar from '../../../contracts/media/v1/upload.avatar.json';
 import mediaUploadDefault from '../../../contracts/media/v1/upload.default.json';
 import mediaUploadsOpen from '../../../contracts/media/v1/uploads.open.json';
 import mediaUploadsPaused from '../../../contracts/media/v1/uploads.paused.json';
+import betaCreated from '../../../contracts/beta/v1/created.json';
+import betaForbidden from '../../../contracts/beta/v1/forbidden.json';
+import betaImageRefused from '../../../contracts/beta/v1/image-refused.json';
+import betaInvalidInput from '../../../contracts/beta/v1/invalid-input.json';
+import betaRateLimited from '../../../contracts/beta/v1/rate-limited.json';
+import betaRepeated from '../../../contracts/beta/v1/repeated.json';
+import betaReportRequest from '../../../contracts/beta/v1/report.request.json';
+import betaUnavailable from '../../../contracts/beta/v1/unavailable.json';
 import telemetryAccepted from '../../../contracts/telemetry/v1/accepted.json';
 import telemetryClientErrorRequest from '../../../contracts/telemetry/v1/client-error.request.json';
 import telemetryForbidden from '../../../contracts/telemetry/v1/forbidden.json';
@@ -375,6 +383,14 @@ export const fixtures = {
   mediaUploadDefault,
   mediaUploadsOpen,
   mediaUploadsPaused,
+  betaCreated,
+  betaForbidden,
+  betaImageRefused,
+  betaInvalidInput,
+  betaRateLimited,
+  betaRepeated,
+  betaReportRequest,
+  betaUnavailable,
   telemetryAccepted,
   telemetryClientErrorRequest,
   telemetryForbidden,

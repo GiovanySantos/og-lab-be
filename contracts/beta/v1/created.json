@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /beta/reports",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "reference": "R-0042"
+  }
+}
