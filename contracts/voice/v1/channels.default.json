@@ -1,0 +1,81 @@
+{
+  "endpoint": "GET /voice/channels",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "channels": [
+      {
+        "id": "papo-de-cultivo",
+        "name": "Papo de cultivo",
+        "description": "Dúvidas e conversa sobre o cultivo do dia a dia.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "capacity": 50,
+        "people": 38,
+        "micsOn": 4,
+        "canJoin": true,
+        "canModerate": false
+      },
+      {
+        "id": "pra-live",
+        "name": "Pra live",
+        "description": "Para conversar antes, durante e depois das lives.",
+        "group": {
+          "id": "comunidade-og",
+          "name": "Comunidade OG"
+        },
+        "capacity": 50,
+        "people": 0,
+        "micsOn": 0,
+        "canJoin": true,
+        "canModerate": false
+      },
+      {
+        "id": "boteco",
+        "name": "Boteco",
+        "description": "Papo do dia a dia, sem assunto fixo.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "capacity": 50,
+        "people": 12,
+        "micsOn": 2,
+        "canJoin": true,
+        "canModerate": false
+      },
+      {
+        "id": "games",
+        "name": "Games",
+        "description": "Para combinar partida e jogar conversando.",
+        "group": {
+          "id": "boteco",
+          "name": "Boteco do OG"
+        },
+        "capacity": 50,
+        "people": 50,
+        "micsOn": 9,
+        "canJoin": true,
+        "canModerate": false
+      },
+      {
+        "id": "ti",
+        "name": "Grupo da T.I.",
+        "description": "Projetos, código e eletrônica do cultivo.",
+        "group": {
+          "id": "ti",
+          "name": "Grupo da T.I."
+        },
+        "capacity": 50,
+        "people": 3,
+        "micsOn": 1,
+        "canJoin": false,
+        "canModerate": false
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { DurableObjectState } from 'cloudflare:workers';
-import { execute } from '../../__tests__/support/sqlite.js';
+import { objectState } from '../../__tests__/support/sqlite.js';
 import { JoinLimiterObject, RateLimiterObject } from '../limiter-objects.js';
 
 jest.mock(
@@ -22,11 +22,7 @@ jest.mock(
 const NOW = Date.parse('2026-12-08T12:00:00Z');
 
 function stateOf(database: DatabaseSync): DurableObjectState {
-  return {
-    storage: {
-      sql: { exec: (query, ...bindings) => execute(database, query, bindings) },
-    },
-  };
+  return objectState(database);
 }
 
 describe('RateLimiterObject', () => {

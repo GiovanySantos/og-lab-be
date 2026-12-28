@@ -1,0 +1,10 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "server",
+  "message": {
+    "type": "pulled",
+    "participantId": "p-1b2c3d4e",
+    "mid": "1",
+    "sdp": "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+  }
+}

@@ -8,6 +8,7 @@ import {
   R2_CLASS_A,
   R2_CLASS_B,
   STORAGE_QUERY,
+  VOICE_QUERY,
   REQUESTS_DATASET,
   USAGE_QUERY,
   availabilityQueries,
@@ -528,5 +529,41 @@ describe('the images\' storage', () => {
     await expect(readingsOver(api([], reply)).storage('prod', '7d', MONTH, NOW, fixedDeadline())).rejects.toBeInstanceOf(
       AnalyticsSourceError,
     );
+  });
+});
+
+describe('the voice usage', () => {
+  const NOW = new Date('2026-12-21T15:00:00.000Z');
+  const MONTH = new Date('2026-12-01T00:00:00.000Z');
+  const APP = 'fedcba9876543210fedcba9876543210';
+
+  function calls(groups: JsonValue): AnalyticsReply {
+    return { status: 200, body: { data: { viewer: { accounts: [{ calls: groups }] } } } };
+  }
+
+  it('sums the SFU app\'s egress from the month start to now', async () => {
+    const source = api([], calls([{ sum: { egressBytes: 400_000_000_000 } }, { sum: { egressBytes: '12000000000' } }]));
+    const deadline = fixedDeadline();
+
+    await expect(readingsOver(source).voiceEgress(APP, MONTH, NOW, deadline)).resolves.toBe(412_000_000_000);
+    expect(source.graphql).toHaveBeenCalledWith(
+      VOICE_QUERY,
+      { accountTag: ACCOUNT, appId: APP, start: '2026-12-01T00:00:00.000Z', end: '2026-12-21T15:00:00.000Z' },
+      deadline,
+    );
+    expect(VOICE_QUERY).toContain('callsUsageAdaptiveGroups(limit: 10000, filter: { appId: $appId, datetime_geq: $start, datetime_leq: $end })');
+  });
+
+  it('reads a month with no traffic as zero', async () => {
+    await expect(readingsOver(api([], calls([]))).voiceEgress(APP, MONTH, NOW, fixedDeadline())).resolves.toBe(0);
+  });
+
+  it.each<[string, AnalyticsReply]>([
+    ['an error status', { status: 403, body: null }],
+    ['a missing dataset', { status: 200, body: { data: { viewer: { accounts: [{}] } } } }],
+    ['a group with no sum', calls([{ max: { egressBytes: 1 } }])],
+    ['a sum that is not a number', calls([{ sum: { egressBytes: 'x' } }])],
+  ])('fails as an AnalyticsSourceError on %s', async (_name, reply) => {
+    await expect(readingsOver(api([], reply)).voiceEgress(APP, MONTH, NOW, fixedDeadline())).rejects.toBeInstanceOf(AnalyticsSourceError);
   });
 });

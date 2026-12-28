@@ -1,0 +1,10 @@
+{
+  "endpoint": "GET /voice/channels",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "channels": []
+  }
+}

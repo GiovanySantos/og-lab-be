@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /voice/channels/{channelId}/ticket",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This voice room is full."
+  }
+}

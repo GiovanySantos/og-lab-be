@@ -1,0 +1,8 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "client",
+  "message": {
+    "type": "mute",
+    "participantId": "p-3b4c5d6e"
+  }
+}

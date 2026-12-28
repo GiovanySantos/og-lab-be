@@ -1,0 +1,29 @@
+{
+  "endpoint": "GET /admin/data/health/voice?env=prod",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "voice": {
+      "env": "prod",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "monthStart": "2026-12-01T00:00:00.000Z",
+      "resetsAt": "2027-01-01T00:00:00.000Z",
+      "egressBytes": {
+        "used": 412000000000,
+        "limit": 1000000000000
+      },
+      "forecastBytes": 619248484848,
+      "costUsd": {
+        "month": 0,
+        "forecast": 0
+      },
+      "rooms": {
+        "open": 2,
+        "people": 50,
+        "micsOn": 8
+      }
+    }
+  }
+}

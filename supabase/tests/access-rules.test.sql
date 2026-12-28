@@ -74,8 +74,8 @@ select ok(
 
 select is(
   (select count(*)::integer from public.access_pages),
-  28,
-  'twenty-eight pages'
+  34,
+  'thirty-four pages'
 );
 
 select is(
@@ -97,6 +97,9 @@ select is(
     {"targetId": "comunidade", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "parceiros", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
+    {"targetId": "canais", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "canais", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "canais", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros.oficiais", "action": "create-space", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000304"]}},
     {"targetId": "parceiros.empreendedores", "action": "create-space", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000305"]}},
     {"targetId": "parceiros.criadores", "action": "create-space", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000306"]}},
@@ -104,12 +107,12 @@ select is(
     {"targetId": "discussoes.breeders", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes.breeders", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, and Comunidade (2026-12-23) to every member, with moderate for Moderador'
+  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, Comunidade (2026-12-23) and Canais (2026-12-28) to every member, with moderate for Moderador'
 );
 
 select is(
   jsonb_array_length(public.admin_access_catalog('a4000000-0000-4000-8000-000000000001') -> 'pages'),
-  28,
+  34,
   'the catalogue lists every page'
 );
 

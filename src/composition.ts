@@ -18,6 +18,7 @@ import {
   LOCAL_ENVIRONMENT,
   readApplicationConfiguration,
   readNoticeConfiguration,
+  readVoiceConfiguration,
   type AnalyticsSettings,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
@@ -25,10 +26,12 @@ import {
   type LiveConfiguration,
   type SessionConfiguration,
   type SupabaseSettings,
+  type VoiceSettings,
 } from './config.js';
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { CommunityService } from './domain/community.js';
+import { VoiceService, type VoiceRooms } from './domain/voice.js';
 import { CommunityTabsService } from './domain/community-tabs.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
@@ -65,6 +68,7 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseCommunityStore } from './repositories/supabase-community-store.js';
+import { SupabaseVoiceStore } from './repositories/supabase-voice-store.js';
 import { SupabaseCommunityTabStore } from './repositories/supabase-community-tab-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
@@ -100,6 +104,7 @@ import {
 } from './routes/academy-routes.js';
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
 import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
+import { createVoiceRouter, type VoiceRouteDependencies } from './routes/voice-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createCommunityRouter, type CommunityRouteDependencies } from './routes/community-routes.js';
 import { createDiscussionRouter, type DiscussionRouteDependencies } from './routes/discussion-routes.js';
@@ -164,6 +169,12 @@ export type Infrastructure = {
   readonly imageBuckets?: (environment: string) => ObjectBucket | null;
   /** An image's id; `crypto.randomUUID` when absent. */
   readonly newImageId?: () => string;
+  /**
+   * Each environment's voice rooms (voice v1): the Worker's Durable Objects.
+   * Absent, or `null` for an environment, its `/voice` routes answer 503
+   * (Node has no rooms).
+   */
+  readonly voiceRooms?: (environment: string) => VoiceRooms | null;
 };
 
 /** Node keeps running a detached promise after the answer; the work handles its own failures. */
@@ -486,13 +497,14 @@ export function composeDataServices(
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
   cleanup: ImageCleanups,
+  voice: VoiceSettings | null = null,
 ): DataRouteDependencies['service'] {
   if (admin === null || shared === null) {
     return null;
   }
 
   return {
-    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure, cleanup),
+    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure, cleanup, voice),
     insights: new InsightsService({ admission: admin.admin, readings: new SupabaseInsightReadings(shared.postgrest) }),
   };
 }
@@ -502,6 +514,7 @@ function composeHealth(
   analytics: AnalyticsSettings,
   infrastructure: Infrastructure,
   cleanup: ImageCleanups,
+  voice: VoiceSettings | null,
 ): HealthService {
   const api = new CloudflareAnalyticsClient({
     fetch: infrastructure.fetch,
@@ -511,10 +524,17 @@ function composeHealth(
     baseUrl: infrastructure.cloudflareApiUrl,
   });
 
+  const readings = new CloudflareHealthReadings({ api, accountId: analytics.accountId });
+
   return new HealthService({
     admission: admin.admin,
-    readings: new CloudflareHealthReadings({ api, accountId: analytics.accountId }),
+    readings,
     cleanup,
+    // «Canais»' usage reads either environment's rooms, whichever serves the request.
+    voice:
+      voice === null
+        ? null
+        : { appId: voice.appId, usage: readings, rooms: (environment) => infrastructure.voiceRooms?.(environment) ?? null },
   });
 }
 
@@ -807,6 +827,44 @@ export function composeCommunityServices(
 }
 
 /**
+ * «Canais»' routes (voice v1) need what the session BFF needs, the Realtime
+ * SFU's settings and the environment's rooms; without them they answer 503.
+ * Per account, the community routes' reads and writes (Diários' family) and
+ * 10 tickets a minute of their own (readings chosen 8).
+ */
+export function composeVoiceServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  voice: VoiceSettings | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): VoiceRouteDependencies['service'] {
+  const rooms: VoiceRooms | null = infrastructure.voiceRooms?.(scope.id) ?? null;
+
+  if (shared === null || voice === null || rooms === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { reads, writes } = familyLimiters(scope.limiters);
+  const tickets: AttemptLimiter = scope.limiters.attempts('voiceTickets', {
+    limit: 10,
+    windowMs: MINUTE,
+    maxKeys: MAX_LIMITER_KEYS,
+    atCap: 'refuse',
+  });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    voice: new VoiceService({
+      authentication: shared.authentication,
+      store: new SupabaseVoiceStore(shared.postgrest),
+      rooms,
+      limiters: { reads, writes, tickets },
+    }),
+  };
+}
+
+/**
  * Parceiros' own limits per account (2026-12-18): 120 reads and 60 writes per
  * minute, as the other areas, plus 10 new spaces and 30 reports of a space
  * per hour. One set per limiter factory, so the creators' rooms count their
@@ -1042,6 +1100,7 @@ export function composeEnvironment(
   infrastructure: Infrastructure,
   analytics: AnalyticsSettings | null = null,
   cleanup: ImageCleanups,
+  voice: VoiceSettings | null = null,
 ): Router {
   const { live, session } = configuration;
   const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);
@@ -1078,6 +1137,11 @@ export function composeEnvironment(
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeCommunityServices(session, infrastructure, shared, scope, admin),
     }),
+    createVoiceRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeVoiceServices(session, infrastructure, shared, voice, scope),
+    }),
     // Before Parceiros' router, so /partners/{id}/messages answers with the rooms' bodies.
     createCreatorRoomRouter({
       clock: infrastructure.clock,
@@ -1099,7 +1163,7 @@ export function composeEnvironment(
     createDataRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeDataServices(admin, analytics, infrastructure, shared, cleanup),
+      service: composeDataServices(admin, analytics, infrastructure, shared, cleanup, voice),
     }),
     createAdminRouter({
       clock: infrastructure.clock,
@@ -1150,9 +1214,18 @@ export function composeApplication(
 
   const environments: Partial<Record<EnvironmentKey, Router>> = {};
   const cleanup: ImageCleanups = composeImageCleanups(configuration, infrastructure);
+  const voiceConfiguration = readVoiceConfiguration(environment);
+  const voice: VoiceSettings | null = voiceConfiguration.settings;
+
+  // Only the Worker has the rooms, so only there is a missing SFU setting news.
+  if (infrastructure.voiceRooms !== undefined) {
+    for (const name of voiceConfiguration.invalid) {
+      console.warn(`[config] ${name} is missing or invalid; the routes that need it answer 503.`);
+    }
+  }
 
   for (const entry of configuration.environments) {
-    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics, cleanup);
+    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics, cleanup, voice);
   }
 
   const local: Router | undefined = environments[LOCAL_ENVIRONMENT];

@@ -418,7 +418,7 @@ describe('ProfileService', () => {
   });
 
   describe('the terms and the privacy notice', () => {
-    const CURRENT = { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' };
+    const CURRENT = { termsVersion: '2026-12-22', privacyVersion: '2026-12-28' };
 
     it('pins the versions the app shows', () => {
       expect(currentLegalVersions).toEqual(CURRENT);
@@ -442,7 +442,7 @@ describe('ProfileService', () => {
     });
 
     it.each([
-      { termsVersion: '2026-12-01', privacyVersion: '2026-12-22' },
+      { termsVersion: '2026-12-01', privacyVersion: '2026-12-28' },
       { termsVersion: '2026-12-22', privacyVersion: '2026-12-01' },
     ])('answers outdated for other versions, before any store call (%j)', async (versions) => {
       const { service, store } = setup();

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { DurableObjectState, HibernatableSocket } from 'cloudflare:workers';
 
 type Row = Record<string, string | number | null>;
 
@@ -19,4 +20,37 @@ export function execute(database: DatabaseSync, query: string, bindings: (string
         ]),
       ),
     );
+}
+
+/**
+ * A Durable Object's state over Node's SQLite, with the sockets and the
+ * alarm kept in plain fields the test reads and sets.
+ */
+export function objectState(
+  database: DatabaseSync,
+  sockets: HibernatableSocket[] = [],
+  pings = new Map<HibernatableSocket, Date>(),
+): DurableObjectState & { alarm: number | null; autoResponses: number } {
+  const state: DurableObjectState & { alarm: number | null; autoResponses: number } = {
+    alarm: null,
+    autoResponses: 0,
+    storage: {
+      sql: { exec: (query: string, ...bindings: (string | number)[]) => execute(database, query, bindings) },
+      setAlarm: (time: number): Promise<void> => {
+        state.alarm = time;
+        return Promise.resolve();
+      },
+      getAlarm: (): Promise<number | null> => Promise.resolve(state.alarm),
+    },
+    acceptWebSocket: (socket: HibernatableSocket): void => {
+      sockets.push(socket);
+    },
+    getWebSockets: (): HibernatableSocket[] => [...sockets],
+    setWebSocketAutoResponse: (): void => {
+      state.autoResponses += 1;
+    },
+    getWebSocketAutoResponseTimestamp: (socket: HibernatableSocket): Date | null => pings.get(socket) ?? null,
+  };
+
+  return state;
 }

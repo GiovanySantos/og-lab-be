@@ -66,6 +66,15 @@
           "create-space",
           "moderate"
         ]
+      },
+      {
+        "id": "canais",
+        "name": "Canais",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
       }
     ],
     "pages": [
@@ -357,6 +366,72 @@
       {
         "id": "comunidade.ti",
         "areaId": "comunidade",
+        "name": "Grupo da T.I.",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "canais",
+        "areaId": "canais",
+        "name": "Canais",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "canais.papo-de-cultivo",
+        "areaId": "canais",
+        "name": "Papo de cultivo",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "canais.pra-live",
+        "areaId": "canais",
+        "name": "Pra live",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "canais.boteco",
+        "areaId": "canais",
+        "name": "Boteco",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "canais.games",
+        "areaId": "canais",
+        "name": "Games",
+        "gate": "rules",
+        "actions": [
+          "view",
+          "participate",
+          "moderate"
+        ]
+      },
+      {
+        "id": "canais.ti",
+        "areaId": "canais",
         "name": "Grupo da T.I.",
         "gate": "rules",
         "actions": [
