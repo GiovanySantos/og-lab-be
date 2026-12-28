@@ -71,6 +71,7 @@ describe('securityHeaders (E1)', () => {
     '/partners/overview',
     '/access/me',
     '/media/images/x',
+    '/beta/reports',
   ])('adds Cache-Control: no-store under %s, even on a 404', async (path) => {
     const response = await request(createApp()).get(path);
 

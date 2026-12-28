@@ -1,0 +1,29 @@
+{
+  "endpoint": "POST /beta/reports",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "clientId": "5c1f0d2e-8a4b-4c3d-9e7f-1a2b3c4d5e6f",
+    "kind": "broken",
+    "blocked": true,
+    "text": "Tentei abrir os diários. Apareceu um erro e «Tentar novamente» não resolveu. Esperava ver a lista dos diários.",
+    "imageId": null,
+    "page": "/diarios/3f8e2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+    "context": {
+      "appVersion": "2026.12.28-a1b2c3d",
+      "device": [
+        { "label": "Navegador e sistema", "value": "Chrome 131 · Android (celular)" },
+        { "label": "Tela", "value": "390 × 844 de 390 × 844, densidade 3" },
+        { "label": "Conexão", "value": "on-line · 4g, 50 ms" }
+      ],
+      "steps": [
+        { "at": 1200, "kind": "page", "text": "/diarios", "bad": false },
+        { "at": 1450, "kind": "request", "text": "GET /diaries → 503 em 28 ms (8f1c2d3e4a5b6c7d-GRU)", "bad": true },
+        { "at": 1500, "kind": "notice", "text": "Não foi possível carregar os diários.", "bad": true },
+        { "at": 3100, "kind": "tap", "text": "Tentar novamente", "bad": false },
+        { "at": 3150, "kind": "request", "text": "GET /diaries → 503 em 19 ms (8f1c2d3e4a5b6c7e-GRU)", "bad": true }
+      ]
+    }
+  }
+}
