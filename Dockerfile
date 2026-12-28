@@ -7,7 +7,7 @@
 # variable comes from the container's environment at run time.
 
 # The base image is pinned by digest; Dependabot proposes its updates.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS build
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 # No install scripts, as in CI: a compromised dependency cannot run code here.
 ENV npm_config_ignore_scripts=true
@@ -18,7 +18,7 @@ COPY types ./types
 COPY src ./src
 RUN npm run build
 
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS runtime
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
 ENV NODE_ENV=production \
     npm_config_ignore_scripts=true
 WORKDIR /app
