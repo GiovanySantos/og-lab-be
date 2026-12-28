@@ -288,7 +288,7 @@ function countOf(object: JsonObject, key: string): number {
   return count;
 }
 
-/** A string that may be empty (`location`, `delivery`, a product's `description`), or the read fails. */
+/** A string that may be empty (`location`, `delivery`, a product's `description`, an image-only room message's `lastMessage.text`), or the read fails. */
 function stringOf(object: JsonObject, key: string): string {
   const value: JsonValue | undefined = object[key];
 
@@ -405,7 +405,7 @@ function summaryOf(value: JsonValue): PartnerSummary {
     name: textOf(object, 'name'),
     headline: textOf(object, 'headline'),
     bestCoupon: best === null ? null : { percent: countOf(best, 'percent'), code: textOf(best, 'code') },
-    lastMessage: last === null ? null : { text: textOf(last, 'text'), createdAt: instantOf(last['createdAt']) },
+    lastMessage: last === null ? null : { text: stringOf(last, 'text'), createdAt: instantOf(last['createdAt']) },
   };
 }
 
