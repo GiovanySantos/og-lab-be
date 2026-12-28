@@ -157,6 +157,26 @@
         }
       },
       {
+        "targetId": "biblioteca",
+        "action": "create-content",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000307"
+          ]
+        }
+      },
+      {
+        "targetId": "biblioteca",
+        "action": "moderate",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000302"
+          ]
+        }
+      },
+      {
         "targetId": "parceiros",
         "action": "view",
         "rule": {

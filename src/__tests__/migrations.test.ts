@@ -167,6 +167,7 @@ describe('migration privileges', () => {
       '20261223200200_add_community_to_privacy.sql',
       '20261224010000_add_room_message_images.sql',
       '20261227120000_manage_community_tabs.sql',
+      '20261228120000_open_library_access.sql',
     ]);
   });
 
@@ -2305,5 +2306,14 @@ describe('managing Comunidade\'s tabs (20261227120000)', () => {
     expect(code()).toContain("v_tab text := nullif(current_setting('oglab.community_tab_delete', true), '');");
     expect(code()).toContain("perform set_config('oglab.community_tab_delete', p_tab, true);");
     expect(code()).toContain("perform set_config('oglab.community_tab_delete', '', true);");
+  });
+});
+
+describe('20261228120000_open_library_access.sql', () => {
+  const NAME = '20261228120000_open_library_access.sql';
+
+  it('only seeds the catalogue: no function, no table and no privilege change', () => {
+    expect(privilegeLines(NAME)).toEqual([]);
+    expect(migration(NAME)).not.toMatch(/create (?:or replace )?(?:function|table)/);
   });
 });
