@@ -13,7 +13,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** The API's paths, whose answers are never stored. */
-const NO_STORE = /^\/(academy|session|admin|profile|home|diaries|discussions|community|partners|access|telemetry|media|voice|library)(\/|$)/;
+const NO_STORE = /^\/(academy|session|admin|profile|home|diaries|discussions|community|partners|access|telemetry|media|voice|library|beta)(\/|$)/;
 
 /**
  * Diários' paths, the public ones among them, which no index may keep

@@ -173,6 +173,7 @@ describe('migration privileges', () => {
       '20261228150000_create_library.sql',
       '20261228160000_add_library_to_privacy.sql',
       '20261228170000_create_superadmin_role.sql',
+      '20261228203117_create_beta_reports.sql',
     ]);
   });
 
@@ -2595,3 +2596,46 @@ describe('the superadmin (20261228170000)', () => {
   });
 });
 
+
+describe('the closed beta\'s bug reports (20261228203117)', () => {
+  const NAME = '20261228203117_create_beta_reports.sql';
+  const CREATE = 'beta_report_create(uuid, uuid, uuid, text, boolean, text, uuid, text, text, jsonb)';
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('closes the table, its sequence, the trigger and the purge, and grants the service role select and the create function', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      revokeTable('beta_reports'),
+      grantSelect('beta_reports'),
+      `revoke all on sequence public.beta_reports_number_seq from ${EVERYONE};`,
+      `revoke all on function public.beta_reports_forget_image() from ${EVERYONE};`,
+      `revoke all on function public.${CREATE} from ${EVERYONE};`,
+      `grant execute on function public.${CREATE} to service_role;`,
+      `revoke all on function public.beta_reports_purge() from ${EVERYONE};`,
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const each of bodies) {
+      expect(each).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(4);
+  });
+
+  it('keeps a report 180 days, erases it with its account and adds it to the export', () => {
+    expect(code()).toContain("delete from public.beta_reports where created_at < now() - interval '180 days';");
+    expect(code()).toContain("select cron.schedule('beta-reports-purge', '27 6 * * *', 'select public.beta_reports_purge()');");
+    expect(code()).toContain('references auth.users (id) on delete cascade');
+    expect(code().indexOf("'betaReports'")).toBeLessThan(code().indexOf("'liveClasses'"));
+  });
+});

@@ -875,6 +875,23 @@ guard and the member gate apply, then 20 reports per minute per account; it
 answers 204 and the Worker writes the report to the Analytics Engine dataset
 `oglab_client_errors` (`CLIENT_ERRORS` binding; Node logs one line).
 
+### Closed beta reports (beta v1)
+
+`POST /beta/reports` (`contracts/beta/v1/`) takes one bug report a tester
+sent from the app's «Relatar problema» tab: the kind, «Você conseguiu
+continuar?», the text, at most one image of their own, the page's path and
+the context the app read (its build, device facts and the last steps of its
+journal), each in a fixed shape. The write guard and a 64 kB body apply; the
+token is optional, so a tester whose session broke, or who cannot sign in,
+still reports: with an accepted token 10 reports an hour per account,
+without one 5 an hour per address and no image. It answers `201` with the
+reference (`R-0042`), or `200` when the app's id for the report was already
+stored. The backend computes the fingerprint that groups the same failure,
+and the database adds the account's `@apelido`, roles and session start.
+`beta_reports` (`20261228203117`) keeps each report 180 days (`beta-reports-purge`),
+and `GET /profile/export` lists the account's own under `betaReports`. See
+[decisions/2026-12-28-beta-reports.md](decisions/2026-12-28-beta-reports.md).
+
 ### Images (media v1)
 
 `POST /media/images?use=avatar|message` and `GET /media/images/{id}`
