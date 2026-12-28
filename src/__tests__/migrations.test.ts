@@ -168,6 +168,7 @@ describe('migration privileges', () => {
       '20261224010000_add_room_message_images.sql',
       '20261227120000_manage_community_tabs.sql',
       '20261228120000_open_library_access.sql',
+      '20261228130000_create_voice_channels.sql',
     ]);
   });
 
@@ -2315,5 +2316,46 @@ describe('20261228120000_open_library_access.sql', () => {
   it('only seeds the catalogue: no function, no table and no privilege change', () => {
     expect(privilegeLines(NAME)).toEqual([]);
     expect(migration(NAME)).not.toMatch(/create (?:or replace )?(?:function|table)/);
+  });
+});
+
+describe('the voice channels (20261228130000)', () => {
+  const NAME = '20261228130000_create_voice_channels.sql';
+  const TABLES = ['voice_groups', 'voice_channels'];
+  const HELPERS = ['voice_allows(uuid, text, text)', 'voice_channel_json(public.voice_channels, uuid)'];
+  const CALLED = ['voice_list_channels(uuid)', 'voice_admit(uuid, text)'];
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('closes the new tables but to the service role\'s reads, and runs the member functions under the service role alone', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...CALLED].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    for (const table of TABLES) {
+      expect(code()).toContain(`alter table public.${table} enable row level security;`);
+    }
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(HELPERS.length + CALLED.length);
+  });
+
+  it('is additive and seeds the area\'s rules without changing one an admin set', () => {
+    expect(code()).toContain('on conflict (target_id, action) do nothing\n  returning target_id, action');
+    expect(code()).toContain("from seeded\nwhere seeded.action = 'moderate';");
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column|update |delete /i);
   });
 });

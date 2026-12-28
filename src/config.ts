@@ -41,6 +41,13 @@ export const ANALYTICS_VARIABLES = ['CF_ACCOUNT_ID', 'CF_ANALYTICS_TOKEN'] as co
 export const NOTICE_VARIABLES = ['NOTICE_RESEND_API_KEY', 'NOTICE_FROM', 'NOTICE_REPLY_TO'] as const;
 
 /**
+ * «Canais»' Cloudflare Realtime SFU application (voice v1, 2026-12-28),
+ * shared by both environments: its id and its secret, which only og-lab-be
+ * holds. Without them `/voice` answers 503 and «Saúde» has no voice reading.
+ */
+export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -68,6 +75,14 @@ export type NoticeSettings = {
   readonly apiKey: string;
   readonly from: string;
   readonly replyTo: string;
+};
+
+/** The Realtime SFU application of «Canais». */
+export type VoiceSettings = {
+  /** `REALTIME_APP_ID`: 32 lowercase hexadecimal characters. */
+  readonly appId: string;
+  /** `REALTIME_APP_TOKEN`: never logged, never sent to a browser. */
+  readonly appToken: string;
 };
 
 export type SupabaseSettings = {
@@ -181,6 +196,19 @@ export function readAnalyticsConfiguration(environment: NodeJS.ProcessEnv): {
   const apiToken = read('CF_ANALYTICS_TOKEN', (value) => API_TOKEN.test(value));
 
   return { settings: accountId === null || apiToken === null ? null : { accountId, apiToken }, invalid };
+}
+
+/** Reads «Canais»' Realtime SFU settings; never throws. */
+export function readVoiceConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: VoiceSettings | null;
+  readonly invalid: readonly string[];
+} {
+  const invalid: string[] = [];
+  const read = reader(environment, invalid);
+  const appId = read('REALTIME_APP_ID', (value) => ACCOUNT_ID.test(value));
+  const appToken = read('REALTIME_APP_TOKEN', (value) => API_TOKEN.test(value));
+
+  return { settings: appId === null || appToken === null ? null : { appId, appToken }, invalid };
 }
 
 /** Reads the inactivity warning's e-mail settings; never throws. */

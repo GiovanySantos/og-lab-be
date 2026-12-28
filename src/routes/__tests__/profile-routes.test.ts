@@ -61,10 +61,10 @@ function doubles() {
       Promise.resolve({ kind: 'done', photo: { imageId } }),
     ),
     readLegal: jest.fn<Promise<LegalStanding>, Parameters<ProfileUseCases['readLegal']>>(() =>
-      Promise.resolve({ termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: false }),
+      Promise.resolve({ termsVersion: '2026-12-22', privacyVersion: '2026-12-28', accepted: false }),
     ),
     acceptLegal: jest.fn<Promise<LegalAcceptOutcome>, Parameters<ProfileUseCases['acceptLegal']>>(() =>
-      Promise.resolve({ kind: 'done', legal: { termsVersion: '2026-12-22', privacyVersion: '2026-12-22', accepted: true } }),
+      Promise.resolve({ kind: 'done', legal: { termsVersion: '2026-12-22', privacyVersion: '2026-12-28', accepted: true } }),
     ),
   };
 }
@@ -345,7 +345,7 @@ describe('the profile routes (profile v1)', () => {
   it('PUT /profile/legal records the acceptance and answers legal.default.json', async () => {
     const response = await write(app, 'put', '/profile/legal').send({
       termsVersion: '2026-12-22',
-      privacyVersion: '2026-12-22',
+      privacyVersion: '2026-12-28',
       adult: true,
     });
 
@@ -355,7 +355,7 @@ describe('the profile routes (profile v1)', () => {
     expect(use.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
     expect(use.acceptLegal).toHaveBeenCalledWith(
       STUDENT,
-      { termsVersion: '2026-12-22', privacyVersion: '2026-12-22' },
+      { termsVersion: '2026-12-22', privacyVersion: '2026-12-28' },
       expect.anything(),
     );
   });

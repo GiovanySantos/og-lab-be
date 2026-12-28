@@ -20,7 +20,11 @@
   "durable_objects": {
     "bindings": [
       { "name": "RATE_LIMITER", "class_name": "RateLimiterObject" },
-      { "name": "JOIN_LIMITER", "class_name": "JoinLimiterObject" }
+      { "name": "JOIN_LIMITER", "class_name": "JoinLimiterObject" },
+      // «Canais»' voice rooms (voice v1): one per environment and channel,
+      // with hibernating WebSockets, and one directory of rooms per environment.
+      { "name": "VOICE_ROOMS", "class_name": "VoiceRoomObject" },
+      { "name": "VOICE_DIRECTORY", "class_name": "VoiceDirectoryObject" }
     ]
   },
   // One data point per request (docs/monitoring.md, «Metrics store»); the
@@ -43,7 +47,10 @@
   // «Dados» error names its deploy (docs/monitoring.md).
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // SQLite-backed classes, the only kind the free plan allows.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] },
+    { "tag": "v2", "new_sqlite_classes": ["VoiceRoomObject", "VoiceDirectoryObject"] }
+  ],
   // Console logs only (security audit L-4). An invocation log records the full
   // request URL, and the staff list's ?search= can carry an e-mail; the pinned
   // wrangler has no option to redact a query string, so invocation logs are off.

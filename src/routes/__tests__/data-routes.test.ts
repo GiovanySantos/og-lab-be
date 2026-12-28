@@ -24,11 +24,13 @@ import type {
   RouteHealth,
   StorageHealth,
   TargetAvailability,
+  VoiceHealth,
 } from '../../domain/health.js';
 import {
   DATA_BODIES,
   createDataRouter,
   emptyQuery,
+  environmentQuery,
   perMinute,
   queryParameters,
   rangeQuery,
@@ -97,6 +99,19 @@ function storageOf(fixture: typeof fixtures.dataStorageDefault): StorageHealth {
   };
 }
 
+function voiceOf(fixture: typeof fixtures.dataVoiceDefault): VoiceHealth {
+  const { monthStart, resetsAt, egressBytes, forecastBytes, costUsd, rooms } = fixture.body.voice;
+
+  return {
+    monthStart: new Date(monthStart),
+    resetsAt: new Date(resetsAt),
+    egressBytes: egressBytes.used,
+    forecastBytes,
+    costUsd,
+    rooms,
+  };
+}
+
 function doubles() {
   return {
     admit: jest.fn<Promise<AdminGate>, Parameters<HealthUseCases['admit']>>(() =>
@@ -116,6 +131,9 @@ function doubles() {
     usage: jest.fn<Promise<DailyUsage>, Parameters<HealthUseCases['usage']>>(() => Promise.resolve(usage())),
     storage: jest.fn<Promise<StorageHealth>, Parameters<HealthUseCases['storage']>>(() =>
       Promise.resolve(storageOf(fixtures.dataStorageDefault)),
+    ),
+    voice: jest.fn<Promise<VoiceHealth>, Parameters<HealthUseCases['voice']>>(() =>
+      Promise.resolve(voiceOf(fixtures.dataVoiceDefault)),
     ),
   };
 }
@@ -158,6 +176,9 @@ describe('the query readers', () => {
     expect(rangeQuery('/x')).toBeNull();
     expect(insightRangeQuery('/x?range=90d')).toBe('90d');
     expect(insightRangeQuery('/x?range=24h')).toBeNull();
+    expect(environmentQuery('/x?env=beta')).toBe('beta');
+    expect(environmentQuery('/x?env=beta&range=24h')).toBeNull();
+    expect(environmentQuery('/x')).toBeNull();
     expect(emptyQuery('/x')).toBe(true);
     expect(emptyQuery('/x?range=7d')).toBeNull();
   });
@@ -289,6 +310,27 @@ describe('the data routes (data v1)', () => {
 
     expect(empty.body).toEqual(fixtures.dataStorageEmpty.body);
     expect(use.storage).toHaveBeenLastCalledWith('beta', '1h', new Date(generatedAt), expect.anything());
+  });
+
+  it('answers voice.default.json and voice.empty.json with the month and the free egress', async () => {
+    const generatedAt = Date.parse(fixtures.dataVoiceDefault.body.voice.generatedAt);
+    const response = await read(appWith(use, generatedAt), '/admin/data/health/voice?env=prod');
+
+    expect(response.status).toBe(200);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.dataVoiceDefault.body);
+    expect(use.voice).toHaveBeenCalledWith('prod', new Date(generatedAt), expect.anything());
+
+    use.voice.mockResolvedValueOnce(voiceOf(fixtures.dataVoiceEmpty));
+
+    const empty = await read(appWith(use, Date.parse(fixtures.dataVoiceEmpty.body.voice.generatedAt)), '/admin/data/health/voice?env=prod');
+
+    expect(empty.body).toEqual(fixtures.dataVoiceEmpty.body);
+  });
+
+  it('refuses the voice reading without env, before reading it', async () => {
+    expectErrorFixture(await read(app, '/admin/data/health/voice?env=local'), fixtures.dataInvalidInput);
+    expect(use.voice).not.toHaveBeenCalled();
   });
 
   it.each(['/admin/data/health/storage', '/admin/data/health/storage?env=local&range=24h'])(

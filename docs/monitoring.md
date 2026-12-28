@@ -192,7 +192,7 @@ Observability**, filtered on `type = probe` and `up = false`.
 
 «Dados» (og-lab-fe `/dados`, admins only, plan approved by the owner on
 2026-12-12) shows this page's signals without the Cloudflare dashboard. Its
-«Saúde» tab reads them through seven routes (data v1, `contracts/data/v1/`):
+«Saúde» tab reads them through eight routes (data v1, `contracts/data/v1/`):
 
 | Route | Reads |
 |---|---|
@@ -203,6 +203,7 @@ Observability**, filtered on `type = probe` and `up = false`.
 | `GET /admin/data/health/availability?range=` | `oglab_probes` per target, per bucket, and the newest failure |
 | `GET /admin/data/health/usage` | GraphQL `workersInvocationsAdaptive` for every Worker of the account since 00:00 UTC (requests, errors, and the invocations that ended before the app answered: `exceededResources`, `scriptThrewException`, `internalError`), and today's writes to both datasets |
 | `GET /admin/data/health/storage?env=&range=` | GraphQL `r2OperationsAdaptiveGroups` and `r2StorageAdaptiveGroups`: the account's R2 storage, Class A writes and Class B reads since the 1st of the month (UTC) against the free plan, the environment's bucket (newest size and objects, failed object operations in the range); `oglab_requests` for `POST /media/images` by status; and the environment's database for the images still awaiting removal (`media_cleanup_counts`) |
+| `GET /admin/data/health/voice?env=` | GraphQL `callsUsageAdaptiveGroups`: the Realtime SFU app's egress since the 1st of the month (UTC) against the 1,000 GB free tier, the month's forecast at the same pace and its price past the tier (US$ 0.05 per GB); and the environment's `VoiceDirectoryObject` for the open rooms, people and open microphones. Needs `REALTIME_APP_ID` too, and answers 503 without it or without the rooms |
 
 - **Where.** `src/routes/data-routes.ts` → `HealthService` (`src/domain/health.ts`) →
   `CloudflareHealthReadings` (`src/repositories/`) → `CloudflareAnalyticsClient`

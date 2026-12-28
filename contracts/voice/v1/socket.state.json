@@ -1,0 +1,44 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "server",
+  "message": {
+    "type": "state",
+    "people": [
+      {
+        "participantId": "p-1b2c3d4e",
+        "nickname": "grower_sp",
+        "micOn": true,
+        "moderator": false
+      },
+      {
+        "participantId": "p-5f6a7b8c",
+        "nickname": "aninha",
+        "micOn": true,
+        "moderator": false
+      },
+      {
+        "participantId": "p-9d0e1f2a",
+        "nickname": "cobalo",
+        "micOn": true,
+        "moderator": true
+      },
+      {
+        "participantId": "p-3b4c5d6e",
+        "nickname": "zion",
+        "micOn": false,
+        "moderator": false
+      },
+      {
+        "participantId": "p-7f3a9c2e",
+        "nickname": "aninha2",
+        "micOn": false,
+        "moderator": false
+      }
+    ],
+    "audible": [
+      "p-9d0e1f2a",
+      "p-1b2c3d4e",
+      "p-5f6a7b8c"
+    ]
+  }
+}

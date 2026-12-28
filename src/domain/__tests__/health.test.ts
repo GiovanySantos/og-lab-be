@@ -14,6 +14,11 @@ import {
   utcDayStart,
   utcMonthStart,
   utcNextMonthStart,
+  VOICE_FREE_MONTHLY_EGRESS_BYTES,
+  VOICE_USD_PER_GB,
+  VoiceUnavailableError,
+  voiceCost,
+  voiceForecast,
   type DailyUsage,
   type HealthReadings,
   type StorageReading,
@@ -156,5 +161,73 @@ describe('the images\' storage', () => {
       new HealthService({ admission: { admit: jest.fn() }, readings: source }).storage('prod', '1h', now, fixedDeadline()),
     ).rejects.toThrow('The environment has no image database to read.');
     expect(source.storage).not.toHaveBeenCalled();
+  });
+});
+
+describe('the voice usage', () => {
+  const MONTH = new Date('2026-12-01T00:00:00.000Z');
+  const NEXT = new Date('2027-01-01T00:00:00.000Z');
+
+  it('carries the month\'s egress at the same pace to its end, rounded down; the used bytes in the first hour', () => {
+    expect(voiceForecast(412_000_000_000, MONTH, NEXT, new Date('2026-12-21T15:00:00.000Z'))).toBe(619_248_484_848);
+    expect(voiceForecast(5, MONTH, NEXT, new Date('2026-12-01T00:59:59.999Z'))).toBe(5);
+    expect(voiceForecast(0, MONTH, NEXT, new Date('2026-12-01T01:00:00.000Z'))).toBe(0);
+  });
+
+  it('costs nothing within the free egress and US$ 0.05 a GB past it, to the cent', () => {
+    expect(VOICE_FREE_MONTHLY_EGRESS_BYTES).toBe(1e12);
+    expect(VOICE_USD_PER_GB).toBe(0.05);
+    expect(voiceCost(999_000_000_000)).toBe(0);
+    expect(voiceCost(1_244_000_000_000)).toBe(12.2);
+    expect(voiceCost(1_000_123_456_789)).toBe(0.01);
+  });
+
+  it('reads the egress and the environment\'s open rooms together', async () => {
+    const voiceEgress = jest.fn(() => Promise.resolve(412_000_000_000));
+    const occupancy = jest.fn(() =>
+      Promise.resolve(
+        new Map([
+          ['boteco', { people: 38, micsOn: 6 }],
+          ['games', { people: 12, micsOn: 2 }],
+          ['ti', { people: 0, micsOn: 0 }],
+        ]),
+      ),
+    );
+    const rooms = jest.fn(() => ({ occupancy, reserve: jest.fn() }));
+    const service = new HealthService({
+      admission: { admit: jest.fn() },
+      readings: readings(),
+      voice: { appId: 'app', usage: { voiceEgress }, rooms },
+    });
+    const deadline = fixedDeadline();
+    const now = new Date('2026-12-21T15:00:00.000Z');
+
+    await expect(service.voice('prod', now, deadline)).resolves.toEqual({
+      monthStart: MONTH,
+      resetsAt: NEXT,
+      egressBytes: 412_000_000_000,
+      forecastBytes: 619_248_484_848,
+      costUsd: { month: 0, forecast: 0 },
+      rooms: { open: 2, people: 50, micsOn: 8 },
+    });
+    expect(rooms).toHaveBeenCalledWith('prod');
+    expect(voiceEgress).toHaveBeenCalledWith('app', MONTH, now, deadline);
+  });
+
+  it('fails when voice is not configured or the environment has no rooms', async () => {
+    const now = new Date('2026-12-21T15:00:00.000Z');
+    const voiceEgress = jest.fn();
+
+    await expect(new HealthService({ admission: { admit: jest.fn() }, readings: readings() }).voice('prod', now, fixedDeadline())).rejects.toBeInstanceOf(
+      VoiceUnavailableError,
+    );
+    await expect(
+      new HealthService({
+        admission: { admit: jest.fn() },
+        readings: readings(),
+        voice: { appId: 'app', usage: { voiceEgress }, rooms: () => null },
+      }).voice('beta', now, fixedDeadline()),
+    ).rejects.toThrow('Voice is not configured.');
+    expect(voiceEgress).not.toHaveBeenCalled();
   });
 });

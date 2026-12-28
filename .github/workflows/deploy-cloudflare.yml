@@ -166,6 +166,12 @@ jobs:
           NOTICE_RESEND_API_KEY: ${{ secrets.NOTICE_RESEND_API_KEY }}
           NOTICE_FROM: ${{ vars.NOTICE_FROM }}
           NOTICE_REPLY_TO: ${{ vars.NOTICE_REPLY_TO }}
+          # «Canais», the voice rooms (docs/infra.md, «Voice channels»): the
+          # Realtime SFU app's id as a variable and its token as a secret.
+          # Optional: without the token only /voice answers 503, so the deploy
+          # uploads the two only when the token is set.
+          REALTIME_APP_ID: ${{ vars.REALTIME_APP_ID }}
+          REALTIME_APP_TOKEN: ${{ secrets.REALTIME_APP_TOKEN }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -193,6 +199,9 @@ jobs:
             NOTICE_RESEND_API_KEY: env.NOTICE_RESEND_API_KEY,
             NOTICE_FROM: env.NOTICE_FROM,
             NOTICE_REPLY_TO: env.NOTICE_REPLY_TO
+          } else {} end) + (if (env.REALTIME_APP_TOKEN // "") != "" then {
+            REALTIME_APP_ID: env.REALTIME_APP_ID,
+            REALTIME_APP_TOKEN: env.REALTIME_APP_TOKEN
           } else {} end)' > "$secrets")
           npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
             | tee "$RUNNER_TEMP/deploy.log"

@@ -4,6 +4,7 @@ import type {
   RateLimiterRpc,
 } from './clients/durable-object-limiters.js';
 import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
+import type { VoiceDirectoryRpc, VoiceNamespace, VoiceRoomRpc } from './clients/voice-names.js';
 import type { ObjectBucket } from './repositories/r2-image-store.js';
 import {
   ANALYTICS_VARIABLES,
@@ -11,6 +12,7 @@ import {
   LIVE_CLASS_VARIABLES,
   NOTICE_VARIABLES,
   PER_ENVIRONMENT_VARIABLES,
+  VOICE_VARIABLES,
 } from './config.js';
 
 /** The Turnstile secret of «Esqueci minha senha», one for both environments (security review L-2). */
@@ -21,8 +23,8 @@ export type DurableObjectId = object;
 
 /**
  * The variables the Worker reads: each environment's own set, the shared Zoom
- * set, the Turnstile secret, the «Dados» screen's Cloudflare settings and
- * the inactivity warning's e-mail settings.
+ * set, the Turnstile secret, the «Dados» screen's Cloudflare settings, the
+ * inactivity warning's e-mail settings and «Canais»' Realtime SFU app.
  */
 export const WORKER_VARIABLES: readonly string[] = [
   ...ENVIRONMENT_IDS.flatMap((id) =>
@@ -32,6 +34,7 @@ export const WORKER_VARIABLES: readonly string[] = [
   TURNSTILE_SECRET_VARIABLE,
   ...ANALYTICS_VARIABLES,
   ...NOTICE_VARIABLES,
+  ...VOICE_VARIABLES,
 ];
 
 /** The bindings `wrangler.jsonc` declares; the variables are Worker secrets. */
@@ -48,9 +51,15 @@ export type WorkerBindings = {
   readonly MEDIA_PROD?: ObjectBucket;
   /** The beta images' bucket, `oglab-media-beta`; absent, beta's `/media` answers 503. */
   readonly MEDIA_BETA?: ObjectBucket;
+  /** «Canais»' rooms, one per environment and channel (voice v1); absent, `/voice` answers 503. */
+  readonly VOICE_ROOMS?: VoiceNamespace<VoiceRoomRpc>;
+  /** Each environment's directory of rooms (`prod:voice`). */
+  readonly VOICE_DIRECTORY?: VoiceNamespace<VoiceDirectoryRpc>;
   readonly [variable: string]:
     | string
     | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc>
+    | VoiceNamespace<VoiceRoomRpc>
+    | VoiceNamespace<VoiceDirectoryRpc>
     | AnalyticsEngineDataset
     | VersionMetadata
     | ObjectBucket

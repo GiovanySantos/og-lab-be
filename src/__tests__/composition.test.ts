@@ -9,6 +9,7 @@ import {
   composeImageCleanups,
   composeSupabase,
   composeLiveClassServices,
+  composeVoiceServices,
   detached,
   logClientError,
   sweepEnvironmentImages,
@@ -1006,7 +1007,11 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       cloudflare.handle((recorded, response) => {
         if (recorded.url.endsWith('/graphql')) {
           sendJson(response, 200, {
-            data: { viewer: { accounts: [{ workersInvocationsAdaptive: [], month: [], range: [], storage: [] }] } },
+            data: {
+              viewer: {
+                accounts: [{ workersInvocationsAdaptive: [], month: [], range: [], storage: [], calls: [{ sum: { egressBytes: 5 } }] }],
+              },
+            },
           });
           return;
         }
@@ -1025,8 +1030,18 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
           ...SECRETS,
           CF_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
           CF_ANALYTICS_TOKEN: 'analytics-read-token-0001',
+          REALTIME_APP_ID: 'fedcba9876543210fedcba9876543210',
+          REALTIME_APP_TOKEN: 'realtime-app-token-0001',
         },
-        { fetch, clock: new ManualClock(NOW), cloudflareApiUrl: `${cloudflare.origin}/client/v4` },
+        {
+          fetch,
+          clock: new ManualClock(NOW),
+          cloudflareApiUrl: `${cloudflare.origin}/client/v4`,
+          voiceRooms: (environment) =>
+            environment === 'prod'
+              ? { occupancy: () => Promise.resolve(new Map([['boteco', { people: 3, micsOn: 1 }]])), reserve: jest.fn() }
+              : null,
+        },
       );
       const response = await request(composed)
         .get('/admin/data/health/usage')
@@ -1054,6 +1069,31 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       }
 
       expect(vendorCalls().filter((call) => call.endsWith('/media_cleanup_counts'))).toHaveLength(2);
+
+      const voice = await request(composed).get('/admin/data/health/voice?env=prod').set('Authorization', `Bearer ${await token()}`);
+
+      expect(voice.status).toBe(200);
+      expect(voice.body).toMatchObject({ voice: { env: 'prod', egressBytes: { used: 5 }, rooms: { open: 1, people: 3, micsOn: 1 } } });
+
+      const roomless = await request(composed).get('/admin/data/health/voice?env=beta').set('Authorization', `Bearer ${await token()}`);
+
+      expect(roomless.status).toBe(503);
+
+      const analytics = {
+        NODE_ENV: 'development',
+        SUPABASE_URL: supabase.origin,
+        APP_ORIGIN: 'http://127.0.0.1:5173',
+        ...SECRETS,
+        CF_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+        CF_ANALYTICS_TOKEN: 'analytics-read-token-0001',
+      };
+
+      for (const settings of [analytics, { ...analytics, REALTIME_APP_ID: 'fedcba9876543210fedcba9876543210', REALTIME_APP_TOKEN: 'x' }]) {
+        const unset = composeApplication(settings, { fetch, clock: new ManualClock(NOW), cloudflareApiUrl: `${cloudflare.origin}/client/v4` });
+        const reply = await request(unset).get('/admin/data/health/voice?env=prod').set('Authorization', `Bearer ${await token()}`);
+
+        expect(reply.status).toBe(503);
+      }
 
       const closed = await request(app())
         .get('/admin/data/health/usage')
@@ -1580,5 +1620,59 @@ describe('the inactivity warnings (LGPD retention)', () => {
 
     await warnEnvironmentInactiveAccounts({ ...NOTICES, ...PRODUCTION }, { fetch: failing.fetch, clock: new ManualClock(NOW) });
     expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[prod\] \[inactivity\] the run failed: Supabase\w*Error$/)]]);
+  });
+});
+
+describe('«Canais», the voice rooms (voice v1)', () => {
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    APP_ORIGIN_PROD: 'https://oglab.example.com',
+    TRUST_PROXY: '1',
+  };
+  const VOICE = { REALTIME_APP_ID: 'fedcba9876543210fedcba9876543210', REALTIME_APP_TOKEN: 'realtime-app-token-0001' };
+
+  function rooms() {
+    return { occupancy: jest.fn(() => Promise.resolve(new Map())), reserve: jest.fn() };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('serves the channels with the SFU settings and the environment\'s rooms, and answers 503 without either', async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const voiceRooms = jest.fn((environment: string) => (environment === 'prod' ? rooms() : null));
+    const channels = (app: ReturnType<typeof composeApplication>) => request(app).get('/voice/channels').set('x-env-id', 'prod');
+
+    expectErrorFixture(
+      await channels(composeApplication({ ...PRODUCTION, ...VOICE }, { fetch, clock: new ManualClock(NOW), voiceRooms })),
+      fixtures.unauthorized,
+    );
+    expect(voiceRooms).toHaveBeenCalledWith('prod');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expectErrorFixture(
+      await channels(composeApplication({ ...PRODUCTION, REALTIME_APP_ID: 'nope' }, { fetch, clock: new ManualClock(NOW), voiceRooms })),
+      fixtures.voiceUnavailable,
+    );
+    expect(warn.mock.calls.flat()).toEqual(
+      expect.arrayContaining([
+        '[config] REALTIME_APP_ID is missing or invalid; the routes that need it answer 503.',
+        '[config] REALTIME_APP_TOKEN is missing or invalid; the routes that need it answer 503.',
+      ]),
+    );
+    warn.mockClear();
+    composeApplication(PRODUCTION, { fetch, clock: new ManualClock(NOW) });
+    expect(warn.mock.calls.flat().some((line) => String(line).includes('REALTIME'))).toBe(false);
+    expectErrorFixture(
+      await channels(composeApplication({ ...PRODUCTION, ...VOICE }, { fetch, clock: new ManualClock(NOW) })),
+      fixtures.voiceUnavailable,
+    );
+  });
+
+  it('composes no service for the local environment without its settings', () => {
+    expect(composeVoiceServices(readSessionConfiguration({}), { fetch, clock: new ManualClock(NOW), voiceRooms: () => rooms() }, null, null)).toBeNull();
   });
 });

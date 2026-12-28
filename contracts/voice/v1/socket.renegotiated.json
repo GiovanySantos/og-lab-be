@@ -1,0 +1,7 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "server",
+  "message": {
+    "type": "renegotiated"
+  }
+}

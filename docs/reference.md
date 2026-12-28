@@ -707,18 +707,56 @@ other id answers `not-found.json`. Every route needs `view` on
   level security on and no grant beyond the service role's `select`.
   Reported messages reach «Denúncias» (see Diários' admins' routes).
 
+### Canais (voice v1)
+
+The voice rooms (og-lab-fe `docs/specs/voice.md`, `contracts/voice/v1/`,
+[decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md)).
+Everyone enters muted and may turn the microphone on at will; the audio goes
+between the browser and Cloudflare Realtime SFU, never through og-lab-be.
+
+- `GET /voice/channels` (member gate, Comunidade's read limit) answers the
+  channels the reader may view, each with its group, capacity, `canJoin` and
+  `canModerate`, and who is in the room now (`voice_list_channels`, then one
+  call to the environment's `VoiceDirectoryObject`).
+- `POST /voice/channels/{channelId}/ticket` (origin guard, member gate,
+  Comunidade's write limit and 10 tickets a minute per account) checks
+  `participate` on the channel's page and the nickname (`voice_admit`), then
+  reserves a place in the room: `201` with a ticket of 30 s, `403`
+  `forbidden`, `404`, or `409` `nickname-required` or `room-full`.
+- `GET /voice/socket?channel=&ticket=` is answered by `src/worker.ts` before Express:
+  `404` with no known environment, `400` for a malformed query, `426` without
+  `Upgrade: websocket`, `503` without the SFU settings or the bindings, `403`
+  when `Origin` is not the environment's `APP_ORIGIN_*`; then the room spends
+  the ticket and answers `101`. The messages are those of
+  `contracts/voice/v1/README.md`: the room's `state`, `offer`/`answer`
+  exchanges the room makes with the SFU for the reader, `mic`, `speaking`,
+  `mute` and `remove` (moderators), with each change sent to everyone.
+- The room forwards at most 6 voices at once (`MAX_AUDIBLE`, the most recent
+  speakers) and each listener pulls only those; `speaking` is taken 4 times a
+  second per person at most, and a socket closes after 20 refused messages in
+  a minute or 60 s without a ping. Nothing about a room is written to the
+  database or the logs; the account is kept in the room only as its SHA-256.
+- `20261228130000` seeds the area `canais`, its page and one page per
+  channel, the rules (view and participate from Novato on Básico, moderate to
+  Moderador) and the fixed `voice_groups` and `voice_channels`.
+- On Node there are no rooms, so `/voice` answers 503.
+
 ### Dados (data v1)
 
-The staff screen «Dados» reads the app's health through seven admin routes
+The staff screen «Dados» reads the app's health through eight admin routes
 (`contracts/data/v1/`): `GET /admin/data/health/summary?env=&range=`,
 `/routes?env=&range=`, `/errors?env=&range=`, `/client-errors?env=&range=`,
-`/availability?range=`, `/usage` and `/storage?env=&range=`, with `env` `prod`
+`/availability?range=`, `/usage`, `/storage?env=&range=` and `/voice?env=`, with `env` `prod`
 or `beta` and `range` `1h`, `24h`, `7d` or `30d`. They share the staff gate
 and its read limit, read the Analytics Engine datasets `oglab_requests` and
 `oglab_probes` through the SQL API and the account's Worker invocations and
 R2 operations and storage through the GraphQL API, and keep nothing.
 `/storage` also reads the images' removal backlog from the asked
-environment's database (`media_cleanup_counts`, `20261222150000`). See [monitoring.md](monitoring.md),
+environment's database (`media_cleanup_counts`, `20261222150000`). `/voice`
+reads the Realtime SFU app's egress since the 1st of the month
+(`callsUsageAdaptiveGroups`) against the 1,000 GB free tier, forecasts the
+month, prices what passes it at US$ 0.05 per GB, and counts the environment's
+open rooms; without the SFU settings or the rooms it answers 503. See [monitoring.md](monitoring.md),
 «Dados».
 
 «Insights» reads the environment's own database through seven more:
@@ -818,8 +856,8 @@ Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
 `_BETA`; the unsuffixed three below are read only when `NODE_ENV=development`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
-`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`
-and the Zoom variables are shared. See
+`TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`,
+`REALTIME_APP_ID`, `REALTIME_APP_TOKEN` and the Zoom variables are shared. See
 [infra.md](infra.md) for the Worker, where `NODE_ENV` and `TRUST_PROXY` are
 fixed.
 
@@ -855,6 +893,10 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   the metrics datasets (32 lowercase hexadecimal characters) and a read-only
   API token with Account Analytics Read, for «Dados» › «Saúde». Without them
   only `/admin/data/health` answers 503; «Insights» reads the database.
+- `REALTIME_APP_ID` and `REALTIME_APP_TOKEN`: the Realtime SFU app's id (32
+  lowercase hexadecimal characters) and its App Secret, for «Canais». Read
+  only by the Worker, which logs them by name when missing or invalid; without
+  them `/voice` and `/admin/data/health/voice` answer 503.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

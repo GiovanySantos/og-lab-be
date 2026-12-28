@@ -1,0 +1,14 @@
+{
+  "endpoint": "POST /voice/channels/{channelId}/ticket",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "ticket": {
+      "id": "q3V9mJ2xT0bR7cLwE4nYp8sK1aHgUdFz",
+      "channelId": "papo-de-cultivo",
+      "expiresAt": "2026-12-28T22:00:30.000Z"
+    }
+  }
+}

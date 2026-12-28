@@ -198,6 +198,38 @@
         }
       },
       {
+        "targetId": "canais",
+        "action": "view",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "canais",
+        "action": "participate",
+        "rule": {
+          "levelAndPlan": {
+            "minLevelId": "novato",
+            "minPlanId": "basic"
+          },
+          "roleIds": []
+        }
+      },
+      {
+        "targetId": "canais",
+        "action": "moderate",
+        "rule": {
+          "levelAndPlan": null,
+          "roleIds": [
+            "00000000-0000-4000-8000-000000000302"
+          ]
+        }
+      },
+      {
         "targetId": "parceiros.oficiais",
         "action": "create-space",
         "rule": {

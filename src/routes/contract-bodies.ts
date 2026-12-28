@@ -426,3 +426,30 @@ export const MEDIA_BODIES: Readonly<Record<MediaBodyName, ErrorBody>> = {
   /** unavailable.json */
   unavailable: { error: 'Images are temporarily unavailable.' },
 };
+
+export type VoiceBodyName =
+  | 'forbidden'
+  | 'invalidInput'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'rateLimited'
+  | 'roomFull'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/voice/v1 (og-lab-fe, 2026-12-28). */
+export const VOICE_BODIES: Readonly<Record<VoiceBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This voice action is not allowed.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid voice request.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'A nickname is required to join a voice room.' },
+  /** not-found.json */
+  notFound: { error: 'Voice channel not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many voice requests for this account.' },
+  /** room-full.json */
+  roomFull: { error: 'This voice room is full.' },
+  /** unavailable.json */
+  unavailable: { error: 'Voice is temporarily unavailable.' },
+};

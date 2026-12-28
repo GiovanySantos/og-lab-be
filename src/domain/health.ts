@@ -1,5 +1,6 @@
 import type { AdminGate } from './accounts.js';
 import type { Deadline } from './time.js';
+import type { RoomOccupancy, VoiceRooms } from './voice.js';
 
 /**
  * The «Dados» screen's «Saúde» tab (data v1, 2026-12-12): the app's golden
@@ -38,6 +39,12 @@ export const R2_FREE_MONTHLY = {
   writes: 1_000_000,
   reads: 10_000_000,
 } as const;
+
+/** Realtime SFU's free monthly egress (2026-12): 1,000 GB, shared by the account's SFU and TURN. */
+export const VOICE_FREE_MONTHLY_EGRESS_BYTES = 1_000_000_000_000;
+
+/** What Realtime SFU charges past the free egress: US$ 0.05 per GB (10^9 bytes). */
+export const VOICE_USD_PER_GB = 0.05;
 
 /** Latencies in milliseconds; `null` when the range has no request. */
 export type Latency = {
@@ -190,6 +197,46 @@ export class ImageCleanupUnavailableError extends Error {
   }
 }
 
+/** «Canais»' egress this month, read from Cloudflare's GraphQL API (`callsUsageAdaptiveGroups`). */
+export interface VoiceUsageReadings {
+  /** The bytes the SFU app `appId` sent from `monthStart` to `now`. */
+  voiceEgress(appId: string, monthStart: Date, now: Date, deadline: Deadline): Promise<number>;
+}
+
+/** The voice reading of `GET /admin/data/health/voice` (data v1, `voice`). */
+export type VoiceHealth = {
+  readonly monthStart: Date;
+  readonly resetsAt: Date;
+  readonly egressBytes: number;
+  readonly forecastBytes: number;
+  readonly costUsd: { readonly month: number; readonly forecast: number };
+  readonly rooms: { readonly open: number; readonly people: number; readonly micsOn: number };
+};
+
+/** The voice app is not configured, or the environment has no rooms: the route answers 503. */
+export class VoiceUnavailableError extends Error {
+  public constructor() {
+    super('Voice is not configured.');
+  }
+}
+
+/**
+ * The month's egress carried at the same pace to the month's end, rounded
+ * down to a whole byte; `used` itself in the month's first hour.
+ */
+export function voiceForecast(used: number, monthStart: Date, resetsAt: Date, now: Date): number {
+  const gone: number = now.getTime() - monthStart.getTime();
+
+  return gone < 60 * 60_000 ? used : Math.floor((used * (resetsAt.getTime() - monthStart.getTime())) / gone);
+}
+
+/** What `bytes` cost past the free egress, in US dollars rounded to the cent; `0` within it. */
+export function voiceCost(bytes: number): number {
+  const paid: number = Math.max(0, bytes - VOICE_FREE_MONTHLY_EGRESS_BYTES);
+
+  return Math.round((paid / 1e9) * VOICE_USD_PER_GB * 100) / 100;
+}
+
 /** Where the readings come from: the Analytics Engine SQL API and Cloudflare's GraphQL API. */
 export interface HealthReadings {
   summary(environment: HealthEnvironment, range: HealthRange, deadline: Deadline): Promise<HealthSummary>;
@@ -217,6 +264,12 @@ export type HealthDependencies = {
   readonly readings: HealthReadings;
   /** Each environment's image database; `null` (or absent) for one this Worker cannot reach. */
   readonly cleanup?: (environment: HealthEnvironment) => ImageCleanupReadings | null;
+  /** «Canais»: the SFU app, its usage and each environment's rooms; `null` (or absent) when voice is not configured. */
+  readonly voice?: {
+    readonly appId: string;
+    readonly usage: VoiceUsageReadings;
+    readonly rooms: (environment: HealthEnvironment) => VoiceRooms | null;
+  } | null;
 };
 
 export function parseHealthRange(value: string | null | undefined): HealthRange | null {
@@ -308,5 +361,41 @@ export class HealthService {
     ]);
 
     return { ...reading, monthStart, resetsAt: utcNextMonthStart(now), cleanup: counts };
+  }
+
+  /**
+   * «Canais»' usage (owner, 2026-12-28): the SFU app's egress this month
+   * against the free tier, its forecast and cost, and the environment's
+   * rooms now.
+   */
+  public async voice(environment: HealthEnvironment, now: Date, deadline: Deadline): Promise<VoiceHealth> {
+    const voice = this.dependencies.voice ?? null;
+    const rooms: VoiceRooms | null = voice?.rooms(environment) ?? null;
+
+    if (voice === null || rooms === null) {
+      throw new VoiceUnavailableError();
+    }
+
+    const monthStart: Date = utcMonthStart(now);
+    const resetsAt: Date = utcNextMonthStart(now);
+    const [egressBytes, occupancy] = await Promise.all([
+      voice.usage.voiceEgress(voice.appId, monthStart, now, deadline),
+      rooms.occupancy(),
+    ]);
+    const open: RoomOccupancy[] = [...occupancy.values()].filter((room) => room.people > 0);
+    const forecastBytes: number = voiceForecast(egressBytes, monthStart, resetsAt, now);
+
+    return {
+      monthStart,
+      resetsAt,
+      egressBytes,
+      forecastBytes,
+      costUsd: { month: voiceCost(egressBytes), forecast: voiceCost(forecastBytes) },
+      rooms: {
+        open: open.length,
+        people: open.reduce((sum, room) => sum + room.people, 0),
+        micsOn: open.reduce((sum, room) => sum + room.micsOn, 0),
+      },
+    };
   }
 }

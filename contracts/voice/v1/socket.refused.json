@@ -1,0 +1,9 @@
+{
+  "endpoint": "WebSocket /voice/socket",
+  "direction": "server",
+  "message": {
+    "type": "refused",
+    "request": "pull",
+    "reason": "not-audible"
+  }
+}
