@@ -331,6 +331,39 @@ export const COMMUNITY_BODIES: Readonly<Record<CommunityBodyName, ErrorBody>> = 
   unavailable: { error: 'Community is temporarily unavailable.' },
 };
 
+export type LibraryBodyName =
+  | 'forbidden'
+  | 'imageUnusable'
+  | 'invalidInput'
+  | 'limitReached'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'rateLimited'
+  | 'stale'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/library/v1 (og-lab-fe, 2026-12-28). */
+export const LIBRARY_BODIES: Readonly<Record<LibraryBodyName, ErrorBody>> = {
+  /** forbidden.json */
+  forbidden: { error: 'This library action is not allowed.' },
+  /** image-unusable.json (readings chosen 7) */
+  imageUnusable: { error: 'An image cannot be attached.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid library request.' },
+  /** limit-reached.json (readings chosen 6) */
+  limitReached: { error: 'The text reached a library limit.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'A nickname is required to create a text.' },
+  /** not-found.json */
+  notFound: { error: 'Library text not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many library requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The chapter changed since it was read.' },
+  /** unavailable.json */
+  unavailable: { error: 'The library is unavailable.' },
+};
+
 export type PartnerBodyName =
   | 'forbidden'
   | 'invalidInput'

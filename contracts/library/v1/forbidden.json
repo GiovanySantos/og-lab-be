@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /library route",
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This library action is not allowed."
+  }
+}

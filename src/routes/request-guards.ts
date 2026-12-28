@@ -9,7 +9,7 @@ const WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DEL
  * only, and no compressed body (`inflate: false` refuses one as
  * `encoding.unsupported`), up to `limit`.
  */
-export function jsonBodyOf(limit: '8kb' | '16kb' | '64kb'): RequestHandler {
+export function jsonBodyOf(limit: '8kb' | '16kb' | '64kb' | '1mb'): RequestHandler {
   return express.json({ limit, strict: true, inflate: false });
 }
 

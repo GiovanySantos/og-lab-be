@@ -1,0 +1,68 @@
+{
+  "endpoint": "GET /library/mine",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "texts": [
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e04",
+        "title": "Secagem e cura",
+        "author": "",
+        "topic": "Pós-colheita",
+        "description": "",
+        "cover": {
+          "color": "grafite"
+        },
+        "source": "app",
+        "createdBy": {
+          "nickname": "zion"
+        },
+        "chapterCount": 1,
+        "readingMinutes": 1,
+        "publishedAt": null,
+        "updatedAt": "2026-12-27T21:05:00.000Z",
+        "status": "draft"
+      },
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+        "title": "Solo vivo na prática",
+        "author": "Mariana Duarte",
+        "topic": "Cultivo",
+        "description": "Como montar e manter um substrato com vida, da primeira mistura à décima colheita.",
+        "cover": {
+          "color": "verde"
+        },
+        "source": "pdf",
+        "createdBy": {
+          "nickname": "zion"
+        },
+        "chapterCount": 3,
+        "readingMinutes": 48,
+        "publishedAt": "2026-12-20T14:00:00.000Z",
+        "updatedAt": "2026-12-26T18:12:00.000Z",
+        "status": "published"
+      },
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e02",
+        "title": "Genética sem mistério",
+        "author": "Equipe OG Lab",
+        "topic": "Genética",
+        "description": "Fenótipo, genótipo e o que observar antes de escolher uma semente.",
+        "cover": {
+          "color": "ambar"
+        },
+        "source": "app",
+        "createdBy": {
+          "nickname": "zion"
+        },
+        "chapterCount": 5,
+        "readingMinutes": 31,
+        "publishedAt": "2026-12-18T12:30:00.000Z",
+        "updatedAt": "2026-12-18T12:30:00.000Z",
+        "status": "published"
+      }
+    ]
+  }
+}

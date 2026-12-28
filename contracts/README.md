@@ -245,3 +245,8 @@ migrations. Production code never imports them, because
   with images in messages", creator rooms v1, readings chosen 9). Every
   copied file here (all but this README) matches `161e799` byte for byte
   (`cmp`).
+- `library/v1/`: the whole folder, its `README.md` included, for the
+  `/library` routes (served since 2026-12-28, the Biblioteca plan's phase 3),
+  from og-lab-fe `1c02720` (og-lab-fe PR #107, "Add the library v1
+  contract"). Every file of `library/v1/` matches `1c02720` byte for byte
+  (`cmp`).

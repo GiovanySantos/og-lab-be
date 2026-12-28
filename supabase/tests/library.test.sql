@@ -8,7 +8,7 @@
 
 begin;
 
-select plan(61);
+select plan(64);
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
 returns void
@@ -422,6 +422,28 @@ from generate_series(1, 289) as n;
 select throws_ok(
   format($$ select public.library_create_chapter('ce000000-0000-4000-8000-000000000002', %L, 'Mais um') $$, (select id from ids where name = 'text')),
   'OGL01', null, 'a 301st chapter is refused'
+);
+
+-- The export (20261228160000): the author's texts with their chapters and
+-- blocks, and each reader's place.
+
+select is(
+  (select array[
+     jsonb_array_length(x -> 'libraryTexts'),
+     jsonb_array_length(x #> '{libraryTexts,0,chapters}'),
+     jsonb_array_length(x -> 'libraryProgress')
+   ] from (select public.account_export('ce000000-0000-4000-8000-000000000002') as x) e),
+  array[1, 300, 0], 'the author''s export carries the text with every chapter'
+);
+select is(
+  public.account_export('ce000000-0000-4000-8000-000000000002') #> '{libraryTexts,0,chapters,0,blocks,0}',
+  '{"type":"paragraph","text":"O solo é um organismo vivo."}'::jsonb,
+  'the export carries each block''s type and text'
+);
+select is(
+  (select array[jsonb_array_length(x -> 'libraryTexts'), jsonb_array_length(x -> 'libraryProgress'), (x #>> '{libraryProgress,0,percent}')::integer]
+   from (select public.account_export('ce000000-0000-4000-8000-000000000004') as x) e),
+  array[0, 1, 42], 'a reader''s export carries their place, and no text of theirs'
 );
 
 select is(

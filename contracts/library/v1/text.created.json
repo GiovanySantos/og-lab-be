@@ -1,0 +1,33 @@
+{
+  "endpoint": "POST /library/texts",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "text": {
+      "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e04",
+      "title": "Secagem e cura",
+      "author": "",
+      "topic": "Pós-colheita",
+      "description": "",
+      "cover": {
+        "color": "grafite"
+      },
+      "source": "app",
+      "createdBy": {
+        "nickname": "zion"
+      },
+      "chapterCount": 0,
+      "readingMinutes": 0,
+      "publishedAt": null,
+      "updatedAt": "2026-12-27T21:00:00.000Z",
+      "progress": null,
+      "status": "draft",
+      "audience": null,
+      "canEdit": true,
+      "canArchive": true,
+      "chapters": []
+    }
+  }
+}

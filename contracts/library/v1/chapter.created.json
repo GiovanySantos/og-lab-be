@@ -1,0 +1,20 @@
+{
+  "endpoint": "POST /library/texts/{textId}/chapters",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "chapter": {
+      "id": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3005",
+      "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e04",
+      "title": "Quando colher",
+      "status": "draft",
+      "version": 1,
+      "blocks": [],
+      "previousId": null,
+      "nextId": null,
+      "updatedAt": "2026-12-27T21:05:00.000Z"
+    }
+  }
+}

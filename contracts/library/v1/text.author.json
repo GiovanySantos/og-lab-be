@@ -1,0 +1,64 @@
+{
+  "endpoint": "GET /library/texts/{textId}, PUT /library/texts/{textId}, PUT /library/texts/{textId}/status, PUT /library/texts/{textId}/chapters",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "text": {
+      "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+      "title": "Solo vivo na prática",
+      "author": "Mariana Duarte",
+      "topic": "Cultivo",
+      "description": "Como montar e manter um substrato com vida, da primeira mistura à décima colheita.",
+      "cover": {
+        "color": "verde"
+      },
+      "source": "pdf",
+      "createdBy": {
+        "nickname": "zion"
+      },
+      "chapterCount": 4,
+      "readingMinutes": 52,
+      "publishedAt": "2026-12-20T14:00:00.000Z",
+      "updatedAt": "2026-12-26T18:12:00.000Z",
+      "progress": null,
+      "status": "published",
+      "audience": {
+        "levelAndPlan": {
+          "minLevelId": "novato",
+          "minPlanId": "basic"
+        },
+        "roleIds": []
+      },
+      "canEdit": true,
+      "canArchive": true,
+      "chapters": [
+        {
+          "id": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3001",
+          "title": "Por que solo vivo",
+          "status": "published",
+          "wordCount": 2140
+        },
+        {
+          "id": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+          "title": "Montando o substrato",
+          "status": "published",
+          "wordCount": 4310
+        },
+        {
+          "id": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3003",
+          "title": "Regas e microvida",
+          "status": "published",
+          "wordCount": 3050
+        },
+        {
+          "id": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3004",
+          "title": "Reaproveitando o solo",
+          "status": "draft",
+          "wordCount": 820
+        }
+      ]
+    }
+  }
+}

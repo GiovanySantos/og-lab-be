@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /library/texts/{textId}/chapters, PUT /library/texts/{textId}/chapters/{chapterId}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The text reached a library limit."
+  }
+}
