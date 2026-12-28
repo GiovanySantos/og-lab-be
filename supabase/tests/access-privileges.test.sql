@@ -10,7 +10,8 @@
 -- accounts deactivated for 24 months, the admins' second factor and Comunidade's tabs, messages, reads
 -- and reports, since 2026-12-27 the admins' creating, archiving and
 -- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels and
--- the Biblioteca's texts, chapters, blocks, audiences and reading places.
+-- their management, and the Biblioteca's texts, chapters, blocks, audiences
+-- and reading places.
 -- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -436,6 +437,11 @@ insert into expected_functions values
   ('public.voice_channel_json(public.voice_channels,uuid)', false, 's'),
   ('public.voice_list_channels(uuid)', true, 's'),
   ('public.voice_admit(uuid,text)', true, 's'),
+  ('public.voice_require_manager(uuid)', false, 's'),
+  ('public.voice_manage_groups(uuid)', true, 's'),
+  ('public.voice_manage_create_channel(uuid,text,text,text,integer,text,text,text)', true, 'v'),
+  ('public.voice_manage_delete_channel(uuid,text)', true, 'v'),
+  ('public.voice_require_view(uuid,text)', true, 's'),
   ('public.library_allows(uuid,text)', false, 's'),
   ('public.library_can_edit(uuid,public.library_texts)', false, 's'),
   ('public.library_sees_all(uuid,public.library_texts)', false, 's'),

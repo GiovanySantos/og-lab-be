@@ -1,4 +1,4 @@
-import type { RoomOccupancy, VoiceTicket } from '../domain/voice.js';
+import type { RoomOccupancy, VoiceListener, VoiceTicket } from '../domain/voice.js';
 
 // The names and RPC shapes of the voice Durable Objects (voice-objects.ts),
 // apart from the classes, so the Worker's entry and the composition read
@@ -18,6 +18,8 @@ export type SeatGrant = {
 /** The RPC methods of `VoiceRoomObject`, as its stub exposes them. */
 export interface VoiceRoomRpc {
   reserve(grant: SeatGrant): Promise<VoiceTicket | null>;
+  listeners(): Promise<readonly VoiceListener[]>;
+  shut(): Promise<void>;
   fetch(request: Request): Promise<Response>;
 }
 

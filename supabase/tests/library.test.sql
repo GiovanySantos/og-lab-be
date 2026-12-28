@@ -1,5 +1,5 @@
 -- The Biblioteca's texts, chapters, blocks, audiences and reading places
--- (20261228140000, og-lab-fe contracts/library/v1): who creates and edits,
+-- (20261228150000, og-lab-fe contracts/library/v1): who creates and edits,
 -- who reads what (readings chosen 3), publishing a text and its chapters
 -- apart (5), saving a chapter whole against its version (6), the image
 -- blocks refused until media v1 has the library's use (7), deleting (8),

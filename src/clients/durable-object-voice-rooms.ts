@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { RoomOccupancy, VoiceRooms, VoiceSeat, VoiceTicket } from '../domain/voice.js';
+import type { RoomOccupancy, VoiceListener, VoiceRooms, VoiceSeat, VoiceTicket } from '../domain/voice.js';
 import {
   directoryName,
   roomName,
@@ -19,6 +19,8 @@ export function durableObjectVoiceRooms(
   rooms: VoiceNamespace<VoiceRoomRpc>,
   directory: VoiceNamespace<VoiceDirectoryRpc>,
 ): VoiceRooms {
+  const room = (channelId: string): VoiceRoomRpc => rooms.get(rooms.idFromName(roomName(environment, channelId)));
+
   return {
     occupancy: async (): Promise<ReadonlyMap<string, RoomOccupancy>> => {
       const read = await directory.get(directory.idFromName(directoryName(environment))).read();
@@ -26,7 +28,7 @@ export function durableObjectVoiceRooms(
       return new Map(Object.entries(read));
     },
     reserve: (seat: VoiceSeat, accountId: string): Promise<VoiceTicket | null> =>
-      rooms.get(rooms.idFromName(roomName(environment, seat.channelId))).reserve({
+      room(seat.channelId).reserve({
         environment,
         channelId: seat.channelId,
         capacity: seat.capacity,
@@ -34,5 +36,7 @@ export function durableObjectVoiceRooms(
         nickname: seat.nickname,
         moderator: seat.moderator,
       }),
+    listeners: (channelId: string): Promise<readonly VoiceListener[]> => room(channelId).listeners(),
+    close: (channelId: string): Promise<void> => room(channelId).shut(),
   };
 }

@@ -4,7 +4,12 @@ import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import {
   isChannelId,
+  parseChannelText,
+  type CreatedChannel,
   type ListedChannel,
+  type NewChannel,
+  type VoiceGroup,
+  type VoiceListener,
   type VoiceAccess,
   type VoiceRefusal,
   type VoiceResult,
@@ -14,13 +19,16 @@ import {
 import { bearerToken } from './academy-routes.js';
 import { PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY, VOICE_BODIES, type ErrorBody } from './contract-bodies.js';
 import { noBody, queryOf } from './diary-routes.js';
-import type { BodyValue } from './json-body.js';
+import { exactObject, wellFormedString, type BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
 type ParamsRequest = Request<Record<string, string>, object, BodyValue>;
 
 /** The use cases the routes call. */
-export type VoiceUseCases = Pick<VoiceService, 'admit' | 'channels' | 'ticket'>;
+export type VoiceUseCases = Pick<
+  VoiceService,
+  'admit' | 'channels' | 'ticket' | 'listeners' | 'groups' | 'create' | 'remove'
+>;
 
 export type VoiceRouteDependencies = {
   readonly clock: Clock;
@@ -35,6 +43,9 @@ const REFUSED: Readonly<Record<VoiceRefusal, { readonly status: number; readonly
   'not-found': { status: 404, body: VOICE_BODIES.notFound },
   'nickname-required': { status: 409, body: VOICE_BODIES.nicknameRequired },
   'room-full': { status: 409, body: VOICE_BODIES.roomFull },
+  invalid: { status: 400, body: VOICE_BODIES.invalidInput },
+  'channel-taken': { status: 409, body: VOICE_BODIES.channelTaken },
+  'group-taken': { status: 409, body: VOICE_BODIES.groupTaken },
 };
 
 /**
@@ -75,7 +86,7 @@ export function createVoiceRouter(dependencies: VoiceRouteDependencies): Router 
           return;
         }
 
-        const send = queryOf(request.originalUrl, []) === null || !noBody(request.body) ? null : await work(gate.member, request, deadline);
+        const send = queryOf(request.originalUrl, []) === null ? null : await work(gate.member, request, deadline);
 
         if (send === null) {
           response.status(400).json(VOICE_BODIES.invalidInput);
@@ -93,7 +104,11 @@ export function createVoiceRouter(dependencies: VoiceRouteDependencies): Router 
 
   router.get(
     '/voice/channels',
-    route('read', async (member, _request, deadline) => {
+    route('read', async (member, request, deadline) => {
+      if (!noBody(request.body)) {
+        return null;
+      }
+
       const result = await voice.channels(member, deadline);
 
       return (response) => {
@@ -105,9 +120,9 @@ export function createVoiceRouter(dependencies: VoiceRouteDependencies): Router 
   router.post(
     '/voice/channels/:channelId/ticket',
     route('ticket', async (member, request, deadline) => {
-      const channelId: string = String(request.params['channelId']);
+      const channelId: string | null = channelParam(request);
 
-      if (!isChannelId(channelId)) {
+      if (channelId === null) {
         return null;
       }
 
@@ -115,6 +130,72 @@ export function createVoiceRouter(dependencies: VoiceRouteDependencies): Router 
 
       return (response) => {
         answer(response, result, 201, (ticket) => ({ ticket: ticketBody(ticket) }));
+      };
+    }),
+  );
+
+  router.get(
+    '/voice/channels/:channelId/people',
+    route('read', async (member, request, deadline) => {
+      const channelId: string | null = channelParam(request);
+
+      if (channelId === null) {
+        return null;
+      }
+
+      const result = await voice.listeners(member, channelId, deadline);
+
+      return (response) => {
+        answer(response, result, 200, (people) => ({ people: people.map(listenerBody) }));
+      };
+    }),
+  );
+
+  router.get(
+    '/voice/manage',
+    route('read', async (member, request, deadline) => {
+      if (!noBody(request.body)) {
+        return null;
+      }
+
+      const result = await voice.groups(member, deadline);
+
+      return (response) => {
+        answer(response, result, 200, (groups) => ({ groups: groups.map(groupBody) }));
+      };
+    }),
+  );
+
+  router.post(
+    '/voice/channels',
+    route('write', async (member, request, deadline) => {
+      const channel: NewChannel | null = newChannelOf(request.body);
+
+      if (channel === null) {
+        return null;
+      }
+
+      const result = await voice.create(member, channel, deadline);
+
+      return (response) => {
+        answer(response, result, 201, (created) => ({ channel: createdBody(created) }));
+      };
+    }),
+  );
+
+  router.delete(
+    '/voice/channels/:channelId',
+    route('write', async (member, request, deadline) => {
+      const channelId: string | null = channelParam(request);
+
+      if (channelId === null) {
+        return null;
+      }
+
+      const result = await voice.remove(member, channelId, deadline);
+
+      return (response) => {
+        answer(response, result, 204, () => null);
       };
     }),
   );
@@ -144,7 +225,7 @@ function refuseGate(response: Response, gate: Exclude<MemberGate, { kind: 'admit
   }
 }
 
-function answer<T>(response: Response, result: VoiceResult<T>, status: number, body: (value: T) => object): void {
+function answer<T>(response: Response, result: VoiceResult<T>, status: number, body: (value: T) => object | null): void {
   if (result.kind === 'refused') {
     const refused = REFUSED[result.refusal];
 
@@ -152,7 +233,72 @@ function answer<T>(response: Response, result: VoiceResult<T>, status: number, b
     return;
   }
 
-  response.status(status).json(body(result.value));
+  const value: object | null = body(result.value);
+
+  if (value === null) {
+    response.status(status).end();
+  } else {
+    response.status(status).json(value);
+  }
+}
+
+/** The `{channelId}` of the path with no body, else `null`. */
+function channelParam(request: ParamsRequest): string | null {
+  const channelId: string = String(request.params['channelId']);
+
+  return isChannelId(channelId) && noBody(request.body) ? channelId : null;
+}
+
+/**
+ * `{ "name", "description", "capacity", "groupId" }` or `{ "name",
+ * "description", "capacity", "groupName" }` (voice v1, «Requests»), else `null`.
+ */
+function newChannelOf(body: BodyValue): NewChannel | null {
+  const inGroup = exactObject(body, ['name', 'description', 'capacity', 'groupId']);
+  const inNewGroup = exactObject(body, ['name', 'description', 'capacity', 'groupName']);
+  const object = inGroup ?? inNewGroup;
+
+  if (object === null) {
+    return null;
+  }
+
+  const name: string | null = textOf(object['name'], 1, 40);
+  const description: string | null = textOf(object['description'], 0, 300);
+  const capacity: BodyValue = object['capacity'];
+
+  if (name === null || description === null || typeof capacity !== 'number' || !Number.isInteger(capacity) || capacity < 2 || capacity > 50) {
+    return null;
+  }
+
+  if (inGroup !== null) {
+    const groupId: BodyValue = inGroup['groupId'];
+
+    return typeof groupId === 'string' && isChannelId(groupId)
+      ? { name, description, capacity, place: { kind: 'group', groupId } }
+      : null;
+  }
+
+  const groupName: string | null = textOf(object['groupName'], 1, 60);
+
+  return groupName === null ? null : { name, description, capacity, place: { kind: 'new-group', name: groupName } };
+}
+
+function textOf(value: BodyValue, min: number, max: number): string | null {
+  const text: string | null = wellFormedString(value);
+
+  return text === null ? null : parseChannelText(text, min, max);
+}
+
+function listenerBody(listener: VoiceListener): object {
+  return { nickname: listener.nickname, micOn: listener.micOn, speaking: listener.speaking };
+}
+
+function groupBody(group: VoiceGroup): object {
+  return { id: group.id, name: group.name };
+}
+
+function createdBody(channel: CreatedChannel): object {
+  return { id: channel.id, name: channel.name };
 }
 
 function channelBody(channel: ListedChannel): object {

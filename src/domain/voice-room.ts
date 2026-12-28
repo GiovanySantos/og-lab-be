@@ -1,5 +1,5 @@
 import type { Clock } from './time.js';
-import type { RoomOccupancy } from './voice.js';
+import type { RoomOccupancy, VoiceListener } from './voice.js';
 
 /** The most voices a room transmits at once (voice v1, readings chosen 4). */
 export const MAX_AUDIBLE = 6;
@@ -21,6 +21,7 @@ export const CLOSE = {
   removed: 4001,
   closed: 4002,
   refusals: 4003,
+  deleted: 4004,
   error: 1011,
 } as const;
 
@@ -308,6 +309,15 @@ export function stateOf(members: readonly RoomMember[]): ServerMessage {
     })),
     audible: ordered.filter(({ person }) => person.audible).map(({ person }) => person.participantId),
   };
+}
+
+/** Who is in the room, as a reader outside it sees them, in the order they entered (readings chosen 11). */
+export function listenersOf(members: readonly RoomMember[]): VoiceListener[] {
+  return inOrder(members).map(({ person }) => ({
+    nickname: person.nickname,
+    micOn: person.micOn,
+    speaking: person.micOn && person.speaking,
+  }));
 }
 
 /** How many are in the room and how many of them have the microphone on. */

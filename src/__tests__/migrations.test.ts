@@ -169,7 +169,8 @@ describe('migration privileges', () => {
       '20261227120000_manage_community_tabs.sql',
       '20261228120000_open_library_access.sql',
       '20261228130000_create_voice_channels.sql',
-      '20261228140000_create_library.sql',
+      '20261228140000_manage_voice_channels.sql',
+      '20261228150000_create_library.sql',
     ]);
   });
 
@@ -2361,8 +2362,48 @@ describe('the voice channels (20261228130000)', () => {
   });
 });
 
-describe('20261228140000_create_library.sql', () => {
-  const NAME = '20261228140000_create_library.sql';
+describe('the voice channels\' management (20261228140000)', () => {
+  const NAME = '20261228140000_manage_voice_channels.sql';
+  const HELPERS = ['voice_require_manager(uuid)'];
+  const CALLED = [
+    'voice_manage_groups(uuid)',
+    'voice_manage_create_channel(uuid, text, text, text, integer, text, text, text)',
+    'voice_manage_delete_channel(uuid, text)',
+    'voice_require_view(uuid, text)',
+  ];
+
+  function code(): string {
+    return migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+  }
+
+  it('runs the new functions under the service role alone', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      ...[...HELPERS, ...CALLED].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...CALLED.map((signature) => `grant execute on function public.${signature} to service_role;`),
+    ]);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+    expect(bodies).toHaveLength(HELPERS.length + CALLED.length);
+  });
+
+  it('is additive: new functions and comments, no schema change', () => {
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter (table|column)|create or replace/i);
+    expect(code()).toContain("perform public.voice_require_manager(p_actor);");
+  });
+});
+
+describe('20261228150000_create_library.sql', () => {
+  const NAME = '20261228150000_create_library.sql';
   const TABLES = ['library_texts', 'library_text_audience_roles', 'library_chapters', 'library_blocks', 'library_progress'];
   const HELPERS = [
     'library_allows(uuid, text)',

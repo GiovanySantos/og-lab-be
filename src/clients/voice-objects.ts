@@ -1,10 +1,11 @@
 import { DurableObject, env, type HibernatableSocket } from 'cloudflare:workers';
 import { randomBytes } from 'node:crypto';
 import { readVoiceConfiguration, type VoiceSettings } from '../config.js';
-import type { RoomOccupancy, VoiceTicket } from '../domain/voice.js';
+import type { RoomOccupancy, VoiceListener, VoiceTicket } from '../domain/voice.js';
 import {
   CLOSE,
   VoiceRoom,
+  listenersOf,
   newPerson,
   occupancyOf,
   type MessageValue,
@@ -156,6 +157,33 @@ export class VoiceRoomObject extends DurableObject {
     await this.schedule();
 
     return ticket;
+  }
+
+  /** Who is in the room now, as a reader outside it sees them (voice v1, readings chosen 11). */
+  public listeners(): VoiceListener[] {
+    return listenersOf(this.openMembers());
+  }
+
+  /**
+   * The channel was deleted (readings chosen 10): everyone in the room leaves
+   * with `4004`, the unspent tickets and the room's settings go, and the
+   * directory reads the room as empty.
+   */
+  public shut(): void {
+    this.open();
+
+    const room = this.room();
+
+    for (const socket of this.ctx.getWebSockets()) {
+      this.closeQuietly(socket, CLOSE.deleted, 'deleted');
+    }
+
+    this.ctx.storage.sql.exec('delete from tickets');
+    this.ctx.storage.sql.exec('delete from room');
+
+    if (room !== null) {
+      this.report(room.environment, room.channel, { people: 0, micsOn: 0 });
+    }
   }
 
   /** The socket's upgrade, forwarded by the Worker once it checked the origin; spends the ticket. */

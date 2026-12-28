@@ -414,4 +414,42 @@ describe('VoiceRoomObject', () => {
     room.webSocketClose(second);
     expect(second.closed).toBeNull();
   });
+
+  it('tells who is in the room, in the order they entered, speaking only with the microphone on', async () => {
+    const { room } = setup();
+
+    expect(room.listeners()).toEqual([]);
+
+    const first = await enter(room);
+
+    jest.setSystemTime(NOW + 1_000);
+    await enter(room, { ...GRANT, account: 'c'.repeat(64), nickname: 'zion' });
+    await room.webSocketMessage(first, '{"type":"mic","on":true}');
+    await room.webSocketMessage(first, '{"type":"speaking","on":true}');
+
+    expect(room.listeners()).toEqual([
+      { nickname: 'cobalo', micOn: true, speaking: true },
+      { nickname: 'zion', micOn: false, speaking: false },
+    ]);
+  });
+
+  it('shuts a deleted channel\'s room: everyone leaves with 4004, the tickets go, and the room reads as empty', async () => {
+    const { room } = setup();
+    const first = await enter(room);
+    const second = await enter(room, { ...GRANT, account: 'c'.repeat(64) });
+    const pending = await room.reserve({ ...GRANT, account: 'd'.repeat(64) });
+
+    room.shut();
+
+    expect(first.closed).toEqual([4004, 'deleted']);
+    expect(second.closed).toEqual([4004, 'deleted']);
+    expect(report).toHaveBeenLastCalledWith('boteco', { people: 0, micsOn: 0 });
+    expect((await room.fetch(upgrade(pending?.id ?? ''))).status).toBe(403);
+
+    // A room never opened has nothing to report.
+    const calls: number = report.mock.calls.length;
+
+    setup().room.shut();
+    expect(report).toHaveBeenCalledTimes(calls);
+  });
 });
