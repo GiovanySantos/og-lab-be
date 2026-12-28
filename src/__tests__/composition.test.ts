@@ -1039,7 +1039,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
           cloudflareApiUrl: `${cloudflare.origin}/client/v4`,
           voiceRooms: (environment) =>
             environment === 'prod'
-              ? { occupancy: () => Promise.resolve(new Map([['boteco', { people: 3, micsOn: 1 }]])), reserve: jest.fn() }
+              ? { occupancy: () => Promise.resolve(new Map([['boteco', { people: 3, micsOn: 1 }]])), reserve: jest.fn(), listeners: jest.fn(), close: jest.fn() }
               : null,
         },
       );
@@ -1633,7 +1633,7 @@ describe('«Canais», the voice rooms (voice v1)', () => {
   const VOICE = { REALTIME_APP_ID: 'fedcba9876543210fedcba9876543210', REALTIME_APP_TOKEN: 'realtime-app-token-0001' };
 
   function rooms() {
-    return { occupancy: jest.fn(() => Promise.resolve(new Map())), reserve: jest.fn() };
+    return { occupancy: jest.fn(() => Promise.resolve(new Map())), reserve: jest.fn(), listeners: jest.fn(), close: jest.fn() };
   }
 
   afterEach(() => {

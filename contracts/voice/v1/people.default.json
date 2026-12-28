@@ -1,0 +1,26 @@
+{
+  "endpoint": "GET /voice/channels/{channelId}/people",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "people": [
+      {
+        "nickname": "grower_sp",
+        "micOn": true,
+        "speaking": true
+      },
+      {
+        "nickname": "aninha",
+        "micOn": true,
+        "speaking": false
+      },
+      {
+        "nickname": "zion",
+        "micOn": false,
+        "speaking": false
+      }
+    ]
+  }
+}
