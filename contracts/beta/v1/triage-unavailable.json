@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /admin/beta route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The bug triage is temporarily unavailable."
+  }
+}

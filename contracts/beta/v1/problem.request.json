@@ -1,0 +1,15 @@
+{
+  "endpoint": "POST /admin/beta/problems",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "title": "Envio de foto fica carregando quando o feed responde 503",
+    "layer": "backend",
+    "area": "Diários",
+    "rootCause": "O envio não tenta de novo depois de um 503 durante a atualização dos feeds, e a tela não sai de «Enviando».",
+    "reach": "Fotos nas Discussões e na Comunidade usam o mesmo envio.",
+    "status": "investigating",
+    "pullRequests": "og-lab-be PR 97"
+  }
+}
