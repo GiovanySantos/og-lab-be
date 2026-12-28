@@ -71,6 +71,7 @@ import voiceChannelCreated from '../../../contracts/voice/v1/channel.created.jso
 import voiceChannelDeleted from '../../../contracts/voice/v1/channel.deleted.json';
 import voiceChannelTaken from '../../../contracts/voice/v1/channel-taken.json';
 import voiceGroupTaken from '../../../contracts/voice/v1/group-taken.json';
+import libraryAudiencesDefault from '../../../contracts/library/v1/audiences.default.json';
 import libraryChapterCreated from '../../../contracts/library/v1/chapter.created.json';
 import libraryChapterDefault from '../../../contracts/library/v1/chapter.default.json';
 import libraryForbidden from '../../../contracts/library/v1/forbidden.json';
@@ -337,7 +338,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28, with voice v1's management and listeners as of og-lab-fe claude/canais-management-and-room; library v1 as of og-lab-fe 1c02720); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28, with voice v1's management and listeners as of og-lab-fe claude/canais-management-and-room; library v1 as of og-lab-fe da63e21); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,
@@ -657,6 +658,7 @@ export const fixtures = {
   dataSummaryEmpty,
   dataUnavailable,
   dataUsageDefault,
+  libraryAudiencesDefault,
   libraryChapterCreated,
   libraryChapterDefault,
   libraryForbidden,

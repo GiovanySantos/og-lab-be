@@ -114,6 +114,7 @@ function doubles() {
     admit: fn<'admit'>().mockResolvedValue({ kind: 'admitted', member: STUDENT }),
     shelf: fn<'shelf'>().mockImplementation(() => done(fixtures.libraryTextsDefault.body.texts.map(shelfOf))),
     mine: fn<'mine'>().mockImplementation(() => done(MINE)),
+    audiences: fn<'audiences'>().mockImplementation(() => done(fixtures.libraryAudiencesDefault.body)),
     text: fn<'text'>().mockImplementation(() => done(textOf(fixtures.libraryTextDefault.body.text))),
     chapter: fn<'chapter'>().mockImplementation(() => done(chapterOf(fixtures.libraryChapterDefault.body.chapter))),
     saveProgress: fn<'saveProgress'>().mockImplementation(() => done(null)),
@@ -210,6 +211,15 @@ describe('the library routes (library v1)', () => {
 
     library.mine.mockImplementation(() => done([]));
     expectSuccess(await read(app, '/library/mine'), fixtures.libraryMineEmpty);
+  });
+
+  it('GET /library/audiences answers audiences.default.json, and forbidden.json without create-content', async () => {
+    expectSuccess(await read(app, '/library/audiences'), fixtures.libraryAudiencesDefault);
+    expect(library.audiences).toHaveBeenCalledWith(STUDENT, expect.anything());
+
+    library.audiences.mockImplementation(() => refused('forbidden'));
+    expectErrorFixture(await read(app, '/library/audiences'), fixtures.libraryForbidden);
+    expectErrorFixture(await read(app, '/library/audiences').set('Content-Type', 'application/json').send({ a: 1 }), fixtures.libraryInvalidInput);
   });
 
   it('GET /library/texts/{textId} answers text.default.json and text.author.json', async () => {

@@ -249,5 +249,7 @@ migrations. Production code never imports them, because
 - `library/v1/`: the whole folder, its `README.md` included, for the
   `/library` routes (served since 2026-12-28, the Biblioteca plan's phase 3),
   from og-lab-fe `1c02720` (og-lab-fe PR #107, "Add the library v1
-  contract"). Every file of `library/v1/` matches `1c02720` byte for byte
-  (`cmp`).
+  contract"), with `GET /library/audiences` (reading 13) from og-lab-fe
+  `da63e21` (branch `claude/library-audiences`, "Let a Professor choose who
+  reads each text"). Every file of `library/v1/` matches `da63e21` byte for
+  byte (`cmp`).

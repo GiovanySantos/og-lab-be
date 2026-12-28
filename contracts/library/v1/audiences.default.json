@@ -1,0 +1,79 @@
+{
+  "endpoint": "GET /library/audiences",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "levels": [
+      {
+        "id": "novato",
+        "name": "Novato"
+      },
+      {
+        "id": "aluno",
+        "name": "Aluno"
+      },
+      {
+        "id": "grower",
+        "name": "Grower"
+      },
+      {
+        "id": "crosser",
+        "name": "Crosser"
+      },
+      {
+        "id": "polen-chucker",
+        "name": "Pólen Chucker"
+      },
+      {
+        "id": "breeder",
+        "name": "Breeder"
+      }
+    ],
+    "plans": [
+      {
+        "id": "basic",
+        "name": "Básico"
+      },
+      {
+        "id": "intermediate",
+        "name": "Médio"
+      },
+      {
+        "id": "advanced",
+        "name": "Avançado"
+      }
+    ],
+    "roles": [
+      {
+        "id": "00000000-0000-4000-8000-000000000303",
+        "name": "COOP"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000306",
+        "name": "Criador de conteúdo"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000305",
+        "name": "Empreendedor"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000301",
+        "name": "Mestre"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000302",
+        "name": "Moderador"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000304",
+        "name": "Parceiro OG Lab"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000307",
+        "name": "Professor"
+      }
+    ]
+  }
+}

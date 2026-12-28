@@ -8,6 +8,8 @@ import {
   TEXT_STATUSES,
   isLibraryId,
   type Audience,
+  type AudienceChoice,
+  type AudienceOptions,
   type Block,
   type Chapter,
   type ChapterEntry,
@@ -59,6 +61,25 @@ export class SupabaseLibraryStore implements LibraryStore {
 
   public async mine(reader: string, deadline: Deadline): Promise<readonly MyText[]> {
     return listOf(await this.call('library_list_mine', { p_user: reader }, deadline), 'texts').map(myTextOf);
+  }
+
+  public async audiences(reader: string, deadline: Deadline): Promise<AudienceOptions> {
+    const answer: JsonValue | null = await this.call('library_audiences', { p_user: reader }, deadline);
+    const named = (key: string, ids: (id: string) => boolean): readonly AudienceChoice[] =>
+      listOf(answer, key).map((value) => {
+        const object: JsonObject = objectOf(value);
+        const id: string = stringOf(object, 'id');
+        const name: string = stringOf(object, 'name');
+
+        if (!ids(id) || name === '') {
+          throw new SupabaseResponseError();
+        }
+
+        return { id, name };
+      });
+    const slug = (id: string): boolean => id !== '';
+
+    return { levels: named('levels', slug), plans: named('plans', slug), roles: named('roles', isLibraryId) };
   }
 
   public async text(reader: string, textId: string, deadline: Deadline): Promise<LibraryText> {

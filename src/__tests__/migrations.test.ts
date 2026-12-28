@@ -173,6 +173,7 @@ describe('migration privileges', () => {
       '20261228150000_create_library.sql',
       '20261228160000_add_library_to_privacy.sql',
       '20261228170000_create_superadmin_role.sql',
+      '20261228180000_add_library_audiences.sql',
     ]);
   });
 
@@ -2595,3 +2596,26 @@ describe('the superadmin (20261228170000)', () => {
   });
 });
 
+
+describe('20261228180000_add_library_audiences.sql', () => {
+  const NAME = '20261228180000_add_library_audiences.sql';
+
+  it('adds library_audiences alone, for the service role only', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.library_audiences(uuid) from ${EVERYONE};`,
+      'grant execute on function public.library_audiences(uuid) to service_role;',
+    ]);
+    expect(migration(NAME).split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(migration(NAME)).toContain("create function public.library_audiences(p_user uuid)\nreturns jsonb\nlanguage plpgsql\nstable\nsecurity definer\nset search_path = ''\n");
+    expect(migration(NAME)).not.toMatch(/drop (table|column|function|constraint)|rename |alter (table|column)/i);
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('asks for create-content first, and leaves the system roles out', () => {
+    const code: string = migration(NAME);
+
+    expect(code.indexOf("public.library_allows(p_user, 'create-content')")).toBeLessThan(code.indexOf('jsonb_build_object('));
+    expect(code).toContain('where not r.is_system');
+    expect(code).toContain('order by r.name collate "C", r.id');
+  });
+});

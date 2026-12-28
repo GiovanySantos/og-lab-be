@@ -10,6 +10,7 @@ import {
   parseTextDetails,
   parseTextStatus,
   type Audience,
+  type AudienceOptions,
   type Block,
   type Chapter,
   type LibraryRefusal,
@@ -37,6 +38,7 @@ export type LibraryUseCases = Pick<
   | 'admit'
   | 'shelf'
   | 'mine'
+  | 'audiences'
   | 'text'
   | 'chapter'
   | 'saveProgress'
@@ -145,6 +147,23 @@ export function createLibraryRouter(dependencies: LibraryRouteDependencies): Rou
     route('read', (request) =>
       noBody(request.body)
         ? { run: (member, deadline) => library.mine(member, deadline), status: 200, body: (texts: readonly MyText[]) => ({ texts: texts.map(myTextBody) }) }
+        : null,
+    ),
+  );
+
+  router.get(
+    '/library/audiences',
+    route('read', (request) =>
+      noBody(request.body)
+        ? {
+            run: (member, deadline) => library.audiences(member, deadline),
+            status: 200,
+            body: (options: AudienceOptions): object => ({
+              levels: options.levels.map(({ id, name }) => ({ id, name })),
+              plans: options.plans.map(({ id, name }) => ({ id, name })),
+              roles: options.roles.map(({ id, name }) => ({ id, name })),
+            }),
+          }
         : null,
     ),
   );
