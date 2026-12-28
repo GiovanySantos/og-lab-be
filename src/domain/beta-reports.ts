@@ -14,7 +14,7 @@ export const BETA_STEP_KINDS = ['page', 'tap', 'request', 'error', 'notice', 'ne
 export type BetaStepKind = (typeof BETA_STEP_KINDS)[number];
 
 export type BetaStep = {
-  /** Milliseconds since the page loaded. */
+  /** Milliseconds since the first step kept (the journal survives a reload). */
   readonly at: number;
   readonly kind: BetaStepKind;
   readonly text: string;
@@ -84,7 +84,7 @@ export const MAX_DEVICE_FACTS = 20;
 export const MAX_FACT_LABEL = 40;
 export const MAX_FACT_VALUE = 200;
 export const MAX_APP_VERSION = 40;
-/** A day, in milliseconds: a step later than this after the page loaded is off its shape. */
+/** A day, in milliseconds: a step later than this after the first one is off its shape. */
 export const MAX_STEP_AT = 86_400_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

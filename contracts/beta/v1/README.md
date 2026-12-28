@@ -26,7 +26,7 @@ The admin v1 conventions apply: one fixture per response and scenario, camelCase
 |---|---|
 | `appVersion` | The app's build: up to 40 of letters, digits and `._+-` |
 | `device` | Up to 20 `{ "label", "value" }`: the label 1 to 40 code points, the value up to 200, no control character. What the app read of the browser, the screen, the connection and its own preferences |
-| `steps` | Up to 80 `{ "at", "kind", "text", "bad" }`, oldest first: `at`, whole milliseconds since the page loaded, 0 to 86 400 000; `kind`, one of `page`, `tap`, `request`, `error`, `notice`, `network`, `visibility`; `text`, up to 200 code points, no control character; `bad`, `true` for a failed request, an error or a failure notice |
+| `steps` | Up to 80 `{ "at", "kind", "text", "bad" }`, oldest first: `at`, whole milliseconds since the first step kept, 0 to 86 400 000 (the journal survives a reload of the page, so the steps before it are kept too); `kind`, one of `page`, `tap`, `request`, `error`, `notice`, `network`, `visibility`; `text`, up to 200 code points, no control character; `bad`, `true` for a failed request, an error or a failure notice |
 
 A `request` step reads `METHOD /path → STATUS em N ms (request id)` or `METHOD /path → sem resposta (ErrorName)`; the backend groups reports by the first failing one. The app never sends a value typed into another field, a request or response body, a query string, a cookie, a header but `x-request-id`, a token or a password. Anything off these shapes is `invalid-input.json`.
 
