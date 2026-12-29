@@ -1,0 +1,8 @@
+# 2026-12-29: The Biblioteca's page blocks, for designed and scanned PDFs
+
+Decided by: the owner (2026-12-29: on a designed PDF «espelhar o PDF mesmo com um leitor de PDF quando não for um texto separado certinho», the choice of «Cada página vira uma imagem», and on keeping each page's text for search and audio «vamos fazer tudo, não tem motivo para esperar, vamos fazer a entrega completa»); og-lab-fe `contracts/library/v1/README.md` («Block»). The shape below by the Tech Lead. The owner can reverse it.
+
+- **A new block type, `page`.** It holds an image, as an image block does, and the text the Professor's device read from that page, 0 to 20,000 characters with line breaks (`""` for a scanned page). The app shows the image and never the text, which is there for search, the reading time, the audio and assistive technology. A page has no emphasis.
+- **The images' rules are unchanged.** A page's image follows `docs/decisions/2026-12-29-library-images.md`: the saver's own pending `library` image, attached in the save, deleted with its block, and counted toward the 300 images of a text. The PDF itself still never reaches og-lab-be: the device draws each page and sends it through media v1, which drops every metadata.
+- **Additive.** `20261229210000_add_library_pages.sql` widens `library_blocks`' type and image checks and replaces `library_save_chapter` so that a page names its image; the Worker before it keeps working against the database. A Worker before it reads no page, since only an app with this change saves one.
+- **Marks stay with the readable blocks.** The app offers no mark on a page, because the reader never sees its text; the database does not refuse one, since a mark only needs a block's text.

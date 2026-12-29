@@ -626,7 +626,9 @@ og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
 (2026-12-29, `20261229090000`), with media v1's `use=library`, and each
 reader's marks, notes, pinned topics and the search in a text since its
 phase 5 (2026-12-29, `20261229120000`), and the review of marked passages
-since its phase 6 (2026-12-29, `20261229150000`).
+since its phase 6 (2026-12-29, `20261229150000`), and page blocks, a
+designed or scanned PDF's pages drawn as images with their text hidden,
+since 2026-12-29 (`20261229210000`).
 
 - Routes: `GET /library/texts` (the shelf: the published texts the reader
   may read, with their place), `GET /library/mine` (the texts the reader
@@ -701,8 +703,10 @@ since its phase 6 (2026-12-29, `20261229150000`).
 - A chapter is saved whole against its `version` (`OGA05` when stale): a
   block sent with its id keeps it, one with a null id is new, one not sent
   is deleted. A text holds at most 300 chapters, 2,000,000 characters and 300
-  image blocks (`OGL01`, a new code), a chapter at most 2,000 blocks and
-  200,000 characters. An image block names its image: a kept block keeps
+  image and page blocks (`OGL01`, a new code), a chapter at most 2,000
+  blocks and 200,000 characters. An image block, or a page block (its text
+  the page's own, 0 to 20,000 characters, never shown but counted, searched
+  and read aloud), names its image: a kept block keeps
   its own, and a new image must be the saver's own pending `library` image
   before it expires (`OGD02` otherwise), attached in the same save. An
   image that leaves its block, or whose block, chapter or text is deleted,

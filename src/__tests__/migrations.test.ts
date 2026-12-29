@@ -181,6 +181,7 @@ describe('migration privileges', () => {
       '20261229150000_add_library_reviews.sql',
       '20261229190000_open_library_to_members.sql',
       '20261229200000_add_profile_photos_lookup.sql',
+      '20261229210000_add_library_pages.sql',
     ]);
   });
 
@@ -2946,5 +2947,29 @@ describe('20261229200000_add_profile_photos_lookup.sql', () => {
 
   it('is additive, so the Worker before it keeps working', () => {
     expect(code()).not.toMatch(/drop |rename |alter |delete |update |create or replace /i);
+  });
+});
+
+describe('20261229210000_add_library_pages.sql', () => {
+  const NAME = '20261229210000_add_library_pages.sql';
+  const code = (): string => migration(NAME);
+
+  it('grants the chapter save to the service role only', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.library_save_chapter(uuid, uuid, uuid, text, integer, jsonb) from ${EVERYONE};`,
+      'grant execute on function public.library_save_chapter(uuid, uuid, uuid, text, integer, jsonb) to service_role;',
+    ]);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('only widens the block checks, so the Worker before it keeps working', () => {
+    expect(code()).toContain("add constraint library_blocks_type check (type in ('heading', 'paragraph', 'quote', 'list', 'note', 'image', 'page'))");
+    expect(code()).toContain("add constraint library_blocks_image check (type in ('image', 'page') or image_id is null)");
+    expect(code().replace('drop constraint library_blocks_type', '').replace('drop constraint library_blocks_image', '')).not.toMatch(/drop (table|column|function|constraint)|rename /i);
+  });
+
+  it('holds a page to the image rules and counts it among the images', () => {
+    expect(code()).toContain("where (b.value ->> 'type' in ('image', 'page')) <> (jsonb_typeof(b.value -> 'imageId') = 'string')");
+    expect(code()).toContain("where b.value ->> 'type' in ('image', 'page');");
   });
 });

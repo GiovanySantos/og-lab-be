@@ -152,6 +152,8 @@ describe('the library inputs (library v1, «Requests»)', () => {
       block({ type: 'quote', text: 'Citação' }),
       block({ type: 'note', text: 'Nota' }),
       block({ type: 'image', text: '', imageId: OTHER }),
+      block({ type: 'page', text: 'MÓDULO 1\nO texto da página', imageId: ID }),
+      block({ type: 'page', text: '', imageId: ID }),
     ];
     const parsed = parseChapterSave(save(blocks));
 
@@ -163,7 +165,10 @@ describe('the library inputs (library v1, «Requests»)', () => {
       ['quote', null, null, null],
       ['note', null, null, null],
       ['image', null, null, OTHER],
+      ['page', null, null, ID],
+      ['page', null, null, ID],
     ]);
+    expect(parsed?.blocks[7]?.text).toBe('MÓDULO 1\nO texto da página');
     expect(parsed?.blocks[2]?.emphasis).toHaveLength(3);
     expect(parseChapterSave(save([]))).toEqual({ title: 'Capítulo', expectedVersion: 1, blocks: [] });
   });
@@ -183,6 +188,9 @@ describe('the library inputs (library v1, «Requests»)', () => {
     ['a list with an empty line', block({ type: 'list', ordered: false, text: 'um\n \ndois' })],
     ['a list of 201 lines', block({ type: 'list', ordered: false, text: Array.from({ length: 201 }, () => 'x').join('\n') })],
     ['a list that is empty', block({ type: 'list', ordered: false, text: '' })],
+    ['a page without an image id', block({ type: 'page', text: 'Texto' })],
+    ['a page text over 20,000', block({ type: 'page', imageId: ID, text: 'a'.repeat(20_001) })],
+    ['a span on a page', block({ type: 'page', imageId: ID, text: 'Texto', emphasis: [{ start: 0, end: 1, style: 'bold' }] })],
     ['a caption over 300', block({ type: 'image', imageId: ID, text: 'a'.repeat(301) })],
     ['a span on a heading', block({ type: 'heading', level: 2, text: 'Título', emphasis: [{ start: 0, end: 1, style: 'bold' }] })],
     ['a span past the text', block({ emphasis: [{ start: 0, end: 6, style: 'bold' }] })],
