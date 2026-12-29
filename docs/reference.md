@@ -616,8 +616,8 @@ study texts: a Professor writes a text in the app or sends a file that the
 app reads on their device, so only chapters and blocks ever reach
 og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
 (the plan's phase 3, `src/routes/library-routes.ts`, `LibraryService` in
-`src/domain/library.ts`, `SupabaseLibraryStore`); image blocks come with its
-phase 4, when media v1 gains the library's use.
+`src/domain/library.ts`, `SupabaseLibraryStore`), and image blocks since its phase 4
+(2026-12-29, `20261229090000`), with media v1's `use=library`.
 
 - Routes: `GET /library/texts` (the shelf: the published texts the reader
   may read, with their place), `GET /library/mine` (the texts the reader
@@ -657,9 +657,13 @@ phase 4, when media v1 gains the library's use.
 - A chapter is saved whole against its `version` (`OGA05` when stale): a
   block sent with its id keeps it, one with a null id is new, one not sent
   is deleted. A text holds at most 300 chapters, 2,000,000 characters and 300
-  image blocks (`OGL01`, a new code; the image count from phase 4), a
-  chapter at most 2,000 blocks and
-  200,000 characters. Every image block is `OGD02` for now.
+  image blocks (`OGL01`, a new code), a chapter at most 2,000 blocks and
+  200,000 characters. An image block names its image: a kept block keeps
+  its own, and a new image must be the saver's own pending `library` image
+  before it expires (`OGD02` otherwise), attached in the same save. An
+  image that leaves its block, or whose block, chapter or text is deleted,
+  is marked deleted at once by a trigger on `library_blocks`, and the hourly
+  removal deletes its file. Whoever reads the chapter reads its images.
 - The texts and places go with their account by cascade, which is the
   erasure's whole step for them. Since `20261228160000` the export
   (`account_export`) carries `libraryTexts` (the texts the account created,
@@ -911,7 +915,7 @@ a report's image at `GET /media/images/{id}`. See
 
 ### Images (media v1)
 
-`POST /media/images?use=avatar|message` and `GET /media/images/{id}`
+`POST /media/images?use=avatar|message|library` and `GET /media/images/{id}`
 (`contracts/media/v1/`, 2026-12-21, `src/routes/media-routes.ts`) store and
 serve the photos members send, in the environment's private R2 bucket
 (`MEDIA_PROD`, `MEDIA_BETA`; without one, `/media` and `/admin/media` answer
@@ -919,10 +923,13 @@ serve the photos members send, in the environment's private R2 bucket
 
 - The upload's body is the image itself, `image/jpeg`, `image/png` or
   `image/webp`, with `Content-Length`: at most 1 MB for `avatar` and 5 MB for
-  `message`, 4096 pixels a side, not animated. The write guard checks the
+  `message` and `library`, 4096 pixels a side, not animated. The write guard checks the
   exact `Origin`, `Sec-Fetch-Site` and an `image/…` type; then the member
-  gate, the query and the encoding, the pause (below), 30 uploads per hour
-  per account, which a refused input or a paused upload does not count
+  gate, the query and the encoding, for `library` the area `biblioteca`'s
+  `create-content` (403 `forbidden.json` without it, `media_library_allowed`,
+  and `media_image_create` refuses it again), the pause (below), 30 uploads
+  per hour per account, or 300 per hour of their own for `library` (media
+  v1, reading 10), which a refused input or a paused upload does not count
   against, and the declared size, and only then the body is read. It
   answers 201 with the image's `id`, `use`, type, size, sides and
   `expiresAt`.
@@ -940,7 +947,8 @@ serve the photos members send, in the environment's private R2 bucket
   discussion message (2026-12-23, see «Discussões»); whoever may view the
   tab, and admins while the message has an open report, read an image
   attached to a community message that is not removed (2026-12-23, see
-  «Comunidade»); and an account reads its own attached images, whatever area
+  «Comunidade»); whoever reads its chapter reads an image attached to a
+  library block (2026-12-29, see «Biblioteca»); and an account reads its own attached images, whatever area
   attached them (media v1, reading 9, `20261223150600`), for the export of
   its data. Anything else answers 404 `not-found.json`, an
   unknown id included. Reads are 300 per minute per account; an image's 200

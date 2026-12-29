@@ -1,0 +1,18 @@
+{
+  "endpoint": "POST /media/images?use=library",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "image": {
+      "id": "3f2b8c1d-6e4a-4b7f-9c2d-8a1e5f6b7c90",
+      "use": "library",
+      "contentType": "image/jpeg",
+      "bytes": 356204,
+      "width": 1600,
+      "height": 1200,
+      "expiresAt": "2026-12-22T15:00:00.000Z"
+    }
+  }
+}

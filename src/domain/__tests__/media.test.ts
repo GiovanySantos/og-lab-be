@@ -48,6 +48,7 @@ function records(): MockOf<ImageRecords> {
     discard: jest.fn<ReturnType<ImageRecords['discard']>, Parameters<ImageRecords['discard']>>(() => Promise.resolve()),
     due: jest.fn<ReturnType<ImageRecords['due']>, Parameters<ImageRecords['due']>>(() => Promise.resolve([ID])),
     forget: jest.fn<ReturnType<ImageRecords['forget']>, Parameters<ImageRecords['forget']>>(() => Promise.resolve(1)),
+    allowsLibrary: jest.fn<ReturnType<ImageRecords['allowsLibrary']>, Parameters<ImageRecords['allowsLibrary']>>(() => Promise.resolve(true)),
   };
 }
 
@@ -75,7 +76,7 @@ function setup() {
   const read: AccessRead = { open: true, context: STUDENT, session: { remember: false, startedAt: 0, endsAt: Date.UTC(2030, 0, 1) } };
   const sanitize = jest.fn<CleanImage | null, [Uint8Array]>(() => CLEAN);
   const sanitizer: ImageSanitizer = { sanitize };
-  const limiters = { reads: limiter(), uploads: limiter() };
+  const limiters = { reads: limiter(), uploads: limiter(), libraryUploads: limiter() };
   const deps = { records: records(), store: store(), space: spaceStore() };
   const service = new MediaService({
     authentication: {
@@ -97,6 +98,7 @@ describe('the media parsers', () => {
   it('reads a use', () => {
     expect(parseImageUse('avatar')).toBe('avatar');
     expect(parseImageUse('message')).toBe('message');
+    expect(parseImageUse('library')).toBe('library');
     expect(parseImageUse('cover')).toBeNull();
   });
 
@@ -134,7 +136,7 @@ describe('MediaService', () => {
 
     space.usage.mockResolvedValue({ usedBytes: 899_999_999, decision: null });
 
-    await expect(service.openUpload(STUDENT, deadline)).resolves.toEqual({ kind: 'open' });
+    await expect(service.openUpload(STUDENT, 'message', deadline)).resolves.toEqual({ kind: 'open' });
     expect(space.usage).toHaveBeenCalledWith(STUDENT.id, deadline);
     expect(limiters.uploads.take).toHaveBeenCalledWith(STUDENT.id);
   });
@@ -143,11 +145,29 @@ describe('MediaService', () => {
     const { service, limiters, space } = setup();
 
     space.usage.mockResolvedValue({ usedBytes: 900_000_000, decision: null });
-    await expect(service.openUpload(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'paused' });
+    await expect(service.openUpload(STUDENT, 'message', fixedDeadline())).resolves.toEqual({ kind: 'paused' });
 
     space.usage.mockResolvedValue({ usedBytes: 0, decision: { ceilingBytes: 9_000_000_000, held: true } });
-    await expect(service.openUpload(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'paused' });
+    await expect(service.openUpload(STUDENT, 'message', fixedDeadline())).resolves.toEqual({ kind: 'paused' });
     expect(limiters.uploads.take).not.toHaveBeenCalled();
+  });
+
+  it('sends a library image only for a holder of create-content, on its own hourly limit', async () => {
+    const { service, limiters, records: rows, space } = setup();
+    const deadline = fixedDeadline();
+
+    await expect(service.openUpload(STUDENT, 'library', deadline)).resolves.toEqual({ kind: 'open' });
+    expect(rows.allowsLibrary).toHaveBeenCalledWith(STUDENT.id, deadline);
+    expect(limiters.libraryUploads.take).toHaveBeenCalledWith(STUDENT.id);
+    expect(limiters.uploads.take).not.toHaveBeenCalled();
+
+    rows.allowsLibrary.mockResolvedValue(false);
+    await expect(service.openUpload(STUDENT, 'library', deadline)).resolves.toEqual({ kind: 'forbidden' });
+    expect(space.usage).toHaveBeenCalledTimes(1);
+    expect(limiters.libraryUploads.take).toHaveBeenCalledTimes(1);
+
+    await expect(service.openUpload(STUDENT, 'avatar', deadline)).resolves.toEqual({ kind: 'open' });
+    expect(rows.allowsLibrary).toHaveBeenCalledTimes(2);
   });
 
   it('answers rate-limited past the hourly limit', async () => {
@@ -155,7 +175,7 @@ describe('MediaService', () => {
 
     limiters.uploads.take.mockResolvedValue({ admitted: false, retryAfterSeconds: 600 });
 
-    await expect(service.openUpload(STUDENT, fixedDeadline())).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 600 });
+    await expect(service.openUpload(STUDENT, 'message', fixedDeadline())).resolves.toEqual({ kind: 'rate-limited', retryAfterSeconds: 600 });
   });
 
   it("tells whether uploads are paused under the environment's ceiling or the decision in force", async () => {

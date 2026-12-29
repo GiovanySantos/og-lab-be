@@ -7,7 +7,7 @@ import { objectOf } from './supabase-access-store.js';
 import { SupabaseResponseError } from './supabase-rest-port.js';
 
 const TYPES: readonly ImageType[] = ['image/jpeg', 'image/png', 'image/webp'];
-const USES: readonly ImageUse[] = ['avatar', 'message'];
+const USES: readonly ImageUse[] = ['avatar', 'message', 'library'];
 
 /** The media functions of `20261221130000`, called under the service role. */
 export class SupabaseImageRecords implements ImageRecords {
@@ -51,6 +51,16 @@ export class SupabaseImageRecords implements ImageRecords {
     if ((await this.functions.rpc('media_image_discard', { p_user: userId, p_id: id }, deadline)) !== 1) {
       throw new SupabaseResponseError();
     }
+  }
+
+  public async allowsLibrary(userId: string, deadline: Deadline): Promise<boolean> {
+    const value: JsonValue | null = await this.functions.rpc('media_library_allowed', { p_user: userId }, deadline);
+
+    if (typeof value !== 'boolean') {
+      throw new SupabaseResponseError();
+    }
+
+    return value;
   }
 
   public async due(limit: number, deadline: Deadline): Promise<readonly string[]> {

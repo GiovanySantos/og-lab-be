@@ -122,7 +122,7 @@ export function createMediaRouter(dependencies: MediaRouteDependencies): Router 
         return;
       }
 
-      const gate: UploadGate = await media.openUpload(member, deadline);
+      const gate: UploadGate = await media.openUpload(member, use, deadline);
 
       if (gate.kind !== 'open') {
         refuseUpload(response, gate);
@@ -346,7 +346,9 @@ function answerUpload(response: Response, outcome: UploadOutcome): void {
 }
 
 function refuseUpload(response: Response, gate: Exclude<UploadGate, { readonly kind: 'open' }>): void {
-  if (gate.kind === 'paused') {
+  if (gate.kind === 'forbidden') {
+    response.status(403).json(MEDIA_BODIES.forbidden);
+  } else if (gate.kind === 'paused') {
     response.status(507).json(MEDIA_BODIES.paused);
   } else {
     response.status(429).set('Retry-After', String(gate.retryAfterSeconds)).json(MEDIA_BODIES.rateLimited);
