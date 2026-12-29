@@ -2,7 +2,7 @@
 
 > **Status: implemented on both sides.** From [`docs/specs/profile.md`](../../../docs/specs/profile.md). The app validates every answer at runtime (`src/features/perfil/api/profileContract.ts`) and mocks the routes from these fixtures (`src/mocks/profileHandlers.ts`); og-lab-be implements them and copies this folder after each change here, so `cmp` against its copy passes once it has copied the latest version.
 
-The contract between the app and og-lab-be for the signed-in person's own profile: name, nickname, pronoun, the voluntary password change, the request to erase the account, the export of the account's own data, its privacy choices, its photo and its acceptance of the terms of use and the privacy notice. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
+The contract between the app and og-lab-be for the signed-in person's own profile: name, nickname, pronoun, the voluntary password change, the request to erase the account, the export of the account's own data, its privacy choices, its photo, the photos of the other members by nickname, and its acceptance of the terms of use and the privacy notice. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
 ## Format
 
@@ -24,6 +24,7 @@ Every route needs `Authorization: Bearer <access token>` of an active account in
 | `PUT /profile/privacy` | `{ "activityMetrics" }` |
 | `GET /profile/photo` | none |
 | `PUT /profile/photo` | `{ "imageId" }` |
+| `GET /profile/photos?nicknames=…` | none |
 | `GET /profile/legal` | none |
 | `PUT /profile/legal` | `{ "termsVersion", "privacyVersion", "adult" }` |
 | `PUT /profile/identity` | `{ "displayName", "nickname" }` |
@@ -37,6 +38,7 @@ Inputs, checked before any store call; anything else gets `invalid-input.json`:
 - `nickname`: as in [`docs/specs/diaries.md`](../../../docs/specs/diaries.md#the-nickname-apelido) (3 to 20 of `a-z`, `0-9`, `_`, `.`, starting with a letter or digit, lower-cased before the check); never `null`.
 - `pronoun`: `ela`, `ele`, `elu` or `null`.
 - `activityMetrics`: `true` or `false`, never `null`.
+- `nicknames`: the query string's only key, given once: 1 to 50 nicknames of the form of `nickname` below, separated by `,`, each lower-cased before the check.
 - `imageId`: the `id` of an image of [`contracts/media/v1/`](../../media/v1/README.md), a UUID in lower case, or `null` to remove the photo.
 - `termsVersion`, `privacyVersion`: strings; `adult`: `true` only.
 - `currentPassword`, `newPassword`, `password`: non-empty strings, at most 1024 characters before normalisation. Bodies have exactly the keys above.
@@ -53,6 +55,7 @@ Inputs, checked before any store call; anything else gets `invalid-input.json`:
 | `GET /profile/export` | `export.default.json` (200) | |
 | `GET /profile/privacy`, `PUT /profile/privacy` | `privacy.default.json`, `privacy.opted-out.json` (200) | |
 | `GET /profile/photo`, `PUT /profile/photo` | `photo.default.json`, `photo.none.json` (200) | `photo.unusable.json` (422, `PUT` only) |
+| `GET /profile/photos` | `photos.default.json` (200) | |
 | `GET /profile/legal`, `PUT /profile/legal` | `legal.default.json`, `legal.pending.json` (200) | `legal.outdated.json` (409) |
 
 Shared by every route:
@@ -82,3 +85,4 @@ Shared by every route:
 12. **Leaving the activity metrics (LGPD art. 18, § 2, 2026-12-22).** «Dados» counts each member's active days and content views under legitimate interest. `GET /profile/privacy` answers `{ "privacy": { "activityMetrics" } }`, `true` until the account says no (`privacy.default.json`). `PUT /profile/privacy` with `{ "activityMetrics": false }` stops both records for the account and erases what was already recorded, at once (`privacy.opted-out.json`); `true` records again from then on, never backwards. The answer is the choice as saved. A change is written to the audit log; a repeat changes nothing. It never changes what the account can open, its XP or its level.
 13. **The profile photo (2026-12-22, owner, from the approved prototype).** `GET /profile/photo` answers `{ "photo": { "imageId" } }`, `null` while the account has none (`photo.none.json`). The app sends the photo with `POST /media/images?use=avatar` (media v1) and then `PUT /profile/photo` with its `id`: only the account's own pending `avatar` image, before its `expiresAt`, can become the photo; any other id (another account's, a `message` image, an expired, deleted or unknown one) answers `photo.unusable.json`, so the answer never tells which. The photo is attached at once and any signed-in member can read it with `GET /media/images/{id}`; it is never shown on a page outside the app. Choosing another photo, or `null`, deletes the previous one at once: it becomes unreadable, and og-lab-be removes its file within the hour (media v1, reading 3). Sending the current photo's id again changes nothing. The photo is not in the audit log; it goes with the account when the account is erased.
 14. **Accepting the terms and the privacy notice (LGPD, 2026-12-22).** The texts live in the app (`/termos` and `/privacidade`), each with a version that is its publication date, `YYYY-MM-DD`; og-lab-be pins the same pair. `GET /profile/legal` answers `{ "legal": { "termsVersion", "privacyVersion", "accepted" } }`: the versions in force and whether this account accepted both (`legal.default.json`, `legal.pending.json`). While `accepted` is `false` the app shows only the acceptance, over every signed-in page. `PUT /profile/legal` with the versions the member read and `"adult": true`, the declaration of being 18 or older, records the acceptance with its time and answers `legal.default.json`; a repeat changes nothing. `adult` other than `true` is `invalid-input.json`; versions other than those in force are `legal.outdated.json` (409), and the app reads `GET /profile/legal` again. A new version of either text makes every member accept again. Each acceptance is kept as proof, carried in the export, and erased with the account.
+15. **The other members' photos (2026-12-29, owner: the photo shows wherever a person's avatar shows).** `GET /profile/photos?nicknames=aninha,cobalo` answers `{ "photos": [{ "nickname", "imageId" }] }`: one entry per distinct nickname asked, lower-cased, in the order asked, with `imageId` the photo of reading 13 or `null` both for a nickname with no photo and for one no account holds, so the answer never tells which (`photos.default.json`). The app asks for the nicknames it draws an avatar for, in the diaries, Discussões, Comunidade, the creators' rooms, «Canais» and «Denúncias», and reads each photo with `GET /media/images/{id}`, which any signed-in member may; it draws the initials while there is none or while it loads. It tells nothing a member could not already see in the app, and is never used on a page outside it: the public diaries show no photo. A later version may carry the photo in each area's author object instead.

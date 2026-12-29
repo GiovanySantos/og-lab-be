@@ -179,6 +179,7 @@ import profileExportDefault from '../../../contracts/profile/v1/export.default.j
 import profileForbidden from '../../../contracts/profile/v1/forbidden.json';
 import profilePhotoDefault from '../../../contracts/profile/v1/photo.default.json';
 import profilePhotoNone from '../../../contracts/profile/v1/photo.none.json';
+import profilePhotosDefault from '../../../contracts/profile/v1/photos.default.json';
 import profilePhotoUnusable from '../../../contracts/profile/v1/photo.unusable.json';
 import profileLegalDefault from '../../../contracts/profile/v1/legal.default.json';
 import profileLegalOutdated from '../../../contracts/profile/v1/legal.outdated.json';
@@ -518,6 +519,7 @@ export const fixtures = {
   profileExportDefault,
   profilePhotoDefault,
   profilePhotoNone,
+  profilePhotosDefault,
   profilePhotoUnusable,
   profileLegalDefault,
   profileLegalOutdated,

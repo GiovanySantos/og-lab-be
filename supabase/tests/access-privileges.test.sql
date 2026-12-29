@@ -223,6 +223,7 @@ insert into expected_functions values
   ('public.privacy_set_activity_metrics(uuid,boolean)', true, 'v'),
   ('public.profile_photo_get(uuid)', true, 's'),
   ('public.profile_photo_set(uuid,uuid)', true, 'v'),
+  ('public.profile_photos_of(uuid,text[])', true, 's'),
   ('public.legal_get(uuid,text,text)', true, 's'),
   ('public.legal_accept(uuid,text,text)', true, 'v'),
   ('public.diary_list(uuid,boolean,text,timestamptz,uuid,integer)', true, 's'),

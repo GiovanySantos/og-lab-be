@@ -11,6 +11,7 @@ import type {
   LegalAcceptOutcome,
   LegalStanding,
   PrivacyChoices,
+  MemberPhoto,
   ProfilePhoto,
   ProfilePhotoOutcome,
   Profile,
@@ -59,6 +60,9 @@ function doubles() {
     ),
     setPhoto: jest.fn<Promise<ProfilePhotoOutcome>, Parameters<ProfileUseCases['setPhoto']>>((_member, imageId) =>
       Promise.resolve({ kind: 'done', photo: { imageId } }),
+    ),
+    readPhotosOf: jest.fn<Promise<readonly MemberPhoto[]>, Parameters<ProfileUseCases['readPhotosOf']>>(() =>
+      Promise.resolve(fixtures.profilePhotosDefault.body.photos),
     ),
     readLegal: jest.fn<Promise<LegalStanding>, Parameters<ProfileUseCases['readLegal']>>(() =>
       Promise.resolve({ termsVersion: '2026-12-29', privacyVersion: '2026-12-31', accepted: false }),
@@ -331,6 +335,40 @@ describe('the profile routes (profile v1)', () => {
   ])('PUT /profile/photo answers invalid-input.json for $label', async ({ body }) => {
     expectErrorFixture(await write(app, 'put', '/profile/photo').send(body), fixtures.profileInvalidInput);
     expect(use.setPhoto).not.toHaveBeenCalled();
+  });
+
+  it('GET /profile/photos answers photos.default.json under the read gate, with the nicknames lower-cased', async () => {
+    const response = await request(app).get('/profile/photos?nicknames=Aninha,cobalo').set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(fixtures.profilePhotosDefault.status);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.profilePhotosDefault.body);
+    expect(use.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
+    expect(use.readPhotosOf).toHaveBeenCalledWith(STUDENT, ['aninha', 'cobalo'], expect.anything());
+  });
+
+  it('GET /profile/photos takes 50 nicknames', async () => {
+    const nicknames: string[] = Array.from({ length: 50 }, (_value, index) => `membro${String(index)}`);
+    const response = await request(app).get(`/profile/photos?nicknames=${nicknames.join(',')}`).set('Authorization', 'Bearer access-1');
+
+    expect(response.status).toBe(200);
+    expect(use.readPhotosOf).toHaveBeenCalledWith(STUDENT, nicknames, expect.anything());
+  });
+
+  it.each([
+    { label: 'no query', path: '/profile/photos' },
+    { label: 'an empty list', path: '/profile/photos?nicknames=' },
+    { label: 'an empty nickname', path: '/profile/photos?nicknames=aninha,' },
+    { label: 'a nickname off its form', path: '/profile/photos?nicknames=aninha,_x' },
+    { label: 'the key twice', path: '/profile/photos?nicknames=aninha&nicknames=cobalo' },
+    { label: 'another key', path: '/profile/photos?nicknames=aninha&x=1' },
+    {
+      label: '51 nicknames',
+      path: `/profile/photos?nicknames=${Array.from({ length: 51 }, (_value, index) => `membro${String(index)}`).join(',')}`,
+    },
+  ])('GET /profile/photos answers invalid-input.json for $label', async ({ path }) => {
+    expectErrorFixture(await request(app).get(path).set('Authorization', 'Bearer access-1'), fixtures.profileInvalidInput);
+    expect(use.readPhotosOf).not.toHaveBeenCalled();
   });
 
   it('GET /profile/legal answers legal.pending.json under the read gate', async () => {

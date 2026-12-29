@@ -180,6 +180,7 @@ describe('migration privileges', () => {
       '20261229120000_add_library_marks.sql',
       '20261229150000_add_library_reviews.sql',
       '20261229190000_open_library_to_members.sql',
+      '20261229200000_add_profile_photos_lookup.sql',
     ]);
   });
 
@@ -2928,5 +2929,22 @@ describe('20261229190000_open_library_to_members.sql', () => {
 
   it('is additive, so the Worker before it keeps working', () => {
     expect(code()).not.toMatch(/drop |rename |alter |delete |update /i);
+  });
+});
+
+describe('20261229200000_add_profile_photos_lookup.sql', () => {
+  const NAME = '20261229200000_add_profile_photos_lookup.sql';
+  const code = (): string => migration(NAME);
+
+  it('lets only the service role read the members\' photos by nickname', () => {
+    expect(code()).toContain('perform public.profile_require_member(p_user);');
+    expect(privilegeLines(NAME)).toEqual([
+      'revoke all on function public.profile_photos_of(uuid, text[]) from public, anon, authenticated, service_role;',
+      'grant execute on function public.profile_photos_of(uuid, text[]) to service_role;',
+    ]);
+  });
+
+  it('is additive, so the Worker before it keeps working', () => {
+    expect(code()).not.toMatch(/drop |rename |alter |delete |update |create or replace /i);
   });
 });
