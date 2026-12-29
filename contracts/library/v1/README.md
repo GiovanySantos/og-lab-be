@@ -1,6 +1,6 @@
 # Library contract v1
 
-> **Status: written on 2026-12-28, ahead of either side's code, from the Biblioteca plan and the design approved by the owner on 2026-12-28 (`docs/decisions/2026-12-28-library.md`).** It covers the plan's phases 2 to 5 (images, marks, notes, pinned topics and search since 2026-12-29): the texts, their chapters and blocks, who reads each one, the reader's place in it, a Professor's writing, and each reader's own marks. Review is added to this version later, by the phase that builds it. og-lab-be copies this folder byte for byte once it serves its first route.
+> **Status: written on 2026-12-28, ahead of either side's code, from the Biblioteca plan and the design approved by the owner on 2026-12-28 (`docs/decisions/2026-12-28-library.md`).** It covers the plan's phases 2 to 6 (images, marks, notes, pinned topics and search, then review, since 2026-12-29): the texts, their chapters and blocks, who reads each one, the reader's place in it, a Professor's writing, and each reader's own marks and reviews. og-lab-be copies this folder byte for byte once it serves its first route.
 
 The contract between the app and og-lab-be for the Biblioteca: the shelf of texts a member may read, a text's chapters, a chapter's blocks, where the reader stopped, and a Professor's creating, editing, publishing and archiving of their own texts. The Biblioteca keeps only text: a file a Professor sends is read on their own device and arrives here already turned into chapters and blocks, through the same routes as a text written in the app; the file itself never reaches og-lab-be. The backend keeps a copy of this folder, and both copies must stay byte-identical (check with `cmp`): a change here is a contract change, made in both repositories together.
 
@@ -30,11 +30,14 @@ The admin v1 conventions apply: one fixture per response and scenario, camelCase
   - `image` is `{ "id", "width", "height" }` for an image (a media v1 image's id and its size in pixels, so the app reserves its room first), `null` otherwise.
   - `emphasis` lists the bold and italic spans of `text`, each `{ "start", "end", "style" }` with `style` `bold` or `italic`, `start` and `end` offsets in UTF-16 code units with `start < end <= ` the text's length. Spans are sorted by `start`, and two spans of the same style never overlap. A heading and an image have none.
 
-- **Mark** (phase 5). `{ "id", "textId", "chapterId", "blockId", "start", "end", "quote", "color", "note", "topic", "changed", "createdAt", "updatedAt" }`: a passage one reader marked in one block, theirs alone.
+- **Mark** (phase 5). `{ "id", "textId", "chapterId", "blockId", "start", "end", "quote", "color", "note", "topic", "hidden", "changed", "createdAt", "updatedAt" }`: a passage one reader marked in one block, theirs alone.
   - `blockId` is the block marked, `null` once that block was deleted. `start` and `end` are offsets in UTF-16 code units in the block's `text` when it was marked, `start < end`. `quote` is the passage as it was marked, so the mark keeps its words when the text changes.
   - `color` is `importante`, `definicao`, `duvida` or `revisar`. `note` is the reader's note (`""` without one). `topic` is `null`, or the name of the pinned topic the mark is (pinned topics are marks with a `topic`).
+  - `hidden` is `null`, or the word of `quote` the reader chose to hide when the mark comes back for review (phase 6, reading 17).
   - `changed` is `true` when the block was deleted or its `text` no longer holds `quote`: the app keeps the mark in the notebook with «este trecho mudou» and draws nothing in the text. Otherwise the app draws the mark at `start`–`end` when the text there is still `quote`, else at the first place the block holds `quote`.
 - **Notebook mark** (`GET /library/marks`). A mark with `textTitle` and `chapterTitle`, the titles of its text and chapter now.
+- **Review card** (phase 6). `{ "mark", "intervalDays", "dueOn", "next" }`: `mark` is a notebook mark with a `hidden` word; `intervalDays` its current step, `1`, `3`, `7`, `14` or `30`; `dueOn` the date it is due, `YYYY-MM-DD` in America/Sao_Paulo; `next` is `{ "forgot", "hard", "easy" }`, the days each answer would set (reading 17), for the buttons' labels.
+- **Reviews** (`GET /library/reviews`). `{ "due", "goal", "week", "upcoming" }`: `due` the review cards due today or earlier; `goal` the cards per day the reader chose (`10` until they choose); `week` the seven days of this week, Monday first, each `{ "date", "cards" }` with the cards answered that day; `upcoming` the next seven days after today that have cards due, each `{ "date", "cards" }`, earliest first.
 - **Search result.** `{ "chapterId", "blockId", "excerpt" }`: a block that matches, and up to 300 characters of its text around the first match, as plain text.
 
 Nothing about an account other than its nickname is ever in a library body.
@@ -62,17 +65,21 @@ Every route needs `Authorization: Bearer <access token>` of an active account in
 | `DELETE /library/texts/{textId}/chapters/{chapterId}` | none | author |
 | `GET /library/texts/{textId}/search?q=` | none | as `GET /library/texts/{textId}` |
 | `GET /library/texts/{textId}/marks` | none | as `GET /library/texts/{textId}`, and `participate` |
-| `POST /library/texts/{textId}/marks` | `{ "chapterId", "blockId", "start", "end", "quote", "color", "note", "topic" }` | as above |
+| `POST /library/texts/{textId}/marks` | `{ "chapterId", "blockId", "start", "end", "quote", "color", "note", "topic", "hidden" }` | as above |
 | `GET /library/marks` | none | `participate` |
-| `PUT /library/marks/{markId}` | `{ "color", "note", "topic" }` | `participate`, the mark the reader's own |
+| `PUT /library/marks/{markId}` | `{ "color", "note", "topic", "hidden" }` | `participate`, the mark the reader's own |
 | `DELETE /library/marks/{markId}` | none | as above |
+| `GET /library/reviews` | none | `participate` |
+| `POST /library/reviews/{markId}` | `{ "answer" }` | `participate`, the mark the reader's own and due |
+| `PUT /library/reviews/goal` | `{ "cardsPerDay" }` | `participate` |
 
 «Author» means the member who created the text, while they still hold `create-content`; admins pass everything, as everywhere.
 
 Inputs, checked before any store call; anything else gets `invalid-input.json`:
 
 - `{textId}`, `{chapterId}`, `{markId}`, `chapterId`, `blockId`: a UUID in lower case. `percent`: a whole number from 0 to 100. No route takes a query string but the search, which takes exactly one `q`: NFC, trimmed, 2 to 100 characters, no line break.
-- A mark's `start` and `end`: whole numbers, `0 <= start < end <= 40000`. `quote`: NFC, 1 to 2,000 characters, line breaks allowed, not only white space. `color`: one of the four. `note`: NFC, trimmed, 0 to 2,000 characters, line breaks allowed. `topic`: `null`, or NFC, trimmed, 1 to 80 characters with no line break. Whether the block is of the chapter, not an image, and holds `quote` is checked inside the database function (`invalid-input.json` otherwise).
+- A mark's `start` and `end`: whole numbers, `0 <= start < end <= 40000`. `quote`: NFC, 1 to 2,000 characters, line breaks allowed, not only white space. `color`: one of the four. `note`: NFC, trimmed, 0 to 2,000 characters, line breaks allowed. `topic`: `null`, or NFC, trimmed, 1 to 80 characters with no line break. `hidden`: `null`, or NFC, 1 to 60 characters with no white space. Whether the block is of the chapter, not an image, and holds `quote`, and whether `quote` holds `hidden`, is checked inside the database function (`invalid-input.json` otherwise).
+- A review's `answer`: `forgot`, `hard` or `easy`. `cardsPerDay`: a whole number from 1 to 100.
 - `title` of a text: NFC, trimmed, 1 to 120 characters. `author`: NFC, trimmed, 0 to 120. `topic`: NFC, trimmed, 0 to 40. `description`: NFC, trimmed, 0 to 600, line breaks allowed. `cover`: `{ "color" }` with one of the six colours. `source`: one of the six sources; it never changes after the text is created.
 - `audience`: `null`, or `{ "levelAndPlan", "roleIds" }` with `levelAndPlan` `null` or `{ "minLevelId", "minPlanId" }` and `roleIds` at most 50 distinct UUIDs in lower case; `levelAndPlan: null` with an empty `roleIds` is refused. Whether the level, the plan and each role exist, and that no role is `admin`, is checked inside the database function.
 - `status` of a text: `draft`, `published` or `archived`; of a chapter: `draft` or `published`.
@@ -110,7 +117,9 @@ A `{textId}` that names no text the reader may read answers `not-found.json`, ne
 | `POST /library/texts/{textId}/marks` | `mark.created.json` (201) | `limit-reached.json` (409) |
 | `GET /library/marks` | `notebook.default.json`, `marks.empty.json` (200) | |
 | `PUT /library/marks/{markId}` | `mark.default.json` (200) | |
-| `DELETE /library/marks/{markId}` | `no-content.json` (204) | |
+| `DELETE /library/marks/{markId}`, `PUT /library/reviews/goal` | `no-content.json` (204) | |
+| `GET /library/reviews` | `reviews.default.json`, `reviews.empty.json` (200) | |
+| `POST /library/reviews/{markId}` | `review.answered.json` (200) | `stale.json` (409) |
 
 Shared by every route:
 
@@ -118,9 +127,9 @@ Shared by every route:
 |---|---|---|
 | `invalid-input.json` | 400 | An input above is refused, or the body is malformed JSON, over its size, in an unsupported charset, compressed, or shorter or longer than its `Content-Length`. |
 | `contracts/auth/v1/unauthorized.json` | 401 | As in access v1. Reused, with no copy here. |
-| `forbidden.json` | 403 | The reader may read the text but the route needs its author or `moderate`, the reader lacks `create-content` on `GET /library/mine`, `GET /library/audiences` or `POST /library/texts`, or `participate` on a marks route (checked after the text is found readable, on the routes of a text), or the origin checks (E2) refused a write. |
+| `forbidden.json` | 403 | The reader may read the text but the route needs its author or `moderate`, the reader lacks `create-content` on `GET /library/mine`, `GET /library/audiences` or `POST /library/texts`, or `participate` on a marks or reviews route (checked after the text is found readable, on the routes of a text), or the origin checks (E2) refused a write. |
 | `contracts/auth/v1/password-change-required.json` | 403 | The account must change its password first. Reused, with no copy here. |
-| `not-found.json` | 404 | The `{textId}` names no text the reader may read, the `{chapterId}` (or a mark's `chapterId`) no chapter of it the reader can open, or the `{markId}` no mark of the reader's. |
+| `not-found.json` | 404 | The `{textId}` names no text the reader may read, the `{chapterId}` (or a mark's `chapterId`) no chapter of it the reader can open, or the `{markId}` no mark of the reader's (on `POST /library/reviews/{markId}`, none with a `hidden` word, or in a text or chapter the reader may no longer open). |
 | `rate-limited.json` | 429 | A per-account limit. Adds `Retry-After`. |
 | `unavailable.json` | 503 | The database down or timed out, a missing configuration, or an unexpected error. |
 
@@ -139,6 +148,9 @@ Shared by every route:
 11. **Rights.** The platform makes no claim about who owns a text's rights: they are the responsibility of the community's owner (the owner, 2026-12-28). No route asks for a confirmation of rights.
 12. **The proxies.** `/library` is a new backend prefix: the change that first calls it adds it to the dev proxy and the hosting Worker, and no app route may start with it. The app's own page is `/biblioteca`.
 13. **Choosing who reads** (2026-12-28, the owner: «quem cria o texto deve ter controle disso»). `GET /library/audiences` answers `{ "levels", "plans", "roles" }`, what an `audience` may name, so a Professor chooses without access v1's admin-only catalogue: `levels` and `plans` each `{ "id", "name" }` in rank order, as in access v1's catalogue; `roles` each `{ "id", "name" }`, every role but the system roles (`admin`, and `superadmin` where it exists), by name in code point order, then by `id`. It shows names only, never who holds a role. The app keeps the answer while the editor is open; a level, plan or role gone since is refused by the save as before (`invalid-input.json`).
-14. **Marks are the reader's own** (phase 5, 2026-12-29; the plan: «o caderno é só do aluno: nem o professor nem o admin veem as marcações e notas de ninguém»). No route answers another account's marks, not even to admins, and nothing counts them for anyone. `participate` lets a member mark, note and pin; the screens' rule is set when the area opens. A reader holds at most 5,000 marks over every text; a new one past that answers `limit-reached.json`. `PUT /library/marks/{markId}` replaces its colour, note and topic and moves `updatedAt`; the passage never changes: to mark another one, the reader deletes it and marks again.
+14. **Marks are the reader's own** (phase 5, 2026-12-29; the plan: «o caderno é só do aluno: nem o professor nem o admin veem as marcações e notas de ninguém»). No route answers another account's marks, not even to admins, and nothing counts them for anyone. `participate` lets a member mark, note and pin; the screens' rule is set when the area opens. A reader holds at most 5,000 marks over every text; a new one past that answers `limit-reached.json`. `PUT /library/marks/{markId}` replaces its colour, note, topic and hidden word and moves `updatedAt`; the passage never changes: to mark another one, the reader deletes it and marks again.
 15. **Which marks answer.** `GET /library/texts/{textId}/marks` answers the reader's marks in that text's chapters the reader can open now, in reading order (chapter, block, `start`), the ones whose block is gone last in their chapter. `GET /library/marks`, the notebook, answers every such mark over every text the reader may read now, grouped by text, the text with the newest `updatedAt` first, and in reading order inside each. A mark in a text or chapter the reader may no longer open is kept and not answered, and comes back if they may open it again. Deleting a chapter or a text deletes its marks with it (reading 8); deleting a block leaves its marks with `blockId: null` and `changed: true`. The account's erasure deletes its marks, and its export carries them (`libraryMarks`, profile v1's reading 11).
 16. **Search in a text.** `GET /library/texts/{textId}/search?q=` answers at most 50 blocks of the chapters the reader can open, in reading order, whose text matches `q` as Portuguese words (stems and case ignored), image captions included. The app highlights the words of `q` in each `excerpt` itself. The notebook's search runs in the app, over the answer of `GET /library/marks`.
+17. **Review** (phase 6, 2026-12-29; the plan: «quando cada marcação volta para revisão e o intervalo atual: 1, 3, 7, 14 e depois 30 dias»). A mark is in review while it has a `hidden` word. Setting `hidden` on a mark without one makes it due the next day at step 1; changing the word keeps its schedule; `hidden: null` takes it out of review and forgets its schedule. Each answer sets the step and `dueOn` = today plus the step's days: `forgot` sets 1; `hard` keeps the current step, at least 3; `easy` sets the step after `hard`'s (so 7, 7, 14, 30 and 30 from 1, 3, 7, 14 and 30). Answering a card that is not due yet (`dueOn` after today) answers `stale.json` and changes nothing, so a card answered twice from two tabs counts once. Each answer counts one card for today in `week`. Days are dates in America/Sao_Paulo, the community's time zone.
+18. **What `GET /library/reviews` answers.** The cards in texts and chapters the reader may open now, as the notebook (reading 15), at most 100, the oldest `dueOn` first, then in the notebook's order; a mark whose passage `changed` still comes back, with its words. Reviews are the reader's own as marks are (reading 14): no ranking, no points, nothing shown to anyone else. The account's erasure deletes them, and its export carries each mark's `hidden` and schedule, the goal and the days' counts.
+19. **Downloading and listening stay on the device.** «Baixar caderno» makes the Markdown and the PDF in the app from `GET /library/marks`, with the notebook's filters; «Ouvir o capítulo com a voz do aparelho» reads the chapter's blocks with the browser's speech synthesis. Neither sends anything new to og-lab-be.

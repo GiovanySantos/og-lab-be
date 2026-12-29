@@ -16,6 +16,8 @@ export const TEXT_STATUSES = ['draft', 'published', 'archived'] as const;
 export const CHAPTER_STATUSES = ['draft', 'published'] as const;
 export const BLOCK_TYPES = ['heading', 'paragraph', 'quote', 'list', 'note', 'image'] as const;
 export const MARK_COLORS = ['importante', 'definicao', 'duvida', 'revisar'] as const;
+export const REVIEW_ANSWERS = ['forgot', 'hard', 'easy'] as const;
+export const REVIEW_STEPS = [1, 3, 7, 14, 30] as const;
 
 /** A chapter's limits (library v1, «Requests»). */
 export const MAX_BLOCKS = 2000;
@@ -28,6 +30,8 @@ export const MAX_MARK_OFFSET = 40_000;
 export const MAX_QUOTE = 2000;
 export const MAX_NOTE = 2000;
 export const MAX_TOPIC = 80;
+export const MAX_HIDDEN = 60;
+export const MAX_GOAL = 100;
 
 export type CoverColor = (typeof COVER_COLORS)[number];
 export type TextSource = (typeof TEXT_SOURCES)[number];
@@ -35,6 +39,7 @@ export type TextStatus = (typeof TEXT_STATUSES)[number];
 export type ChapterStatus = (typeof CHAPTER_STATUSES)[number];
 export type BlockType = (typeof BLOCK_TYPES)[number];
 export type MarkColor = (typeof MARK_COLORS)[number];
+export type ReviewAnswer = (typeof REVIEW_ANSWERS)[number];
 
 /** `null` is every member who may view the Biblioteca; otherwise access v1's rule shape. */
 export type Audience = {
@@ -144,6 +149,7 @@ export type Mark = {
   readonly color: MarkColor;
   readonly note: string;
   readonly topic: string | null;
+  readonly hidden: string | null;
   readonly changed: boolean;
   readonly createdAt: number;
   readonly updatedAt: number;
@@ -153,7 +159,26 @@ export type Mark = {
 export type NotebookMark = Mark & { readonly textTitle: string; readonly chapterTitle: string };
 
 /** What `PUT /library/marks/{markId}` replaces. */
-export type MarkChange = { readonly color: MarkColor; readonly note: string; readonly topic: string | null };
+export type MarkChange = { readonly color: MarkColor; readonly note: string; readonly topic: string | null; readonly hidden: string | null };
+
+/** One card of `GET /library/reviews` (readings 17 and 18); dates are `YYYY-MM-DD`. */
+export type ReviewCard = {
+  readonly mark: NotebookMark;
+  readonly intervalDays: number;
+  readonly dueOn: string;
+  readonly next: Readonly<Record<ReviewAnswer, number>>;
+};
+
+export type ReviewDay = { readonly date: string; readonly cards: number };
+
+export type Reviews = {
+  readonly due: readonly ReviewCard[];
+  readonly goal: number;
+  readonly week: readonly ReviewDay[];
+  readonly upcoming: readonly ReviewDay[];
+};
+
+export type ReviewAnswered = { readonly markId: string; readonly intervalDays: number; readonly dueOn: string };
 
 /** What `POST /library/texts/{textId}/marks` sends. */
 export type NewMark = MarkChange & {
@@ -209,6 +234,9 @@ export interface LibraryStore {
   changeMark(reader: string, markId: string, change: MarkChange, deadline: Deadline): Promise<Mark>;
   deleteMark(reader: string, markId: string, deadline: Deadline): Promise<void>;
   search(reader: string, textId: string, query: string, deadline: Deadline): Promise<readonly SearchResult[]>;
+  reviews(reader: string, deadline: Deadline): Promise<Reviews>;
+  answerReview(reader: string, markId: string, answer: ReviewAnswer, deadline: Deadline): Promise<ReviewAnswered>;
+  setReviewGoal(reader: string, cardsPerDay: number, deadline: Deadline): Promise<void>;
 }
 
 /** Diários' family limits, the very instances (library v1, readings chosen 10). */
@@ -489,14 +517,14 @@ function emphasisOf(type: BlockType, text: string, value: JsonValue | undefined)
 
 /** The body of `PUT /library/marks/{markId}`, or `null`. */
 export function parseMarkChange(body: JsonValue | undefined): MarkChange | null {
-  const object: JsonObject | null = exactKeys(body, ['color', 'note', 'topic']);
+  const object: JsonObject | null = exactKeys(body, ['color', 'note', 'topic', 'hidden']);
 
   return object === null ? null : markChangeOf(object);
 }
 
 /** The body of `POST /library/texts/{textId}/marks`, or `null`. */
 export function parseNewMark(body: JsonValue | undefined): NewMark | null {
-  const object: JsonObject | null = exactKeys(body, ['chapterId', 'blockId', 'start', 'end', 'quote', 'color', 'note', 'topic']);
+  const object: JsonObject | null = exactKeys(body, ['chapterId', 'blockId', 'start', 'end', 'quote', 'color', 'note', 'topic', 'hidden']);
   const change: MarkChange | null = object === null ? null : markChangeOf(object);
   const chapterId: JsonValue | undefined = object?.['chapterId'];
   const blockId: JsonValue | undefined = object?.['blockId'];
@@ -516,8 +544,12 @@ function markChangeOf(object: JsonObject): MarkChange | null {
   const note: string | null = parseLine(object['note'], 0, MAX_NOTE, true);
   const rawTopic: JsonValue | undefined = object['topic'];
   const topic: string | null = parseLine(rawTopic, 1, MAX_TOPIC);
+  const rawHidden: JsonValue | undefined = object['hidden'];
+  const hidden: string | null = parseLine(rawHidden, 1, MAX_HIDDEN);
 
-  return color === null || note === null || (rawTopic !== null && topic === null) ? null : { color, note, topic };
+  return color === null || note === null || (rawTopic !== null && topic === null) || (rawHidden !== null && (hidden === null || /\s/u.test(hidden)))
+    ? null
+    : { color, note, topic, hidden };
 }
 
 /**
@@ -534,6 +566,20 @@ function parseQuote(value: JsonValue | undefined): string | null {
   const length: number = codePoints(quote);
 
   return quote.trim() !== '' && length <= MAX_QUOTE ? quote : null;
+}
+
+/** The body of `POST /library/reviews/{markId}`, or `null`. */
+export function parseReviewAnswer(body: JsonValue | undefined): ReviewAnswer | null {
+  const object: JsonObject | null = exactKeys(body, ['answer']);
+
+  return object === null ? null : oneOf(REVIEW_ANSWERS, object['answer']);
+}
+
+/** The body of `PUT /library/reviews/goal`, or `null`. */
+export function parseReviewGoal(body: JsonValue | undefined): number | null {
+  const object: JsonObject | null = exactKeys(body, ['cardsPerDay']);
+
+  return object === null ? null : wholeNumber(object['cardsPerDay'], 1, MAX_GOAL);
 }
 
 /** The search's `q`: NFC, trimmed, 2 to 100 code points with no line break, or `null`. */
@@ -666,6 +712,21 @@ export class LibraryService {
   public deleteMark(member: AccessContext, markId: string, deadline: Deadline): Promise<LibraryResult<null>> {
     return refusable(async () => {
       await this.dependencies.store.deleteMark(member.id, markId, deadline);
+      return null;
+    });
+  }
+
+  public reviews(member: AccessContext, deadline: Deadline): Promise<LibraryResult<Reviews>> {
+    return refusable(() => this.dependencies.store.reviews(member.id, deadline));
+  }
+
+  public answerReview(member: AccessContext, markId: string, answer: ReviewAnswer, deadline: Deadline): Promise<LibraryResult<ReviewAnswered>> {
+    return refusable(() => this.dependencies.store.answerReview(member.id, markId, answer, deadline));
+  }
+
+  public setReviewGoal(member: AccessContext, cardsPerDay: number, deadline: Deadline): Promise<LibraryResult<null>> {
+    return refusable(async () => {
+      await this.dependencies.store.setReviewGoal(member.id, cardsPerDay, deadline);
       return null;
     });
   }

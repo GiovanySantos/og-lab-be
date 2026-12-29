@@ -178,6 +178,7 @@ describe('migration privileges', () => {
       '20261228220000_add_library_audiences.sql',
       '20261229090000_add_library_images.sql',
       '20261229120000_add_library_marks.sql',
+      '20261229150000_add_library_reviews.sql',
     ]);
   });
 
@@ -2847,5 +2848,68 @@ describe('20261229120000_add_library_marks.sql', () => {
   it('adds libraryMarks to the export, before betaReports', () => {
     expect(code().indexOf("'libraryProgress'")).toBeLessThan(code().indexOf("'libraryMarks'"));
     expect(code().indexOf("'libraryMarks'")).toBeLessThan(code().indexOf("'betaReports'"));
+  });
+});
+
+describe('20261229150000_add_library_reviews.sql', () => {
+  const NAME = '20261229150000_add_library_reviews.sql';
+  const code = (): string => migration(NAME);
+  const fn = (name: string): string => {
+    const start: number = code().indexOf(`create function public.${name}(`);
+
+    return code().slice(start, code().indexOf('$$;', code().indexOf('$$', start) + 2));
+  };
+
+  it('grants the service role what the Worker calls, and the helpers to no one', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on table public.library_review_days from ${EVERYONE};`,
+      `revoke all on table public.library_review_goals from ${EVERYONE};`,
+      'grant select on table public.library_review_days to service_role;',
+      'grant select on table public.library_review_goals to service_role;',
+      `revoke all on function public.library_today() from ${EVERYONE};`,
+      `revoke all on function public.library_review_step_after(integer) from ${EVERYONE};`,
+      `revoke all on function public.library_review_next(integer) from ${EVERYONE};`,
+      `revoke all on function public.library_require_hidden(text, text) from ${EVERYONE};`,
+      `revoke all on function public.library_mark_json(public.library_marks) from ${EVERYONE};`,
+      `revoke all on function public.library_create_mark(uuid, uuid, uuid, uuid, integer, integer, text, text, text, text, text) from ${EVERYONE};`,
+      `revoke all on function public.library_change_mark(uuid, uuid, text, text, text, text) from ${EVERYONE};`,
+      `revoke all on function public.library_review_marks(uuid) from ${EVERYONE};`,
+      `revoke all on function public.library_reviews(uuid) from ${EVERYONE};`,
+      `revoke all on function public.library_answer_review(uuid, uuid, text) from ${EVERYONE};`,
+      `revoke all on function public.library_set_review_goal(uuid, integer) from ${EVERYONE};`,
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.library_create_mark(uuid, uuid, uuid, uuid, integer, integer, text, text, text, text, text) to service_role;',
+      'grant execute on function public.library_change_mark(uuid, uuid, text, text, text, text) to service_role;',
+      'grant execute on function public.library_reviews(uuid) to service_role;',
+      'grant execute on function public.library_answer_review(uuid, uuid, text) to service_role;',
+      'grant execute on function public.library_set_review_goal(uuid, integer) to service_role;',
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(code()).toContain('alter table public.library_review_days enable row level security;');
+    expect(code()).toContain('alter table public.library_review_goals enable row level security;');
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('is additive, so the Worker before it keeps working', () => {
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename /i);
+  });
+
+  it('keeps the hidden word and its schedule together on the mark', () => {
+    expect(code()).toContain('add column hidden text');
+    expect(code()).toContain('add column interval_days smallint');
+    expect(code()).toContain('add column due_on date');
+  });
+
+  it('answers only the reader\'s cards, needs participate, and counts the day in São Paulo', () => {
+    for (const name of ['library_reviews', 'library_answer_review', 'library_set_review_goal']) {
+      expect(fn(name)).toContain('perform public.library_require_participate(p_user);');
+    }
+    expect(fn('library_today')).toContain("'America/Sao_Paulo'");
+    expect(fn('library_reviews')).toContain('limit 100');
+  });
+
+  it('adds libraryReviews to the export, after libraryMarks and before betaReports', () => {
+    expect(code().indexOf("'libraryMarks'")).toBeLessThan(code().indexOf("'libraryReviews'"));
+    expect(code().indexOf("'libraryReviews'")).toBeLessThan(code().indexOf("'betaReports'"));
   });
 });

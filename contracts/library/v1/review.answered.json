@@ -1,0 +1,14 @@
+{
+  "endpoint": "POST /library/reviews/{markId}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "review": {
+      "markId": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c02",
+      "intervalDays": 7,
+      "dueOn": "2027-01-05"
+    }
+  }
+}

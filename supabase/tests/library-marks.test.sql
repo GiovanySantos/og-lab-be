@@ -105,7 +105,7 @@ select 'm2', (pg_temp.mark('cd000000-0000-4000-8000-000000000004', 'c1', 'b2', 2
 
 select is(
   (public.library_list_marks('cd000000-0000-4000-8000-000000000004', pg_temp.id('text')) #> '{marks,0}') - 'id' - 'createdAt' - 'updatedAt' - 'textId' - 'chapterId' - 'blockId',
-  '{"start":3,"end":9,"quote":"raízes","color":"importante","note":"","topic":"Raízes respiram","changed":false}'::jsonb,
+  '{"start":3,"end":9,"quote":"raízes","color":"importante","note":"","topic":"Raízes respiram","hidden":null,"changed":false}'::jsonb,
   'a reader''s mark answers as the contract writes it'
 );
 select is(
@@ -130,7 +130,7 @@ select throws_ok(
 select is(
   public.library_change_mark('cd000000-0000-4000-8000-000000000004', pg_temp.id('m1'), 'duvida', 'Rever com a turma.', null)
     - 'id' - 'createdAt' - 'updatedAt' - 'textId' - 'chapterId' - 'blockId',
-  '{"start":3,"end":9,"quote":"raízes","color":"duvida","note":"Rever com a turma.","topic":null,"changed":false}'::jsonb,
+  '{"start":3,"end":9,"quote":"raízes","color":"duvida","note":"Rever com a turma.","topic":null,"hidden":null,"changed":false}'::jsonb,
   'the reader changes the colour, the note and the topic'
 );
 select throws_ok(

@@ -262,7 +262,7 @@ describe('SupabaseLibraryStore', () => {
   });
 
   const MARK_JSON: JsonObject = fixtures.libraryMarkDefault.body.mark;
-  const CHANGE = { color: 'revisar' as const, note: 'Nota', topic: null };
+  const CHANGE = { color: 'revisar' as const, note: 'Nota', topic: null, hidden: 'abc' };
 
   it('reads, creates, changes and deletes the reader\'s marks', async () => {
     const listing = storeAnswering(fixtures.libraryMarksDefault.body);
@@ -272,6 +272,7 @@ describe('SupabaseLibraryStore', () => {
     expect(marks).toHaveLength(4);
     expect(marks[0]).toMatchObject({ blockId: null, changed: true, color: 'duvida', createdAt: Date.parse('2026-12-28T21:44:09.000Z') });
     expect(marks[2]).toMatchObject({ topic: 'Solo é organismo' });
+    expect(marks.map((mark) => mark.hidden)).toEqual(fixtures.libraryMarksDefault.body.marks.map((mark) => mark.hidden));
 
     const notebook = storeAnswering(fixtures.libraryNotebookDefault.body);
 
@@ -295,12 +296,13 @@ describe('SupabaseLibraryStore', () => {
         p_color: 'revisar',
         p_note: 'Nota',
         p_topic: null,
+        p_hidden: 'abc',
       },
       DEADLINE,
     );
 
     await store.changeMark(READER, TEXT, CHANGE, DEADLINE);
-    expect(rpc).toHaveBeenLastCalledWith('library_change_mark', { p_user: READER, p_mark: TEXT, p_color: 'revisar', p_note: 'Nota', p_topic: null }, DEADLINE);
+    expect(rpc).toHaveBeenLastCalledWith('library_change_mark', { p_user: READER, p_mark: TEXT, p_color: 'revisar', p_note: 'Nota', p_topic: null, p_hidden: 'abc' }, DEADLINE);
 
     const deleting = storeAnswering(1);
 
@@ -318,11 +320,62 @@ describe('SupabaseLibraryStore', () => {
   it.each<[string, JsonValue]>([
     ['an end before its start', { ...MARK_JSON, start: 5, end: 5 }],
     ['a numeric topic', { ...MARK_JSON, topic: 3 }],
+    ['a numeric hidden word', { ...MARK_JSON, hidden: 3 }],
     ['an unknown colour', { ...MARK_JSON, color: 'roxo' }],
     ['no changed flag', { ...MARK_JSON, changed: null }],
     ['a bad block', { ...MARK_JSON, blockId: 'x' }],
   ])('refuses a mark with %s', async (_name, value) => {
     await expect(storeAnswering(value).store.changeMark(READER, TEXT, CHANGE, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('reads the reviews, answers a card and sets the goal', async () => {
+    const reading = storeAnswering(fixtures.libraryReviewsDefault.body);
+
+    expect(await reading.store.reviews(READER, DEADLINE)).toMatchObject({
+      goal: 10,
+      week: fixtures.libraryReviewsDefault.body.week,
+      upcoming: fixtures.libraryReviewsDefault.body.upcoming,
+    });
+    expect(reading.rpc).toHaveBeenCalledWith('library_reviews', { p_user: READER }, DEADLINE);
+
+    const due = (await reading.store.reviews(READER, DEADLINE)).due;
+
+    expect(due.map(({ intervalDays, dueOn, next }) => ({ intervalDays, dueOn, next }))).toEqual(
+      fixtures.libraryReviewsDefault.body.due.map(({ intervalDays, dueOn, next }) => ({ intervalDays, dueOn, next })),
+    );
+    expect(due[0]?.mark).toMatchObject({ hidden: 'adubo', textTitle: fixtures.libraryReviewsDefault.body.due[0]?.mark.textTitle });
+    expect((await storeAnswering(fixtures.libraryReviewsEmpty.body).store.reviews(READER, DEADLINE)).due).toEqual([]);
+
+    const answering = storeAnswering(fixtures.libraryReviewAnswered.body.review);
+
+    expect(await answering.store.answerReview(READER, TEXT, 'easy', DEADLINE)).toEqual(fixtures.libraryReviewAnswered.body.review);
+    expect(answering.rpc).toHaveBeenCalledWith('library_answer_review', { p_user: READER, p_mark: TEXT, p_answer: 'easy' }, DEADLINE);
+
+    const goal = storeAnswering(1);
+
+    await goal.store.setReviewGoal(READER, 20, DEADLINE);
+    expect(goal.rpc).toHaveBeenCalledWith('library_set_review_goal', { p_user: READER, p_cards: 20 }, DEADLINE);
+  });
+
+  const ANSWERED_JSON: JsonObject = fixtures.libraryReviewAnswered.body.review;
+  const REVIEWS_JSON: JsonObject = fixtures.libraryReviewsDefault.body;
+  const [CARD_JSON] = fixtures.libraryReviewsDefault.body.due;
+
+  it.each<[string, JsonValue]>([
+    ['an interval off the ladder', { ...ANSWERED_JSON, intervalDays: 2 }],
+    ['a day that is not a date', { ...ANSWERED_JSON, dueOn: '05/01/2027' }],
+    ['a numeric day', { ...ANSWERED_JSON, dueOn: 5 }],
+  ])('refuses an answered card with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.answerReview(READER, TEXT, 'easy', DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it.each<[string, JsonValue]>([
+    ['a card with no next', { ...REVIEWS_JSON, due: [{ ...CARD_JSON, next: null }] }],
+    ['a card with no mark', { ...REVIEWS_JSON, due: [{ ...CARD_JSON, mark: null }] }],
+    ['a next off the ladder', { ...REVIEWS_JSON, due: [{ ...CARD_JSON, next: { forgot: 1, hard: 3, easy: 8 } }] }],
+    ['a day with a negative count', { ...REVIEWS_JSON, week: [{ date: '2026-12-28', cards: -1 }] }],
+  ])('refuses reviews with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.reviews(READER, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
   });
 
   it('refuses a search result with a bad block', async () => {

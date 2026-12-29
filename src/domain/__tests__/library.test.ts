@@ -17,6 +17,8 @@ import {
   parseLine,
   parseMarkChange,
   parseNewMark,
+  parseReviewAnswer,
+  parseReviewGoal,
   parseNewText,
   parseProgress,
   parseSearchQuery,
@@ -26,6 +28,8 @@ import {
   type LibraryStore,
   type LibraryText,
   type Mark,
+  type ReviewAnswered,
+  type Reviews,
   codePoints,
 } from '../library.js';
 
@@ -206,7 +210,7 @@ describe('the library inputs (library v1, «Requests»)', () => {
 });
 
 describe('the mark inputs (library v1, readings chosen 14 and 16)', () => {
-  const NEW_MARK = { chapterId: ID, blockId: OTHER, start: 3, end: 9, quote: 'raízes', color: 'duvida', note: '', topic: null };
+  const NEW_MARK = { chapterId: ID, blockId: OTHER, start: 3, end: 9, quote: 'raízes', color: 'duvida', note: '', topic: null, hidden: null };
 
   it('reads a new mark', () => {
     expect(parseNewMark(NEW_MARK)).toEqual(NEW_MARK);
@@ -243,11 +247,35 @@ describe('the mark inputs (library v1, readings chosen 14 and 16)', () => {
   });
 
   it('reads a mark change', () => {
-    expect(parseMarkChange({ color: 'revisar', note: 'Linha\noutra', topic: 'T' })).toEqual({ color: 'revisar', note: 'Linha\noutra', topic: 'T' });
-    expect(parseMarkChange({ color: 'revisar', note: 'x'.repeat(2001), topic: null })).toBeNull();
-    expect(parseMarkChange({ color: 'revisar', note: '', topic: '' })).toBeNull();
-    expect(parseMarkChange({ color: 'revisar', note: '', topic: 'x'.repeat(81) })).toBeNull();
-    expect(parseMarkChange({ color: 'revisar', note: '' })).toBeNull();
+    const change = { color: 'revisar', note: 'Linha\noutra', topic: 'T', hidden: 'raízes' };
+
+    expect(parseMarkChange(change)).toEqual(change);
+    expect(parseMarkChange({ ...change, hidden: 'rai\u0301zes' })?.hidden).toBe('raízes');
+    expect(parseMarkChange({ ...change, hidden: 'x'.repeat(60) })).not.toBeNull();
+    expect(parseMarkChange({ ...change, note: 'x'.repeat(2001), topic: null })).toBeNull();
+    expect(parseMarkChange({ ...change, topic: '' })).toBeNull();
+    expect(parseMarkChange({ ...change, topic: 'x'.repeat(81) })).toBeNull();
+    expect(parseMarkChange({ color: 'revisar', note: '', topic: null })).toBeNull();
+  });
+
+  it('refuses a hidden word that is empty, too long or holds white space (reading 17)', () => {
+    for (const hidden of ['', ' ', 'x'.repeat(61), 'duas palavras', 'a\tb', 3]) {
+      expect(parseMarkChange({ color: 'revisar', note: '', topic: null, hidden })).toBeNull();
+      expect(parseNewMark({ ...NEW_MARK, hidden })).toBeNull();
+    }
+  });
+
+  it('reads a review answer and a goal', () => {
+    expect(parseReviewAnswer({ answer: 'forgot' })).toBe('forgot');
+    expect(parseReviewAnswer({ answer: 'easy' })).toBe('easy');
+    expect(parseReviewAnswer({ answer: 'later' })).toBeNull();
+    expect(parseReviewAnswer({ answer: 'easy', extra: 1 })).toBeNull();
+    expect(parseReviewGoal({ cardsPerDay: 1 })).toBe(1);
+    expect(parseReviewGoal({ cardsPerDay: 100 })).toBe(100);
+    for (const cardsPerDay of [0, 101, 2.5, '10']) {
+      expect(parseReviewGoal({ cardsPerDay })).toBeNull();
+    }
+    expect(parseReviewGoal(null)).toBeNull();
   });
 
   it('reads a search query', () => {
@@ -309,10 +337,14 @@ describe('LibraryService', () => {
     color: 'importante',
     note: '',
     topic: null,
+    hidden: null,
     changed: false,
     createdAt: 0,
     updatedAt: 0,
   };
+
+  const REVIEWS: Reviews = { due: [], goal: 10, week: [], upcoming: [] };
+  const ANSWERED: ReviewAnswered = { markId: ID, intervalDays: 7, dueOn: '2027-01-05' };
 
   function storeDouble(): MockOf<LibraryStore> {
     type S = LibraryStore;
@@ -339,6 +371,9 @@ describe('LibraryService', () => {
       changeMark: jest.fn<ReturnType<S['changeMark']>, Parameters<S['changeMark']>>(() => Promise.resolve(MARK)),
       deleteMark: jest.fn<ReturnType<S['deleteMark']>, Parameters<S['deleteMark']>>(() => Promise.resolve()),
       search: jest.fn<ReturnType<S['search']>, Parameters<S['search']>>(() => Promise.resolve([])),
+      reviews: jest.fn<ReturnType<S['reviews']>, Parameters<S['reviews']>>(() => Promise.resolve(REVIEWS)),
+      answerReview: jest.fn<ReturnType<S['answerReview']>, Parameters<S['answerReview']>>(() => Promise.resolve(ANSWERED)),
+      setReviewGoal: jest.fn<ReturnType<S['setReviewGoal']>, Parameters<S['setReviewGoal']>>(() => Promise.resolve()),
     };
   }
 
@@ -376,7 +411,7 @@ describe('LibraryService', () => {
     expect(await service.setChapterStatus(STUDENT, ID, OTHER, 'draft', DEADLINE)).toEqual({ kind: 'done', value: CHAPTER_STATUS });
     expect(await service.deleteChapter(STUDENT, ID, OTHER, DEADLINE)).toEqual({ kind: 'done', value: null });
 
-    const change = { color: 'duvida' as const, note: '', topic: null };
+    const change = { color: 'duvida' as const, note: '', topic: null, hidden: null };
     const newMark = { ...change, chapterId: OTHER, blockId: OTHER, start: 0, end: 2, quote: 'As' };
 
     expect(await service.marks(STUDENT, ID, DEADLINE)).toEqual({ kind: 'done', value: [MARK] });
@@ -389,6 +424,12 @@ describe('LibraryService', () => {
     expect(store.changeMark).toHaveBeenCalledWith(STUDENT.id, ID, change, DEADLINE);
     expect(store.deleteMark).toHaveBeenCalledWith(STUDENT.id, ID, DEADLINE);
     expect(store.search).toHaveBeenCalledWith(STUDENT.id, ID, 'três', DEADLINE);
+    expect(await service.reviews(STUDENT, DEADLINE)).toEqual({ kind: 'done', value: REVIEWS });
+    expect(await service.answerReview(STUDENT, ID, 'hard', DEADLINE)).toEqual({ kind: 'done', value: ANSWERED });
+    expect(await service.setReviewGoal(STUDENT, 20, DEADLINE)).toEqual({ kind: 'done', value: null });
+    expect(store.reviews).toHaveBeenCalledWith(STUDENT.id, DEADLINE);
+    expect(store.answerReview).toHaveBeenCalledWith(STUDENT.id, ID, 'hard', DEADLINE);
+    expect(store.setReviewGoal).toHaveBeenCalledWith(STUDENT.id, 20, DEADLINE);
 
     expect(store.saveProgress).toHaveBeenCalledWith(STUDENT.id, ID, progress, DEADLINE);
     expect(store.saveChapter).toHaveBeenCalledWith(STUDENT.id, ID, OTHER, chapterSave, DEADLINE);
