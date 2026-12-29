@@ -1,0 +1,19 @@
+{
+  "endpoint": "GET /profile/photos",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "photos": [
+      {
+        "nickname": "aninha",
+        "imageId": "9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90"
+      },
+      {
+        "nickname": "cobalo",
+        "imageId": null
+      }
+    ]
+  }
+}

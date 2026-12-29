@@ -314,6 +314,12 @@ Each has 120 reads and 60 writes per minute per account.
   `photo.unusable.json` (422). The photo is attached at once, so any active
   member reads it under `/media/images/{id}`; a new photo or `null` marks the
   previous one deleted, and the hourly removal takes its file. No audit row.
+- `GET /profile/photos?nicknames=a,b` (2026-12-29, reading 15) reads the
+  photos of up to 50 members by nickname (`profile_photos_of`,
+  `20261229200000`), so the app draws each person's photo in their avatar
+  wherever it shows one: one `{ nickname, imageId }` per distinct nickname,
+  in the order asked, `imageId` `null` for no photo and for an unknown
+  nickname alike. It counts toward the profile's read limit.
 - `GET /profile/legal` and `PUT /profile/legal` (`{ termsVersion,
   privacyVersion, adult }`, LGPD, 2026-12-22) read and record the account's
   acceptance of the terms of use and the privacy notice in force

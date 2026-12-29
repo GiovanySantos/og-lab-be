@@ -76,10 +76,21 @@ export interface ProfileStore {
    * the account's own pending avatar image.
    */
   setPhoto(userId: string, imageId: string | null, deadline: Deadline): Promise<ProfilePhoto | null>;
+  /**
+   * Each distinct nickname's photo, in the order asked, `null` for one with
+   * no photo and for one no account holds (`profile_photos_of`).
+   */
+  readPhotosOf(userId: string, nicknames: readonly string[], deadline: Deadline): Promise<readonly MemberPhoto[]>;
 }
 
 /** The profile photo (profile v1, reading 13): a media v1 image id, or `null`. */
 export type ProfilePhoto = { readonly imageId: string | null };
+
+/** Another member's photo by nickname (profile v1, reading 15). */
+export type MemberPhoto = { readonly nickname: string; readonly imageId: string | null };
+
+/** The most nicknames one `GET /profile/photos` asks for (reading 15). */
+export const MAX_PHOTO_NICKNAMES = 50;
 
 export type ProfilePhotoOutcome = { readonly kind: 'done'; readonly photo: ProfilePhoto } | { readonly kind: 'unusable' };
 
@@ -281,6 +292,11 @@ export class ProfileService {
     const photo: ProfilePhoto | null = await this.dependencies.store.setPhoto(member.id, imageId, deadline);
 
     return photo === null ? { kind: 'unusable' } : { kind: 'done', photo };
+  }
+
+  /** The photos of the members on screen, by nickname: any member reads an attached avatar (reading 15). */
+  public readPhotosOf(member: AccessContext, nicknames: readonly string[], deadline: Deadline): Promise<readonly MemberPhoto[]> {
+    return this.dependencies.store.readPhotosOf(member.id, nicknames, deadline);
   }
 
   public read(member: AccessContext, deadline: Deadline): Promise<Profile> {

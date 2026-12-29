@@ -10,6 +10,8 @@ import {
   type ProfileErasureOutcome,
   type ProfileExportOutcome,
   type PrivacyChoices,
+  MAX_PHOTO_NICKNAMES,
+  type MemberPhoto,
   type ProfilePhoto,
   type ProfilePhotoOutcome,
   type LegalAcceptOutcome,
@@ -22,6 +24,7 @@ import type { ClientAddress } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
+import { queryOf } from './diary-routes.js';
 import { clientAddressOf } from './client-address.js';
 import {
   PASSWORD_CHANGE_REQUIRED_BODY,
@@ -48,6 +51,7 @@ export type ProfileUseCases = Pick<
   | 'setActivityMetrics'
   | 'readPhoto'
   | 'setPhoto'
+  | 'readPhotosOf'
   | 'readLegal'
   | 'acceptLegal'
 >;
@@ -179,6 +183,23 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
 
       return () => {
         response.status(200).json({ photo });
+      };
+    }),
+  );
+
+  router.get(
+    '/profile/photos',
+    route('read', async (member, _token, request, response, deadline) => {
+      const nicknames: readonly string[] | null = nicknamesOf(request.originalUrl);
+
+      if (nicknames === null) {
+        return null;
+      }
+
+      const photos: readonly MemberPhoto[] = await profiles.readPhotosOf(member, nicknames, deadline);
+
+      return () => {
+        response.status(200).json({ photos });
       };
     }),
   );
@@ -396,6 +417,26 @@ function answerErasure(response: Response, outcome: ProfileErasureOutcome): void
       rateLimited(response, outcome.retryAfterSeconds);
       return;
   }
+}
+
+/**
+ * `?nicknames=a,b,c`, the only key: 1 to 50 nicknames of the profile's form,
+ * lower-cased; `null` for anything else (reading 15).
+ */
+function nicknamesOf(url: string): readonly string[] | null {
+  const value: string | undefined = queryOf(url, ['nicknames'])?.['nicknames'];
+
+  if (value === undefined) {
+    return null;
+  }
+
+  const nicknames: (string | null)[] = value.split(',').map(parseNickname);
+
+  if (nicknames.length > MAX_PHOTO_NICKNAMES || nicknames.includes(null)) {
+    return null;
+  }
+
+  return nicknames.filter((nickname): nickname is string => nickname !== null);
 }
 
 function refuseGate(response: Response, gate: MemberGate): void {

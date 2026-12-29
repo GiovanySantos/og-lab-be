@@ -8,6 +8,7 @@ import {
   type LegalVersions,
   type PrivacyChoices,
   type Profile,
+  type MemberPhoto,
   type ProfilePhoto,
   type ProfileStore,
   type Pronoun,
@@ -134,6 +135,20 @@ export class SupabaseProfileStore implements ProfileStore {
     return photoOf(await this.functions.rpc('profile_photo_set', { p_user: userId, p_image: imageId }, deadline));
   }
 
+  public async readPhotosOf(userId: string, nicknames: readonly string[], deadline: Deadline): Promise<readonly MemberPhoto[]> {
+    const value: JsonValue | null = await this.functions.rpc(
+      'profile_photos_of',
+      { p_user: userId, p_nicknames: [...nicknames] },
+      deadline,
+    );
+
+    if (!Array.isArray(value)) {
+      throw new SupabaseResponseError();
+    }
+
+    return value.map(memberPhotoOf);
+  }
+
   public async readLegalAcceptance(userId: string, versions: LegalVersions, deadline: Deadline): Promise<boolean> {
     return acceptedOf(await this.functions.rpc('legal_get', legalArguments(userId, versions), deadline));
   }
@@ -174,6 +189,23 @@ function photoOf(value: JsonValue | null): ProfilePhoto | null {
   }
 
   return { imageId };
+}
+
+/** One entry as `profile_photos_of` writes it, or the read fails. */
+function memberPhotoOf(value: JsonValue): MemberPhoto {
+  const object: JsonObject = objectOf(value);
+  const nickname: JsonValue | undefined = object['nickname'];
+  const imageId: JsonValue | undefined = object['imageId'];
+
+  if (
+    typeof nickname !== 'string' ||
+    !(imageId === null || (typeof imageId === 'string' && isUuid(imageId))) ||
+    Object.keys(object).length !== 2
+  ) {
+    throw new SupabaseResponseError();
+  }
+
+  return { nickname, imageId };
 }
 
 function legalArguments(userId: string, versions: LegalVersions): JsonObject {

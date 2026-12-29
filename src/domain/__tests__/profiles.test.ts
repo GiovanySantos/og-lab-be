@@ -65,6 +65,9 @@ function setup(overrides: Partial<ProfileDependencies> = {}) {
     setPhoto: jest.fn<ReturnType<ProfileStore['setPhoto']>, Parameters<ProfileStore['setPhoto']>>((_user, imageId) =>
       Promise.resolve({ imageId }),
     ),
+    readPhotosOf: jest.fn<ReturnType<ProfileStore['readPhotosOf']>, Parameters<ProfileStore['readPhotosOf']>>((_user, nicknames) =>
+      Promise.resolve(nicknames.map((nickname) => ({ nickname, imageId: null }))),
+    ),
     readLegalAcceptance: jest.fn<ReturnType<ProfileStore['readLegalAcceptance']>, Parameters<ProfileStore['readLegalAcceptance']>>(
       () => Promise.resolve(false),
     ),
@@ -414,6 +417,16 @@ describe('ProfileService', () => {
 
       store.setPhoto.mockResolvedValueOnce(null);
       await expect(service.setPhoto(STUDENT, '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90', fixedDeadline())).resolves.toEqual({ kind: 'unusable' });
+    });
+
+    it('reads the other members\' photos by nickname as the account (reading 15)', async () => {
+      const { service, store } = setup();
+
+      await expect(service.readPhotosOf(STUDENT, ['aninha', 'cobalo'], fixedDeadline())).resolves.toEqual([
+        { nickname: 'aninha', imageId: null },
+        { nickname: 'cobalo', imageId: null },
+      ]);
+      expect(store.readPhotosOf).toHaveBeenCalledWith(STUDENT.id, ['aninha', 'cobalo'], expect.anything());
     });
   });
 

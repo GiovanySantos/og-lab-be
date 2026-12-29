@@ -165,6 +165,34 @@ describe('SupabaseProfileStore', () => {
     await expect(storeAnswering({ unusable: true }).store.setPhoto(USER, null, deadline)).resolves.toBeNull();
   });
 
+  it('reads profile_photos_of', async () => {
+    const deadline = fixedDeadline();
+    const photos = [
+      { nickname: 'aninha', imageId: '9b2f1c4e-3d5a-4e8b-a1c7-0f6d2e8b4a90' },
+      { nickname: 'cobalo', imageId: null },
+    ];
+    const read = storeAnswering(photos);
+
+    await expect(read.store.readPhotosOf(USER, ['aninha', 'cobalo'], deadline)).resolves.toEqual(photos);
+    expect(read.rpc).toHaveBeenCalledWith('profile_photos_of', { p_user: USER, p_nicknames: ['aninha', 'cobalo'] }, deadline);
+  });
+
+  it.each([
+    null,
+    {},
+    [null],
+    [{ imageId: null }],
+    [{ nickname: 7, imageId: null }],
+    [{ nickname: 'aninha' }],
+    [{ nickname: 'aninha', imageId: 'x' }],
+    [{ nickname: 'aninha', imageId: 7 }],
+    [{ nickname: 'aninha', imageId: null, x: 1 }],
+  ])('refuses photos off their shape (%j)', async (value) => {
+    await expect(storeAnswering(value).store.readPhotosOf(USER, ['aninha'], fixedDeadline())).rejects.toBeInstanceOf(
+      SupabaseResponseError,
+    );
+  });
+
   it('refuses a read that answers unusable', async () => {
     await expect(storeAnswering({ unusable: true }).store.readPhoto(USER, fixedDeadline())).rejects.toBeInstanceOf(
       SupabaseResponseError,
