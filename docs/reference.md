@@ -619,7 +619,8 @@ og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
 `src/domain/library.ts`, `SupabaseLibraryStore`), and image blocks since its phase 4
 (2026-12-29, `20261229090000`), with media v1's `use=library`, and each
 reader's marks, notes, pinned topics and the search in a text since its
-phase 5 (2026-12-29, `20261229120000`).
+phase 5 (2026-12-29, `20261229120000`), and the review of marked passages
+since its phase 6 (2026-12-29, `20261229150000`).
 
 - Routes: `GET /library/texts` (the shelf: the published texts the reader
   may read, with their place), `GET /library/mine` (the texts the reader
@@ -636,8 +637,12 @@ phase 5 (2026-12-29, `20261229120000`).
   `q`, 2 to 100 characters, the only query string the library takes), `GET`
   and `POST /library/texts/{textId}/marks` (the reader's marks in that text,
   a new one), `GET /library/marks` (the notebook: every mark of the reader
-  they can open now, with its text's and chapter's titles), and `PUT` and
-  `DELETE /library/marks/{markId}`. Each needs an active account in standing `ok`
+  they can open now, with its text's and chapter's titles), `PUT` and
+  `DELETE /library/marks/{markId}`, `GET /library/reviews` (the cards due
+  today, at most 100, the reader's goal, this week's count from Monday and
+  the next 7 days), `POST /library/reviews/{markId}` (an answer, `forgot`,
+  `hard` or `easy`; 409 for a card not due) and `PUT /library/reviews/goal`
+  (1 to 100 cards a day). Each needs an active account in standing `ok`
   with no pending change (401, or the auth contract's 403), and is decided
   inside its `library_*` function on every call. Writes pass the origin
   guard and take 16 kB bodies, except a chapter's save, which takes 1 MiB
@@ -654,7 +659,10 @@ phase 5 (2026-12-29, `20261229120000`).
   `search` vector with a GIN index) and `library_progress` (one place per
   reader and text), all from `20261228150000`, and `library_marks` (a
   reader's passage of one block: its offsets, its words, colour, note and
-  topic) from `20261229120000`, with row level security on;
+  topic) from `20261229120000`, its hidden word and review schedule
+  (`hidden`, `interval_days`, `due_on`), `library_review_days` (the cards a
+  reader answered each day) and `library_review_goals` from
+  `20261229150000`, with row level security on;
   every write goes through a `library_*` function.
 - Access is decided by `access_decide` on the area `biblioteca` inside each
   function, on every call: `view` to read, `create-content` to create texts
@@ -673,6 +681,14 @@ phase 5 (2026-12-29, `20261229120000`).
   It answers `changed` when its block is gone (the block's deletion sets
   `block_id` null) or no longer holds its words; a chapter's or a text's
   deletion deletes its marks.
+- A mark with a hidden word (1 to 60 characters, no white space, one its
+  passage holds, `OGA06` otherwise) is a review card: a new hidden word is
+  due tomorrow at 1 day, and each answer sets the next step on the ladder
+  1, 3, 7, 14, 30 days (`forgot` 1; `hard` keeps the step, at least 3;
+  `easy` the step after `hard`'s). Days are dates in America/Sao_Paulo
+  (`library_today`). Only cards in texts the reader can open are due; a
+  card not due yet is `OGA05`. «Seu ritmo» counts cards, never reading
+  time.
 - A chapter is saved whole against its `version` (`OGA05` when stale): a
   block sent with its id keeps it, one with a null id is new, one not sent
   is deleted. A text holds at most 300 chapters, 2,000,000 characters and 300
@@ -687,8 +703,10 @@ phase 5 (2026-12-29, `20261229120000`).
   erasure's whole step for them. Since `20261228160000` the export
   (`account_export`) carries `libraryTexts` (the texts the account created,
   with their chapters and blocks) and `libraryProgress` (its places), before
-  `liveClasses`, and since `20261229120000` `libraryMarks` (its marks, with
-  their notes and topics), before `betaReports`.
+  `liveClasses`, since `20261229120000` `libraryMarks` (its marks, with
+  their notes and topics, and since `20261229150000` their hidden words and
+  schedules), and since `20261229150000` `libraryReviews` (its goal and the
+  cards it answered each day), before `betaReports`.
 
 ## Parceiros
 

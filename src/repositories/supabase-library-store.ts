@@ -5,6 +5,7 @@ import {
   COVER_COLORS,
   LibraryRefusedError,
   MARK_COLORS,
+  REVIEW_STEPS,
   TEXT_SOURCES,
   TEXT_STATUSES,
   isLibraryId,
@@ -26,6 +27,11 @@ import {
   type NewMark,
   type NewText,
   type NotebookMark,
+  type ReviewAnswer,
+  type ReviewAnswered,
+  type ReviewCard,
+  type ReviewDay,
+  type Reviews,
   type SearchResult,
   type ShelfText,
   type TextDetails,
@@ -185,11 +191,7 @@ export class SupabaseLibraryStore implements LibraryStore {
   }
 
   public async notebook(reader: string, deadline: Deadline): Promise<readonly NotebookMark[]> {
-    return listOf(await this.call('library_notebook', { p_user: reader }, deadline), 'marks').map((value) => {
-      const object: JsonObject = objectOf(value);
-
-      return { ...markOf(object), textTitle: stringOf(object, 'textTitle'), chapterTitle: stringOf(object, 'chapterTitle') };
-    });
+    return listOf(await this.call('library_notebook', { p_user: reader }, deadline), 'marks').map(notebookMarkOf);
   }
 
   public async createMark(reader: string, textId: string, mark: NewMark, deadline: Deadline): Promise<Mark> {
@@ -227,6 +229,29 @@ export class SupabaseLibraryStore implements LibraryStore {
     });
   }
 
+  public async reviews(reader: string, deadline: Deadline): Promise<Reviews> {
+    const object: JsonObject = objectOf(await this.call('library_reviews', { p_user: reader }, deadline));
+
+    return {
+      due: listOf(object, 'due').map(reviewCardOf),
+      goal: countOf(object, 'goal'),
+      week: listOf(object, 'week').map(reviewDayOf),
+      upcoming: listOf(object, 'upcoming').map(reviewDayOf),
+    };
+  }
+
+  public async answerReview(reader: string, markId: string, answer: ReviewAnswer, deadline: Deadline): Promise<ReviewAnswered> {
+    const object: JsonObject = objectOf(
+      await this.call('library_answer_review', { p_user: reader, p_mark: markId, p_answer: answer }, deadline),
+    );
+
+    return { markId: uuidOf(object, 'markId'), intervalDays: stepOf(object['intervalDays']), dueOn: dateOf(object['dueOn']) };
+  }
+
+  public async setReviewGoal(reader: string, cardsPerDay: number, deadline: Deadline): Promise<void> {
+    done(await this.call('library_set_review_goal', { p_user: reader, p_cards: cardsPerDay }, deadline));
+  }
+
   /** Calls a library function and turns its refusal SQLSTATE into the domain's refusal. */
   private async call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
     try {
@@ -255,7 +280,7 @@ function detailsArgs(details: TextDetails): JsonObject {
 }
 
 function changeArgs(change: MarkChange): JsonObject {
-  return { p_color: change.color, p_note: change.note, p_topic: change.topic };
+  return { p_color: change.color, p_note: change.note, p_topic: change.topic, p_hidden: change.hidden };
 }
 
 function audienceArg(audience: Audience): JsonValue {
@@ -469,8 +494,9 @@ function markOf(value: JsonValue | null): Mark {
   const start: number = countOf(object, 'start');
   const end: number = countOf(object, 'end');
   const topic: JsonValue | undefined = object['topic'];
+  const hidden: JsonValue | undefined = object['hidden'];
 
-  if (end <= start || (topic !== null && typeof topic !== 'string')) {
+  if (end <= start || (topic !== null && typeof topic !== 'string') || (hidden !== null && typeof hidden !== 'string')) {
     throw new SupabaseResponseError();
   }
 
@@ -485,8 +511,53 @@ function markOf(value: JsonValue | null): Mark {
     color: memberOf(MARK_COLORS, object['color']),
     note: stringOf(object, 'note'),
     topic,
+    hidden,
     changed: flagOf(object, 'changed'),
     createdAt: instantOf(object['createdAt']),
     updatedAt: instantOf(object['updatedAt']),
   };
+}
+
+function notebookMarkOf(value: JsonValue | null): NotebookMark {
+  const object: JsonObject = objectOf(value);
+
+  return { ...markOf(object), textTitle: stringOf(object, 'textTitle'), chapterTitle: stringOf(object, 'chapterTitle') };
+}
+
+/** A `YYYY-MM-DD` day, or the read fails. */
+function dateOf(value: JsonValue | undefined): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
+}
+
+/** One of the review's intervals (reading 17), or the read fails. */
+function stepOf(value: JsonValue | undefined): number {
+  const found: number | undefined = REVIEW_STEPS.find((step) => step === value);
+
+  if (found === undefined) {
+    throw new SupabaseResponseError();
+  }
+
+  return found;
+}
+
+function reviewCardOf(value: JsonValue | null): ReviewCard {
+  const object: JsonObject = objectOf(value);
+  const next: JsonObject = objectOf(object['next'] ?? null);
+
+  return {
+    mark: notebookMarkOf(object['mark'] ?? null),
+    intervalDays: stepOf(object['intervalDays']),
+    dueOn: dateOf(object['dueOn']),
+    next: { forgot: stepOf(next['forgot']), hard: stepOf(next['hard']), easy: stepOf(next['easy']) },
+  };
+}
+
+function reviewDayOf(value: JsonValue | null): ReviewDay {
+  const object: JsonObject = objectOf(value);
+
+  return { date: dateOf(object['date']), cards: countOf(object, 'cards') };
 }

@@ -115,6 +115,9 @@ import libraryNoContent from '../../../contracts/library/v1/no-content.json';
 import libraryNotebookDefault from '../../../contracts/library/v1/notebook.default.json';
 import libraryNotFound from '../../../contracts/library/v1/not-found.json';
 import libraryRateLimited from '../../../contracts/library/v1/rate-limited.json';
+import libraryReviewAnswered from '../../../contracts/library/v1/review.answered.json';
+import libraryReviewsDefault from '../../../contracts/library/v1/reviews.default.json';
+import libraryReviewsEmpty from '../../../contracts/library/v1/reviews.empty.json';
 import librarySearchDefault from '../../../contracts/library/v1/search.default.json';
 import librarySearchEmpty from '../../../contracts/library/v1/search.empty.json';
 import libraryStale from '../../../contracts/library/v1/stale.json';
@@ -371,7 +374,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28, with voice v1's management and listeners as of og-lab-fe claude/canais-management-and-room; library v1 and media v1's library use as of og-lab-fe 454f075, library v1's marks and search as of og-lab-fe 924b303); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28, with voice v1's management and listeners as of og-lab-fe claude/canais-management-and-room; library v1 and media v1's library use as of og-lab-fe 454f075, library v1's marks and search as of og-lab-fe 924b303, library v1's review as of og-lab-fe 9c102cd); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,
@@ -735,6 +738,9 @@ export const fixtures = {
   libraryNotebookDefault,
   libraryNotFound,
   libraryRateLimited,
+  libraryReviewAnswered,
+  libraryReviewsDefault,
+  libraryReviewsEmpty,
   librarySearchDefault,
   librarySearchEmpty,
   libraryStale,

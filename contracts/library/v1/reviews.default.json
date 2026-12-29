@@ -1,0 +1,106 @@
+{
+  "endpoint": "GET /library/reviews",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "due": [
+      {
+        "mark": {
+          "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c04",
+          "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+          "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3001",
+          "blockId": null,
+          "start": 12,
+          "end": 49,
+          "quote": "o solo morto precisa de adubo sempre",
+          "color": "duvida",
+          "note": "E o solo vivo, precisa de quanto?",
+          "topic": null,
+          "hidden": "adubo",
+          "changed": true,
+          "createdAt": "2026-12-28T21:44:09.000Z",
+          "updatedAt": "2026-12-28T21:44:09.000Z",
+          "textTitle": "Solo vivo na prática",
+          "chapterTitle": "Por que solo vivo"
+        },
+        "intervalDays": 3,
+        "dueOn": "2026-12-27",
+        "next": {
+          "forgot": 1,
+          "hard": 3,
+          "easy": 7
+        }
+      },
+      {
+        "mark": {
+          "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c02",
+          "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+          "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+          "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f13",
+          "start": 0,
+          "end": 58,
+          "quote": "O solo não é um suporte: é um organismo que precisa comer.",
+          "color": "importante",
+          "note": "",
+          "topic": "Solo é organismo",
+          "hidden": "organismo",
+          "changed": false,
+          "createdAt": "2026-12-29T13:07:40.000Z",
+          "updatedAt": "2026-12-29T13:08:02.000Z",
+          "textTitle": "Solo vivo na prática",
+          "chapterTitle": "Montando o substrato"
+        },
+        "intervalDays": 1,
+        "dueOn": "2026-12-29",
+        "next": {
+          "forgot": 1,
+          "hard": 3,
+          "easy": 7
+        }
+      }
+    ],
+    "goal": 10,
+    "week": [
+      {
+        "date": "2026-12-28",
+        "cards": 12
+      },
+      {
+        "date": "2026-12-29",
+        "cards": 4
+      },
+      {
+        "date": "2026-12-30",
+        "cards": 0
+      },
+      {
+        "date": "2026-12-31",
+        "cards": 0
+      },
+      {
+        "date": "2027-01-01",
+        "cards": 0
+      },
+      {
+        "date": "2027-01-02",
+        "cards": 0
+      },
+      {
+        "date": "2027-01-03",
+        "cards": 0
+      }
+    ],
+    "upcoming": [
+      {
+        "date": "2026-12-30",
+        "cards": 1
+      },
+      {
+        "date": "2027-01-01",
+        "cards": 3
+      }
+    ]
+  }
+}

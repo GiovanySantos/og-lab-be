@@ -17,6 +17,7 @@ import {
   type Mark,
   type MyText,
   type NotebookMark,
+  type Reviews,
   type ShelfText,
   type TextSummary,
 } from '../../domain/library.js';
@@ -115,6 +116,10 @@ function notebookOf(json: (typeof fixtures.libraryNotebookDefault.body.marks)[nu
   return { ...markOf(json), textTitle: json.textTitle, chapterTitle: json.chapterTitle };
 }
 
+function reviewsOf(json: typeof fixtures.libraryReviewsDefault.body): Reviews {
+  return { ...json, due: json.due.map((card) => ({ ...card, mark: notebookOf(card.mark) })) };
+}
+
 function done<T>(value: T): Promise<LibraryResult<T>> {
   return Promise.resolve({ kind: 'done', value });
 }
@@ -151,6 +156,9 @@ function doubles() {
     changeMark: fn<'changeMark'>().mockImplementation(() => done(markOf(fixtures.libraryMarkDefault.body.mark))),
     deleteMark: fn<'deleteMark'>().mockImplementation(() => done(null)),
     search: fn<'search'>().mockImplementation(() => done(fixtures.librarySearchDefault.body.results)),
+    reviews: fn<'reviews'>().mockImplementation(() => done(reviewsOf(fixtures.libraryReviewsDefault.body))),
+    answerReview: fn<'answerReview'>().mockImplementation(() => done(fixtures.libraryReviewAnswered.body.review)),
+    setReviewGoal: fn<'setReviewGoal'>().mockImplementation(() => done(null)),
   };
 }
 
@@ -405,6 +413,7 @@ describe('the library routes (library v1)', () => {
       color: created.color,
       note: created.note,
       topic: created.topic,
+      hidden: created.hidden,
     };
 
     expectSuccess(await write(app, 'post', `/library/texts/${TEXT}/marks`).send(body), fixtures.libraryMarkCreated);
@@ -420,7 +429,7 @@ describe('the library routes (library v1)', () => {
 
   it('PUT /library/marks/{markId} answers mark.default.json, and DELETE answers no-content.json', async () => {
     const mark = fixtures.libraryMarkDefault.body.mark;
-    const change = { color: mark.color, note: mark.note, topic: mark.topic };
+    const change = { color: mark.color, note: mark.note, topic: mark.topic, hidden: mark.hidden };
 
     expectSuccess(await write(app, 'put', `/library/marks/${mark.id}`).send(change), fixtures.libraryMarkDefault);
     expect(library.changeMark).toHaveBeenCalledWith(STUDENT, mark.id, { ...change, color: known(MARK_COLORS, change.color) }, expect.anything());
@@ -434,6 +443,34 @@ describe('the library routes (library v1)', () => {
     expect(library.deleteMark).toHaveBeenCalledWith(STUDENT, mark.id, expect.anything());
     expectErrorFixture(await write(app, 'delete', '/library/marks/nope'), fixtures.libraryInvalidInput);
     expectErrorFixture(await write(app, 'delete', `/library/marks/${mark.id}`).send({ a: 1 }), fixtures.libraryInvalidInput);
+  });
+
+  it('GET /library/reviews answers reviews.default.json and reviews.empty.json', async () => {
+    expectSuccess(await read(app, '/library/reviews'), fixtures.libraryReviewsDefault);
+    expect(library.reviews).toHaveBeenCalledWith(STUDENT, expect.anything());
+
+    library.reviews.mockImplementation(() => done(reviewsOf(fixtures.libraryReviewsEmpty.body)));
+    expectSuccess(await read(app, '/library/reviews'), fixtures.libraryReviewsEmpty);
+    expectErrorFixture(await read(app, '/library/reviews?x=1'), fixtures.libraryInvalidInput);
+    expectErrorFixture(await read(app, '/library/reviews').set('Content-Type', 'application/json').send({ a: 1 }), fixtures.libraryInvalidInput);
+  });
+
+  it('POST /library/reviews/{markId} answers review.answered.json, and stale.json for a card not due', async () => {
+    const { markId } = fixtures.libraryReviewAnswered.body.review;
+
+    expectSuccess(await write(app, 'post', `/library/reviews/${markId}`).send({ answer: 'easy' }), fixtures.libraryReviewAnswered);
+    expect(library.answerReview).toHaveBeenCalledWith(STUDENT, markId, 'easy', expect.anything());
+    expectErrorFixture(await write(app, 'post', '/library/reviews/nope').send({ answer: 'easy' }), fixtures.libraryInvalidInput);
+    expectErrorFixture(await write(app, 'post', `/library/reviews/${markId}`).send({ answer: 'later' }), fixtures.libraryInvalidInput);
+
+    library.answerReview.mockImplementation(() => refused('stale'));
+    expectErrorFixture(await write(app, 'post', `/library/reviews/${markId}`).send({ answer: 'hard' }), fixtures.libraryStale);
+  });
+
+  it('PUT /library/reviews/goal answers no-content.json', async () => {
+    expectSuccess(await write(app, 'put', '/library/reviews/goal').send({ cardsPerDay: 20 }), fixtures.libraryNoContent);
+    expect(library.setReviewGoal).toHaveBeenCalledWith(STUDENT, 20, expect.anything());
+    expectErrorFixture(await write(app, 'put', '/library/reviews/goal').send({ cardsPerDay: 0 }), fixtures.libraryInvalidInput);
   });
 
   it('GET .../search?q= answers search.default.json and search.empty.json, with q its only query', async () => {

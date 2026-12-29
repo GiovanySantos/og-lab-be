@@ -9,6 +9,8 @@ import {
   parseNewMark,
   parseNewText,
   parseProgress,
+  parseReviewAnswer,
+  parseReviewGoal,
   parseSearchQuery,
   parseTextDetails,
   parseTextStatus,
@@ -23,6 +25,10 @@ import {
   type Mark,
   type MyText,
   type NotebookMark,
+  type ReviewAnswered,
+  type ReviewCard,
+  type ReviewDay,
+  type Reviews,
   type SearchResult,
   type ShelfText,
   type TextSummary,
@@ -63,6 +69,9 @@ export type LibraryUseCases = Pick<
   | 'changeMark'
   | 'deleteMark'
   | 'search'
+  | 'reviews'
+  | 'answerReview'
+  | 'setReviewGoal'
 >;
 
 export type LibraryRouteDependencies = {
@@ -386,9 +395,7 @@ export function createLibraryRouter(dependencies: LibraryRouteDependencies): Rou
         ? {
             run: (member, deadline) => library.notebook(member, deadline),
             status: 200,
-            body: (marks: readonly NotebookMark[]) => ({
-              marks: marks.map((mark) => ({ ...markBody(mark), textTitle: mark.textTitle, chapterTitle: mark.chapterTitle })),
-            }),
+            body: (marks: readonly NotebookMark[]) => ({ marks: marks.map(notebookMarkBody) }),
           }
         : null,
     ),
@@ -414,6 +421,42 @@ export function createLibraryRouter(dependencies: LibraryRouteDependencies): Rou
       return markId === null || !noBody(request.body)
         ? null
         : { run: (member, deadline) => library.deleteMark(member, markId, deadline), status: 204, body: noContent };
+    }),
+  );
+
+  router.get(
+    '/library/reviews',
+    route('read', (request) =>
+      noBody(request.body)
+        ? { run: (member, deadline) => library.reviews(member, deadline), status: 200, body: reviewsBody }
+        : null,
+    ),
+  );
+
+  router.put(
+    '/library/reviews/goal',
+    route('write', (request) => {
+      const cardsPerDay: number | null = parseReviewGoal(request.body);
+
+      return cardsPerDay === null
+        ? null
+        : { run: (member, deadline) => library.setReviewGoal(member, cardsPerDay, deadline), status: 204, body: noContent };
+    }),
+  );
+
+  router.post(
+    '/library/reviews/:markId',
+    route('write', (request) => {
+      const markId: string | null = param(request, 'markId');
+      const reviewAnswer = parseReviewAnswer(request.body);
+
+      return markId === null || reviewAnswer === null
+        ? null
+        : {
+            run: (member, deadline) => library.answerReview(member, markId, reviewAnswer, deadline),
+            status: 200,
+            body: ({ markId: id, intervalDays, dueOn }: ReviewAnswered): object => ({ review: { markId: id, intervalDays, dueOn } }),
+          };
     }),
   );
 
@@ -573,8 +616,31 @@ function markBody(mark: Mark): object {
     color: mark.color,
     note: mark.note,
     topic: mark.topic,
+    hidden: mark.hidden,
     changed: mark.changed,
     createdAt: instant(mark.createdAt),
     updatedAt: instant(mark.updatedAt),
+  };
+}
+
+function notebookMarkBody(mark: NotebookMark): object {
+  return { ...markBody(mark), textTitle: mark.textTitle, chapterTitle: mark.chapterTitle };
+}
+
+function reviewDayBody({ date, cards }: ReviewDay): object {
+  return { date, cards };
+}
+
+function reviewsBody(reviews: Reviews): object {
+  return {
+    due: reviews.due.map(({ mark, intervalDays, dueOn, next }: ReviewCard) => ({
+      mark: notebookMarkBody(mark),
+      intervalDays,
+      dueOn,
+      next: { forgot: next.forgot, hard: next.hard, easy: next.easy },
+    })),
+    goal: reviews.goal,
+    week: reviews.week.map(reviewDayBody),
+    upcoming: reviews.upcoming.map(reviewDayBody),
   };
 }

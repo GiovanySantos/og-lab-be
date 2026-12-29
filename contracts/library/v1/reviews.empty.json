@@ -1,0 +1,42 @@
+{
+  "endpoint": "GET /library/reviews",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "due": [],
+    "goal": 10,
+    "week": [
+      {
+        "date": "2026-12-28",
+        "cards": 0
+      },
+      {
+        "date": "2026-12-29",
+        "cards": 0
+      },
+      {
+        "date": "2026-12-30",
+        "cards": 0
+      },
+      {
+        "date": "2026-12-31",
+        "cards": 0
+      },
+      {
+        "date": "2027-01-01",
+        "cards": 0
+      },
+      {
+        "date": "2027-01-02",
+        "cards": 0
+      },
+      {
+        "date": "2027-01-03",
+        "cards": 0
+      }
+    ],
+    "upcoming": []
+  }
+}
