@@ -190,3 +190,8 @@ begin
   return public.library_chapter_json(v_chapter, true);
 end;
 $$;
+
+revoke all on function public.library_save_chapter(uuid, uuid, uuid, text, integer, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.library_save_chapter(uuid, uuid, uuid, text, integer, jsonb) to service_role;
+
+notify pgrst, 'reload schema';
