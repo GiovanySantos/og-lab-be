@@ -261,6 +261,76 @@ describe('SupabaseLibraryStore', () => {
     await expect(storeAnswering(value).store.chapter(READER, TEXT, CHAPTER, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
   });
 
+  const MARK_JSON: JsonObject = fixtures.libraryMarkDefault.body.mark;
+  const CHANGE = { color: 'revisar' as const, note: 'Nota', topic: null };
+
+  it('reads, creates, changes and deletes the reader\'s marks', async () => {
+    const listing = storeAnswering(fixtures.libraryMarksDefault.body);
+    const marks = await listing.store.marks(READER, TEXT, DEADLINE);
+
+    expect(listing.rpc).toHaveBeenCalledWith('library_list_marks', { p_user: READER, p_text: TEXT }, DEADLINE);
+    expect(marks).toHaveLength(4);
+    expect(marks[0]).toMatchObject({ blockId: null, changed: true, color: 'duvida', createdAt: Date.parse('2026-12-28T21:44:09.000Z') });
+    expect(marks[2]).toMatchObject({ topic: 'Solo é organismo' });
+
+    const notebook = storeAnswering(fixtures.libraryNotebookDefault.body);
+
+    expect((await notebook.store.notebook(READER, DEADLINE))[0]).toMatchObject({ textTitle: 'Solo vivo na prática', chapterTitle: 'Por que solo vivo' });
+    expect(notebook.rpc).toHaveBeenCalledWith('library_notebook', { p_user: READER }, DEADLINE);
+
+    const { store, rpc } = storeAnswering(MARK_JSON);
+    const newMark = { ...CHANGE, chapterId: CHAPTER, blockId: BLOCK, start: 1, end: 4, quote: 'abc' };
+
+    expect(await store.createMark(READER, TEXT, newMark, DEADLINE)).toMatchObject({ id: MARK_JSON['id'], note: 'Ler de novo antes da aula.' });
+    expect(rpc).toHaveBeenLastCalledWith(
+      'library_create_mark',
+      {
+        p_user: READER,
+        p_text: TEXT,
+        p_chapter: CHAPTER,
+        p_block: BLOCK,
+        p_start: 1,
+        p_end: 4,
+        p_quote: 'abc',
+        p_color: 'revisar',
+        p_note: 'Nota',
+        p_topic: null,
+      },
+      DEADLINE,
+    );
+
+    await store.changeMark(READER, TEXT, CHANGE, DEADLINE);
+    expect(rpc).toHaveBeenLastCalledWith('library_change_mark', { p_user: READER, p_mark: TEXT, p_color: 'revisar', p_note: 'Nota', p_topic: null }, DEADLINE);
+
+    const deleting = storeAnswering(1);
+
+    await deleting.store.deleteMark(READER, TEXT, DEADLINE);
+    expect(deleting.rpc).toHaveBeenCalledWith('library_delete_mark', { p_user: READER, p_mark: TEXT }, DEADLINE);
+  });
+
+  it('searches a text with library_search', async () => {
+    const { store, rpc } = storeAnswering(fixtures.librarySearchDefault.body);
+
+    expect(await store.search(READER, TEXT, 'três', DEADLINE)).toEqual(fixtures.librarySearchDefault.body.results);
+    expect(rpc).toHaveBeenCalledWith('library_search', { p_user: READER, p_text: TEXT, p_query: 'três' }, DEADLINE);
+  });
+
+  it.each<[string, JsonValue]>([
+    ['an end before its start', { ...MARK_JSON, start: 5, end: 5 }],
+    ['a numeric topic', { ...MARK_JSON, topic: 3 }],
+    ['an unknown colour', { ...MARK_JSON, color: 'roxo' }],
+    ['no changed flag', { ...MARK_JSON, changed: null }],
+    ['a bad block', { ...MARK_JSON, blockId: 'x' }],
+  ])('refuses a mark with %s', async (_name, value) => {
+    await expect(storeAnswering(value).store.changeMark(READER, TEXT, CHANGE, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
+  it('refuses a search result with a bad block', async () => {
+    await expect(
+      storeAnswering({ results: [{ chapterId: CHAPTER, blockId: 'x', excerpt: '' }] }).store.search(READER, TEXT, 'três', DEADLINE),
+    ).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
   it('refuses a write that does not answer 1', async () => {
     await expect(storeAnswering(0).store.deleteText(READER, TEXT, DEADLINE)).rejects.toBeInstanceOf(SupabaseResponseError);
   });

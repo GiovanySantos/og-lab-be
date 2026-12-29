@@ -97,6 +97,7 @@ insert into expected_tables values
   ('public.library_chapters'),
   ('public.library_blocks'),
   ('public.library_progress'),
+  ('public.library_marks'),
   ('public.beta_reports'),
   ('public.beta_problems');
 
@@ -475,6 +476,14 @@ insert into expected_functions values
   ('public.library_delete_chapter(uuid,uuid,uuid)', true, 'v'),
   ('public.media_library_allowed(uuid)', true, 's'),
   ('public.library_blocks_forget_image()', false, 'v'),
+  ('public.library_require_participate(uuid)', false, 's'),
+  ('public.library_mark_json(public.library_marks)', false, 's'),
+  ('public.library_list_marks(uuid,uuid)', true, 's'),
+  ('public.library_notebook(uuid)', true, 's'),
+  ('public.library_create_mark(uuid,uuid,uuid,uuid,integer,integer,text,text,text,text)', true, 'v'),
+  ('public.library_change_mark(uuid,uuid,text,text,text)', true, 'v'),
+  ('public.library_delete_mark(uuid,uuid)', true, 'v'),
+  ('public.library_search(uuid,uuid,text)', true, 's'),
   ('public.user_roles_keep_superadmin()', false, 'v'),
   ('public.access_holds_superadmin(uuid)', false, 's'),
   ('public.access_refuse_protected_target(uuid,uuid)', false, 's'),

@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /library/texts/{textId}/chapters, PUT /library/texts/{textId}/chapters/{chapterId}",
+  "endpoint": "POST /library/texts/{textId}/chapters, PUT /library/texts/{textId}/chapters/{chapterId}, POST /library/texts/{textId}/marks",
   "status": 409,
   "headers": {
     "Cache-Control": "no-store"

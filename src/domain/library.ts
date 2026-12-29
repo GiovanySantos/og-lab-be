@@ -15,6 +15,7 @@ export const TEXT_SOURCES = ['pdf', 'epub', 'docx', 'txt', 'md', 'app'] as const
 export const TEXT_STATUSES = ['draft', 'published', 'archived'] as const;
 export const CHAPTER_STATUSES = ['draft', 'published'] as const;
 export const BLOCK_TYPES = ['heading', 'paragraph', 'quote', 'list', 'note', 'image'] as const;
+export const MARK_COLORS = ['importante', 'definicao', 'duvida', 'revisar'] as const;
 
 /** A chapter's limits (library v1, «Requests»). */
 export const MAX_BLOCKS = 2000;
@@ -22,11 +23,18 @@ export const MAX_CHAPTER_CHARACTERS = 200_000;
 export const MAX_EMPHASIS = 200;
 export const MAX_AUDIENCE_ROLES = 50;
 
+/** A mark's limits (library v1, «Requests», readings chosen 14 to 16). */
+export const MAX_MARK_OFFSET = 40_000;
+export const MAX_QUOTE = 2000;
+export const MAX_NOTE = 2000;
+export const MAX_TOPIC = 80;
+
 export type CoverColor = (typeof COVER_COLORS)[number];
 export type TextSource = (typeof TEXT_SOURCES)[number];
 export type TextStatus = (typeof TEXT_STATUSES)[number];
 export type ChapterStatus = (typeof CHAPTER_STATUSES)[number];
 export type BlockType = (typeof BLOCK_TYPES)[number];
+export type MarkColor = (typeof MARK_COLORS)[number];
 
 /** `null` is every member who may view the Biblioteca; otherwise access v1's rule shape. */
 export type Audience = {
@@ -124,6 +132,41 @@ export type BlockInput = Omit<Block, 'id' | 'image'> & { readonly id: string | n
 
 export type ChapterSave = { readonly title: string; readonly expectedVersion: number; readonly blocks: readonly BlockInput[] };
 
+/** A reader's own mark of one passage of one block (readings chosen 14). */
+export type Mark = {
+  readonly id: string;
+  readonly textId: string;
+  readonly chapterId: string;
+  readonly blockId: string | null;
+  readonly start: number;
+  readonly end: number;
+  readonly quote: string;
+  readonly color: MarkColor;
+  readonly note: string;
+  readonly topic: string | null;
+  readonly changed: boolean;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+};
+
+/** A mark of the notebook, with the titles of its text and chapter. */
+export type NotebookMark = Mark & { readonly textTitle: string; readonly chapterTitle: string };
+
+/** What `PUT /library/marks/{markId}` replaces. */
+export type MarkChange = { readonly color: MarkColor; readonly note: string; readonly topic: string | null };
+
+/** What `POST /library/texts/{textId}/marks` sends. */
+export type NewMark = MarkChange & {
+  readonly chapterId: string;
+  readonly blockId: string;
+  readonly start: number;
+  readonly end: number;
+  readonly quote: string;
+};
+
+/** A block that matched a search in a text (readings chosen 16). */
+export type SearchResult = { readonly chapterId: string; readonly blockId: string; readonly excerpt: string };
+
 /**
  * Why a library request is refused, each with its own answer in library v1:
  * `stale` when the chapter changed since it was read, `limit-reached` past a
@@ -160,6 +203,12 @@ export interface LibraryStore {
   saveChapter(reader: string, textId: string, chapterId: string, save: ChapterSave, deadline: Deadline): Promise<Chapter>;
   setChapterStatus(reader: string, textId: string, chapterId: string, status: ChapterStatus, deadline: Deadline): Promise<Chapter>;
   deleteChapter(reader: string, textId: string, chapterId: string, deadline: Deadline): Promise<void>;
+  marks(reader: string, textId: string, deadline: Deadline): Promise<readonly Mark[]>;
+  notebook(reader: string, deadline: Deadline): Promise<readonly NotebookMark[]>;
+  createMark(reader: string, textId: string, mark: NewMark, deadline: Deadline): Promise<Mark>;
+  changeMark(reader: string, markId: string, change: MarkChange, deadline: Deadline): Promise<Mark>;
+  deleteMark(reader: string, markId: string, deadline: Deadline): Promise<void>;
+  search(reader: string, textId: string, query: string, deadline: Deadline): Promise<readonly SearchResult[]>;
 }
 
 /** Diários' family limits, the very instances (library v1, readings chosen 10). */
@@ -438,6 +487,60 @@ function emphasisOf(type: BlockType, text: string, value: JsonValue | undefined)
   return spans;
 }
 
+/** The body of `PUT /library/marks/{markId}`, or `null`. */
+export function parseMarkChange(body: JsonValue | undefined): MarkChange | null {
+  const object: JsonObject | null = exactKeys(body, ['color', 'note', 'topic']);
+
+  return object === null ? null : markChangeOf(object);
+}
+
+/** The body of `POST /library/texts/{textId}/marks`, or `null`. */
+export function parseNewMark(body: JsonValue | undefined): NewMark | null {
+  const object: JsonObject | null = exactKeys(body, ['chapterId', 'blockId', 'start', 'end', 'quote', 'color', 'note', 'topic']);
+  const change: MarkChange | null = object === null ? null : markChangeOf(object);
+  const chapterId: JsonValue | undefined = object?.['chapterId'];
+  const blockId: JsonValue | undefined = object?.['blockId'];
+  const start: number | null = wholeNumber(object?.['start'], 0, MAX_MARK_OFFSET - 1);
+  const end: number | null = wholeNumber(object?.['end'], 1, MAX_MARK_OFFSET);
+  const quote: string | null = parseQuote(object?.['quote']);
+
+  if (change === null || !isLibraryId(chapterId) || !isLibraryId(blockId) || start === null || end === null || start >= end || quote === null) {
+    return null;
+  }
+
+  return { chapterId, blockId, start, end, quote, ...change };
+}
+
+function markChangeOf(object: JsonObject): MarkChange | null {
+  const color: MarkColor | null = oneOf(MARK_COLORS, object['color']);
+  const note: string | null = parseLine(object['note'], 0, MAX_NOTE, true);
+  const rawTopic: JsonValue | undefined = object['topic'];
+  const topic: string | null = parseLine(rawTopic, 1, MAX_TOPIC);
+
+  return color === null || note === null || (rawTopic !== null && topic === null) ? null : { color, note, topic };
+}
+
+/**
+ * A marked passage as the block holds it: NFC, 1 to 2,000 code points, line
+ * feeds allowed, not only white space, and never trimmed, so it still
+ * matches the block's text.
+ */
+function parseQuote(value: JsonValue | undefined): string | null {
+  if (typeof value !== 'string' || /\p{Cs}/u.test(value) || CONTROL_OR_FORMAT_BUT_LINE_FEED.test(value)) {
+    return null;
+  }
+
+  const quote: string = value.normalize('NFC');
+  const length: number = codePoints(quote);
+
+  return quote.trim() !== '' && length <= MAX_QUOTE ? quote : null;
+}
+
+/** The search's `q`: NFC, trimmed, 2 to 100 code points with no line break, or `null`. */
+export function parseSearchQuery(value: string | undefined): string | null {
+  return parseLine(value, 2, 100);
+}
+
 /**
  * Biblioteca's use cases (library v1). The route's gate admits the account
  * (token, active and in standing `ok`, no pending change, then Diários'
@@ -542,6 +645,33 @@ export class LibraryService {
       await this.dependencies.store.deleteChapter(member.id, textId, chapterId, deadline);
       return null;
     });
+  }
+
+  public marks(member: AccessContext, textId: string, deadline: Deadline): Promise<LibraryResult<readonly Mark[]>> {
+    return refusable(() => this.dependencies.store.marks(member.id, textId, deadline));
+  }
+
+  public notebook(member: AccessContext, deadline: Deadline): Promise<LibraryResult<readonly NotebookMark[]>> {
+    return refusable(() => this.dependencies.store.notebook(member.id, deadline));
+  }
+
+  public createMark(member: AccessContext, textId: string, mark: NewMark, deadline: Deadline): Promise<LibraryResult<Mark>> {
+    return refusable(() => this.dependencies.store.createMark(member.id, textId, mark, deadline));
+  }
+
+  public changeMark(member: AccessContext, markId: string, change: MarkChange, deadline: Deadline): Promise<LibraryResult<Mark>> {
+    return refusable(() => this.dependencies.store.changeMark(member.id, markId, change, deadline));
+  }
+
+  public deleteMark(member: AccessContext, markId: string, deadline: Deadline): Promise<LibraryResult<null>> {
+    return refusable(async () => {
+      await this.dependencies.store.deleteMark(member.id, markId, deadline);
+      return null;
+    });
+  }
+
+  public search(member: AccessContext, textId: string, query: string, deadline: Deadline): Promise<LibraryResult<readonly SearchResult[]>> {
+    return refusable(() => this.dependencies.store.search(member.id, textId, query, deadline));
   }
 }
 

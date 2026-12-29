@@ -1,0 +1,21 @@
+{
+  "endpoint": "GET /library/texts/{textId}/search?q={query}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "results": [
+      {
+        "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+        "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f11",
+        "excerpt": "Um bom substrato vivo começa com três partes que se equilibram: estrutura, nutrição e aeração. Nenhuma delas funciona sozinha."
+      },
+      {
+        "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+        "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f14",
+        "excerpt": "Misture tudo seco, umedeça até a mistura grudar levemente na mão e deixe descansar por três semanas antes do plantio."
+      }
+    ]
+  }
+}

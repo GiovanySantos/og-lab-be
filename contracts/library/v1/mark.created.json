@@ -1,0 +1,24 @@
+{
+  "endpoint": "POST /library/texts/{textId}/marks",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "mark": {
+      "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c03",
+      "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+      "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+      "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f14",
+      "start": 67,
+      "end": 99,
+      "quote": "deixe descansar por três semanas",
+      "color": "revisar",
+      "note": "Começar a mistura no dia 5.",
+      "topic": null,
+      "changed": false,
+      "createdAt": "2026-12-29T13:10:31.000Z",
+      "updatedAt": "2026-12-29T13:10:31.000Z"
+    }
+  }
+}

@@ -177,6 +177,7 @@ describe('migration privileges', () => {
       '20261228213000_triage_beta_reports.sql',
       '20261228220000_add_library_audiences.sql',
       '20261229090000_add_library_images.sql',
+      '20261229120000_add_library_marks.sql',
     ]);
   });
 
@@ -2771,5 +2772,80 @@ describe('20261229090000_add_library_images.sql', () => {
     expect(code()).toContain('after update of image_id on public.library_blocks');
     expect(code()).toContain("v_image.state = 'attached' and v_image.use = 'library'");
     expect(code()).toContain("(v_status = 'published' or public.library_sees_all(p_user, v_text))");
+  });
+});
+
+describe('20261229120000_add_library_marks.sql', () => {
+  const NAME = '20261229120000_add_library_marks.sql';
+  const code = (): string => migration(NAME);
+  const fn = (name: string): string => {
+    const start: number = code().indexOf(`create function public.${name}(`);
+
+    return code().slice(start, code().indexOf('$$;', code().indexOf('$$', start) + 2));
+  };
+
+  it('grants the service role what the Worker calls, and the helpers to no one', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on table public.library_marks from ${EVERYONE};`,
+      'grant select on table public.library_marks to service_role;',
+      `revoke all on function public.library_require_participate(uuid) from ${EVERYONE};`,
+      `revoke all on function public.library_mark_json(public.library_marks) from ${EVERYONE};`,
+      `revoke all on function public.library_list_marks(uuid, uuid) from ${EVERYONE};`,
+      `revoke all on function public.library_notebook(uuid) from ${EVERYONE};`,
+      `revoke all on function public.library_create_mark(uuid, uuid, uuid, uuid, integer, integer, text, text, text, text) from ${EVERYONE};`,
+      `revoke all on function public.library_change_mark(uuid, uuid, text, text, text) from ${EVERYONE};`,
+      `revoke all on function public.library_delete_mark(uuid, uuid) from ${EVERYONE};`,
+      `revoke all on function public.library_search(uuid, uuid, text) from ${EVERYONE};`,
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.library_list_marks(uuid, uuid) to service_role;',
+      'grant execute on function public.library_notebook(uuid) to service_role;',
+      'grant execute on function public.library_create_mark(uuid, uuid, uuid, uuid, integer, integer, text, text, text, text) to service_role;',
+      'grant execute on function public.library_change_mark(uuid, uuid, text, text, text) to service_role;',
+      'grant execute on function public.library_delete_mark(uuid, uuid) to service_role;',
+      'grant execute on function public.library_search(uuid, uuid, text) to service_role;',
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(code()).toContain('alter table public.library_marks enable row level security;');
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('is additive, so the Worker before it keeps working', () => {
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename /i);
+  });
+
+  it('keeps the marks with their reader, chapter and text, and outlives the block', () => {
+    expect(code()).toMatch(/user_id uuid not null\s+references auth\.users \(id\) on delete cascade/);
+    expect(code()).toMatch(/chapter_id uuid not null\s+references public\.library_chapters \(id\) on delete cascade/);
+    expect(code()).toMatch(/block_id uuid\s+references public\.library_blocks \(id\) on delete set null/);
+  });
+
+  it("answers the reader's own marks only, and needs participate first", () => {
+    for (const name of ['library_list_marks', 'library_notebook', 'library_create_mark', 'library_change_mark', 'library_delete_mark']) {
+      expect(fn(name)).toContain('perform public.library_require_participate(p_user);');
+      expect(fn(name)).toContain('user_id = p_user');
+    }
+    expect(fn('library_require_participate')).toContain("public.library_allows(p_user, 'participate')");
+  });
+
+  it('marks only a passage its block holds, at most 5,000 per reader', () => {
+    const create: string = fn('library_create_mark');
+
+    expect(create).toContain("b.type <> 'image'");
+    expect(create).toContain('strpos(b.body, p_quote) > 0');
+    expect(create).toContain('>= 5000 then');
+    expect(create.indexOf('pg_advisory_xact_lock')).toBeLessThan(create.indexOf('>= 5000'));
+  });
+
+  it('searches the chapters the reader can open, 50 blocks at most', () => {
+    const search: string = fn('library_search');
+
+    expect(search).toContain("websearch_to_tsquery('portuguese'::regconfig, p_query)");
+    expect(search).toContain("(v_all or c.status = 'published')");
+    expect(search).toContain('limit 50');
+  });
+
+  it('adds libraryMarks to the export, before betaReports', () => {
+    expect(code().indexOf("'libraryProgress'")).toBeLessThan(code().indexOf("'libraryMarks'"));
+    expect(code().indexOf("'libraryMarks'")).toBeLessThan(code().indexOf("'betaReports'"));
   });
 });

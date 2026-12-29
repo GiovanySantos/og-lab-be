@@ -5,8 +5,11 @@ import {
   parseChapterSave,
   parseChapterStatus,
   parseChapterTitle,
+  parseMarkChange,
+  parseNewMark,
   parseNewText,
   parseProgress,
+  parseSearchQuery,
   parseTextDetails,
   parseTextStatus,
   type Audience,
@@ -17,7 +20,10 @@ import {
   type LibraryResult,
   type LibraryService,
   type LibraryText,
+  type Mark,
   type MyText,
+  type NotebookMark,
+  type SearchResult,
   type ShelfText,
   type TextSummary,
 } from '../domain/library.js';
@@ -51,6 +57,12 @@ export type LibraryUseCases = Pick<
   | 'saveChapter'
   | 'setChapterStatus'
   | 'deleteChapter'
+  | 'marks'
+  | 'notebook'
+  | 'createMark'
+  | 'changeMark'
+  | 'deleteMark'
+  | 'search'
 >;
 
 export type LibraryRouteDependencies = {
@@ -99,7 +111,11 @@ export function createLibraryRouter(dependencies: LibraryRouteDependencies): Rou
 
   const { library } = service;
   const route =
-    <T>(access: 'read' | 'write', prepare: (request: ParamsRequest) => Prepared<T> | null) =>
+    <T>(
+      access: 'read' | 'write',
+      prepare: (request: ParamsRequest, query: Readonly<Record<string, string>>) => Prepared<T> | null,
+      queryKeys: readonly string[] = [],
+    ) =>
     async (request: ParamsRequest, response: Response, next: NextFunction): Promise<void> => {
       const deadline: RunningDeadline = startDeadline(dependencies.clock, dependencies.deadlineMs);
 
@@ -111,7 +127,8 @@ export function createLibraryRouter(dependencies: LibraryRouteDependencies): Rou
           return;
         }
 
-        const prepared: Prepared<T> | null = queryOf(request.originalUrl, []) === null ? null : prepare(request);
+        const query = queryOf(request.originalUrl, queryKeys);
+        const prepared: Prepared<T> | null = query === null ? null : prepare(request, query);
 
         if (prepared === null) {
           response.status(400).json(LIBRARY_BODIES.invalidInput);
@@ -315,6 +332,91 @@ export function createLibraryRouter(dependencies: LibraryRouteDependencies): Rou
     }),
   );
 
+  const markAnswer = (mark: Mark): object => ({ mark: markBody(mark) });
+
+  router.get(
+    '/library/texts/:textId/search',
+    route(
+      'read',
+      (request, query) => {
+        const textId: string | null = param(request, 'textId');
+        const q: string | null = parseSearchQuery(query['q']);
+
+        return textId === null || q === null || !noBody(request.body)
+          ? null
+          : {
+              run: (member, deadline) => library.search(member, textId, q, deadline),
+              status: 200,
+              body: (results: readonly SearchResult[]): object => ({
+                results: results.map(({ chapterId, blockId, excerpt }) => ({ chapterId, blockId, excerpt })),
+              }),
+            };
+      },
+      ['q'],
+    ),
+  );
+
+  router.get(
+    '/library/texts/:textId/marks',
+    route('read', (request) => {
+      const textId: string | null = param(request, 'textId');
+
+      return textId === null || !noBody(request.body)
+        ? null
+        : { run: (member, deadline) => library.marks(member, textId, deadline), status: 200, body: (marks: readonly Mark[]) => ({ marks: marks.map(markBody) }) };
+    }),
+  );
+
+  router.post(
+    '/library/texts/:textId/marks',
+    route('write', (request) => {
+      const textId: string | null = param(request, 'textId');
+      const mark = parseNewMark(request.body);
+
+      return textId === null || mark === null
+        ? null
+        : { run: (member, deadline) => library.createMark(member, textId, mark, deadline), status: 201, body: markAnswer };
+    }),
+  );
+
+  router.get(
+    '/library/marks',
+    route('read', (request) =>
+      noBody(request.body)
+        ? {
+            run: (member, deadline) => library.notebook(member, deadline),
+            status: 200,
+            body: (marks: readonly NotebookMark[]) => ({
+              marks: marks.map((mark) => ({ ...markBody(mark), textTitle: mark.textTitle, chapterTitle: mark.chapterTitle })),
+            }),
+          }
+        : null,
+    ),
+  );
+
+  router.put(
+    '/library/marks/:markId',
+    route('write', (request) => {
+      const markId: string | null = param(request, 'markId');
+      const change = parseMarkChange(request.body);
+
+      return markId === null || change === null
+        ? null
+        : { run: (member, deadline) => library.changeMark(member, markId, change, deadline), status: 200, body: markAnswer };
+    }),
+  );
+
+  router.delete(
+    '/library/marks/:markId',
+    route('write', (request) => {
+      const markId: string | null = param(request, 'markId');
+
+      return markId === null || !noBody(request.body)
+        ? null
+        : { run: (member, deadline) => library.deleteMark(member, markId, deadline), status: 204, body: noContent };
+    }),
+  );
+
   router.use(
     '/library',
     apiErrorHandler('[library]', { invalidInput: LIBRARY_BODIES.invalidInput, unavailable: LIBRARY_BODIES.unavailable }),
@@ -456,5 +558,23 @@ function chapterBody(chapter: Chapter): object {
     previousId: chapter.previousId,
     nextId: chapter.nextId,
     updatedAt: instant(chapter.updatedAt),
+  };
+}
+
+function markBody(mark: Mark): object {
+  return {
+    id: mark.id,
+    textId: mark.textId,
+    chapterId: mark.chapterId,
+    blockId: mark.blockId,
+    start: mark.start,
+    end: mark.end,
+    quote: mark.quote,
+    color: mark.color,
+    note: mark.note,
+    topic: mark.topic,
+    changed: mark.changed,
+    createdAt: instant(mark.createdAt),
+    updatedAt: instant(mark.updatedAt),
   };
 }

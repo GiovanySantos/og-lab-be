@@ -259,6 +259,14 @@ migrations. Production code never imports them, because
   `claude/library-phase4`, "Read PDF, EPUB, DOCX, TXT and Markdown into the
   Biblioteca"). Every file of `library/v1/` and `media/v1/` matches `454f075`
   byte for byte (`cmp`).
+- `library/v1/README.md`, `limit-reached.json` and `no-content.json` again,
+  with the new `marks.default.json`, `marks.empty.json`,
+  `notebook.default.json`, `mark.created.json`, `mark.default.json`,
+  `search.default.json` and `search.empty.json` (readings 14 to 16: the
+  marks, the notebook and the search, the Biblioteca plan's phase 5), from
+  og-lab-fe `924b303` (branch `claude/library-phase5`, "Mark, note and pin
+  passages in the Biblioteca, with «Meu caderno» and search"). Every file of
+  `library/v1/` matches `924b303` byte for byte (`cmp`).
 - `beta/v1/`: the whole folder, its `README.md` included, for `POST /beta/reports`
   (the closed beta's bug reports, 2026-12-28), written here and in og-lab-fe in
   paired pull requests (og-lab-be #90, og-lab-fe #114, `41dd9f6`), with
