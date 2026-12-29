@@ -63,6 +63,15 @@ describe('SupabaseImageRecords', () => {
     await expect(recordsAnswering('text/html').records.readable(USER, ID, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
   });
 
+  it('reads whether the account may send library images', async () => {
+    const { records, rpc } = recordsAnswering(true);
+
+    await expect(records.allowsLibrary(USER, fixedDeadline())).resolves.toBe(true);
+    expect(rpc).toHaveBeenCalledWith('media_library_allowed', { p_user: USER }, expect.anything());
+    await expect(recordsAnswering(false).records.allowsLibrary(USER, fixedDeadline())).resolves.toBe(false);
+    await expect(recordsAnswering(null).records.allowsLibrary(USER, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
   it('discards a pending image, and fails when no row changed', async () => {
     const { records, rpc } = recordsAnswering(1);
 

@@ -39,6 +39,7 @@ import mediaSpaceWarning from '../../../contracts/media/v1/space.warning.json';
 import mediaTooLarge from '../../../contracts/media/v1/too-large.json';
 import mediaUnavailable from '../../../contracts/media/v1/unavailable.json';
 import mediaUploadAvatar from '../../../contracts/media/v1/upload.avatar.json';
+import mediaUploadLibrary from '../../../contracts/media/v1/upload.library.json';
 import mediaUploadDefault from '../../../contracts/media/v1/upload.default.json';
 import mediaUploadsOpen from '../../../contracts/media/v1/uploads.open.json';
 import mediaUploadsPaused from '../../../contracts/media/v1/uploads.paused.json';
@@ -363,7 +364,7 @@ import sessionRefreshNoSession from '../../../contracts/session/v1/refresh.no-se
 import sessionRefreshRemember from '../../../contracts/session/v1/refresh.remember.json';
 import sessionUnavailable from '../../../contracts/session/v1/unavailable.json';
 
-/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28, with voice v1's management and listeners as of og-lab-fe claude/canais-management-and-room; library v1 as of og-lab-fe da63e21); only tests import them. */
+/** The copies of og-lab-fe's fixtures (staff v1 as of 6320de8, session v1 as of cbc28ea, profile v1 and home v1 as of 3aea4d4, diaries v1 as of og-lab-fe ceb98ab, discussions v1 as of og-lab-fe 323746b, community v1 as of og-lab-fe ceb98ab and its tab management as of og-lab-fe claude/project-thread-tyu0xk, partners v1 as of og-lab-fe 30a94d1, access v1 as of og-lab-fe ceb98ab; data v1 written here first, on 2026-12-12; second factor v1 as of og-lab-fe b1d0ea5; voice v1 and data v1's voice usage written in og-lab-fe on 2026-12-28, with voice v1's management and listeners as of og-lab-fe claude/canais-management-and-room; library v1 and media v1's library use as of og-lab-fe 454f075); only tests import them. */
 export const fixtures = {
   secondFactorAccountRemoveDefault,
   secondFactorAccountDefault,
@@ -397,6 +398,7 @@ export const fixtures = {
   mediaTooLarge,
   mediaUnavailable,
   mediaUploadAvatar,
+  mediaUploadLibrary,
   mediaUploadDefault,
   mediaUploadsOpen,
   mediaUploadsPaused,

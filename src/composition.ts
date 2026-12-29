@@ -1073,7 +1073,11 @@ export function composeMediaServices(
       records: new SupabaseImageRecords(shared.postgrest),
       store: new R2ImageStore(bucket),
       sanitizer: new StrippingImageSanitizer(),
-      limiters: { reads: limiter('mediaReads', 300, MINUTE), uploads: limiter('mediaUploads', 30, 60 * MINUTE) },
+      limiters: {
+        reads: limiter('mediaReads', 300, MINUTE),
+        uploads: limiter('mediaUploads', 30, 60 * MINUTE),
+        libraryUploads: limiter('mediaLibraryUploads', 300, 60 * MINUTE),
+      },
       space,
       environment,
       newId: infrastructure.newImageId ?? randomUUID,

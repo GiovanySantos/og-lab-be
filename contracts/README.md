@@ -253,6 +253,12 @@ migrations. Production code never imports them, because
   `da63e21` (branch `claude/library-audiences`, "Let a Professor choose who
   reads each text"). Every file of `library/v1/` matches `da63e21` byte for
   byte (`cmp`).
+- `library/v1/README.md` again, with `media/v1/README.md` and the new
+  `media/v1/upload.library.json` (media v1, reading 10: the library's
+  images, the Biblioteca plan's phase 4), from og-lab-fe `454f075` (branch
+  `claude/library-phase4`, "Read PDF, EPUB, DOCX, TXT and Markdown into the
+  Biblioteca"). Every file of `library/v1/` and `media/v1/` matches `454f075`
+  byte for byte (`cmp`).
 - `beta/v1/`: the whole folder, its `README.md` included, for `POST /beta/reports`
   (the closed beta's bug reports, 2026-12-28), written here and in og-lab-fe in
   paired pull requests (og-lab-be #90, og-lab-fe #114, `41dd9f6`), with

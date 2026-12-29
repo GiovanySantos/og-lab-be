@@ -43,6 +43,8 @@ const AVATAR_IMAGE: StoredImage = {
   expiresAt: '2026-12-22T15:00:00.000Z',
 };
 
+const LIBRARY_IMAGE: StoredImage = { ...fixtures.mediaUploadLibrary.body.image, use: 'library', contentType: 'image/jpeg' };
+
 const ADMIN: AccessContext = { ...STUDENT, roleIds: ['00000000-0000-4000-8000-000000000001'], isAdmin: true };
 /** space.default.json's space. */
 const DEFAULT_SPACE: MediaSpace = {
@@ -255,12 +257,25 @@ describe('the media routes (media v1)', () => {
       await upload(app).send(FILE);
 
       expect(use.admit).toHaveBeenCalledWith('access-1', 'upload', expect.anything());
-      expect(use.openUpload).toHaveBeenCalledWith(STUDENT, expect.anything());
+      expect(use.openUpload).toHaveBeenCalledWith(STUDENT, 'message', expect.anything());
       expect(use.openUpload.mock.invocationCallOrder[0]).toBeLessThan(use.upload.mock.invocationCallOrder[0] ?? 0);
 
       use.openUpload.mockClear();
       expectErrorFixture(await upload(app, '/media/images?use=cover').send(FILE), fixtures.mediaInvalidInput);
       expect(use.openUpload).not.toHaveBeenCalled();
+    });
+
+    it('answers upload.library.json for a library image, and forbidden.json without create-content', async () => {
+      use.upload.mockResolvedValueOnce({ kind: 'stored', image: LIBRARY_IMAGE });
+
+      const response = await upload(app, '/media/images?use=library').send(FILE);
+
+      expect(response.status).toBe(fixtures.mediaUploadLibrary.status);
+      expect(response.body).toEqual(fixtures.mediaUploadLibrary.body);
+      expect(use.openUpload).toHaveBeenCalledWith(STUDENT, 'library', expect.anything());
+
+      use.openUpload.mockResolvedValue({ kind: 'forbidden' });
+      expectErrorFixture(await upload(app, '/media/images?use=library').send(FILE), fixtures.mediaForbidden);
     });
 
     it('answers paused.json while uploads are paused', async () => {

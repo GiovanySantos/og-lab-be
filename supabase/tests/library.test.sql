@@ -1,8 +1,9 @@
 -- The Biblioteca's texts, chapters, blocks, audiences and reading places
 -- (20261228150000, og-lab-fe contracts/library/v1): who creates and edits,
 -- who reads what (readings chosen 3), publishing a text and its chapters
--- apart (5), saving a chapter whole against its version (6), the image
--- blocks refused until media v1 has the library's use (7), deleting (8),
+-- apart (5), saving a chapter whole against its version (6), an image
+-- block that names no image (7; the images: library-images.test.sql),
+-- deleting (8),
 -- the reader's place (9) and the text's limits. Everything rolls back. Runs
 -- with `supabase test db`.
 
@@ -219,7 +220,7 @@ select throws_ok(
   format($$ select public.library_save_chapter('ce000000-0000-4000-8000-000000000002', %L, %L, 'Outro', 2, %L) $$,
     (select id from ids where name = 'text'), (select id from ids where name = 'c1'),
     jsonb_build_array(pg_temp.block(null, 'image', ''))),
-  'OGD02', null, 'an image block is refused until media v1 has the library''s use'
+  'OGA06', null, 'an image block without its image is refused (20261229090000)'
 );
 select throws_ok(
   format($$ select public.library_save_chapter('ce000000-0000-4000-8000-000000000002', %L, %L, 'Outro', 1, %L) $$,

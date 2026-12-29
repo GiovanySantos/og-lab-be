@@ -5,16 +5,16 @@ import type { AccessContext, AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
 
 /** Where an image is used (media v1, «The model»). */
-export type ImageUse = 'avatar' | 'message';
+export type ImageUse = 'avatar' | 'message' | 'library';
 
 /** The types media v1 accepts, read from the file's own bytes. */
 export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp';
 
-const IMAGE_USES: readonly ImageUse[] = ['avatar', 'message'];
+const IMAGE_USES: readonly ImageUse[] = ['avatar', 'message', 'library'];
 const IMAGE_TYPES: readonly ImageType[] = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** The size of the file sent, per use (media v1, «Limits»). */
-export const MAX_IMAGE_BYTES: Readonly<Record<ImageUse, number>> = { avatar: 1_048_576, message: 5_242_880 };
+export const MAX_IMAGE_BYTES: Readonly<Record<ImageUse, number>> = { avatar: 1_048_576, message: 5_242_880, library: 5_242_880 };
 
 /** The longest side media v1 accepts, in pixels. */
 export const MAX_IMAGE_SIDE = 4_096;
@@ -64,6 +64,8 @@ export interface ImageRecords {
   readable(userId: string, id: string, deadline: Deadline): Promise<ImageType | null>;
   /** Marks a pending image deleted when its bytes could not be stored. */
   discard(userId: string, id: string, deadline: Deadline): Promise<void>;
+  /** Whether the account may send `library` images: `biblioteca` `create-content` (media v1, reading 10). */
+  allowsLibrary(userId: string, deadline: Deadline): Promise<boolean>;
   /** The ids whose files are due for removal, at most `limit`. */
   due(limit: number, deadline: Deadline): Promise<readonly string[]>;
   /** Deletes the rows of removed files; answers how many went. */
@@ -75,6 +77,8 @@ export type MediaLimiters = {
   readonly reads: AttemptLimiter;
   /** `POST /media/images`: 30 per hour per account (media v1, «Limits»), counted after the input and the pause. */
   readonly uploads: AttemptLimiter;
+  /** `POST /media/images?use=library`: 300 per hour per account, apart from `uploads` (media v1, reading 10). */
+  readonly libraryUploads: AttemptLimiter;
 };
 
 export type MediaDependencies = {
@@ -99,6 +103,7 @@ export type UploadOutcome =
 /** Whether an upload whose input passed may go on (media v1, reading 8, then «Limits»). */
 export type UploadGate =
   | { readonly kind: 'open' }
+  | { readonly kind: 'forbidden' }
   | { readonly kind: 'paused' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSeconds: number };
 
@@ -108,7 +113,7 @@ export type ReadOutcome =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** `avatar` or `message`, else `null`. */
+/** `avatar`, `message` or `library`, else `null`. */
 export function parseImageUse(value: string): ImageUse | null {
   return IMAGE_USES.find((use) => use === value) ?? null;
 }
@@ -157,13 +162,23 @@ export class MediaService {
     return uploadsPaused(environment, await space.usage(member.id, deadline));
   }
 
-  /** The pause first, then the hourly limit, which a paused upload does not count against. */
-  public async openUpload(member: AccessContext, deadline: Deadline): Promise<UploadGate> {
+  /**
+   * Who may send a `library` image first (media v1, reading 10), then the
+   * pause, then the use's hourly limit, which a refused or paused upload does
+   * not count against.
+   */
+  public async openUpload(member: AccessContext, use: ImageUse, deadline: Deadline): Promise<UploadGate> {
+    const { records, limiters } = this.dependencies;
+
+    if (use === 'library' && !(await records.allowsLibrary(member.id, deadline))) {
+      return { kind: 'forbidden' };
+    }
+
     if (await this.uploadsPaused(member, deadline)) {
       return { kind: 'paused' };
     }
 
-    const admission: Admission = await this.dependencies.limiters.uploads.take(member.id);
+    const admission: Admission = await (use === 'library' ? limiters.libraryUploads : limiters.uploads).take(member.id);
 
     return admission.admitted ? { kind: 'open' } : { kind: 'rate-limited', retryAfterSeconds: admission.retryAfterSeconds };
   }

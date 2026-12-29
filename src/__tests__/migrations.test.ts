@@ -176,6 +176,7 @@ describe('migration privileges', () => {
       '20261228203117_create_beta_reports.sql',
       '20261228213000_triage_beta_reports.sql',
       '20261228220000_add_library_audiences.sql',
+      '20261229090000_add_library_images.sql',
     ]);
   });
 
@@ -2718,5 +2719,57 @@ describe('20261228220000_add_library_audiences.sql', () => {
     expect(code.indexOf("public.library_allows(p_user, 'create-content')")).toBeLessThan(code.indexOf('jsonb_build_object('));
     expect(code).toContain('where not r.is_system');
     expect(code).toContain('order by r.name collate "C", r.id');
+  });
+});
+
+describe('20261229090000_add_library_images.sql', () => {
+  const NAME = '20261229090000_add_library_images.sql';
+  const code = (): string => migration(NAME);
+
+  it('grants the service role what the Worker calls, and the trigger function to no one', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.media_library_allowed(uuid) from ${EVERYONE};`,
+      `revoke all on function public.media_image_create(uuid, uuid, text, text, integer, integer, integer) from ${EVERYONE};`,
+      `revoke all on function public.library_blocks_forget_image() from ${EVERYONE};`,
+      `revoke all on function public.library_save_chapter(uuid, uuid, uuid, text, integer, jsonb) from ${EVERYONE};`,
+      `revoke all on function public.media_image_readable(uuid, uuid) from ${EVERYONE};`,
+      'grant execute on function public.media_library_allowed(uuid) to service_role;',
+      'grant execute on function public.media_image_create(uuid, uuid, text, text, integer, integer, integer) to service_role;',
+      'grant execute on function public.library_save_chapter(uuid, uuid, uuid, text, integer, jsonb) to service_role;',
+      'grant execute on function public.media_image_readable(uuid, uuid) to service_role;',
+    ]);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('only widens the use check, so the Worker before it keeps working', () => {
+    expect(code()).toContain("add constraint media_images_use_known check (use in ('avatar', 'message', 'library'))");
+    expect(code().replace('drop constraint media_images_use_known', '')).not.toMatch(/drop (table|column|function|constraint)|rename /i);
+  });
+
+  it('refuses a library image to an account without create-content, before the row', () => {
+    const create: string = code().slice(code().indexOf('create or replace function public.media_image_create('));
+
+    expect(create.indexOf("p_use = 'library' and not public.library_allows(p_user, 'create-content')")).toBeLessThan(
+      create.indexOf('insert into public.media_images'),
+    );
+    expect(code()).toContain("select public.library_allows(p_user, 'create-content');");
+  });
+
+  it("attaches only the sender's own pending library image, at most 300 per text", () => {
+    const save: string = code().slice(code().indexOf('create or replace function public.library_save_chapter('));
+
+    expect(save).toContain("i.user_id = p_user and i.use = 'library'");
+    expect(save).toContain("i.state = 'pending' and i.expires_at > now()");
+    expect(save).toContain("using errcode = 'OGD02'");
+    expect(save).toContain('> 300 then');
+    expect(save).toContain('image_count = v_images');
+    expect(save).not.toContain('image blocks are not accepted yet');
+  });
+
+  it('deletes an image that leaves its block, and lets whoever reads the chapter read it', () => {
+    expect(code()).toContain('after delete on public.library_blocks');
+    expect(code()).toContain('after update of image_id on public.library_blocks');
+    expect(code()).toContain("v_image.state = 'attached' and v_image.use = 'library'");
+    expect(code()).toContain("(v_status = 'published' or public.library_sees_all(p_user, v_text))");
   });
 });
