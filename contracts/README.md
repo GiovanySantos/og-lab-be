@@ -276,6 +276,12 @@ migrations. Production code never imports them, because
   passages in the Biblioteca, download the notebook and listen to a
   chapter"). Every file of `library/v1/` matches `9c102cd` byte for byte
   (`cmp`).
+- `access/v1/README.md` (reading 3), `me.default.json` and
+  `rules.default.json`, and `library/v1/README.md` (reading 2) again, with
+  the Biblioteca open to `novato` on `basic`, from og-lab-fe `df5429a`
+  (branch `claude/open-library`, "Open the Biblioteca to every member").
+  Every file of `access/v1/` and `library/v1/` matches `df5429a` byte for
+  byte (`cmp`).
 - `beta/v1/`: the whole folder, its `README.md` included, for `POST /beta/reports`
   (the closed beta's bug reports, 2026-12-28), written here and in og-lab-fe in
   paired pull requests (og-lab-be #90, og-lab-fe #114, `41dd9f6`), with

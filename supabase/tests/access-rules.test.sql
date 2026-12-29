@@ -95,6 +95,8 @@ select is(
     {"targetId": "comunidade", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "comunidade", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "comunidade", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
+    {"targetId": "biblioteca", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
+    {"targetId": "biblioteca", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "biblioteca", "action": "create-content", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000307"]}},
     {"targetId": "biblioteca", "action": "moderate", "rule": {"levelAndPlan": null, "roleIds": ["00000000-0000-4000-8000-000000000302"]}},
     {"targetId": "parceiros", "action": "view", "rule": {"levelAndPlan": {"minLevelId": "novato", "minPlanId": "basic"}, "roleIds": []}},
@@ -109,7 +111,7 @@ select is(
     {"targetId": "discussoes.breeders", "action": "participate", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}},
     {"targetId": "discussoes.breeders", "action": "create-space", "rule": {"levelAndPlan": {"minLevelId": "crosser", "minPlanId": "basic"}, "roleIds": []}}
   ]}'::jsonb,
-  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, Comunidade (2026-12-23) and Canais (2026-12-28) to every member, with moderate for Moderador, and give Biblioteca (2026-12-28) create-content for Professor and moderate for Moderador'
+  'the seeded rules keep today''s access, open Diários (2026-12-11) and Discussões (2026-12-14) to every member, Parceiros (2026-12-17) to every member and its functions, Comunidade (2026-12-23) and Canais (2026-12-28) to every member, with moderate for Moderador, give Biblioteca (2026-12-28) create-content for Professor and moderate for Moderador, and open it to every member (2026-12-29)'
 );
 
 select is(
@@ -123,7 +125,7 @@ select is(
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000001', 'discussoes', 'moderate'), 'true admin -', 'an admin passes everything');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000004', 'academia', 'view'), 'false inactive -', 'an inactive account is refused');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'academia.aula-ao-vivo', 'view'), 'true area-rule academia', 'a page follows its area');
-select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'biblioteca', 'view'), 'false no-rule -', 'a target with no rule is closed');
+select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'diarios', 'moderate'), 'false no-rule -', 'a target with no rule is closed');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'academia', 'moderate'), 'false area-rule academia', 'a function-only rule refuses others');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000005', 'academia', 'moderate'), 'true area-rule academia', 'a function opens its way whatever the level and plan');
 select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'gestao', 'view'), 'false no-rule -', 'a page outside the rules is never decided by a rule');
@@ -199,12 +201,12 @@ select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'academia.aula-
 -- Exceptions.
 
 select is(
-  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'biblioteca', 'view', 'allow', 'Convite.', null) $$),
+  pg_temp.outcome($$ select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'diarios', 'moderate', 'allow', 'Convite.', null) $$),
   'ok',
   'an exception is added'
 );
 
-select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'biblioteca', 'view'), 'true override-allow biblioteca', 'an allow opens a closed area');
+select is(pg_temp.decide('a4000000-0000-4000-8000-000000000003', 'diarios', 'moderate'), 'true override-allow diarios', 'an allow opens a closed action');
 
 select public.admin_add_account_override('a4000000-0000-4000-8000-000000000001', 'a4000000-0000-4000-8000-000000000003', 'academia', 'view', 'deny', 'Pausa.', now() + interval '1 day');
 
