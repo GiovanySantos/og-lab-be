@@ -179,6 +179,7 @@ describe('migration privileges', () => {
       '20261229090000_add_library_images.sql',
       '20261229120000_add_library_marks.sql',
       '20261229150000_add_library_reviews.sql',
+      '20261229190000_open_library_to_members.sql',
     ]);
   });
 
@@ -2911,5 +2912,21 @@ describe('20261229150000_add_library_reviews.sql', () => {
   it('adds libraryReviews to the export, after libraryMarks and before betaReports', () => {
     expect(code().indexOf("'libraryMarks'")).toBeLessThan(code().indexOf("'libraryReviews'"));
     expect(code().indexOf("'libraryReviews'")).toBeLessThan(code().indexOf("'betaReports'"));
+  });
+});
+
+describe('20261229190000_open_library_to_members.sql', () => {
+  const NAME = '20261229190000_open_library_to_members.sql';
+  const code = (): string => migration(NAME);
+
+  it('opens the Biblioteca to every member, keeping a rule an admin set', () => {
+    expect(code()).toContain("('biblioteca', 'view', 'novato', 'basic')");
+    expect(code()).toContain("('biblioteca', 'participate', 'novato', 'basic')");
+    expect(code()).toContain('on conflict (target_id, action) do nothing;');
+    expect(privilegeLines(NAME)).toEqual([]);
+  });
+
+  it('is additive, so the Worker before it keeps working', () => {
+    expect(code()).not.toMatch(/drop |rename |alter |delete |update /i);
   });
 });

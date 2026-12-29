@@ -257,14 +257,15 @@ describe('contracts/access/v1 against the migrations', () => {
     expect(roleIds('parceiros.criadores', 'create-space')).toEqual(['00000000-0000-4000-8000-000000000306']);
   });
 
-  it('gives Biblioteca its four actions as 20261228120000 sets, create-content to Professor and moderate to Moderador, and leaves it closed to members', () => {
+  it('gives Biblioteca its four actions as 20261228120000 sets, create-content to Professor and moderate to Moderador, and opens it to every member as 20261229190000 seeds', () => {
     const actions = ['view', 'participate', 'create-content', 'moderate'];
     expect(catalog.areas.find((area) => area.id === 'biblioteca')?.actions).toEqual(actions);
     expect(catalog.pages.find((page) => page.id === 'biblioteca')?.actions).toEqual(actions);
     expect(seeds.rules.get(ruleKey('biblioteca', 'create-content'))?.rule).toEqual({ levelAndPlan: null, roleIds: ['00000000-0000-4000-8000-000000000307'] });
     expect(seeds.rules.get(ruleKey('biblioteca', 'moderate'))?.rule).toEqual({ levelAndPlan: null, roleIds: ['00000000-0000-4000-8000-000000000302'] });
-    expect(seeds.rules.has(ruleKey('biblioteca', 'view'))).toBe(false);
-    expect(seeds.rules.has(ruleKey('biblioteca', 'participate'))).toBe(false);
+    for (const action of ['view', 'participate']) {
+      expect(seeds.rules.get(ruleKey('biblioteca', action))?.rule).toEqual({ levelAndPlan: { minLevelId: 'novato', minPlanId: 'basic' }, roleIds: [] });
+    }
   });
 
   it('seeds no moderate rule for Diários, so only admins moderate', () => {

@@ -666,7 +666,10 @@ since its phase 6 (2026-12-29, `20261229150000`).
   every write goes through a `library_*` function.
 - Access is decided by `access_decide` on the area `biblioteca` inside each
   function, on every call: `view` to read, `create-content` to create texts
-  and edit one's own, `moderate` to read every text and archive any. A
+  and edit one's own, `moderate` to read every text and archive any. Since
+  `20261229190000` `view` and `participate` are open to `novato` on `basic`,
+  so every member reads, marks and reviews; `create-content` stays with
+  Professor and `moderate` with Moderador. A
   text's creator holding `create-content`, a holder of `moderate` and an
   admin read it whatever its status; anyone else reads it when it is
   published, has a published chapter and its audience (open, or a minimum

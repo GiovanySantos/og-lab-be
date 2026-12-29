@@ -64,6 +64,13 @@
           ]
         },
         {
+          "id": "biblioteca",
+          "actions": [
+            "view",
+            "participate"
+          ]
+        },
+        {
           "id": "parceiros",
           "actions": [
             "view"
