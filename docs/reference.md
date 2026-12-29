@@ -617,7 +617,9 @@ app reads on their device, so only chapters and blocks ever reach
 og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
 (the plan's phase 3, `src/routes/library-routes.ts`, `LibraryService` in
 `src/domain/library.ts`, `SupabaseLibraryStore`), and image blocks since its phase 4
-(2026-12-29, `20261229090000`), with media v1's `use=library`.
+(2026-12-29, `20261229090000`), with media v1's `use=library`, and each
+reader's marks, notes, pinned topics and the search in a text since its
+phase 5 (2026-12-29, `20261229120000`).
 
 - Routes: `GET /library/texts` (the shelf: the published texts the reader
   may read, with their place), `GET /library/mine` (the texts the reader
@@ -628,8 +630,14 @@ og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
   …/progress` (the reader's place), `POST /library/texts`, `PUT
   /library/texts/{textId}` and `…/status`, `PUT …/chapters` (the order),
   `DELETE /library/texts/{textId}`, `POST …/chapters`, `PUT
-  …/chapters/{chapterId}` and `…/status`, and `DELETE
-  …/chapters/{chapterId}`. Each needs an active account in standing `ok`
+  …/chapters/{chapterId}` and `…/status`, `DELETE
+  …/chapters/{chapterId}`, `GET /library/texts/{textId}/search?q=` (at most
+  50 blocks of the chapters the reader can open whose Portuguese words match
+  `q`, 2 to 100 characters, the only query string the library takes), `GET`
+  and `POST /library/texts/{textId}/marks` (the reader's marks in that text,
+  a new one), `GET /library/marks` (the notebook: every mark of the reader
+  they can open now, with its text's and chapter's titles), and `PUT` and
+  `DELETE /library/marks/{markId}`. Each needs an active account in standing `ok`
   with no pending change (401, or the auth contract's 403), and is decided
   inside its `library_*` function on every call. Writes pass the origin
   guard and take 16 kB bodies, except a chapter's save, which takes 1 MiB
@@ -644,7 +652,9 @@ og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
   `version`, and the character and word counts kept by each save),
   `library_blocks` (order, type, `body`, `emphasis` and a Portuguese
   `search` vector with a GIN index) and `library_progress` (one place per
-  reader and text), all from `20261228150000`, with row level security on;
+  reader and text), all from `20261228150000`, and `library_marks` (a
+  reader's passage of one block: its offsets, its words, colour, note and
+  topic) from `20261229120000`, with row level security on;
   every write goes through a `library_*` function.
 - Access is decided by `access_decide` on the area `biblioteca` inside each
   function, on every call: `view` to read, `create-content` to create texts
@@ -653,7 +663,16 @@ og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
   admin read it whatever its status; anyone else reads it when it is
   published, has a published chapter and its audience (open, or a minimum
   level and plan, or a function) allows them. A text the account may not
-  read is `OGA02`, as one that does not exist.
+  read is `OGA02`, as one that does not exist. `participate` lets a member
+  mark, note and pin; marks are the reader's own: every `library_*mark*`
+  function and `library_notebook` read and write `user_id = p_user` only, so
+  no route answers another account's marks, admins included, and someone
+  else's mark is `OGA02`.
+- A mark holds a passage its block holds when it is made (`OGA06`
+  otherwise; never an image block), at most 5,000 per reader (`OGL01`).
+  It answers `changed` when its block is gone (the block's deletion sets
+  `block_id` null) or no longer holds its words; a chapter's or a text's
+  deletion deletes its marks.
 - A chapter is saved whole against its `version` (`OGA05` when stale): a
   block sent with its id keeps it, one with a null id is new, one not sent
   is deleted. A text holds at most 300 chapters, 2,000,000 characters and 300
@@ -668,7 +687,8 @@ og-lab-be, never the file. The `/library` routes serve it since 2026-12-28
   erasure's whole step for them. Since `20261228160000` the export
   (`account_export`) carries `libraryTexts` (the texts the account created,
   with their chapters and blocks) and `libraryProgress` (its places), before
-  `liveClasses`.
+  `liveClasses`, and since `20261229120000` `libraryMarks` (its marks, with
+  their notes and topics), before `betaReports`.
 
 ## Parceiros
 

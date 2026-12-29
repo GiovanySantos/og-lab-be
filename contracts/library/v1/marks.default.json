@@ -1,0 +1,71 @@
+{
+  "endpoint": "GET /library/texts/{textId}/marks",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "marks": [
+      {
+        "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c04",
+        "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+        "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3001",
+        "blockId": null,
+        "start": 12,
+        "end": 49,
+        "quote": "o solo morto precisa de adubo sempre",
+        "color": "duvida",
+        "note": "E o solo vivo, precisa de quanto?",
+        "topic": null,
+        "changed": true,
+        "createdAt": "2026-12-28T21:44:09.000Z",
+        "updatedAt": "2026-12-28T21:44:09.000Z"
+      },
+      {
+        "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c01",
+        "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+        "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+        "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f11",
+        "start": 64,
+        "end": 93,
+        "quote": "estrutura, nutrição e aeração",
+        "color": "definicao",
+        "note": "As três partes da receita base.",
+        "topic": null,
+        "changed": false,
+        "createdAt": "2026-12-29T13:05:12.000Z",
+        "updatedAt": "2026-12-29T13:05:12.000Z"
+      },
+      {
+        "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c02",
+        "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+        "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+        "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f13",
+        "start": 0,
+        "end": 58,
+        "quote": "O solo não é um suporte: é um organismo que precisa comer.",
+        "color": "importante",
+        "note": "",
+        "topic": "Solo é organismo",
+        "changed": false,
+        "createdAt": "2026-12-29T13:07:40.000Z",
+        "updatedAt": "2026-12-29T13:08:02.000Z"
+      },
+      {
+        "id": "e3c1a7f0-4b2d-4e9a-8c71-5d0f2a6b9c03",
+        "textId": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e01",
+        "chapterId": "8a4e2c10-5b3d-4e6f-a7b8-9c0d1e2f3002",
+        "blockId": "c51f7a93-2d4b-4c8e-9f1a-6b7c8d9e0f14",
+        "start": 67,
+        "end": 99,
+        "quote": "deixe descansar por três semanas",
+        "color": "revisar",
+        "note": "Começar a mistura no dia 5.",
+        "topic": null,
+        "changed": false,
+        "createdAt": "2026-12-29T13:10:31.000Z",
+        "updatedAt": "2026-12-29T13:10:31.000Z"
+      }
+    ]
+  }
+}

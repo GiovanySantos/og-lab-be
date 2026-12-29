@@ -7,13 +7,16 @@ import {
   BLOCK_TYPES,
   CHAPTER_STATUSES,
   COVER_COLORS,
+  MARK_COLORS,
   TEXT_SOURCES,
   TEXT_STATUSES,
   type Chapter,
   type LibraryRefusal,
   type LibraryResult,
   type LibraryText,
+  type Mark,
   type MyText,
+  type NotebookMark,
   type ShelfText,
   type TextSummary,
 } from '../../domain/library.js';
@@ -97,6 +100,21 @@ function chapterOf(json: typeof fixtures.libraryChapterDefault.body.chapter | ty
   };
 }
 
+type MarkJson = (typeof fixtures.libraryMarksDefault.body.marks)[number];
+
+function markOf(json: MarkJson): Mark {
+  return {
+    ...json,
+    color: known(MARK_COLORS, json.color),
+    createdAt: Date.parse(json.createdAt),
+    updatedAt: Date.parse(json.updatedAt),
+  };
+}
+
+function notebookOf(json: (typeof fixtures.libraryNotebookDefault.body.marks)[number]): NotebookMark {
+  return { ...markOf(json), textTitle: json.textTitle, chapterTitle: json.chapterTitle };
+}
+
 function done<T>(value: T): Promise<LibraryResult<T>> {
   return Promise.resolve({ kind: 'done', value });
 }
@@ -127,6 +145,12 @@ function doubles() {
     saveChapter: fn<'saveChapter'>().mockImplementation(() => done(chapterOf(fixtures.libraryChapterDefault.body.chapter))),
     setChapterStatus: fn<'setChapterStatus'>().mockImplementation(() => done(chapterOf(fixtures.libraryChapterDefault.body.chapter))),
     deleteChapter: fn<'deleteChapter'>().mockImplementation(() => done(null)),
+    marks: fn<'marks'>().mockImplementation(() => done(fixtures.libraryMarksDefault.body.marks.map(markOf))),
+    notebook: fn<'notebook'>().mockImplementation(() => done(fixtures.libraryNotebookDefault.body.marks.map(notebookOf))),
+    createMark: fn<'createMark'>().mockImplementation(() => done(markOf(fixtures.libraryMarkCreated.body.mark))),
+    changeMark: fn<'changeMark'>().mockImplementation(() => done(markOf(fixtures.libraryMarkDefault.body.mark))),
+    deleteMark: fn<'deleteMark'>().mockImplementation(() => done(null)),
+    search: fn<'search'>().mockImplementation(() => done(fixtures.librarySearchDefault.body.results)),
   };
 }
 
@@ -352,6 +376,86 @@ describe('the library routes (library v1)', () => {
     for (const call of Object.values(library).filter((mock) => mock !== library.admit)) {
       expect(call).not.toHaveBeenCalled();
     }
+  });
+
+  it('GET .../marks answers marks.default.json and marks.empty.json', async () => {
+    expectSuccess(await read(app, `/library/texts/${TEXT}/marks`), fixtures.libraryMarksDefault);
+    expect(library.marks).toHaveBeenCalledWith(STUDENT, TEXT, expect.anything());
+
+    library.marks.mockImplementation(() => done([]));
+    expectSuccess(await read(app, `/library/texts/${TEXT}/marks`), fixtures.libraryMarksEmpty);
+    expectErrorFixture(await read(app, `/library/texts/${TEXT}/marks?x=1`), fixtures.libraryInvalidInput);
+    expectErrorFixture(await read(app, '/library/texts/nope/marks'), fixtures.libraryInvalidInput);
+  });
+
+  it('GET /library/marks answers notebook.default.json', async () => {
+    expectSuccess(await read(app, '/library/marks'), fixtures.libraryNotebookDefault);
+    expect(library.notebook).toHaveBeenCalledWith(STUDENT, expect.anything());
+    expectErrorFixture(await read(app, '/library/marks').set('Content-Type', 'application/json').send({ a: 1 }), fixtures.libraryInvalidInput);
+  });
+
+  it('POST .../marks answers mark.created.json with the parsed mark, and limit-reached.json past 5,000', async () => {
+    const created = fixtures.libraryMarkCreated.body.mark;
+    const body = {
+      chapterId: created.chapterId,
+      blockId: created.blockId,
+      start: created.start,
+      end: created.end,
+      quote: created.quote,
+      color: created.color,
+      note: created.note,
+      topic: created.topic,
+    };
+
+    expectSuccess(await write(app, 'post', `/library/texts/${TEXT}/marks`).send(body), fixtures.libraryMarkCreated);
+    expect(library.admit).toHaveBeenCalledWith('access-1', 'write', expect.anything());
+    expect(library.createMark).toHaveBeenCalledWith(STUDENT, TEXT, { ...body, color: known(MARK_COLORS, body.color) }, expect.anything());
+
+    expectErrorFixture(await write(app, 'post', `/library/texts/${TEXT}/marks`).send({ ...body, start: body.end }), fixtures.libraryInvalidInput);
+    expectErrorFixture(await write(app, 'post', '/library/texts/nope/marks').send(body), fixtures.libraryInvalidInput);
+
+    library.createMark.mockImplementation(() => refused('limit-reached'));
+    expectErrorFixture(await write(app, 'post', `/library/texts/${TEXT}/marks`).send(body), fixtures.libraryLimitReached);
+  });
+
+  it('PUT /library/marks/{markId} answers mark.default.json, and DELETE answers no-content.json', async () => {
+    const mark = fixtures.libraryMarkDefault.body.mark;
+    const change = { color: mark.color, note: mark.note, topic: mark.topic };
+
+    expectSuccess(await write(app, 'put', `/library/marks/${mark.id}`).send(change), fixtures.libraryMarkDefault);
+    expect(library.changeMark).toHaveBeenCalledWith(STUDENT, mark.id, { ...change, color: known(MARK_COLORS, change.color) }, expect.anything());
+    expectErrorFixture(await write(app, 'put', '/library/marks/nope').send(change), fixtures.libraryInvalidInput);
+    expectErrorFixture(await write(app, 'put', `/library/marks/${mark.id}`).send({ ...change, color: 'roxo' }), fixtures.libraryInvalidInput);
+
+    library.changeMark.mockImplementation(() => refused('not-found'));
+    expectErrorFixture(await write(app, 'put', `/library/marks/${mark.id}`).send(change), fixtures.libraryNotFound);
+
+    expectSuccess(await write(app, 'delete', `/library/marks/${mark.id}`), fixtures.libraryNoContent);
+    expect(library.deleteMark).toHaveBeenCalledWith(STUDENT, mark.id, expect.anything());
+    expectErrorFixture(await write(app, 'delete', '/library/marks/nope'), fixtures.libraryInvalidInput);
+    expectErrorFixture(await write(app, 'delete', `/library/marks/${mark.id}`).send({ a: 1 }), fixtures.libraryInvalidInput);
+  });
+
+  it('GET .../search?q= answers search.default.json and search.empty.json, with q its only query', async () => {
+    expectSuccess(await read(app, `/library/texts/${TEXT}/search?q=%20tr%C3%AAs%20`), fixtures.librarySearchDefault);
+    expect(library.search).toHaveBeenCalledWith(STUDENT, TEXT, 'três', expect.anything());
+
+    library.search.mockImplementation(() => done([]));
+    expectSuccess(await read(app, `/library/texts/${TEXT}/search?q=fungo`), fixtures.librarySearchEmpty);
+
+    for (const path of [
+      `/library/texts/${TEXT}/search`,
+      `/library/texts/${TEXT}/search?q=a`,
+      `/library/texts/${TEXT}/search?q=tres&x=1`,
+      '/library/texts/nope/search?q=tres',
+    ]) {
+      expectErrorFixture(await read(app, path), fixtures.libraryInvalidInput);
+    }
+
+    expectErrorFixture(
+      await read(app, `/library/texts/${TEXT}/search?q=tres`).set('Content-Type', 'application/json').send({ a: 1 }),
+      fixtures.libraryInvalidInput,
+    );
   });
 
   it('answers the gate: 401, the pending change, a forbidden account and the rate limit', async () => {

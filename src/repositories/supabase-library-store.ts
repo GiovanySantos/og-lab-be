@@ -4,6 +4,7 @@ import {
   CHAPTER_STATUSES,
   COVER_COLORS,
   LibraryRefusedError,
+  MARK_COLORS,
   TEXT_SOURCES,
   TEXT_STATUSES,
   isLibraryId,
@@ -19,8 +20,13 @@ import {
   type LibraryRefusal,
   type LibraryStore,
   type LibraryText,
+  type Mark,
+  type MarkChange,
   type MyText,
+  type NewMark,
   type NewText,
+  type NotebookMark,
+  type SearchResult,
   type ShelfText,
   type TextDetails,
   type TextProgress,
@@ -174,6 +180,53 @@ export class SupabaseLibraryStore implements LibraryStore {
     done(await this.call('library_delete_chapter', { p_user: reader, p_text: textId, p_chapter: chapterId }, deadline));
   }
 
+  public async marks(reader: string, textId: string, deadline: Deadline): Promise<readonly Mark[]> {
+    return listOf(await this.call('library_list_marks', { p_user: reader, p_text: textId }, deadline), 'marks').map(markOf);
+  }
+
+  public async notebook(reader: string, deadline: Deadline): Promise<readonly NotebookMark[]> {
+    return listOf(await this.call('library_notebook', { p_user: reader }, deadline), 'marks').map((value) => {
+      const object: JsonObject = objectOf(value);
+
+      return { ...markOf(object), textTitle: stringOf(object, 'textTitle'), chapterTitle: stringOf(object, 'chapterTitle') };
+    });
+  }
+
+  public async createMark(reader: string, textId: string, mark: NewMark, deadline: Deadline): Promise<Mark> {
+    return markOf(
+      await this.call(
+        'library_create_mark',
+        {
+          p_user: reader,
+          p_text: textId,
+          p_chapter: mark.chapterId,
+          p_block: mark.blockId,
+          p_start: mark.start,
+          p_end: mark.end,
+          p_quote: mark.quote,
+          ...changeArgs(mark),
+        },
+        deadline,
+      ),
+    );
+  }
+
+  public async changeMark(reader: string, markId: string, change: MarkChange, deadline: Deadline): Promise<Mark> {
+    return markOf(await this.call('library_change_mark', { p_user: reader, p_mark: markId, ...changeArgs(change) }, deadline));
+  }
+
+  public async deleteMark(reader: string, markId: string, deadline: Deadline): Promise<void> {
+    done(await this.call('library_delete_mark', { p_user: reader, p_mark: markId }, deadline));
+  }
+
+  public async search(reader: string, textId: string, query: string, deadline: Deadline): Promise<readonly SearchResult[]> {
+    return listOf(await this.call('library_search', { p_user: reader, p_text: textId, p_query: query }, deadline), 'results').map((value) => {
+      const object: JsonObject = objectOf(value);
+
+      return { chapterId: uuidOf(object, 'chapterId'), blockId: uuidOf(object, 'blockId'), excerpt: stringOf(object, 'excerpt') };
+    });
+  }
+
   /** Calls a library function and turns its refusal SQLSTATE into the domain's refusal. */
   private async call(fn: string, args: JsonObject, deadline: Deadline): Promise<JsonValue | null> {
     try {
@@ -199,6 +252,10 @@ function detailsArgs(details: TextDetails): JsonObject {
     p_description: details.description,
     p_cover: details.cover,
   };
+}
+
+function changeArgs(change: MarkChange): JsonObject {
+  return { p_color: change.color, p_note: change.note, p_topic: change.topic };
 }
 
 function audienceArg(audience: Audience): JsonValue {
@@ -403,6 +460,33 @@ function chapterOf(value: JsonValue | null): Chapter {
     blocks: listOf(object, 'blocks').map(blockOf),
     previousId: nullableUuidOf(object, 'previousId'),
     nextId: nullableUuidOf(object, 'nextId'),
+    updatedAt: instantOf(object['updatedAt']),
+  };
+}
+
+function markOf(value: JsonValue | null): Mark {
+  const object: JsonObject = objectOf(value);
+  const start: number = countOf(object, 'start');
+  const end: number = countOf(object, 'end');
+  const topic: JsonValue | undefined = object['topic'];
+
+  if (end <= start || (topic !== null && typeof topic !== 'string')) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    id: uuidOf(object, 'id'),
+    textId: uuidOf(object, 'textId'),
+    chapterId: uuidOf(object, 'chapterId'),
+    blockId: nullableUuidOf(object, 'blockId'),
+    start,
+    end,
+    quote: stringOf(object, 'quote'),
+    color: memberOf(MARK_COLORS, object['color']),
+    note: stringOf(object, 'note'),
+    topic,
+    changed: flagOf(object, 'changed'),
+    createdAt: instantOf(object['createdAt']),
     updatedAt: instantOf(object['updatedAt']),
   };
 }

@@ -15,13 +15,17 @@ import {
   parseChapterStatus,
   parseChapterTitle,
   parseLine,
+  parseMarkChange,
+  parseNewMark,
   parseNewText,
   parseProgress,
+  parseSearchQuery,
   parseTextDetails,
   parseTextStatus,
   type Chapter,
   type LibraryStore,
   type LibraryText,
+  type Mark,
   codePoints,
 } from '../library.js';
 
@@ -201,6 +205,60 @@ describe('the library inputs (library v1, «Requests»)', () => {
   });
 });
 
+describe('the mark inputs (library v1, readings chosen 14 and 16)', () => {
+  const NEW_MARK = { chapterId: ID, blockId: OTHER, start: 3, end: 9, quote: 'raízes', color: 'duvida', note: '', topic: null };
+
+  it('reads a new mark', () => {
+    expect(parseNewMark(NEW_MARK)).toEqual(NEW_MARK);
+    expect(parseNewMark({ ...NEW_MARK, quote: ' linha\numa ', note: ' Nota ', topic: ' Tópico ' })).toEqual({
+      ...NEW_MARK,
+      quote: ' linha\numa ',
+      note: 'Nota',
+      topic: 'Tópico',
+    });
+    expect(parseNewMark({ ...NEW_MARK, quote: 'cafe\u0301' })?.quote).toBe('café');
+    expect(parseNewMark({ ...NEW_MARK, start: 39_999, end: 40_000, quote: 'x'.repeat(2000) })).not.toBeNull();
+  });
+
+  it('refuses a malformed new mark', () => {
+    for (const body of [
+      null,
+      { ...NEW_MARK, extra: 1 },
+      { ...NEW_MARK, chapterId: 'x' },
+      { ...NEW_MARK, blockId: null },
+      { ...NEW_MARK, start: -1 },
+      { ...NEW_MARK, start: 1.5 },
+      { ...NEW_MARK, end: 40_001 },
+      { ...NEW_MARK, start: 9, end: 9 },
+      { ...NEW_MARK, quote: '' },
+      { ...NEW_MARK, quote: ' \n ' },
+      { ...NEW_MARK, quote: 'x'.repeat(2001) },
+      { ...NEW_MARK, quote: 'a\u0007b' },
+      { ...NEW_MARK, quote: 'a\ud800b' },
+      { ...NEW_MARK, quote: 3 },
+      { ...NEW_MARK, color: 'roxo' },
+    ]) {
+      expect(parseNewMark(body)).toBeNull();
+    }
+  });
+
+  it('reads a mark change', () => {
+    expect(parseMarkChange({ color: 'revisar', note: 'Linha\noutra', topic: 'T' })).toEqual({ color: 'revisar', note: 'Linha\noutra', topic: 'T' });
+    expect(parseMarkChange({ color: 'revisar', note: 'x'.repeat(2001), topic: null })).toBeNull();
+    expect(parseMarkChange({ color: 'revisar', note: '', topic: '' })).toBeNull();
+    expect(parseMarkChange({ color: 'revisar', note: '', topic: 'x'.repeat(81) })).toBeNull();
+    expect(parseMarkChange({ color: 'revisar', note: '' })).toBeNull();
+  });
+
+  it('reads a search query', () => {
+    expect(parseSearchQuery(' três ')).toBe('três');
+    expect(parseSearchQuery('a')).toBeNull();
+    expect(parseSearchQuery('x'.repeat(101))).toBeNull();
+    expect(parseSearchQuery('a\nb')).toBeNull();
+    expect(parseSearchQuery(undefined)).toBeNull();
+  });
+});
+
 describe('LibraryService', () => {
   const TEXT: LibraryText = {
     id: ID,
@@ -240,6 +298,21 @@ describe('LibraryService', () => {
   const NEW_CHAPTER: Chapter = { ...CHAPTER, title: 'Novo' };
   const SAVED: Chapter = { ...CHAPTER, version: 2 };
   const CHAPTER_STATUS: Chapter = { ...CHAPTER, status: 'published' };
+  const MARK: Mark = {
+    id: ID,
+    textId: ID,
+    chapterId: OTHER,
+    blockId: OTHER,
+    start: 0,
+    end: 2,
+    quote: 'As',
+    color: 'importante',
+    note: '',
+    topic: null,
+    changed: false,
+    createdAt: 0,
+    updatedAt: 0,
+  };
 
   function storeDouble(): MockOf<LibraryStore> {
     type S = LibraryStore;
@@ -260,6 +333,12 @@ describe('LibraryService', () => {
       saveChapter: jest.fn<ReturnType<S['saveChapter']>, Parameters<S['saveChapter']>>(() => Promise.resolve(SAVED)),
       setChapterStatus: jest.fn<ReturnType<S['setChapterStatus']>, Parameters<S['setChapterStatus']>>(() => Promise.resolve(CHAPTER_STATUS)),
       deleteChapter: jest.fn<ReturnType<S['deleteChapter']>, Parameters<S['deleteChapter']>>(() => Promise.resolve()),
+      marks: jest.fn<ReturnType<S['marks']>, Parameters<S['marks']>>(() => Promise.resolve([MARK])),
+      notebook: jest.fn<ReturnType<S['notebook']>, Parameters<S['notebook']>>(() => Promise.resolve([])),
+      createMark: jest.fn<ReturnType<S['createMark']>, Parameters<S['createMark']>>(() => Promise.resolve(MARK)),
+      changeMark: jest.fn<ReturnType<S['changeMark']>, Parameters<S['changeMark']>>(() => Promise.resolve(MARK)),
+      deleteMark: jest.fn<ReturnType<S['deleteMark']>, Parameters<S['deleteMark']>>(() => Promise.resolve()),
+      search: jest.fn<ReturnType<S['search']>, Parameters<S['search']>>(() => Promise.resolve([])),
     };
   }
 
@@ -296,6 +375,20 @@ describe('LibraryService', () => {
     expect(await service.saveChapter(STUDENT, ID, OTHER, chapterSave, DEADLINE)).toEqual({ kind: 'done', value: SAVED });
     expect(await service.setChapterStatus(STUDENT, ID, OTHER, 'draft', DEADLINE)).toEqual({ kind: 'done', value: CHAPTER_STATUS });
     expect(await service.deleteChapter(STUDENT, ID, OTHER, DEADLINE)).toEqual({ kind: 'done', value: null });
+
+    const change = { color: 'duvida' as const, note: '', topic: null };
+    const newMark = { ...change, chapterId: OTHER, blockId: OTHER, start: 0, end: 2, quote: 'As' };
+
+    expect(await service.marks(STUDENT, ID, DEADLINE)).toEqual({ kind: 'done', value: [MARK] });
+    expect(await service.notebook(STUDENT, DEADLINE)).toEqual({ kind: 'done', value: [] });
+    expect(await service.createMark(STUDENT, ID, newMark, DEADLINE)).toEqual({ kind: 'done', value: MARK });
+    expect(await service.changeMark(STUDENT, ID, change, DEADLINE)).toEqual({ kind: 'done', value: MARK });
+    expect(await service.deleteMark(STUDENT, ID, DEADLINE)).toEqual({ kind: 'done', value: null });
+    expect(await service.search(STUDENT, ID, 'três', DEADLINE)).toEqual({ kind: 'done', value: [] });
+    expect(store.createMark).toHaveBeenCalledWith(STUDENT.id, ID, newMark, DEADLINE);
+    expect(store.changeMark).toHaveBeenCalledWith(STUDENT.id, ID, change, DEADLINE);
+    expect(store.deleteMark).toHaveBeenCalledWith(STUDENT.id, ID, DEADLINE);
+    expect(store.search).toHaveBeenCalledWith(STUDENT.id, ID, 'três', DEADLINE);
 
     expect(store.saveProgress).toHaveBeenCalledWith(STUDENT.id, ID, progress, DEADLINE);
     expect(store.saveChapter).toHaveBeenCalledWith(STUDENT.id, ID, OTHER, chapterSave, DEADLINE);
