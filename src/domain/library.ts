@@ -14,7 +14,7 @@ export const COVER_COLORS = ['verde', 'terra', 'ambar', 'azul', 'vinho', 'grafit
 export const TEXT_SOURCES = ['pdf', 'epub', 'docx', 'txt', 'md', 'app'] as const;
 export const TEXT_STATUSES = ['draft', 'published', 'archived'] as const;
 export const CHAPTER_STATUSES = ['draft', 'published'] as const;
-export const BLOCK_TYPES = ['heading', 'paragraph', 'quote', 'list', 'note', 'image'] as const;
+export const BLOCK_TYPES = ['heading', 'paragraph', 'quote', 'list', 'note', 'image', 'page'] as const;
 export const MARK_COLORS = ['importante', 'definicao', 'duvida', 'revisar'] as const;
 export const REVIEW_ANSWERS = ['forgot', 'hard', 'easy'] as const;
 export const REVIEW_STEPS = [1, 3, 7, 14, 30] as const;
@@ -447,7 +447,7 @@ function parseBlock(value: JsonValue): BlockInput | null {
     (id !== null && !isLibraryId(id)) ||
     (type === 'heading' ? level !== 2 && level !== 3 : level !== null) ||
     (type === 'list' ? typeof ordered !== 'boolean' : ordered !== null) ||
-    (type === 'image' ? !isLibraryId(imageId) : imageId !== null)
+    (holdsImage(type) ? !isLibraryId(imageId) : imageId !== null)
   ) {
     return null;
   }
@@ -476,6 +476,8 @@ function blockTextOf(type: BlockType, value: JsonValue | undefined): string | nu
       return parseLine(value, 1, 300);
     case 'image':
       return parseLine(value, 0, 300);
+    case 'page':
+      return parseLine(value, 0, 20_000, true);
     case 'list': {
       const text: string | null = parseLine(value, 1, 20_000, true);
       const lines: string[] = text === null ? [] : text.split('\n');
@@ -487,9 +489,14 @@ function blockTextOf(type: BlockType, value: JsonValue | undefined): string | nu
   }
 }
 
-/** Sorted spans inside the text, the same style never overlapping; none on a heading or an image. */
+/** An image block and a page block (a PDF's page as an image, with its text hidden) name an image. */
+function holdsImage(type: BlockType): boolean {
+  return type === 'image' || type === 'page';
+}
+
+/** Sorted spans inside the text, the same style never overlapping; none on a heading, an image or a page. */
 function emphasisOf(type: BlockType, text: string, value: JsonValue | undefined): Emphasis[] | null {
-  if (!Array.isArray(value) || value.length > MAX_EMPHASIS || ((type === 'heading' || type === 'image') && value.length > 0)) {
+  if (!Array.isArray(value) || value.length > MAX_EMPHASIS || ((type === 'heading' || holdsImage(type)) && value.length > 0)) {
     return null;
   }
 
