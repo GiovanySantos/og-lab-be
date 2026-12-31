@@ -223,7 +223,10 @@ access by area", 2026-12-08) lives in the database: the catalogue of levels
 (Novato to Breeder), plans, areas, pages and actions, fixed by migration; the
 rules «Acesso» edits; each account's level, plan, standing, progression and
 XP (`account_access`, defaults when it has no row); per-account exceptions
-(`account_overrides`); and the append-only `xp_events`. The seven functions
+(`account_overrides`); and the append-only `xp_events`. The Academia awards
+XP only through `academy_award_xp` (`20261231120000`): +2 per lesson, +15 per
+course, +5 per live class presence, once per account, source and `ref`, with
+the same promotion as an admin adjustment. The seven functions
 (Mestre, Moderador, COOP, Parceiro OG Lab, Empreendedor, Criador de conteúdo,
 Professor) are ordinary roles with the fixed ids
 `00000000-0000-4000-8000-000000000301` to `…307`. `access_decide` gives the decision for one account, target and
