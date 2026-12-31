@@ -339,8 +339,21 @@ describe('readVoiceConfiguration', () => {
 
   it('reads the Realtime SFU app id and its token', () => {
     expect(readVoiceConfiguration({ ...VALID, REALTIME_APP_TOKEN: ' realtime-app-token-0001\n' })).toEqual({
-      settings: { appId: VALID.REALTIME_APP_ID, appToken: VALID.REALTIME_APP_TOKEN },
+      settings: { appId: VALID.REALTIME_APP_ID, appToken: VALID.REALTIME_APP_TOKEN, academyAppId: null },
       invalid: [],
+    });
+  });
+
+  it('reads the Academia\'s Realtime app id when set, and names it when invalid', () => {
+    const academy = 'fedcba9876543210fedcba9876543210';
+
+    expect(readVoiceConfiguration({ ...VALID, REALTIME_ACADEMY_APP_ID: ` ${academy}\n` })).toEqual({
+      settings: { appId: VALID.REALTIME_APP_ID, appToken: VALID.REALTIME_APP_TOKEN, academyAppId: academy },
+      invalid: [],
+    });
+    expect(readVoiceConfiguration({ ...VALID, REALTIME_ACADEMY_APP_ID: 'not-an-app-id' })).toEqual({
+      settings: { appId: VALID.REALTIME_APP_ID, appToken: VALID.REALTIME_APP_TOKEN, academyAppId: null },
+      invalid: ['REALTIME_ACADEMY_APP_ID'],
     });
   });
 

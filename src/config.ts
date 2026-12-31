@@ -44,8 +44,10 @@ export const NOTICE_VARIABLES = ['NOTICE_RESEND_API_KEY', 'NOTICE_FROM', 'NOTICE
  * «Canais»' Cloudflare Realtime SFU application (voice v1, 2026-12-28),
  * shared by both environments: its id and its secret, which only og-lab-be
  * holds. Without them `/voice` answers 503 and «Saúde» has no voice reading.
+ * `REALTIME_ACADEMY_APP_ID`, optional, is the Academia's live classes' own
+ * app, whose egress «Saúde» reads beside it (academy metrics, 2026-12-31).
  */
-export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN'] as const;
+export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN', 'REALTIME_ACADEMY_APP_ID'] as const;
 
 /**
  * The environments one backend serves (2026-12-07): the frontend Worker of
@@ -83,6 +85,12 @@ export type VoiceSettings = {
   readonly appId: string;
   /** `REALTIME_APP_TOKEN`: never logged, never sent to a browser. */
   readonly appToken: string;
+  /**
+   * `REALTIME_ACADEMY_APP_ID`, optional: the Academia's live classes' own
+   * Realtime app (academy metrics, 2026-12-31), which «Saúde» reads beside
+   * «Canais»'; `null` when unset or invalid.
+   */
+  readonly academyAppId: string | null;
 };
 
 export type SupabaseSettings = {
@@ -207,8 +215,14 @@ export function readVoiceConfiguration(environment: NodeJS.ProcessEnv): {
   const read = reader(environment, invalid);
   const appId = read('REALTIME_APP_ID', (value) => ACCOUNT_ID.test(value));
   const appToken = read('REALTIME_APP_TOKEN', (value) => API_TOKEN.test(value));
+  const academy: string = environment['REALTIME_ACADEMY_APP_ID']?.trim() ?? '';
+  const academyAppId: string | null = ACCOUNT_ID.test(academy) ? academy : null;
 
-  return { settings: appId === null || appToken === null ? null : { appId, appToken }, invalid };
+  if (academy !== '' && academyAppId === null) {
+    invalid.push('REALTIME_ACADEMY_APP_ID');
+  }
+
+  return { settings: appId === null || appToken === null ? null : { appId, appToken, academyAppId }, invalid };
 }
 
 /** Reads the inactivity warning's e-mail settings; never throws. */

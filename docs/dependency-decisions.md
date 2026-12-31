@@ -14,8 +14,8 @@ for the recording requirements.
 
 - **Status:** Active
 - **Recorded:** 2026-10-19
-- **Scope:** The npm override for `argparse` under `js-yaml@3.15.2` in
-  `package.json`.
+- **Scope:** The npm override for `argparse` under `js-yaml@3.15.3` in
+  `package.json` (under `js-yaml@3.15.2` until 2026-12-31).
 - **Selected dependency:** `argparse@2.0.1`, replacing the vulnerable
   `argparse@1.0.10` resolved by `js-yaml@3.15.2` (which declared
   `argparse@^1.0.7`).
@@ -38,6 +38,13 @@ for the recording requirements.
   --audit-level=moderate` reported zero vulnerabilities; `npm run check`
   passed with 100% statement, branch, function, and line coverage; the
   installed `js-yaml` CLI help command ran successfully.
+- **Update (2026-12-31):** `npm audit` reported the high-severity
+  [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)
+  (uncontrolled resource consumption) in `js-yaml` 3.0.0 to 3.15.2.
+  `@istanbuljs/load-nyc-config` declares `js-yaml@^3.13.1`, so 3.15.3 is a
+  normal resolution within that range; the override's key moved to
+  `js-yaml@3.15.3` so `argparse@2.0.1` still replaces the old `argparse`
+  under it. Validated with the DD-006 update's run.
 - **Revisit/remove when:** Remove the override when upstream Jest/coverage
   dependencies no longer resolve the affected legacy chain, or when a
   compatible upstream release replaces the vulnerable `sprintf-js` path.
@@ -325,7 +332,8 @@ for the recording requirements.
 
 - **Status:** Active
 - **Recorded:** 2026-12-07
-- **Scope:** The npm override `"glob": "^14.0.6"` in `package.json`, applied to
+- **Scope:** The npm override `"glob": "^15.0.14"` in `package.json` (`^14.0.6`
+  until 2026-12-31), applied to
   every package that resolves `glob`. Development dependencies only:
   `npm audit --omit=dev` is clean without it.
 - **Selected dependency:** `glob@^14.0.6` (resolved to 14.0.8), replacing
@@ -350,7 +358,19 @@ for the recording requirements.
   statement, branch, function and line coverage (coverage collection goes
   through `test-exclude`), the production build, and `npm audit
   --audit-level=moderate` with zero vulnerabilities.
-- **Revisit/remove when:** Jest and `test-exclude` declare `glob` 14.0.6 or a
+- **Update (2026-12-31):** `npm audit --audit-level=moderate` failed on
+  [GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq)
+  and [GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3)
+  (ignore patterns that leak or suppress children), affecting `glob` 9.2.0 to
+  15.0.13. The override moved to `^15.0.14` (resolved to 15.0.20, which
+  requires `minimatch@^11.0.31` and `path-scurry@^4.1.8` and supports Node 20
+  and 22+; the project runs on 24). `glob` 15 keeps the `glob`/`globSync`
+  API. `npm audit fix --force` again proposed breaking test-runner changes.
+  Validation: `npm ci` from the updated lockfile (written with npm 11), then
+  `npm run pipeline`: lint, strict type-check, 4,250 Jest tests across 133
+  suites with 100% coverage, the build, and zero vulnerabilities in both
+  lockfiles.
+- **Revisit/remove when:** Jest and `test-exclude` declare `glob` 15.0.14 or a
   later fixed version themselves. Remove the override then, and confirm with a
   clean install, `npm audit --audit-level=moderate` and `npm run pipeline`.
 
@@ -379,6 +399,12 @@ for the recording requirements.
 - **Validation:** The same run as DD-006: `npm ci`, then `npm run pipeline`
   with 100% coverage and zero vulnerabilities; ESLint linted the whole
   repository.
+- **Update (2026-12-31):** the override's range is unchanged; the lockfile
+  now resolves `minimatch` 11.0.31 (required by `glob` 15.0.20, DD-006) with
+  `@isaacs/nonrecursive-glob-match` 1.1.15 and `brace-expansion` 5.1.6, past
+  the moderate advisories npm reported on 11.0.0 to 11.0.24 and on
+  `@isaacs/nonrecursive-glob-match` 1.0.1 to 1.1.10. A routine refresh
+  within the declared ranges.
 - **Revisit/remove when:** Every consumer declares `minimatch` 11.0.8 or a
   later fixed version itself (with DD-006 gone, only `test-exclude` remains to
   move). Remove the override then, and confirm with a clean install, `npm audit
@@ -486,3 +512,28 @@ for the recording requirements.
   existed in it. CI's «Docker image» job repeats this.
 - **Revisit/remove when:** The project moves to another Node major or
   another base image.
+
+### DD-011: Override `ws` in wrangler's `miniflare` again
+
+- **Status:** Active
+- **Recorded:** 2026-12-31
+- **Scope:** The npm override `"ws": "8.23.4"` in `deploy/package.json`,
+  deploy tooling only. The app and the Worker bundle do not contain `ws`.
+  DD-009 recorded the earlier override and its removal.
+- **Selected dependency:** `ws@8.23.4` (published 2026-12-18, thirteen days
+  old), replacing `ws@8.23.1`, which `miniflare@5.20261217.1` declares exactly.
+- **Dependency path:** `wrangler@4.176.0` (DD-008) → `miniflare` → `ws`.
+- **Reason:** `npm audit --prefix deploy --audit-level=moderate`, the
+  pipeline's last step, reported a high-severity advisory in `ws` 8.0.0 to
+  8.23.3.
+- **Alternatives and compatibility:** The newest wrangler, 4.177.0, still
+  resolves a `miniflare` that declares `ws@8.23.1`, so moving the pin would
+  not help. `ws` 8.23.4 is a patch of the same minor; miniflare uses it only
+  for `wrangler dev`'s local WebSocket proxying, which the deploy never runs.
+- **Validation:** `npm install --prefix deploy --ignore-scripts` with npm 11;
+  `npm ls --prefix deploy ws` shows `ws@8.23.4 overridden`; `npm audit
+  --prefix deploy --audit-level=moderate` reports zero vulnerabilities; the
+  full `npm run pipeline` passed.
+- **Revisit/remove when:** The pinned wrangler's `miniflare` declares `ws`
+  8.23.4 or later itself. Remove the override then and confirm with `npm ci
+  --prefix deploy --ignore-scripts` and `npm audit --prefix deploy`.
