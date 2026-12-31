@@ -179,6 +179,7 @@ deleted from the Worker.
 | `NOTICE_FROM` | Optional, with `NOTICE_RESEND_API_KEY`: the warning's sender, an address of the verified domain or `Name <address>`, for example `OG Lab <nao-responda@oglab.app.br>` |
 | `NOTICE_REPLY_TO` | Optional, with `NOTICE_RESEND_API_KEY`: the address that answers the warning, the installation's privacy contact (for example `privacidade@oglab.app.br`, once it receives mail) |
 | `REALTIME_APP_ID` | Optional, with `REALTIME_APP_TOKEN`: the Realtime SFU app's **App ID**, 32 lowercase hexadecimal characters |
+| `REALTIME_ACADEMY_APP_ID` | Optional: the **App ID** of the Academia's live classes' own Realtime app, which «Saúde» reads beside «Canais»' (academy metrics, 2026-12-31) |
 
 ## Hosted projects
 

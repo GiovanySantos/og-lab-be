@@ -91,6 +91,7 @@ describe('the queries', () => {
     );
     expect(REQUESTS_DATASET).toBe('oglab_requests');
     expect(USAGE_QUERY).toContain('workersInvocationsAdaptive');
+    expect(USAGE_QUERY).toContain('durableObjects: durableObjectsInvocationsAdaptiveGroups');
   });
 });
 
@@ -335,6 +336,7 @@ describe('CloudflareHealthReadings', () => {
                   { sum: { requests: 3, errors: 0 }, dimensions: { scriptName: 'zeta', status: 'success' } },
                   { sum: { requests: 3, errors: 0 }, dimensions: { scriptName: 'alpha', status: 'success' } },
                 ],
+                durableObjects: [{ sum: { requests: 4200 } }, { sum: { requests: 1000 } }],
               },
             ],
           },
@@ -364,6 +366,7 @@ describe('CloudflareHealthReadings', () => {
       ],
       failures: { exceededResources: 1, scriptThrewException: 2, internalError: 177 },
       analyticsEngineWrites: 2400,
+      durableObjectRequests: 5200,
     });
     expect(source.graphql).toHaveBeenCalledWith(
       USAGE_QUERY,
@@ -374,7 +377,7 @@ describe('CloudflareHealthReadings', () => {
   });
 
   it('reads a fresh day as at least one minute, and no rows as no writes', async () => {
-    const source = api([], { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } } } });
+    const source = api([], { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [], durableObjects: [] }] } } } });
     const day = new Date('2026-12-12T00:00:00.000Z');
 
     await expect(readingsOver(source).usage(day, day, fixedDeadline())).resolves.toEqual({
@@ -382,6 +385,7 @@ describe('CloudflareHealthReadings', () => {
       scripts: [],
       failures: { exceededResources: 0, scriptThrewException: 0, internalError: 0 },
       analyticsEngineWrites: 0,
+      durableObjectRequests: 0,
     });
     expect(source.sql).toHaveBeenCalledWith(writesQuery(PROBES_DATASET, 1), expect.anything());
   });
@@ -414,10 +418,18 @@ describe('CloudflareHealthReadings', () => {
     ['no account', { status: 200, body: { data: { viewer: { accounts: [] } } } }],
     ['no data', { status: 200, body: { data: null } }],
     ['no body', { status: 200, body: null }],
-    ['an entry that is not an object', { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [1] }] } } } }],
+    ['an entry that is not an object', { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [1], durableObjects: [] }] } } } }],
+    [
+      'no Durable Objects groups',
+      { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } } } },
+    ],
+    [
+      'a Durable Objects group without its sum',
+      { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [], durableObjects: [{}] }] } } } },
+    ],
     [
       'an entry without its sum',
-      { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [{ dimensions: {} }] }] } } } },
+      { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [{ dimensions: {} }], durableObjects: [] }] } } } },
     ],
   ])('fails the usage as an AnalyticsSourceError on %s', async (_name, reply) => {
     const source = api([], reply);
@@ -427,7 +439,7 @@ describe('CloudflareHealthReadings', () => {
   });
 
   it('accepts an empty GraphQL errors list', async () => {
-    const source = api([], { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [] }] } }, errors: [] } });
+    const source = api([], { status: 200, body: { data: { viewer: { accounts: [{ workersInvocationsAdaptive: [], durableObjects: [] }] } }, errors: [] } });
     const day = new Date('2026-12-12T00:00:00.000Z');
 
     await expect(readingsOver(source).usage(day, day, fixedDeadline())).resolves.toMatchObject({ workerRequests: 0 });

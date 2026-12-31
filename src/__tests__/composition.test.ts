@@ -1010,7 +1010,16 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
           sendJson(response, 200, {
             data: {
               viewer: {
-                accounts: [{ workersInvocationsAdaptive: [], month: [], range: [], storage: [], calls: [{ sum: { egressBytes: 5 } }] }],
+                accounts: [
+                  {
+                    workersInvocationsAdaptive: [],
+                    durableObjects: [{ sum: { requests: 9 } }],
+                    month: [],
+                    range: [],
+                    storage: [],
+                    calls: [{ sum: { egressBytes: 5 } }],
+                  },
+                ],
               },
             },
           });
@@ -1033,6 +1042,7 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
           CF_ANALYTICS_TOKEN: 'analytics-read-token-0001',
           REALTIME_APP_ID: 'fedcba9876543210fedcba9876543210',
           REALTIME_APP_TOKEN: 'realtime-app-token-0001',
+          REALTIME_ACADEMY_APP_ID: '0123456789abcdef0123456789abcdef',
         },
         {
           fetch,
@@ -1049,7 +1059,9 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         .set('Authorization', `Bearer ${await token()}`);
 
       expect(response.status).toBe(200);
-      expect(response.body).toMatchObject({ usage: { analyticsEngineWrites: { used: 14, limit: 100_000 } } });
+      expect(response.body).toMatchObject({
+        usage: { analyticsEngineWrites: { used: 14, limit: 100_000 }, durableObjectRequests: { used: 9, limit: 100_000 } },
+      });
       expect(cloudflare.requests.map((recorded) => recorded.url)).toEqual(
         expect.arrayContaining([
           '/client/v4/graphql',
@@ -1074,7 +1086,15 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       const voice = await request(composed).get('/admin/data/health/voice?env=prod').set('Authorization', `Bearer ${await token()}`);
 
       expect(voice.status).toBe(200);
-      expect(voice.body).toMatchObject({ voice: { env: 'prod', egressBytes: { used: 5 }, rooms: { open: 1, people: 3, micsOn: 1 } } });
+      expect(voice.body).toMatchObject({
+        voice: {
+          env: 'prod',
+          egressBytes: { used: 5 },
+          academy: { egressBytes: 5 },
+          total: { egressBytes: { used: 10 } },
+          rooms: { open: 1, people: 3, micsOn: 1 },
+        },
+      });
 
       const roomless = await request(composed).get('/admin/data/health/voice?env=beta').set('Authorization', `Bearer ${await token()}`);
 

@@ -543,7 +543,12 @@ function composeHealth(
     voice:
       voice === null
         ? null
-        : { appId: voice.appId, usage: readings, rooms: (environment) => infrastructure.voiceRooms?.(environment) ?? null },
+        : {
+            appId: voice.appId,
+            academyAppId: voice.academyAppId,
+            usage: readings,
+            rooms: (environment) => infrastructure.voiceRooms?.(environment) ?? null,
+          },
   });
 }
 

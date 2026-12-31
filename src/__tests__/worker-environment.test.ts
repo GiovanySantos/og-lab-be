@@ -26,6 +26,7 @@ describe('processEnvironmentOf', () => {
       'NOTICE_REPLY_TO',
       'REALTIME_APP_ID',
       'REALTIME_APP_TOKEN',
+      'REALTIME_ACADEMY_APP_ID',
     ]);
   });
 

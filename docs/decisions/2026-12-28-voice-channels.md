@@ -13,3 +13,4 @@ Decided by: the owner (the canvas «Canais de voz e cotas na Saúde», approved 
 - **Privacy notice.** The voice is personal data relayed live by Cloudflare, which is already an operator: og-lab-fe's notice says so (nothing recorded, nothing kept, the nickname seen by those in the room) and its version moves to `2026-12-28`, which `currentLegalVersions` (`src/domain/profiles.ts`) pins, so every member accepts it again (decisions.md, 2026-12-22, «Every pull request answers whether it touches personal data»). Deploy og-lab-be and og-lab-fe together: while only one is out, the acceptance answers `legal.outdated.json`.
 
 Later: see 2026-12-28-voice-channel-management.md.
+Later: see 2026-12-31-academy-metrics.md.

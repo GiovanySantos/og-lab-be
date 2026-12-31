@@ -15,6 +15,14 @@
         "limit": 1000000000000
       },
       "forecastBytes": 0,
+      "academy": null,
+      "total": {
+        "egressBytes": {
+          "used": 0,
+          "limit": 1000000000000
+        },
+        "forecastBytes": 0
+      },
       "costUsd": {
         "month": 0,
         "forecast": 0

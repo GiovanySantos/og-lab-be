@@ -17,6 +17,10 @@
         "used": 2400,
         "limit": 100000
       },
+      "durableObjectRequests": {
+        "used": 5200,
+        "limit": 100000
+      },
       "scripts": [
         {
           "script": "oglab-app-prod",

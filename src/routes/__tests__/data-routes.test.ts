@@ -81,6 +81,7 @@ function usage(): DailyUsage {
   return {
     workerRequests: USAGE.workerRequests.used,
     analyticsEngineWrites: USAGE.analyticsEngineWrites.used,
+    durableObjectRequests: USAGE.durableObjectRequests.used,
     scripts: USAGE.scripts,
     failures: USAGE.failures,
   };
@@ -99,14 +100,16 @@ function storageOf(fixture: typeof fixtures.dataStorageDefault): StorageHealth {
   };
 }
 
-function voiceOf(fixture: typeof fixtures.dataVoiceDefault): VoiceHealth {
-  const { monthStart, resetsAt, egressBytes, forecastBytes, costUsd, rooms } = fixture.body.voice;
+function voiceOf(fixture: typeof fixtures.dataVoiceDefault | typeof fixtures.dataVoiceEmpty): VoiceHealth {
+  const { monthStart, resetsAt, egressBytes, forecastBytes, academy, total, costUsd, rooms } = fixture.body.voice;
 
   return {
     monthStart: new Date(monthStart),
     resetsAt: new Date(resetsAt),
     egressBytes: egressBytes.used,
     forecastBytes,
+    academy,
+    total: { egressBytes: total.egressBytes.used, forecastBytes: total.forecastBytes },
     costUsd,
     rooms,
   };

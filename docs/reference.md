@@ -1079,6 +1079,10 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   lowercase hexadecimal characters) and its App Secret, for «Canais». Read
   only by the Worker, which logs them by name when missing or invalid; without
   them `/voice` and `/admin/data/health/voice` answer 503.
+- `REALTIME_ACADEMY_APP_ID`, optional: the Academia's live classes' own
+  Realtime app id (32 lowercase hexadecimal characters). «Saúde» reads its
+  egress beside «Canais»'; unset, the voice reading's `academy` is `null`, and
+  an invalid value is logged by name and read as unset.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

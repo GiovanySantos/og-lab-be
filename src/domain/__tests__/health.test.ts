@@ -29,6 +29,7 @@ const USAGE: DailyUsage = {
   scripts: [{ script: 'oglab-api', requests: 10, errors: 1 }],
   failures: { exceededResources: 0, scriptThrewException: 1, internalError: 0 },
   analyticsEngineWrites: 12,
+  durableObjectRequests: 40,
 };
 
 const STORAGE: StorageReading = {
@@ -86,7 +87,11 @@ describe('the health parameters', () => {
   it('start the day at 00:00 UTC, when the free plan resets', () => {
     expect(utcDayStart(new Date('2026-12-12T02:59:59.999Z')).toISOString()).toBe('2026-12-12T00:00:00.000Z');
     expect(utcDayStart(new Date('2026-12-31T23:59:00.000Z')).toISOString()).toBe('2026-12-31T00:00:00.000Z');
-    expect(FREE_PLAN_DAILY).toEqual({ workerRequests: 100_000, analyticsEngineWrites: 100_000 });
+    expect(FREE_PLAN_DAILY).toEqual({
+      workerRequests: 100_000,
+      analyticsEngineWrites: 100_000,
+      durableObjectRequests: 100_000,
+    });
   });
 });
 
@@ -207,11 +212,43 @@ describe('the voice usage', () => {
       resetsAt: NEXT,
       egressBytes: 412_000_000_000,
       forecastBytes: 619_248_484_848,
+      academy: null,
+      total: { egressBytes: 412_000_000_000, forecastBytes: 619_248_484_848 },
       costUsd: { month: 0, forecast: 0 },
       rooms: { open: 2, people: 50, micsOn: 8 },
     });
     expect(rooms).toHaveBeenCalledWith('prod');
+    expect(voiceEgress).toHaveBeenCalledTimes(1);
     expect(voiceEgress).toHaveBeenCalledWith('app', MONTH, now, deadline);
+  });
+
+  it('reads the Academia\'s own app beside «Canais»\' and charges the total', async () => {
+    const voiceEgress = jest.fn((appId: string) => Promise.resolve(appId === 'app' ? 412_000_000_000 : 830_000_000_000));
+    const rooms = jest.fn(() => ({
+      occupancy: jest.fn(() => Promise.resolve(new Map())),
+      reserve: jest.fn(),
+      listeners: jest.fn(),
+      close: jest.fn(),
+    }));
+    const service = new HealthService({
+      admission: { admit: jest.fn() },
+      readings: readings(),
+      voice: { appId: 'app', academyAppId: 'academy', usage: { voiceEgress }, rooms },
+    });
+    const deadline = fixedDeadline();
+    const now = new Date('2026-12-21T15:00:00.000Z');
+
+    await expect(service.voice('beta', now, deadline)).resolves.toEqual({
+      monthStart: MONTH,
+      resetsAt: NEXT,
+      egressBytes: 412_000_000_000,
+      forecastBytes: 619_248_484_848,
+      academy: { egressBytes: 830_000_000_000, forecastBytes: 1_247_515_151_515 },
+      total: { egressBytes: 1_242_000_000_000, forecastBytes: 1_866_763_636_363 },
+      costUsd: { month: 12.1, forecast: 43.34 },
+      rooms: { open: 0, people: 0, micsOn: 0 },
+    });
+    expect(voiceEgress).toHaveBeenCalledWith('academy', MONTH, now, deadline);
   });
 
   it('fails when voice is not configured or the environment has no rooms', async () => {

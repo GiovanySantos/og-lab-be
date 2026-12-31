@@ -56,13 +56,20 @@ const COUNTS = [
   'quantileExactWeighted(0.99)(double2, _sample_interval) AS p99',
 ].join(', ');
 
-/** Today's Worker invocations of the account, by Worker and by how each ended. */
+/**
+ * Today's Worker invocations of the account, by Worker and by how each ended,
+ * and its Durable Object invocations, which count hibernating WebSockets'
+ * incoming messages too (Durable Objects metrics, 2026-12).
+ */
 export const USAGE_QUERY = `query Usage($accountTag: string!, $start: Time!, $end: Time!) {
   viewer {
     accounts(filter: { accountTag: $accountTag }) {
       workersInvocationsAdaptive(limit: 1000, filter: { datetime_geq: $start, datetime_leq: $end }) {
         sum { requests errors }
         dimensions { scriptName status }
+      }
+      durableObjects: durableObjectsInvocationsAdaptiveGroups(limit: 1000, filter: { datetime_geq: $start, datetime_leq: $end }) {
+        sum { requests }
       }
     }
   }
@@ -431,7 +438,7 @@ export class CloudflareHealthReadings implements HealthReadings, VoiceUsageReadi
 
   public async usage(dayStart: Date, now: Date, deadline: Deadline): Promise<DailyUsage> {
     const minutes: number = Math.max(1, Math.ceil((now.getTime() - dayStart.getTime()) / 60_000));
-    const [invocations, requestPoints, probePoints] = await Promise.all([
+    const [{ invocations, durableObjects }, requestPoints, probePoints] = await Promise.all([
       this.invocations(dayStart, now, deadline),
       this.rows(writesQuery(REQUESTS_DATASET, minutes), deadline),
       this.rows(writesQuery(PROBES_DATASET, minutes), deadline),
@@ -477,6 +484,7 @@ export class CloudflareHealthReadings implements HealthReadings, VoiceUsageReadi
       scripts: list,
       failures,
       analyticsEngineWrites: written(requestPoints) + written(probePoints),
+      durableObjectRequests: durableObjects.reduce((sum, group) => sum + count(part(group, 'sum'), 'requests'), 0),
     };
   }
 
@@ -602,14 +610,18 @@ export class CloudflareHealthReadings implements HealthReadings, VoiceUsageReadi
     });
   }
 
-  private async invocations(start: Date, end: Date, deadline: Deadline): Promise<readonly JsonObject[]> {
+  private async invocations(
+    start: Date,
+    end: Date,
+    deadline: Deadline,
+  ): Promise<{ readonly invocations: readonly JsonObject[]; readonly durableObjects: readonly JsonObject[] }> {
     const account: JsonObject = await this.account(
       USAGE_QUERY,
       { accountTag: this.options.accountId, start: start.toISOString(), end: end.toISOString() },
       deadline,
     );
 
-    return groups(account, 'workersInvocationsAdaptive');
+    return { invocations: groups(account, 'workersInvocationsAdaptive'), durableObjects: groups(account, 'durableObjects') };
   }
 }
 

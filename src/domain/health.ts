@@ -31,6 +31,8 @@ export const RANGE_MINUTES: Readonly<Record<HealthRange, { readonly total: numbe
 export const FREE_PLAN_DAILY = {
   workerRequests: 100_000,
   analyticsEngineWrites: 100_000,
+  /** Durable Objects on Workers Free: 100,000 requests a day (2026-12). */
+  durableObjectRequests: 100_000,
 } as const;
 
 /** R2's free monthly allowances (2026-12): storage in bytes (10 GiB), Class A and Class B operations. */
@@ -153,6 +155,8 @@ export type DailyUsage = {
   readonly failures: InvocationFailures;
   /** Data points written today to `oglab_requests` and `oglab_probes`. */
   readonly analyticsEngineWrites: number;
+  /** Today's Durable Object invocations of the account, hibernating WebSockets' incoming messages included. */
+  readonly durableObjectRequests: number;
 };
 
 /** What Cloudflare says about the images' storage (data v1, `storage`). */
@@ -203,12 +207,23 @@ export interface VoiceUsageReadings {
   voiceEgress(appId: string, monthStart: Date, now: Date, deadline: Deadline): Promise<number>;
 }
 
-/** The voice reading of `GET /admin/data/health/voice` (data v1, `voice`). */
+/** One Realtime app's egress this month and its forecast to the month's end. */
+export type RealtimeEgress = { readonly egressBytes: number; readonly forecastBytes: number };
+
+/**
+ * The voice reading of `GET /admin/data/health/voice` (data v1, `voice`):
+ * «Canais»' app, the Academia's live classes' app (academy metrics,
+ * 2026-12-31) and both together, since they share the account's free egress.
+ */
 export type VoiceHealth = {
   readonly monthStart: Date;
   readonly resetsAt: Date;
   readonly egressBytes: number;
   readonly forecastBytes: number;
+  /** `null` while the Academia's Realtime app is not configured. */
+  readonly academy: RealtimeEgress | null;
+  readonly total: RealtimeEgress;
+  /** What the total costs past the free egress. */
   readonly costUsd: { readonly month: number; readonly forecast: number };
   readonly rooms: { readonly open: number; readonly people: number; readonly micsOn: number };
 };
@@ -267,6 +282,8 @@ export type HealthDependencies = {
   /** «Canais»: the SFU app, its usage and each environment's rooms; `null` (or absent) when voice is not configured. */
   readonly voice?: {
     readonly appId: string;
+    /** `REALTIME_ACADEMY_APP_ID`, the live classes' own Realtime app; `null` (or absent) while not configured. */
+    readonly academyAppId?: string | null;
     readonly usage: VoiceUsageReadings;
     readonly rooms: (environment: HealthEnvironment) => VoiceRooms | null;
   } | null;
@@ -366,7 +383,9 @@ export class HealthService {
   /**
    * «Canais»' usage (owner, 2026-12-28): the SFU app's egress this month
    * against the free tier, its forecast and cost, and the environment's
-   * rooms now.
+   * rooms now. The Academia's live classes use an app of their own (academy
+   * metrics, 2026-12-31), read beside it; the cost and the free tier count
+   * both.
    */
   public async voice(environment: HealthEnvironment, now: Date, deadline: Deadline): Promise<VoiceHealth> {
     const voice = this.dependencies.voice ?? null;
@@ -378,19 +397,25 @@ export class HealthService {
 
     const monthStart: Date = utcMonthStart(now);
     const resetsAt: Date = utcNextMonthStart(now);
-    const [egressBytes, occupancy] = await Promise.all([
+    const academyAppId: string | null = voice.academyAppId ?? null;
+    const [egressBytes, academyBytes, occupancy] = await Promise.all([
       voice.usage.voiceEgress(voice.appId, monthStart, now, deadline),
+      academyAppId === null ? Promise.resolve(null) : voice.usage.voiceEgress(academyAppId, monthStart, now, deadline),
       rooms.occupancy(),
     ]);
     const open: RoomOccupancy[] = [...occupancy.values()].filter((room) => room.people > 0);
-    const forecastBytes: number = voiceForecast(egressBytes, monthStart, resetsAt, now);
+    const forecast = (bytes: number): number => voiceForecast(bytes, monthStart, resetsAt, now);
+    const totalBytes: number = egressBytes + (academyBytes ?? 0);
+    const total: RealtimeEgress = { egressBytes: totalBytes, forecastBytes: forecast(totalBytes) };
 
     return {
       monthStart,
       resetsAt,
       egressBytes,
-      forecastBytes,
-      costUsd: { month: voiceCost(egressBytes), forecast: voiceCost(forecastBytes) },
+      forecastBytes: forecast(egressBytes),
+      academy: academyBytes === null ? null : { egressBytes: academyBytes, forecastBytes: forecast(academyBytes) },
+      total,
+      costUsd: { month: voiceCost(total.egressBytes), forecast: voiceCost(total.forecastBytes) },
       rooms: {
         open: open.length,
         people: open.reduce((sum, room) => sum + room.people, 0),
