@@ -25,10 +25,10 @@
     "jose": "^6.3.1"
   },
   "overrides": {
-    "js-yaml@3.15.2": {
+    "js-yaml@3.15.3": {
       "argparse": "2.0.1"
     },
-    "glob": "^14.0.6",
+    "glob": "^15.0.14",
     "minimatch": "^11.0.10"
   },
   "devDependencies": {
