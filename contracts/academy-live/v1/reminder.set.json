@@ -1,0 +1,8 @@
+{
+  "endpoint": "PUT /academy/live/{classId}/reminder",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": null
+}

@@ -1,0 +1,57 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "server",
+  "message": {
+    "type": "state",
+    "people": [
+      {
+        "participantId": "p-0a1b2c3d",
+        "nickname": "prof_ana",
+        "role": "host",
+        "micOn": true,
+        "cameraOn": true,
+        "screenOn": true,
+        "handRaisedAt": null
+      },
+      {
+        "participantId": "p-4e5f6a7b",
+        "nickname": "joao",
+        "role": "member",
+        "micOn": false,
+        "cameraOn": false,
+        "screenOn": false,
+        "handRaisedAt": "2027-01-08T22:31:04.000Z"
+      },
+      {
+        "participantId": "p-8c9d0e1f",
+        "nickname": "mari",
+        "role": "member",
+        "micOn": true,
+        "cameraOn": true,
+        "screenOn": false,
+        "handRaisedAt": null
+      },
+      {
+        "participantId": "p-2a3b4c5d",
+        "nickname": "lu",
+        "role": "moderator",
+        "micOn": false,
+        "cameraOn": true,
+        "screenOn": false,
+        "handRaisedAt": "2027-01-08T22:33:40.000Z"
+      }
+    ],
+    "forwarded": {
+      "mic": [
+        "p-0a1b2c3d",
+        "p-8c9d0e1f"
+      ],
+      "camera": [
+        "p-0a1b2c3d",
+        "p-8c9d0e1f",
+        "p-2a3b4c5d"
+      ],
+      "screen": "p-0a1b2c3d"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "client",
+  "message": {
+    "type": "lower",
+    "participantId": "p-4e5f6a7b"
+  }
+}

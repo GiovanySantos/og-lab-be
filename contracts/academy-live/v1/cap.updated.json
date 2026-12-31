@@ -1,0 +1,16 @@
+{
+  "endpoint": "PUT /academy/manage/live/cap",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "month": {
+      "month": "2027-01",
+      "cap": 1080,
+      "used": 185,
+      "scheduled": 225,
+      "free": 670
+    }
+  }
+}

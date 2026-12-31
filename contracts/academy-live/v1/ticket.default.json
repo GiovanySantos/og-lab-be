@@ -1,0 +1,14 @@
+{
+  "endpoint": "POST /academy/live/{classId}/ticket",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "ticket": {
+      "id": "Lq8Zx2Vb7Nc4Mw1Kp9Ty3Rj6Hd0Fs5Ga",
+      "classId": "lc-3f9a1c2b7d4e",
+      "expiresAt": "2027-01-08T22:05:30.000Z"
+    }
+  }
+}

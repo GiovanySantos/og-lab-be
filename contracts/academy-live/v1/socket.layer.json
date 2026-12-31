@@ -1,0 +1,9 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "client",
+  "message": {
+    "type": "layer",
+    "mid": "3",
+    "layer": "l"
+  }
+}

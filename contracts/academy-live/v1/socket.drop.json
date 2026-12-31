@@ -1,0 +1,11 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "client",
+  "message": {
+    "type": "drop",
+    "mids": [
+      "3",
+      "4"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "endpoint": "POST /academy/live/preview",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "personHours": 80,
+    "month": {
+      "month": "2027-01",
+      "cap": 720,
+      "used": 410,
+      "scheduled": 350,
+      "free": 0
+    },
+    "fits": false
+  }
+}
