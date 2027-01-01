@@ -21,6 +21,7 @@ import {
   readNoticeConfiguration,
   readVoiceConfiguration,
   type AnalyticsSettings,
+  type AcademyLiveSettings,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
   type EnvironmentKey,
@@ -981,7 +982,7 @@ export function composeAcademyLiveServices(
   configuration: SessionConfiguration,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
-  academyLive: VoiceSettings | null,
+  academyLive: AcademyLiveSettings | null,
   scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
 ): AcademyLiveRouteDependencies['service'] {
   const rooms: AcademyLiveRooms | null = infrastructure.academyRooms?.(scope.id) ?? null;
@@ -1279,7 +1280,7 @@ export function composeEnvironment(
   analytics: AnalyticsSettings | null = null,
   cleanup: ImageCleanups,
   voice: VoiceSettings | null = null,
-  academyLive: VoiceSettings | null = null,
+  academyLive: AcademyLiveSettings | null = null,
 ): Router {
   const { live, session } = configuration;
   const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);

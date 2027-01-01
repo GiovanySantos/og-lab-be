@@ -52,10 +52,12 @@ export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN', 'REALTI
 /**
  * The Academia's own Cloudflare Realtime SFU application for its live
  * classes (academy-live v1, 2026-12-31), shared by both environments, so
- * «Saúde» tells its gigabytes apart from «Canais»'. Without them the live
- * class routes and their socket answer 503.
+ * «Saúde» tells its gigabytes apart from «Canais»'. Its id,
+ * `REALTIME_ACADEMY_APP_ID`, is already one of `VOICE_VARIABLES` («Saúde»
+ * reads it); its secret is this. Without both the live class routes and
+ * their socket answer 503.
  */
-export const ACADEMY_LIVE_VARIABLES = ['REALTIME_ACADEMY_APP_ID', 'REALTIME_ACADEMY_APP_TOKEN'] as const;
+export const ACADEMY_LIVE_VARIABLES = ['REALTIME_ACADEMY_APP_TOKEN'] as const;
 
 /**
  * The environments one backend serves (2026-12-07): the frontend Worker of
@@ -88,6 +90,14 @@ export type NoticeSettings = {
 };
 
 /** The Realtime SFU application of «Canais». */
+/** The Academia's own Realtime SFU app: its id and its secret (academy-live v1). */
+export type AcademyLiveSettings = {
+  /** `REALTIME_ACADEMY_APP_ID`: 32 hexadecimal characters. */
+  readonly appId: string;
+  /** `REALTIME_ACADEMY_APP_TOKEN`: never logged, never sent to a browser. */
+  readonly appToken: string;
+};
+
 export type VoiceSettings = {
   /** `REALTIME_APP_ID`: 32 lowercase hexadecimal characters. */
   readonly appId: string;
@@ -235,7 +245,7 @@ export function readVoiceConfiguration(environment: NodeJS.ProcessEnv): {
 
 /** Reads the Academia's Realtime SFU settings; never throws. */
 export function readAcademyLiveConfiguration(environment: NodeJS.ProcessEnv): {
-  readonly settings: VoiceSettings | null;
+  readonly settings: AcademyLiveSettings | null;
   readonly invalid: readonly string[];
 } {
   const invalid: string[] = [];

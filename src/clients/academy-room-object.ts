@@ -1,7 +1,7 @@
 import { DurableObject, env, type HibernatableSocket } from 'cloudflare:workers';
 import { randomBytes } from 'node:crypto';
 import { composeAcademyRoomRecords } from '../composition.js';
-import { readAcademyLiveConfiguration, type VoiceSettings } from '../config.js';
+import { readAcademyLiveConfiguration, type AcademyLiveSettings } from '../config.js';
 import { SAMPLE_SIZE, type LiveRole, type LiveTicket, type RoomPeople } from '../domain/academy-live.js';
 import {
   AcademyRoom,
@@ -32,7 +32,7 @@ export type LiveSocketAttachment = { readonly member: LiveRoomPerson; readonly s
 
 /** The SFU of the Academia's own app, or `null` when it is not configured. */
 export function academySfuOf(fetcher: HttpFetch): AcademySfu | null {
-  const settings: VoiceSettings | null = readAcademyLiveConfiguration(processEnvironmentOf(env)).settings;
+  const settings: AcademyLiveSettings | null = readAcademyLiveConfiguration(processEnvironmentOf(env)).settings;
 
   return settings === null ? null : new RealtimeSfuClient({ fetch: fetcher, clock: systemClock, ...settings });
 }
