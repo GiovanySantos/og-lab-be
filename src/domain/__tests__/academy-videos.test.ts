@@ -2,7 +2,7 @@ import { acceptingAuthentication } from '../../__tests__/support/authentication.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import type { MockOf } from '../../__tests__/support/mocks.js';
-import { FILE_TYPE, LESSON_MP4, MEDIA_DATA, box } from '../../__tests__/support/mp4.js';
+import { AUDIO_TRACK, FILE_TYPE, LESSON_MP4, MEDIA_DATA, VIDEO_TRACK, box, movie } from '../../__tests__/support/mp4.js';
 import type { AdminGate } from '../accounts.js';
 import {
   ACADEMY_PART_SIZE,
@@ -337,6 +337,16 @@ describe('AcademyVideoService completion', () => {
     expect(files.complete).toHaveBeenCalledWith(videoKey(VIDEO), 'upload-1', COMPLETED.parts, expect.anything());
     expect(files.read).toHaveBeenCalledWith(videoKey(VIDEO), 0, LESSON_MP4.length, expect.anything());
     expect(store.ready).toHaveBeenCalledWith(STUDENT.id, VIDEO, RESERVATION, expect.anything());
+  });
+
+  it('records the reserved length for a file 30 seconds off it, which the check allows and the database would not', async () => {
+    const off: Uint8Array = Buffer.concat([FILE_TYPE, movie(935, VIDEO_TRACK, AUDIO_TRACK), MEDIA_DATA]);
+    const { service, store } = setup(off);
+
+    store.complete.mockResolvedValueOnce({ ...COMPLETED, sizeBytes: off.length });
+
+    await expect(service.complete(STUDENT, VIDEO, fixedDeadline())).resolves.toEqual({ kind: 'done', value: 'ready' });
+    expect(store.ready).toHaveBeenCalledWith(STUDENT.id, VIDEO, { ...RESERVATION, sizeBytes: off.length, durationSeconds: 905 }, expect.anything());
   });
 
   it('answers parts-missing before joining anything', async () => {

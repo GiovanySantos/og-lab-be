@@ -10,7 +10,7 @@
 
 begin;
 
-select plan(184);
+select plan(188);
 
 create function pg_temp.make_user(p_id uuid, p_nickname text)
 returns void
@@ -621,6 +621,10 @@ select throws_ok(
   format($$ select public.academy_video_ready(pg_temp.leo(), %L, 12000001, 640, 720, 1280) $$, pg_temp.id('V1')),
   'OGA06', null, 'the file has the reserved size'
 );
+select throws_ok(
+  format($$ select public.academy_video_ready(pg_temp.leo(), %L, 12000000, 670, 720, 1280) $$, pg_temp.id('V1')),
+  'OGA06', null, 'a length 30 s off the reservation is refused: the Worker records the reservation''s then (recordedDuration)'
+);
 select is(
   public.academy_video_ready(pg_temp.leo(), pg_temp.id('V1'), 12000000, 641, 720, 1280),
   '{"state": "ready"}'::jsonb,
@@ -1090,6 +1094,10 @@ select throws_ok(
   format($$ select public.academy_admin_delete_module(pg_temp.ana(), %L, 1) $$, pg_temp.id('C1')),
   'OGK12', null, 'nor is its module'
 );
+select throws_ok(
+  format($$ select public.academy_admin_delete_module(pg_temp.ana(), %L, null) $$, pg_temp.id('C1')),
+  'OGK12', null, 'a module delete with no version skips the version and still keeps the last lesson'
+);
 select public.academy_admin_set_course_status(pg_temp.ana(), pg_temp.id('C'), 'draft');
 select is(
   public.academy_admin_delete_video(pg_temp.ana(), pg_temp.id('vc11')),
@@ -1101,13 +1109,22 @@ select is(
   null,
   'leaving the lesson without video'
 );
-select public.academy_admin_delete_track(pg_temp.ana(), pg_temp.id('T3'), pg_temp.version('academy_tracks', pg_temp.id('T3')));
+select throws_ok(
+  format($$ select public.academy_admin_delete_track(pg_temp.ana(), %L, 99) $$, pg_temp.id('T3')),
+  'OGA05', null, 'a track delete with a version still checks it'
+);
+-- academy v1's deletes carry no body, so the Worker passes no version (20261231130300).
+select public.academy_admin_delete_track(pg_temp.ana(), pg_temp.id('T3'), null);
 select is(
   (select track_id from public.academy_courses where id = pg_temp.id('C')),
   null,
   'a deleted track leaves its courses loose'
 );
-select public.academy_admin_delete_course(pg_temp.ana(), pg_temp.id('B'), pg_temp.version('academy_courses', pg_temp.id('B')));
+select throws_ok(
+  format($$ select public.academy_admin_delete_course(pg_temp.ana(), %L, 99) $$, pg_temp.id('B')),
+  'OGA05', null, 'a course delete with a version still checks it'
+);
+select public.academy_admin_delete_course(pg_temp.ana(), pg_temp.id('B'), null);
 select is(
   (select state from public.academy_videos where id = pg_temp.id('vb11')),
   'deleted',
