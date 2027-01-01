@@ -211,6 +211,20 @@ function lastMessageOf(value: JsonValue | undefined): TabLastMessage | null {
   };
 }
 
+/**
+ * A tab's description, `""` included (community v1 takes it optional, 0 to
+ * 300 characters), or the read fails.
+ */
+export function descriptionOf(object: JsonObject): string {
+  const value: JsonValue | undefined = object['description'];
+
+  if (typeof value !== 'string') {
+    throw new SupabaseResponseError();
+  }
+
+  return value;
+}
+
 /** A tab as `community_tab_json` writes it, or the read fails. */
 function tabOf(value: JsonValue | null): CommunityTab {
   const object: JsonObject = objectOf(value);
@@ -219,7 +233,7 @@ function tabOf(value: JsonValue | null): CommunityTab {
   return {
     id: slugOf(object, 'id'),
     name: textOf(object, 'name'),
-    description: textOf(object, 'description'),
+    description: descriptionOf(object),
     group: groupOf(object['group']),
     lastMessage: lastMessageOf(object['lastMessage']),
     lastActivityAt: lastActivityAt === null ? null : instantOf(lastActivityAt),

@@ -10,6 +10,7 @@ import {
 } from '../domain/community-tabs.js';
 import type { Deadline } from '../domain/time.js';
 import { objectOf, type AccessFunctions } from './supabase-access-store.js';
+import { descriptionOf } from './supabase-community-store.js';
 import { done, flagOf, listOf, textOf } from './supabase-diary-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
 
@@ -106,17 +107,6 @@ function countOf(object: JsonObject, key: string): number {
   const value: JsonValue | undefined = object[key];
 
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new SupabaseResponseError();
-  }
-
-  return value;
-}
-
-/** A description, `""` included, or the read fails. */
-function descriptionOf(object: JsonObject): string {
-  const value: JsonValue | undefined = object['description'];
-
-  if (typeof value !== 'string') {
     throw new SupabaseResponseError();
   }
 
