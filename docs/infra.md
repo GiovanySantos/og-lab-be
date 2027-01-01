@@ -357,12 +357,21 @@ main moves («Deploy main»)
   multipart upload.
 - **Request size.** A Worker request body may have 100 MB on the free plan;
   a part is 10 MiB (10,485,760 bytes), so it passes the frontend Worker and
-  `oglab-api` with room, and it is over R2's 5 MiB minimum part. R2 takes a
-  streamed part only with its length known: `src/worker.ts` pipes it through
-  a `FixedLengthStream`, so the part is never held whole in memory.
-- **The check** reads at most the first 16 MiB of a joined file, one
-  ranged read (one R2 read operation), plus a 16-byte read per top-level box
-  past them; a converted lesson needs none.
+  `oglab-api` with room, and it is over R2's 5 MiB minimum part. Since the
+  metadata cleaning (2027-01-01, `docs/decisions/2027-01-01-academy-video-metadata.md`)
+  `oglab-api` reads each part whole (10 MiB of the Worker's 128 MB memory),
+  cleans it and hands R2 the bytes, whose length is then known: no
+  `FixedLengthStream`.
+- **CPU.** The free plan gives 10 ms of CPU per request. Cleaning part 1 of a
+  synthetic 2-hour 720p file (216,000 video and 337,500 audio samples, a
+  2.5 MB `moov`) took about 5 ms cold and 2.5 ms warm under Node 24; a later
+  part takes under 0.1 ms, and the check on completing under 1 ms. A removed
+  extra track costs about 1.5 µs per chunk, so the plan is capped at 4,096
+  ranges: a file past it is refused. Near the cap a part 1 costs about 11 ms
+  cold, over the budget, but only a file with thousands of chunks of an
+  extra track gets there, which the app's converter never writes.
+- **The check** reads at most the first 10 MiB of a joined file (part 1),
+  one ranged read (one R2 read operation).
 - **Space.** The ceiling is 6 GiB in prod and 300 MiB in beta
   (`ACADEMY_VIDEO_CEILING_BYTES`), capped again by the database's stored
   ceiling; uploads pause when it is reached. With the images' own ceilings

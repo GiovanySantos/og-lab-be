@@ -1188,36 +1188,57 @@ Worker only moves the bytes.
   (`ACADEMY_PART_SIZE`).
 - **A part.** After the gate the route checks the ids, the part number (1 to
   10,000), a `Content-Length` and no `Content-Encoding` (400), and a length
-  over the part size (413 `too-large.json`), all before the database. The
-  database answers the exact size the part must have; another length is
-  400. The body then streams to R2's `uploadPart` as it arrives, never held
-  whole (`partStream`; on Workers through a `FixedLengthStream`), and a body
-  that carries more or fewer bytes than its `Content-Length` is 400. Its
-  ETag is recorded (`academy_upload_part_done`); a part sent again replaces
-  the earlier one. A part may take 180 s.
+  over the part size (413 `too-large.json`), all before the database.
+  `academy_upload_part_target` (`20270101151100`) answers the exact size the
+  part must have, where it starts in the file, the file's size and the
+  upload's cleaning plan; another length is 400, and a part other than 1
+  before part 1 is stored is `OGK10` → 409 `parts-missing.json`. The Worker
+  reads the part whole (at most 10 MiB, `readPart`; a body that carries more
+  or fewer bytes than its `Content-Length` is 400), removes its metadata, and
+  only then hands the bytes to R2's `uploadPart`: nothing with metadata
+  reaches the bucket (the owner's decision,
+  `docs/decisions/2027-01-01-academy-video-metadata.md`). Part 1 must hold
+  `ftyp` and the whole `moov`: `cleanFirstPart` (`src/domain/mp4.ts`) walks
+  it, checks the form (below), rewrites in place every box outside the
+  allowlist as `free` with its payload zeroed, zeroes the times, languages,
+  handler names and sample-entry vendor and compressor names, frees every
+  track but the one H.264 video and the one AAC audio, and answers the plan:
+  where the media starts and the byte ranges of the rest of the file to
+  zero (what no kept track reads, the chunks of the removed tracks and the
+  trailing boxes), at most 4,096. A file not of the form is refused there:
+  the upload is recorded failed (`academy_video_fail`), aborted in R2 and
+  answered 422 `video-invalid.json` with its reason, and no byte is stored.
+  `academy_upload_first_part_done` records part 1's ETag and the plan (a
+  part 1 sent again with another plan forgets the later parts); each later
+  part is zeroed by the plan (`applyCleanPlan`) and recorded by
+  `academy_upload_part_done`. Nothing is moved or re-encoded, so the offsets
+  of the index stay valid. A part sent again replaces the earlier one. A part
+  may take 180 s.
 - **Completing** (60 s). `academy_complete_upload` checks every part is in
-  (409 `parts-missing.json`) and moves the video to `checking`; the Worker
-  joins the parts in R2 and checks the file (`src/domain/mp4.ts`, ported
-  from PR #46): the stored size equals the reservation's; `ftyp` first,
-  `moov` before any `mdat`, only padding besides, read from the first
-  16 MiB of the object and, past them, only the 16-byte headers of the
-  top-level boxes that follow; exactly one H.264 track in Baseline, Main or
-  High (8-bit 4:2:0) whose frame is the reserved one and at most 1280×720
-  (either orientation); at most one AAC track (by its `esds` object type);
-  no other track, no fragments, and no `udta`, `meta` or `uuid` box
-  anywhere; and a length within 60 s of the reservation's. A refused file
-  is deleted, recorded failed with its reason (`academy_video_fail`) and
-  answered 422 `video-invalid.json`, never rewritten. A passed one becomes
-  the lesson's video (`academy_video_ready`), recorded with the file's
-  length when it is within a second of the reservation's, else the
-  reservation's. A failure after the join leaves the video `checking`: the
-  teacher reserves again, or the hourly job gives it up.
+  and the plan is stored (409 `parts-missing.json`) and moves the video to
+  `checking`; the Worker joins the parts in R2 and checks the stored file
+  (`checkLessonVideo`, ported from PR #46): the stored size equals the
+  reservation's; from its first 10 MiB, read once, the same walk as part 1's
+  finds nothing it would still change in the index or the `mdat` header
+  (the zeroed ranges are not read again, for the CPU); `ftyp` first, `moov`
+  before the one `mdat`, no fragments; exactly one H.264 track in Baseline,
+  Main or High (8-bit 4:2:0) whose frame is the reserved one and at most
+  1280×720 (either orientation); at most one AAC track (by its `esds` object
+  type); and a length within 60 s of the reservation's. A refused file (a
+  bug of the cleaning, since part 1 passed the same walk) is deleted,
+  recorded failed with its reason (`academy_video_fail`) and answered 422
+  `video-invalid.json`. A passed one becomes the lesson's video
+  (`academy_video_ready`), recorded with the file's length when it is within
+  a second of the reservation's, else the reservation's. A failure after the
+  join leaves the video `checking`: the teacher reserves again, or the
+  hourly job gives it up.
 - **Refusals.** `OGA02` → 404 `not-found.json`; `OGA06` → 400;
   `OGK02` → 409 `space-full.json`; `OGK03` → 409 `module-full.json`;
   `OGK04` → 409 `term-required.json`; `OGK05` → 409 `request-expired.json`;
   `OGK06` and `OGK09` → 409 `request-closed.json`; `OGK07` → 422
   `duration-mismatch.json`; `OGK08` → 422 `over-limits.json`; `OGK10` → 409
-  `parts-missing.json`.
+  `parts-missing.json` (on completing, and on a later part sent before
+  part 1).
 - **The hourly job** (the images' Cron Trigger, `sweepEnvironmentAcademyVideos`,
   25 s per environment): `academy_expire_requests`, then
   `academy_videos_due` (at most 200 of each list): the objects of deleted and

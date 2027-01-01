@@ -74,9 +74,6 @@ const infrastructure: Infrastructure = {
   // entry sends the members' video streams itself.
   videoBuckets: (environment) => imageBucketOf(env, environment),
   handOver: bodies.keep,
-  // R2 takes a part as a stream only when its length is known: a
-  // FixedLengthStream gives it, and fails a part of another length.
-  sizedStream: (stream, length) => stream.pipeThrough(new FixedLengthStream(length)),
   // «Canais»' rooms and their directory (voice v1), Durable Objects.
   voiceRooms: (environment) =>
     env.VOICE_ROOMS === undefined || env.VOICE_DIRECTORY === undefined
