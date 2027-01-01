@@ -1,0 +1,9 @@
+# 2026-12-31: The Academia's XP awards
+
+Decided by: the owner (2026-12-31, «ok» to the plan «Planejar a Academia do OG Lab»: +2 XP per lesson, +15 per course, +5 per live class presence); the database shape below by Claude in the same change, as the shared base of the Academia's recorded courses and live classes.
+
+- **One function awards it, once.** `academy_award_xp(p_user, p_source, p_ref)` (`20261231120000`) takes `academy_lesson` (+2), `academy_course` (+15) or `academy_live_presence` (+5) and the lesson, course or live class id as `p_ref` (1 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-`). It adds the XP to `account_access` (creating the row with its defaults), writes the `xp_events` row and promotes the level through `access_promote`, as an admin adjustment does: never down, never while progression is frozen. It returns the account's XP. A second call for the same account, source and reference changes nothing, held by a partial unique index on `xp_events (user_id, source, ref)` and the account row's lock. `service_role` alone may execute it; the code of the recorded courses and the live classes calls it and never writes `xp_events` itself.
+- **The ledger gains a reference.** `xp_events.ref`, nullable: required for the Academia's sources and absent for `admin_adjustment`. The source check is widened in this migration only, so the two Academia branches never replace it twice.
+- **Not audited.** No staff member acts; `xp_events` is the record, kept while the account lives and erased with it, as before. The export of one's own data keeps listing each event with its source and delta.
+- **When each award happens** (the threshold of a completed lesson, of a live presence) is the recorded courses' and the live classes' decision, in their own files.
+- **Expand only.** One nullable column, wider checks, one index and one function; a Worker before this change reads `xp_events` as before and never calls the function.

@@ -182,6 +182,7 @@ describe('migration privileges', () => {
       '20261229190000_open_library_to_members.sql',
       '20261229200000_add_profile_photos_lookup.sql',
       '20261229210000_add_library_pages.sql',
+      '20261231120000_academy_xp.sql',
     ]);
   });
 
@@ -2971,5 +2972,35 @@ describe('20261229210000_add_library_pages.sql', () => {
   it('holds a page to the image rules and counts it among the images', () => {
     expect(code()).toContain("where (b.value ->> 'type' in ('image', 'page')) <> (jsonb_typeof(b.value -> 'imageId') = 'string')");
     expect(code()).toContain("where b.value ->> 'type' in ('image', 'page');");
+  });
+});
+
+describe('20261231120000_academy_xp.sql', () => {
+  const NAME = '20261231120000_academy_xp.sql';
+  const code = (): string => migration(NAME);
+
+  it('grants the XP award to the service role only', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.academy_award_xp(uuid, text, text) from ${EVERYONE};`,
+      'grant execute on function public.academy_award_xp(uuid, text, text) to service_role;',
+    ]);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('only widens the source check and adds a nullable column, so the Worker before it keeps working', () => {
+    expect(code()).toContain(
+      "source in ('admin_adjustment', 'academy_lesson', 'academy_course', 'academy_live_presence')",
+    );
+    expect(code()).toContain('add column ref text');
+    expect(code()).not.toMatch(/add column ref text not null/i);
+    expect(code().replace('drop constraint xp_events_source_known', '')).not.toMatch(/drop (table|column|function|constraint)|rename /i);
+  });
+
+  it('awards each source once, through a partial unique index and the account row lock', () => {
+    expect(code()).toContain('create unique index xp_events_academy_once_idx');
+    expect(code()).toContain("where source in ('academy_lesson', 'academy_course', 'academy_live_presence');");
+    expect(code()).toContain('v_row := public.access_lock_account_row(p_user);');
+    expect(code()).toContain('perform public.access_promote(p_user);');
+    expect(code()).toContain("set search_path = ''");
   });
 });
