@@ -239,10 +239,23 @@ export class VoiceUnavailableError extends Error {
 /** The plan's estimate of one person-hour of a live class, in GB (plano-academia, 2026-12-30). */
 export const ESTIMATED_GB_PER_PERSON_HOUR = 1.1;
 
-/** One environment's live classes against the month's cap (`academy_month_person_hours`). */
-export interface AcademyMonthReadings {
-  /** The São Paulo month `YYYY-MM`. */
+/** The lesson videos' space in one environment's R2 (`health_academy_video`). */
+export type AcademyVideoSpace = {
+  /** What the videos uploading, checking and ready take; one being sent counts its reserved size. */
+  readonly usedBytes: number;
+  /** The ceiling in force: the database's, lowered by the environment cap when one is given. */
+  readonly ceilingBytes: number;
+  /** The ready videos' length in hours, one decimal. */
+  readonly storedHours: number;
+  readonly readyVideos: number;
+};
+
+/** One environment's Academia readings for «Saúde»: its live classes' month and its videos' space. */
+export interface AcademyHealthReadings {
+  /** The live classes against the cap of the São Paulo month `YYYY-MM` (`academy_month_person_hours`). */
   month(month: string, deadline: Deadline): Promise<LiveMonth>;
+  /** The videos' space under `ceilingBytes`, the environment cap, or the database's ceiling alone when `null`. */
+  video(ceilingBytes: number | null, deadline: Deadline): Promise<AcademyVideoSpace>;
 }
 
 /** The Academia reading of `GET /admin/data/health/academy` (data v1, `academy`). */
@@ -252,12 +265,13 @@ export type AcademyHealth = {
   readonly egressBytes: number | null;
   /** That egress in GB over both environments' used person-hours, two decimals; `null` when either is missing or zero. */
   readonly gbPerPersonHour: number | null;
+  readonly video: AcademyVideoSpace;
 };
 
 /** The environment has no database to read its classes from: the route answers 503. */
-export class AcademyMonthUnavailableError extends Error {
+export class AcademyHealthUnavailableError extends Error {
   public constructor() {
-    super('The environment has no live classes database to read.');
+    super('The environment has no Academia database to read.');
   }
 }
 
@@ -303,8 +317,10 @@ export type HealthDependencies = {
   /** The staff gate: an active admin with no pending change, within the staff read limit. */
   readonly admission: { admit(accessToken: string | null, access: 'read', deadline: Deadline): Promise<AdminGate> };
   readonly readings: HealthReadings;
-  /** Each environment's live classes' month; `null` (or absent) for one this Worker cannot reach. */
-  readonly academy?: (environment: HealthEnvironment) => AcademyMonthReadings | null;
+  /** Each environment's live classes' month and videos' space; `null` (or absent) for one this Worker cannot reach. */
+  readonly academy?: (environment: HealthEnvironment) => AcademyHealthReadings | null;
+  /** Each environment's cap on the lesson videos' space (`ACADEMY_VIDEO_CEILING_BYTES`); absent, the database's ceiling alone. */
+  readonly academyVideoCeilingBytes?: Readonly<Record<HealthEnvironment, number>>;
   /** Each environment's image database; `null` (or absent) for one this Worker cannot reach. */
   readonly cleanup?: (environment: HealthEnvironment) => ImageCleanupReadings | null;
   /** «Canais»: the SFU app, its usage and each environment's rooms; `null` (or absent) when voice is not configured. */
@@ -457,23 +473,25 @@ export class HealthService {
    * 2026-12-31): `environment`'s person-hours, the Academia's Realtime egress
    * and the GB one person-hour really took, over both environments' presence,
    * since the app is the account's. The other environment's month is read
-   * only for that ratio; missing, the ratio is `null`.
+   * only for that ratio; missing, the ratio is `null`. Beside them, the
+   * lesson videos' space in `environment`'s R2, under its cap.
    */
   public async academy(environment: HealthEnvironment, now: Date, deadline: Deadline): Promise<AcademyHealth> {
-    const own: AcademyMonthReadings | null = this.dependencies.academy?.(environment) ?? null;
+    const own: AcademyHealthReadings | null = this.dependencies.academy?.(environment) ?? null;
 
     if (own === null) {
-      throw new AcademyMonthUnavailableError();
+      throw new AcademyHealthUnavailableError();
     }
 
-    const other: AcademyMonthReadings | null = this.dependencies.academy?.(environment === 'prod' ? 'beta' : 'prod') ?? null;
+    const other: AcademyHealthReadings | null = this.dependencies.academy?.(environment === 'prod' ? 'beta' : 'prod') ?? null;
     const month: string = monthOf(now.getTime());
     const appId: string | null = this.dependencies.voice?.academyAppId ?? null;
     const usage: VoiceUsageReadings | null = this.dependencies.voice?.usage ?? null;
-    const [personHours, otherMonth, egressBytes] = await Promise.all([
+    const [personHours, otherMonth, egressBytes, video] = await Promise.all([
       own.month(month, deadline),
       other === null || other === own ? Promise.resolve(null) : other.month(month, deadline),
       appId === null || usage === null ? Promise.resolve(null) : usage.voiceEgress(appId, utcMonthStart(now), now, deadline),
+      own.video(this.dependencies.academyVideoCeilingBytes?.[environment] ?? null, deadline),
     ]);
     const used: number | null =
       other === own ? personHours.used : otherMonth === null ? null : personHours.used + otherMonth.used;
@@ -485,6 +503,7 @@ export class HealthService {
         egressBytes === null || egressBytes === 0 || used === null || used === 0
           ? null
           : Math.round((egressBytes / 1e9 / used) * 100) / 100,
+      video,
     };
   }
 }

@@ -17,7 +17,13 @@
       },
       "egressBytes": 455000000000,
       "gbPerPersonHour": 1.08,
-      "estimatedGbPerPersonHour": 1.1
+      "estimatedGbPerPersonHour": 1.1,
+      "video": {
+        "usedBytes": 2684354560,
+        "ceilingBytes": 6442450944,
+        "storedHours": 4.6,
+        "readyVideos": 19
+      }
     }
   }
 }

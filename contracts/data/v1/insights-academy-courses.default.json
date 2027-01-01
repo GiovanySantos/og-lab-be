@@ -1,0 +1,80 @@
+{
+  "endpoint": "GET /admin/data/insights/academy-courses?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academyCourses": {
+      "range": "30d",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "courses": [
+        {
+          "title": "Fundamentos da Cannabis",
+          "track": "Guia do Cultivador",
+          "started": 34,
+          "completed": 12,
+          "completionRate": 35
+        },
+        {
+          "title": "Técnicas de Cultivo",
+          "track": "Guia do Cultivador",
+          "started": 21,
+          "completed": 4,
+          "completionRate": 19
+        },
+        {
+          "title": "Genética",
+          "track": null,
+          "started": 0,
+          "completed": 0,
+          "completionRate": null
+        }
+      ],
+      "lessons": [
+        {
+          "title": "1.1 História da cannabis",
+          "course": "Fundamentos da Cannabis",
+          "viewers": 34,
+          "completedPercent": 82,
+          "stops": [
+            2,
+            1,
+            2,
+            1
+          ]
+        },
+        {
+          "title": "3.3 Treinamento de plantas",
+          "course": "Técnicas de Cultivo",
+          "viewers": 18,
+          "completedPercent": 44,
+          "stops": [
+            4,
+            3,
+            2,
+            1
+          ]
+        }
+      ],
+      "tracks": [
+        {
+          "title": "Guia do Cultivador",
+          "level": "Novato",
+          "started": 38,
+          "finished": 3
+        }
+      ],
+      "teachers": [
+        {
+          "nickname": "prof_ana",
+          "lessons": 6
+        },
+        {
+          "nickname": null,
+          "lessons": 1
+        }
+      ]
+    }
+  }
+}
