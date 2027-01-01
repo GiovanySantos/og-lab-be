@@ -50,6 +50,14 @@ export const NOTICE_VARIABLES = ['NOTICE_RESEND_API_KEY', 'NOTICE_FROM', 'NOTICE
 export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN', 'REALTIME_ACADEMY_APP_ID'] as const;
 
 /**
+ * The Academia's own Cloudflare Realtime SFU application for its live
+ * classes (academy-live v1, 2026-12-31), shared by both environments, so
+ * «Saúde» tells its gigabytes apart from «Canais»'. Without them the live
+ * class routes and their socket answer 503.
+ */
+export const ACADEMY_LIVE_VARIABLES = ['REALTIME_ACADEMY_APP_ID', 'REALTIME_ACADEMY_APP_TOKEN'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -223,6 +231,19 @@ export function readVoiceConfiguration(environment: NodeJS.ProcessEnv): {
   }
 
   return { settings: appId === null || appToken === null ? null : { appId, appToken, academyAppId }, invalid };
+}
+
+/** Reads the Academia's Realtime SFU settings; never throws. */
+export function readAcademyLiveConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: VoiceSettings | null;
+  readonly invalid: readonly string[];
+} {
+  const invalid: string[] = [];
+  const read = reader(environment, invalid);
+  const appId = read('REALTIME_ACADEMY_APP_ID', (value) => ACCOUNT_ID.test(value));
+  const appToken = read('REALTIME_ACADEMY_APP_TOKEN', (value) => API_TOKEN.test(value));
+
+  return { settings: appId === null || appToken === null ? null : { appId, appToken }, invalid };
 }
 
 /** Reads the inactivity warning's e-mail settings; never throws. */

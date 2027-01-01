@@ -374,7 +374,7 @@ as $$
     'durationMinutes', (extract(epoch from p_class.ends_at - p_class.starts_at) / 60)::integer,
     'capacity', p_class.capacity,
     'host', jsonb_build_object('nickname', (select p.nickname from public.profiles p where p.user_id = p_class.host_account_id)),
-    'course', case when p_class.course_id is null then null
+    'course', case when public.academy_live_course_title(p_class.course_id) is null then null
       else jsonb_build_object('id', p_class.course_id, 'title', public.academy_live_course_title(p_class.course_id)) end,
     'status', public.academy_live_status(p_class),
     'release', case
@@ -497,7 +497,7 @@ $$;
 
 -- PUT and DELETE /academy/live/{classId}/reminder («Lembrar»).
 create function public.academy_live_set_reminder(p_user uuid, p_class text, p_on boolean)
-returns void
+returns integer
 language plpgsql
 volatile
 security definer
@@ -513,12 +513,14 @@ begin
   else
     delete from public.academy_live_reminders where class_id = p_class and account_id = p_user;
   end if;
+
+  return 1;
 end;
 $$;
 
 -- PUT and DELETE /academy/live/notify-next («Me avise da próxima»).
 create function public.academy_live_set_notify_next(p_user uuid, p_on boolean)
-returns void
+returns integer
 language plpgsql
 volatile
 security definer
@@ -533,6 +535,8 @@ begin
   else
     delete from public.academy_live_notify_next where account_id = p_user;
   end if;
+
+  return 1;
 end;
 $$;
 
@@ -802,7 +806,7 @@ $$;
 -- DELETE /academy/live/{classId}: the host or an admin cancels a class whose
 -- room has not closed; its hours are freed at once. OGA02 otherwise.
 create function public.academy_live_cancel(p_user uuid, p_class text)
-returns void
+returns integer
 language plpgsql
 volatile
 security definer
@@ -820,6 +824,8 @@ begin
   end if;
 
   update public.academy_live_classes set state = 'cancelled' where id = p_class;
+
+  return 1;
 end;
 $$;
 
@@ -899,7 +905,7 @@ create function public.academy_live_record_presence(
   p_opened_camera boolean,
   p_shared_screen boolean
 )
-returns void
+returns integer
 language plpgsql
 volatile
 security definer
@@ -908,7 +914,7 @@ as $$
 begin
   if not exists (select 1 from public.academy_live_classes where id = p_class)
     or not exists (select 1 from auth.users where id = p_user) then
-    return;
+    return 1;
   end if;
 
   insert into public.academy_live_presence (class_id, account_id, joined_at, left_at, opened_camera, shared_screen)
@@ -921,12 +927,14 @@ begin
   ) >= 30 * 60 then
     perform public.academy_award_xp(p_user, 'academy_live_presence', p_class);
   end if;
+
+  return 1;
 end;
 $$;
 
 -- The room, when its count of people rises past its peak.
 create function public.academy_live_record_peak(p_class text, p_people integer)
-returns void
+returns integer
 language sql
 volatile
 security definer
@@ -935,12 +943,14 @@ as $$
   update public.academy_live_classes
   set peak_people = least(50, greatest(peak_people, p_people))
   where id = p_class;
+
+  select 1;
 $$;
 
 -- The room closed: the host ended the class, or its time ran out. It never
 -- opens again.
 create function public.academy_live_end(p_class text)
-returns void
+returns integer
 language sql
 volatile
 security definer
@@ -949,6 +959,8 @@ as $$
   update public.academy_live_classes
   set ended_at = least(now(), ends_at + interval '30 minutes')
   where id = p_class and ended_at is null;
+
+  select 1;
 $$;
 
 revoke all on function public.academy_live_classes_cancel_hostless() from public, anon, authenticated, service_role;
