@@ -113,7 +113,7 @@ import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accou
 import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
 import { SupabaseAcademyVideoStore } from './repositories/supabase-academy-video-store.js';
-import { R2VideoStore, type SizedStream, type VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
+import { R2VideoStore, type VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
 import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseSecondFactorStore } from './repositories/supabase-second-factor-store.js';
@@ -218,8 +218,6 @@ export type Infrastructure = {
    * 503 (Node has no bucket).
    */
   readonly videoBuckets?: (environment: string) => VideoBucket | null;
-  /** Gives a part's stream the known length R2 needs; the stream itself when absent. */
-  readonly sizedStream?: SizedStream;
   /** An image's id; `crypto.randomUUID` when absent. */
   readonly newImageId?: () => string;
   /**
@@ -1315,9 +1313,6 @@ export function composeMediaServices(
   };
 }
 
-/** A stream as it is: where nothing needs its length known ahead. */
-const sameStream: SizedStream = (stream) => stream;
-
 /**
  * The teachers' video requests and uploads and the admins' decisions
  * (academy v1, readings 12 to 14) need what the session BFF needs and the
@@ -1347,7 +1342,7 @@ export function composeAcademyVideoServices(
       authentication: shared.authentication,
       admission: admin.admin,
       store: new SupabaseAcademyVideoStore(shared.postgrest),
-      files: new R2VideoStore(bucket, infrastructure.sizedStream ?? sameStream),
+      files: new R2VideoStore(bucket),
       limiters: {
         reads: limiter('academyTeachingReads', 120, MINUTE),
         writes: limiter('academyVideoWrites', 60, 60 * MINUTE),
@@ -1441,7 +1436,7 @@ export async function sweepEnvironmentAcademyVideos(
         const run: AcademySweep = await sweepAcademyVideos(
           {
             store: new SupabaseAcademyVideoStore(composeSupabase(supabase, infrastructure).postgrest),
-            files: new R2VideoStore(bucket, infrastructure.sizedStream ?? sameStream),
+            files: new R2VideoStore(bucket),
           },
           deadline,
         );

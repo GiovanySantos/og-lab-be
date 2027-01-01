@@ -1,4 +1,4 @@
-import { asArray, type JsonObject, type JsonValue } from '../clients/json.js';
+import { asArray, asObject, type JsonObject, type JsonValue } from '../clients/json.js';
 import {
   AcademyVideoRefusedError,
   isAcademyId,
@@ -14,7 +14,7 @@ import {
   type UploadedPart,
   type VideoRequestInput,
 } from '../domain/academy-videos.js';
-import type { VideoRefusal } from '../domain/mp4.js';
+import type { ByteRange, CleanPlan, VideoRefusal } from '../domain/mp4.js';
 import type { Deadline } from '../domain/time.js';
 import { objectOf, type AccessFunctions } from './supabase-access-store.js';
 import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.js';
@@ -43,8 +43,9 @@ const REFUSALS: ReadonlyMap<string, AcademyVideoRefusal> = new Map([
 const OBJECT_KEY = /^vid\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The academy functions of `20270101150600` the video uploads and the hourly
- * job call, under the service role. Every write happens inside them; each
+ * The academy functions of `20270101150600` (and `20270101165000`, the
+ * cleaning plan) the video uploads and the hourly job call, under the
+ * service role. Every write happens inside them; each
  * decides the access again there.
  */
 export class SupabaseAcademyVideoStore implements AcademyVideoStore {
@@ -113,14 +114,30 @@ export class SupabaseAcademyVideoStore implements AcademyVideoStore {
   }
 
   public async part(userId: string, videoId: string, partNumber: number, deadline: Deadline): Promise<PartTarget> {
-    const object: JsonObject = objectOf(await this.call('academy_upload_part', { p_user: userId, p_video: videoId, p_part: partNumber }, deadline));
+    const object: JsonObject = objectOf(
+      await this.call('academy_upload_part_target', { p_user: userId, p_video: videoId, p_part: partNumber }, deadline),
+    );
+    const plan: JsonValue | undefined = object['plan'];
 
     return {
       objectKey: objectKeyOf(object),
       uploadId: textOf(object, 'uploadId'),
       partNumber: wholeOf(object, 'partNumber'),
       sizeBytes: wholeOf(object, 'sizeBytes'),
+      offsetBytes: wholeOf(object, 'offsetBytes'),
+      fileBytes: wholeOf(object, 'fileBytes'),
+      plan: plan === null ? null : planOf(plan),
     };
+  }
+
+  public async firstPartDone(userId: string, videoId: string, etag: string, plan: CleanPlan, deadline: Deadline): Promise<void> {
+    objectOf(
+      await this.call(
+        'academy_upload_first_part_done',
+        { p_user: userId, p_video: videoId, p_etag: etag, p_plan: { mediaAt: plan.mediaAt, zero: plan.zero.map(([start, end]) => [start, end]) } },
+        deadline,
+      ),
+    );
   }
 
   public async partDone(userId: string, videoId: string, partNumber: number, etag: string, deadline: Deadline): Promise<void> {
@@ -267,6 +284,35 @@ function uploadOf(object: JsonObject): AbortedUpload {
   return { videoId: idOf(object, 'videoId'), objectKey: objectKeyOf(object), uploadId: optionalTextOf(object, 'uploadId') };
 }
 
+/** A stored cleaning plan: `{ mediaAt, zero: [[start, end], …] }`, whole numbers, each range not empty. */
+function planOf(value: JsonValue | undefined): CleanPlan {
+  const object: JsonObject | null = asObject(value);
+
+  if (object === null) {
+    throw new SupabaseResponseError();
+  }
+
+  return {
+    mediaAt: wholeOf(object, 'mediaAt'),
+    zero: arrayOf(object, 'zero').map((range): ByteRange => {
+      const ends: JsonValue[] | null = asArray(range);
+
+      if (ends === null || ends.length !== 2) {
+        throw new SupabaseResponseError();
+      }
+
+      const start: number = countOf(ends[0]);
+      const end: number = countOf(ends[1]);
+
+      if (start >= end) {
+        throw new SupabaseResponseError();
+      }
+
+      return [start, end];
+    }),
+  };
+}
+
 function partOf(value: JsonValue): UploadedPart {
   const object: JsonObject = objectOf(value);
 
@@ -338,7 +384,7 @@ function wholeOf(object: JsonObject, key: string): number {
   return value;
 }
 
-function countOf(value: JsonValue | null): number {
+function countOf(value: JsonValue | null | undefined): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
     throw new SupabaseResponseError();
   }

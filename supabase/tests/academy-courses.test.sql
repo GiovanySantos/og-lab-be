@@ -74,7 +74,7 @@ begin
   v_upload := public.academy_admin_reserve_upload(pg_temp.ana(), pg_temp.id(p_lesson), 6000000, p_seconds, 1280, 720, 5242880, pg_temp.ceiling());
   v_video := (v_upload ->> 'videoId')::uuid;
   perform public.academy_upload_started(pg_temp.ana(), v_video, 'up-' || v_video::text);
-  perform public.academy_upload_part_done(pg_temp.ana(), v_video, 1, 'etag-1');
+  perform public.academy_upload_first_part_done(pg_temp.ana(), v_video, 'etag-1', '{"mediaAt": 2000, "zero": []}'::jsonb);
   perform public.academy_upload_part_done(pg_temp.ana(), v_video, 2, 'etag-2');
   perform public.academy_complete_upload(pg_temp.ana(), v_video);
   perform public.academy_video_ready(pg_temp.ana(), v_video, 6000000, p_seconds, 1280, 720);
@@ -601,7 +601,7 @@ select throws_ok(
   format($$ select public.academy_upload_part(pg_temp.leo(), %L, 4) $$, pg_temp.id('V1')),
   'OGA06', null, 'a part beyond the count is refused'
 );
-select public.academy_upload_part_done(pg_temp.leo(), pg_temp.id('V1'), 1, 'e1');
+select public.academy_upload_first_part_done(pg_temp.leo(), pg_temp.id('V1'), 'e1', '{"mediaAt": 2000, "zero": []}'::jsonb);
 select public.academy_upload_part_done(pg_temp.leo(), pg_temp.id('V1'), 3, 'e3');
 select throws_ok(
   format($$ select public.academy_complete_upload(pg_temp.leo(), %L) $$, pg_temp.id('V1')),

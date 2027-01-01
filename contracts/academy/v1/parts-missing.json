@@ -1,5 +1,5 @@
 {
-  "endpoint": "POST /academy/uploads/{videoId}/complete",
+  "endpoint": "PUT /academy/uploads/{videoId}/parts/{n}, POST /academy/uploads/{videoId}/complete",
   "status": 409,
   "headers": {
     "Cache-Control": "no-store"
