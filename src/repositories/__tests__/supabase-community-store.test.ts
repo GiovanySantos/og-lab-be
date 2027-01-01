@@ -121,10 +121,21 @@ describe('SupabaseCommunityStore', () => {
     ).resolves.toMatchObject({ lastMessage: { text: null, hasImage: false, removed: true } });
   });
 
+  it('reads a tab with no description, as an admin may create one', async () => {
+    await expect(storeAnswering({ ...TAB_BODY, description: '' }).store.get(READER, TAB, DEADLINE)).resolves.toEqual({
+      ...MAPPED_TAB,
+      description: '',
+    });
+    await expect(
+      storeAnswering({ tabs: [{ ...TAB_BODY, description: '' }] }).store.tabs(READER, DEADLINE),
+    ).resolves.toMatchObject([{ description: '' }]);
+  });
+
   it.each<[string, JsonValue]>([
     ['an id not a slug', { ...TAB_BODY, id: 'Encontros' }],
     ['no name', { ...TAB_BODY, name: null }],
     ['no description', { ...TAB_BODY, description: null }],
+    ['a description not text', { ...TAB_BODY, description: 7 }],
     ['no group', { ...TAB_BODY, group: null }],
     ['a group id not a slug', { ...TAB_BODY, group: { id: 'Comunidade OG', name: 'Comunidade OG' } }],
     ['no last message key', Object.fromEntries(Object.entries(TAB_BODY).filter(([key]) => key !== 'lastMessage'))],
