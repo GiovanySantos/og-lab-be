@@ -16,35 +16,35 @@ The recorded courses' fixtures follow the admin v1 conventions as well: each als
 |---|---|---|
 | `GET /academy/courses` | `courses.default.json`, `courses.empty.json` (200), `courses.error.json` (503) | Not yet: only the app's mocks serve it. Superseded by `GET /academy/tracks` for the new screens (reading 2) |
 | `GET /academy/live-classes` | `live-classes.default.json`, `live-classes.empty.json` (200), `live-classes.error.json` (503) | Yes |
-| `GET /academy/tracks` | `tracks.default.json`, `tracks.empty.json` (200) | Not yet: the recorded courses' pull request serves it (the Academia's shared contract, 2026-12-31) |
+| `GET /academy/tracks` | `tracks.default.json`, `tracks.empty.json` (200) | Yes |
 | `POST /academy/live-classes/{id}/join` | `contracts/live/v1/` | Yes |
-| `GET /academy/courses/{id}` | `course.default.json` (modules in order), `course.free.json` (free progression, no teacher, cover or support text) (200) | In progress (recorded courses thread) |
-| `GET /academy/lessons/{id}` | `lesson.default.json` (200, sets the playback cookie) | In progress (recorded courses thread) |
-| `GET /academy/videos/{videoId}` | `video.stream.json` (206; 200 with the whole file, reading 9) | In progress (recorded courses thread) |
-| `PUT /academy/lessons/{id}/progress` | `progress.default.json`, `progress.completed.json`, `progress.course-completed.json` (200) | In progress (recorded courses thread) |
-| `POST /academy/lessons/{id}/complete` | `progress.completed.json`, `progress.course-completed.json` (200) | In progress (recorded courses thread) |
-| `GET /academy/teaching` | `teaching.default.json`, `teaching.first-time.json`, `teaching.paused.json` (200) | In progress (recorded courses thread) |
-| `POST /academy/video-requests` | `video-request.created.json` (201) | In progress (recorded courses thread) |
-| `DELETE /academy/video-requests/{id}` | `no-content.json` (204) | In progress (recorded courses thread) |
-| `POST /academy/video-requests/{id}/upload` | `upload.reserved.json` (200) | In progress (recorded courses thread) |
-| `PUT /academy/uploads/{videoId}/parts/{n}` | `no-content.json` (204) | In progress (recorded courses thread) |
-| `POST /academy/uploads/{videoId}/complete` | `upload.ready.json` (200) | In progress (recorded courses thread) |
-| `DELETE /academy/uploads/{videoId}` | `no-content.json` (204) | In progress (recorded courses thread) |
-| `GET /admin/academy` | `admin-academy.default.json` (200) | In progress (recorded courses thread) |
-| `POST /admin/academy/tracks` | `admin-track.created.json` (201) | In progress (recorded courses thread) |
-| `PATCH /admin/academy/tracks/{id}`, `POST /admin/academy/tracks/{id}/publish`, `POST /admin/academy/tracks/{id}/unpublish` | `admin-track.default.json` (200) | In progress (recorded courses thread) |
-| `DELETE /admin/academy/tracks/{id}` | `no-content.json` (204) | In progress (recorded courses thread) |
-| `POST /admin/academy/courses` | `admin-course.created.json` (201) | In progress (recorded courses thread) |
-| `GET`, `PATCH /admin/academy/courses/{id}`, `POST /admin/academy/courses/{id}/publish`, `POST /admin/academy/courses/{id}/unpublish`, `PUT /admin/academy/courses/{id}/cover` | `admin-course.default.json` (200) | In progress (recorded courses thread) |
-| `DELETE /admin/academy/courses/{id}` | `no-content.json` (204) | In progress (recorded courses thread) |
-| `POST /admin/academy/courses/{id}/modules` | `admin-course.default.json` (201) | In progress (recorded courses thread) |
-| `PATCH`, `DELETE /admin/academy/modules/{id}` | `admin-course.default.json` (200) | In progress (recorded courses thread) |
-| `POST /admin/academy/modules/{id}/lessons` | `admin-course.default.json` (201) | In progress (recorded courses thread) |
-| `PATCH`, `DELETE /admin/academy/lessons/{id}` | `admin-course.default.json` (200) | In progress (recorded courses thread) |
-| `POST /admin/academy/lessons/{id}/upload` | `upload.reserved.json` (200) | In progress (recorded courses thread) |
-| `POST /admin/academy/video-requests/{id}/approve` | `video-request.approved.json` (200) | In progress (recorded courses thread) |
-| `POST /admin/academy/video-requests/{id}/refuse` | `video-request.refused.json` (200) | In progress (recorded courses thread) |
-| `PUT /admin/academy/video-limits` | `video-limits.default.json` (200) | In progress (recorded courses thread) |
+| `GET /academy/courses/{id}` | `course.default.json` (modules in order), `course.free.json` (free progression, no teacher, cover or support text) (200) | Yes |
+| `GET /academy/lessons/{id}` | `lesson.default.json` (200, sets the playback cookie) | Yes |
+| `GET /academy/videos/{videoId}` | `video.stream.json` (206; 200 with the whole file, reading 9) | Yes |
+| `PUT /academy/lessons/{id}/progress` | `progress.default.json`, `progress.completed.json`, `progress.course-completed.json` (200) | Yes |
+| `POST /academy/lessons/{id}/complete` | `progress.completed.json`, `progress.course-completed.json` (200) | Yes |
+| `GET /academy/teaching` | `teaching.default.json`, `teaching.first-time.json`, `teaching.paused.json` (200) | Yes |
+| `POST /academy/video-requests` | `video-request.created.json` (201) | Yes |
+| `DELETE /academy/video-requests/{id}` | `no-content.json` (204) | Yes |
+| `POST /academy/video-requests/{id}/upload` | `upload.reserved.json` (200) | Yes |
+| `PUT /academy/uploads/{videoId}/parts/{n}` | `no-content.json` (204) | Yes |
+| `POST /academy/uploads/{videoId}/complete` | `upload.ready.json` (200) | Yes |
+| `DELETE /academy/uploads/{videoId}` | `no-content.json` (204) | Yes |
+| `GET /admin/academy` | `admin-academy.default.json` (200) | Yes |
+| `POST /admin/academy/tracks` | `admin-track.created.json` (201) | Yes |
+| `PATCH /admin/academy/tracks/{id}`, `POST /admin/academy/tracks/{id}/publish`, `POST /admin/academy/tracks/{id}/unpublish` | `admin-track.default.json` (200) | Yes |
+| `DELETE /admin/academy/tracks/{id}` | `no-content.json` (204) | Yes |
+| `POST /admin/academy/courses` | `admin-course.created.json` (201) | Yes |
+| `GET`, `PATCH /admin/academy/courses/{id}`, `POST /admin/academy/courses/{id}/publish`, `POST /admin/academy/courses/{id}/unpublish`, `PUT /admin/academy/courses/{id}/cover` | `admin-course.default.json` (200) | Yes |
+| `DELETE /admin/academy/courses/{id}` | `no-content.json` (204) | Yes |
+| `POST /admin/academy/courses/{id}/modules` | `admin-course.default.json` (201) | Yes |
+| `PATCH`, `DELETE /admin/academy/modules/{id}` | `admin-course.default.json` (200) | Yes |
+| `POST /admin/academy/modules/{id}/lessons` | `admin-course.default.json` (201) | Yes |
+| `PATCH`, `DELETE /admin/academy/lessons/{id}` | `admin-course.default.json` (200) | Yes |
+| `POST /admin/academy/lessons/{id}/upload` | `upload.reserved.json` (200) | Yes |
+| `POST /admin/academy/video-requests/{id}/approve` | `video-request.approved.json` (200) | Yes |
+| `POST /admin/academy/video-requests/{id}/refuse` | `video-request.refused.json` (200) | Yes |
+| `PUT /admin/academy/video-limits` | `video-limits.default.json` (200) | Yes |
 
 Every route needs `Authorization: Bearer <access token>`, **except `GET /academy/videos/{videoId}`**, which a `<video>` calls and which accepts only the playback cookie (reading 8). Every recorded-course answer carries `Cache-Control: no-store` (the video `private, no-store`).
 
