@@ -22,6 +22,7 @@ operational settings stay outside the repository.
 | 2026-12-21 | The images' bytes live in two **private R2 buckets**, `oglab-media-prod` and `oglab-media-beta`, bound to `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`: no public URL (r2.dev or custom domain), no CORS, no API token; only the Worker reads or writes them. The old bucket `og-lab` (public URL on, never used) is deleted, and `og-lab-poc` stays for the live class tests. An hourly **Cron Trigger** on `oglab-api` removes the files that fell due. See «Images» below and [decisions.md](decisions.md). |
 | 2026-12-22 | An account **deactivated for 24 months** is warned by e-mail and erased 30 days later (LGPD retention). The hourly Cron Trigger sends the warning through **Resend's e-mail API** with its own key, `NOTICE_RESEND_API_KEY` (sending access only), from `NOTICE_FROM` with replies to `NOTICE_REPLY_TO`, all three shared by both environments; the database schedules the erasure only after a sent warning, so without them nothing is erased for inactivity. See «Inactivity warnings» below and [decisions.md](decisions.md). |
 | 2026-12-28 | «Canais», the voice rooms, run on **Cloudflare Realtime SFU**: the audio goes between each browser and the SFU, and `oglab-api` holds the SFU app's token (`REALTIME_APP_ID`, `REALTIME_APP_TOKEN`, shared by both environments) and negotiates every track. Each room is a Durable Object, `VoiceRoomObject`, with WebSocket Hibernation, and each environment's rooms report to one `VoiceDirectoryObject`. See «Voice channels» below and [decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md). |
+| 2027-01-01 | The Academia's **lesson videos** share the media buckets, under `vid/`, sent in 10 MiB parts through `oglab-api` to R2's multipart uploads by the binding (no presigned address, no CORS, no R2 key), under a ceiling of 6 GiB in prod and 300 MiB in beta; the hourly Cron Trigger removes the videos that fell due and gives up uploads older than 24 hours. See «Lesson videos» below and [decisions/2027-01-01-academy-video-uploads.md](decisions/2027-01-01-academy-video-uploads.md). |
 
 ## Architecture
 
@@ -39,8 +40,8 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ x-env-id: beta ─▶ Supabase oglab-beta (sa-east-1)
                                            ├─ POST /session/password-recovery ─▶ Turnstile siteverify
                                            │  (challenges.cloudflare.com, TURNSTILE_SECRET_KEY)
-                                           ├─ /media ─R2 binding─▶ oglab-media-prod (MEDIA_PROD)
-                                           │                     oglab-media-beta (MEDIA_BETA)
+                                           ├─ /media, academy videos ─R2 binding─▶ oglab-media-prod (MEDIA_PROD)
+                                           │                                      oglab-media-beta (MEDIA_BETA)
                                            ├─ Durable Objects RateLimiterObject, JoinLimiterObject
                                            │  (named prod:<limiter>:<shard 0-7>, beta:joins, …)
                                            ├─ GET /voice/socket ─▶ Durable Objects VoiceRoomObject
@@ -48,7 +49,7 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            │  ─▶ Realtime SFU (rtc.live.cloudflare.com, REALTIME_APP_TOKEN)
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
                                               and oglab_client_errors (CLIENT_ERRORS)
-  Cron Trigger 17 * * * * on oglab-api: removes the image files that fell due
+  Cron Trigger 17 * * * * on oglab-api: removes the image and video files that fell due
 
 Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)
@@ -339,6 +340,32 @@ main moves («Deploy main»)
 - **The hourly removal** (`17 * * * *`) uses one of the account's five free
   Cron Triggers (`oglab-monitor` uses another). Each run lists up to 200 due
   images per environment and has 20 s; what is left waits for the next hour.
+
+## Lesson videos (2027-01-01)
+
+- **Where.** The Academia's lesson videos share each environment's media
+  bucket, `oglab-media-prod` and `oglab-media-beta`, under `vid/<videoId>`;
+  nothing new is bound or configured. As for the images: no presigned
+  address, no CORS, no R2 API key. The app sends every part to `oglab-api`
+  through the frontend Worker, and the Worker writes it with the binding's
+  multipart upload.
+- **Request size.** A Worker request body may have 100 MB on the free plan;
+  a part is 10 MiB (10,485,760 bytes), so it passes the frontend Worker and
+  `oglab-api` with room, and it is over R2's 5 MiB minimum part. R2 takes a
+  streamed part only with its length known: `src/worker.ts` pipes it through
+  a `FixedLengthStream`, so the part is never held whole in memory.
+- **The check** reads at most the first 16 MiB of a joined file, one
+  ranged read (one R2 read operation), plus a 16-byte read per top-level box
+  past them; a converted lesson needs none.
+- **Space.** The ceiling is 6 GiB in prod and 300 MiB in beta
+  (`ACADEMY_VIDEO_CEILING_BYTES`), capped again by the database's stored
+  ceiling; uploads pause when it is reached. With the images' own ceilings
+  (9 GB and 1 GB) the two could pass R2's free 10 GB-month: raising the
+  storage is the owner's decision when the space fills (the owner's plan,
+  2026-12-31).
+- **The hourly job** shares `17 * * * *` with the image removal and the
+  inactivity warnings: no Cron Trigger of its own. A run with nothing due
+  costs two database calls per environment.
 
 ## Inactivity warnings (2026-12-22)
 

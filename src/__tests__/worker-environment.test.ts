@@ -66,8 +66,8 @@ describe('imageBucketOf', () => {
   };
 
   it('answers each environment its own bucket, and null when it is not bound', () => {
-    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
-    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn(), createMultipartUpload: jest.fn(), resumeMultipartUpload: jest.fn() };
+    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn(), createMultipartUpload: jest.fn(), resumeMultipartUpload: jest.fn() };
 
     expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod, MEDIA_BETA: beta }, 'prod')).toBe(prod);
     expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod, MEDIA_BETA: beta }, 'beta')).toBe(beta);

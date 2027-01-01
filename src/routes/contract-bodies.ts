@@ -534,3 +534,54 @@ export const ACADEMY_BODIES: Readonly<Record<AcademyBodyName, ErrorBody>> = {
   /** unavailable.json */
   unavailable: { error: 'The academy is temporarily unavailable.' },
 };
+
+export type AcademyVideoBodyName =
+  | 'durationMismatch'
+  | 'forbidden'
+  | 'invalidInput'
+  | 'moduleFull'
+  | 'notFound'
+  | 'overLimits'
+  | 'partsMissing'
+  | 'rateLimited'
+  | 'requestClosed'
+  | 'requestExpired'
+  | 'spaceFull'
+  | 'termRequired'
+  | 'tooLarge'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/academy/v1 the video requests and uploads answer (video-invalid.json adds its reason). */
+export const ACADEMY_VIDEO_BODIES: Readonly<Record<AcademyVideoBodyName, ErrorBody>> = {
+  /** duration-mismatch.json */
+  durationMismatch: { error: "The video's length differs from the approved one." },
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the academy.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid academy request.' },
+  /** module-full.json */
+  moduleFull: { error: 'The module reached its lesson limit.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** over-limits.json */
+  overLimits: { error: "The video is over the academy's limits." },
+  /** parts-missing.json */
+  partsMissing: { error: 'Some parts of the video were not sent.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many academy requests for this account.' },
+  /** request-closed.json */
+  requestClosed: { error: 'The video request is no longer open.' },
+  /** request-expired.json */
+  requestExpired: { error: 'The video request expired.' },
+  /** space-full.json */
+  spaceFull: { error: 'The video space is full.' },
+  /** term-required.json */
+  termRequired: { error: 'The teaching term must be accepted first.' },
+  /** too-large.json */
+  tooLarge: { error: 'The upload is too large.' },
+  /** unavailable.json */
+  unavailable: { error: 'The academy is temporarily unavailable.' },
+};
+
+/** contracts/academy/v1/video-invalid.json's `error`. */
+export const ACADEMY_VIDEO_INVALID_ERROR = 'The video did not pass the check.';

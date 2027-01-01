@@ -6,7 +6,8 @@ import type {
 import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
 import type { VoiceDirectoryRpc, VoiceNamespace, VoiceRoomRpc } from './clients/voice-names.js';
 import type { ObjectBucket } from './repositories/r2-image-store.js';
-import type { VideoBucket } from './repositories/r2-lesson-videos.js';
+import type { VideoBucket as LessonVideoBucket } from './repositories/r2-lesson-videos.js';
+import type { VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
 import {
   ANALYTICS_VARIABLES,
   ENVIRONMENT_IDS,
@@ -68,7 +69,7 @@ export type WorkerBindings = {
 };
 
 /** An environment's R2 bucket: the images (`img/…`) and the lessons' videos (`vid/…`, academy v1). */
-export type MediaBucket = ObjectBucket & VideoBucket;
+export type MediaBucket = ObjectBucket & LessonVideoBucket & UploadVideoBucket;
 
 /** The `version_metadata` binding: the id of the Worker version that runs. */
 export type VersionMetadata = { readonly id: string };

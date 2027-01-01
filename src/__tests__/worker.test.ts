@@ -30,6 +30,7 @@ const composeApplication = jest.fn<Pick<Express, 'listen'>, [NodeJS.ProcessEnv, 
   listen,
 }));
 const sweepEnvironmentImages = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() => Promise.resolve());
+const sweepEnvironmentAcademyVideos = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() => Promise.resolve());
 const warnEnvironmentInactiveAccounts = jest.fn<Promise<void>, [NodeJS.ProcessEnv, Infrastructure]>(() =>
   Promise.resolve(),
 );
@@ -42,7 +43,7 @@ function loadWorker(): typeof import('../worker.js') {
     jest.doMock('cloudflare:node', () => ({ httpServerHandler }), { virtual: true });
     jest.doMock('cloudflare:workers', () => ({ env: bindings, waitUntil, DurableObject: Object }), { virtual: true });
     jest.doMock('../../data/password-blocklist.txt', () => ({ __esModule: true, default: 'senha12345\n' }));
-    jest.doMock('../composition.js', () => ({ composeApplication, sweepEnvironmentImages, warnEnvironmentInactiveAccounts }));
+    jest.doMock('../composition.js', () => ({ composeApplication, sweepEnvironmentAcademyVideos, sweepEnvironmentImages, warnEnvironmentInactiveAccounts }));
     loaded.worker = jest.requireActual<typeof import('../worker.js')>('../worker.js');
   });
 
@@ -203,21 +204,19 @@ describe('the Worker entry', () => {
   });
 
   it('hands each environment its own image bucket, and none to another', () => {
-    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
-    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn(), createMultipartUpload: jest.fn(), resumeMultipartUpload: jest.fn() };
+    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn(), createMultipartUpload: jest.fn(), resumeMultipartUpload: jest.fn() };
 
     bindings = { ...baseBindings, MEDIA_PROD: prod, MEDIA_BETA: beta };
     loadWorker();
     bindings = baseBindings;
 
     const buckets = composeApplication.mock.calls[0]?.[1].imageBuckets;
+    const videos = composeApplication.mock.calls[0]?.[1].videoBuckets;
 
     expect(buckets?.('prod')).toBe(prod);
     expect(buckets?.('beta')).toBe(beta);
     expect(buckets?.('local')).toBeNull();
-
-    const videos = composeApplication.mock.calls[0]?.[1].videoBuckets;
-
     expect(videos?.('prod')).toBe(prod);
     expect(videos?.('beta')).toBe(beta);
     expect(videos?.('local')).toBeNull();
@@ -242,18 +241,44 @@ describe('the Worker entry', () => {
     await expect(answer.text()).resolves.toBe('video');
   });
 
-  it('runs the hourly removal of image files and the inactivity warnings under waitUntil, with the same infrastructure', async () => {
+  it('gives a part the known length R2 needs through a FixedLengthStream', async () => {
+    const lengths: number[] = [];
+
+    class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+      public constructor(length: number) {
+        super();
+        lengths.push(length);
+      }
+    }
+
+    Object.defineProperty(globalThis, 'FixedLengthStream', { value: FixedLengthStream, configurable: true });
+
+    try {
+      loadWorker();
+
+      const sized = composeApplication.mock.calls[0]?.[1].sizedStream;
+      const reader = sized?.(new Blob([new Uint8Array([1, 2, 3])]).stream(), 3).getReader();
+
+      await expect(reader?.read()).resolves.toEqual({ done: false, value: new Uint8Array([1, 2, 3]) });
+      expect(lengths).toEqual([3]);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'FixedLengthStream');
+    }
+  });
+
+  it('runs the hourly removal of image files, the inactivity warnings and the lesson videos\' work under waitUntil, with the same infrastructure', async () => {
     const worker = loadWorker();
     const pending: Promise<void>[] = [];
 
     worker.default.scheduled({}, {}, { waitUntil: (promise) => pending.push(promise) });
 
-    expect(pending).toHaveLength(2);
-    await expect(Promise.all(pending)).resolves.toEqual([undefined, undefined]);
+    expect(pending).toHaveLength(3);
+    await expect(Promise.all(pending)).resolves.toEqual([undefined, undefined, undefined]);
 
     const environment = { SUPABASE_URL_PROD: 'https://prod.supabase.example.com', NODE_ENV: 'production', TRUST_PROXY: '1' };
 
     expect(sweepEnvironmentImages).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
     expect(warnEnvironmentInactiveAccounts).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
+    expect(sweepEnvironmentAcademyVideos).toHaveBeenCalledWith(environment, composeApplication.mock.calls[0]?.[1]);
   });
 });

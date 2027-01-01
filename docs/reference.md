@@ -1089,6 +1089,89 @@ serve the photos members send, in the environment's private R2 bucket
   as `media.space` (`20261222210000`, `media_space_get`,
   `media_space_admin_get`, `media_space_decide`).
 
+### Lesson videos (academy v1)
+
+The teachers' video requests and uploads of the Academia's recorded courses
+and the admins' decisions (`contracts/academy/v1/`, readings 12 to 14,
+2027-01-01, `src/routes/academy-video-routes.ts`,
+`src/domain/academy-videos.ts`). The videos live in the environment's media
+bucket (`MEDIA_PROD`, `MEDIA_BETA`), as `vid/<videoId>`; without a bucket or
+a Supabase project these routes answer 503 `unavailable.json`. The database
+functions of `20261231130000` decide every access and keep every state; the
+Worker only moves the bytes.
+
+| Route | Gate and limit | Answer |
+|---|---|---|
+| `GET /academy/teaching` | member gate, 120 a minute | `teaching.*.json` (`academy_teaching`) |
+| `POST /academy/video-requests` | E2, member gate, 60 writes an hour | 201 `video-request.created.json` |
+| `DELETE /academy/video-requests/{id}` | E2, member gate, writes | 204; the request's upload is aborted in R2 |
+| `POST /academy/video-requests/{id}/upload` | E2, member gate, writes | `upload.reserved.json` |
+| `PUT /academy/uploads/{videoId}/parts/{n}` | E2 with `application/octet-stream`, member gate, 2000 parts an hour | 204 |
+| `POST /academy/uploads/{videoId}/complete` | E2, member gate, writes | `upload.ready.json`, or 422 `video-invalid.json` with its `reason` |
+| `DELETE /academy/uploads/{videoId}` | E2, member gate, writes | 204; the upload is aborted in R2 |
+| `POST /admin/academy/video-requests/{id}/approve` | E2, staff gate | `video-request.approved.json` |
+| `POST /admin/academy/video-requests/{id}/refuse` | E2, staff gate | `video-request.refused.json` |
+| `POST /admin/academy/lessons/{id}/upload` | E2, staff gate | `upload.reserved.json` |
+
+- **Who.** The teachers' routes need `create-content` on `academia` (the
+  Mestre role; admins pass), which the functions read on every call
+  (`OGA01` → 403 `forbidden.json`); the upload steps, the account that
+  reserved or any admin. The admin routes pass the staff gate (the second
+  factor included) and the functions check the admin role again. The router
+  is mounted before every other one, so no folder-wide JSON guard reaches a
+  part, and it answers only its own routes.
+- **The ceiling.** Each call that reads or checks the space passes the
+  environment's cap as `p_ceiling_bytes`: 6,442,450,944 bytes in `prod` and
+  314,572,800 in `beta` (`local` reads as `beta`),
+  `ACADEMY_VIDEO_CEILING_BYTES` in `src/domain/academy-videos.ts`. The
+  database keeps the lower of it and its own stored ceiling.
+- **Reserving.** The functions answer the reservation and, apart, the
+  uploads it gave up (`aborted`), which the Worker aborts in R2 and never
+  answers. It then creates the R2 multipart upload (`video/mp4`) and records
+  its id (`academy_upload_started`); if that record fails, the new upload is
+  aborted. Every part but the last is 10,485,760 bytes
+  (`ACADEMY_PART_SIZE`).
+- **A part.** After the gate the route checks the ids, the part number (1 to
+  10,000), a `Content-Length` and no `Content-Encoding` (400), and a length
+  over the part size (413 `too-large.json`), all before the database. The
+  database answers the exact size the part must have; another length is
+  400. The body then streams to R2's `uploadPart` as it arrives, never held
+  whole (`partStream`; on Workers through a `FixedLengthStream`), and a body
+  that carries more or fewer bytes than its `Content-Length` is 400. Its
+  ETag is recorded (`academy_upload_part_done`); a part sent again replaces
+  the earlier one. A part may take 180 s.
+- **Completing** (60 s). `academy_complete_upload` checks every part is in
+  (409 `parts-missing.json`) and moves the video to `checking`; the Worker
+  joins the parts in R2 and checks the file (`src/domain/mp4.ts`, ported
+  from PR #46): the stored size equals the reservation's; `ftyp` first,
+  `moov` before any `mdat`, only padding besides, read from the first
+  16 MiB of the object and, past them, only the 16-byte headers of the
+  top-level boxes that follow; exactly one H.264 track in Baseline, Main or
+  High (8-bit 4:2:0) whose frame is the reserved one and at most 1280×720
+  (either orientation); at most one AAC track (by its `esds` object type);
+  no other track, no fragments, and no `udta`, `meta` or `uuid` box
+  anywhere; and a length within 60 s of the reservation's. A refused file
+  is deleted, recorded failed with its reason (`academy_video_fail`) and
+  answered 422 `video-invalid.json`, never rewritten. A passed one becomes
+  the lesson's video (`academy_video_ready`), recorded with the file's
+  length when it is within a second of the reservation's, else the
+  reservation's. A failure after the join leaves the video `checking`: the
+  teacher reserves again, or the hourly job gives it up.
+- **Refusals.** `OGA02` → 404 `not-found.json`; `OGA06` → 400;
+  `OGK02` → 409 `space-full.json`; `OGK03` → 409 `module-full.json`;
+  `OGK04` → 409 `term-required.json`; `OGK05` → 409 `request-expired.json`;
+  `OGK06` and `OGK09` → 409 `request-closed.json`; `OGK07` → 422
+  `duration-mismatch.json`; `OGK08` → 422 `over-limits.json`; `OGK10` → 409
+  `parts-missing.json`.
+- **The hourly job** (the images' Cron Trigger, `sweepEnvironmentAcademyVideos`,
+  25 s per environment): `academy_expire_requests`, then
+  `academy_videos_due` (at most 200 of each list): the objects of deleted and
+  failed videos are deleted, then marked (`academy_video_forget`); the
+  uploads older than 24 hours are aborted in R2 (a failed abort is ignored)
+  and turned failed (`academy_expire_upload`). An abort R2 refuses elsewhere
+  is logged by its class name alone; R2 drops an unfinished multipart upload
+  by itself after seven days.
+
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,

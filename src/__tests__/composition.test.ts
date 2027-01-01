@@ -1755,6 +1755,10 @@ describe('Academia OG\'s recorded courses (academy v1)', () => {
       put: jest.fn(() => Promise.resolve({})),
       get: jest.fn(() => Promise.resolve(null)),
       delete: jest.fn<Promise<void>, [string[]]>(() => Promise.resolve()),
+      createMultipartUpload: jest.fn(() => Promise.reject(new Error('no uploads here'))),
+      resumeMultipartUpload: jest.fn(() => {
+        throw new Error('no uploads here');
+      }),
     };
   }
 
