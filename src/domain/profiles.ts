@@ -147,7 +147,7 @@ export type LegalVersions = { readonly termsVersion: string; readonly privacyVer
  * The versions in force (profile v1, reading 14). The texts live in og-lab-fe, which shows the
  * same dates; publishing a new text means changing both, and every member accepts again.
  */
-export const currentLegalVersions: LegalVersions = { termsVersion: '2026-12-29', privacyVersion: '2026-12-31' };
+export const currentLegalVersions: LegalVersions = { termsVersion: '2026-12-29', privacyVersion: '2027-01-01' };
 
 /** The versions in force and whether the account accepted them. */
 export type LegalStanding = LegalVersions & { readonly accepted: boolean };
