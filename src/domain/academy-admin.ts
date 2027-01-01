@@ -78,11 +78,11 @@ export type AcademyAdminDependencies = {
   readonly admission: { admit(accessToken: string | null, access: 'read' | 'write', deadline: Deadline): Promise<AdminGate> };
   readonly store: AcademyAdminStore;
   readonly covers: CoverUploads;
-  /** The environment's video cap, `ACADEMY_VIDEO_CEILING_BYTES`; `null` when unset: the overview answers 503. */
-  readonly ceilingBytes: number | null;
+  /** The environment's video cap, `ACADEMY_VIDEO_CEILING_BYTES` of `academy-videos.ts`. */
+  readonly ceilingBytes: number;
 };
 
-export type OverviewOutcome = AcademyResult<AcademyBody> | { readonly kind: 'not-set-up' };
+export type OverviewOutcome = AcademyResult<AcademyBody>;
 
 function whole(value: JsonValue | undefined, min: number, max: number): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
@@ -270,10 +270,6 @@ export class AcademyAdminService {
   /** The space uses the environment's cap, capped again by the one stored (academy v1, reading 13). */
   public async overview(actor: AccessContext, deadline: Deadline): Promise<OverviewOutcome> {
     const { ceilingBytes, store } = this.dependencies;
-
-    if (ceilingBytes === null) {
-      return { kind: 'not-set-up' };
-    }
 
     return refusable(() => store.overview(actor.id, ceilingBytes, deadline));
   }

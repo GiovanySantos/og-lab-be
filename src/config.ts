@@ -52,13 +52,11 @@ export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN', 'REALTI
 /**
  * The recorded courses' settings (academy v1, 2027-01-01), each
  * environment's own: the key that signs the playback cookie (64 or more
- * lowercase hex characters, as `ZOOM_REGISTRANT_ID_KEY`) and the
- * environment's video space cap in bytes (6 GB in prod, 300 MB in beta),
- * which the database caps again with the ceiling it stores. Without the key
- * only the lesson page and the video answer 503; without the cap only the
- * admins' overview does.
+ * lowercase hex characters, as `ZOOM_REGISTRANT_ID_KEY`). Without it only
+ * the lesson page and the video answer 503. The video space cap is fixed in
+ * code, `ACADEMY_VIDEO_CEILING_BYTES` in `src/domain/academy-videos.ts`.
  */
-export const ACADEMY_VARIABLES = ['PLAYBACK_COOKIE_KEY', 'ACADEMY_VIDEO_CEILING_BYTES'] as const;
+export const ACADEMY_VARIABLES = ['PLAYBACK_COOKIE_KEY'] as const;
 
 /**
  * The environments one backend serves (2026-12-07): the frontend Worker of
@@ -88,8 +86,6 @@ export type AcademyVariable = (typeof ACADEMY_VARIABLES)[number];
 export type AcademySettings = {
   /** `PLAYBACK_COOKIE_KEY`: never logged. */
   readonly playbackKey: string | null;
-  /** `ACADEMY_VIDEO_CEILING_BYTES`: a whole number of bytes from 1. */
-  readonly videoCeilingBytes: number | null;
 };
 
 /** The inactivity warning's sender: the Resend key and the installation's own addresses. */
@@ -213,9 +209,6 @@ function reader<Name extends string>(
   };
 }
 
-/** A whole number of bytes, from 1 to 1 TB, digits only. */
-const CEILING_BYTES = /^[1-9][0-9]{0,12}$/;
-
 /** Reads the recorded courses' settings of one environment; never throws. */
 export function readAcademyConfiguration(environment: NodeJS.ProcessEnv): {
   readonly settings: AcademySettings;
@@ -224,9 +217,8 @@ export function readAcademyConfiguration(environment: NodeJS.ProcessEnv): {
   const invalid: AcademyVariable[] = [];
   const read = reader(environment, invalid);
   const playbackKey = read('PLAYBACK_COOKIE_KEY', (value) => REGISTRANT_ID_KEY.test(value));
-  const ceiling = read('ACADEMY_VIDEO_CEILING_BYTES', (value) => CEILING_BYTES.test(value));
 
-  return { settings: { playbackKey, videoCeilingBytes: ceiling === null ? null : Number(ceiling) }, invalid };
+  return { settings: { playbackKey }, invalid };
 }
 
 /** Reads the «Dados» screen's Cloudflare settings; never throws. */

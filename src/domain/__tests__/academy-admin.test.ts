@@ -49,7 +49,7 @@ function storeDouble(): MockOf<AcademyAdminStore> {
   };
 }
 
-function serviceWith(ceilingBytes: number | null = 314_572_800) {
+function serviceWith(ceilingBytes = 314_572_800) {
   const store = storeDouble();
   const covers: MockOf<CoverUploads> = {
     upload: jest.fn<ReturnType<CoverUploads['upload']>, Parameters<CoverUploads['upload']>>(() =>
@@ -133,13 +133,6 @@ describe('AcademyAdminService', () => {
     expect(store.setCourseStatus).toHaveBeenCalledWith(ADMIN.id, ID, 'draft', DEADLINE);
     expect(store.deleteCourse).toHaveBeenCalledWith(ADMIN.id, ID, DEADLINE);
     expect(store.setLimits).toHaveBeenCalledWith(ADMIN.id, limits, DEADLINE);
-  });
-
-  it('answers not-set-up for the overview without the environment cap', async () => {
-    const { service, store } = serviceWith(null);
-
-    expect(await service.overview(ADMIN, DEADLINE)).toEqual({ kind: 'not-set-up' });
-    expect(store.overview).not.toHaveBeenCalled();
   });
 
   it('stores the cover, then attaches it; an unusable file is cover-invalid', async () => {

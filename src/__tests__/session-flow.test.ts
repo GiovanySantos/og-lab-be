@@ -900,7 +900,6 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       SUPABASE_SERVICE_ROLE_KEY_PROD: SECRET,
       APP_ORIGIN_PROD: 'https://academia.example.com',
       PLAYBACK_COOKIE_KEY_PROD: 'a'.repeat(64),
-      ACADEMY_VIDEO_CEILING_BYTES_PROD: '6442450944',
       TRUST_PROXY: '1',
     };
 

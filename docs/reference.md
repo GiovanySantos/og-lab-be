@@ -125,7 +125,7 @@ the Worker passes through after checking its outer shape
   answers 503.
 - Admin routes, behind the staff gate of `/admin` (an admin with the second
   factor; anyone else gets admin v1's 403): `GET /admin/academy` (the
-  overview, with the environment's `ACADEMY_VIDEO_CEILING_BYTES`), `POST
+  overview, with the environment's cap, `ACADEMY_VIDEO_CEILING_BYTES`), `POST
   /admin/academy/tracks`, `PUT` and `DELETE /admin/academy/tracks/{id}`,
   `POST …/tracks/{id}/publish` and `…/unpublish`, `POST
   /admin/academy/courses`, `GET`, `PUT` and `DELETE
@@ -1225,10 +1225,6 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   playback tickets of the Academia's videos, used for nothing else. Without
   it `GET /academy/lessons/{id}` and `GET /academy/videos/{videoId}` answer
   503.
-- `ACADEMY_VIDEO_CEILING_BYTES` (per environment): the cap of the
-  environment's lesson videos in bytes, 1 to 13 digits (6442450944 in prod,
-  314572800 in beta), passed to `academy_admin_overview`. Without it only
-  `GET /admin/academy` answers 503.
 - `REALTIME_ACADEMY_APP_ID`, optional: the Academia's live classes' own
   Realtime app id (32 lowercase hexadecimal characters). «Saúde» reads its
   egress beside «Canais»'; unset, the voice reading's `academy` is `null`, and

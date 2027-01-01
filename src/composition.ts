@@ -966,8 +966,8 @@ export type AcademyServices = {
 /**
  * The recorded courses (academy v1) need what the session BFF needs; without
  * it their routes answer 503. Without `PLAYBACK_COOKIE_KEY` only the lesson
- * page and the video answer 503, without the bucket only the video, and
- * without `ACADEMY_VIDEO_CEILING_BYTES` only the admins' overview. Per
+ * page and the video answer 503, and without the bucket only the video. The
+ * overview's cap is the environment's `ACADEMY_VIDEO_CEILING_BYTES`. Per
  * account, members read 120 and write 60 times a minute (the progress is
  * sent every 15 seconds); admins pass the staff gate and its limits. A
  * video's requests are counted in this process's memory on Workers too, as
@@ -1024,7 +1024,7 @@ export function composeAcademyServices(
               admission: admin.admin,
               store,
               covers: new MediaCoverUploads(media?.media ?? null),
-              ceilingBytes: academy.videoCeilingBytes,
+              ceilingBytes: ACADEMY_VIDEO_CEILING_BYTES[mediaEnvironmentOf(scope.id)],
             }),
           },
   };

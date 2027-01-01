@@ -26,7 +26,8 @@ Decided by:
 
 ## Configuration
 
-- `PLAYBACK_COOKIE_KEY` (64 or more hex characters, one per environment) and `ACADEMY_VIDEO_CEILING_BYTES` (6442450944 in prod, 314572800 in beta) are read per environment like `APP_ORIGIN`. Missing or invalid, each is logged by name: without the key the lessons and the videos answer 503; without the cap only `GET /admin/academy` does, since passing no cap would show the database's alone.
+- `PLAYBACK_COOKIE_KEY` (64 or more hex characters, one per environment) is read per environment like `APP_ORIGIN`. Missing or invalid, it is logged by name and the lessons and the videos answer 503.
+- The overview's cap is the one the uploads use, `ACADEMY_VIDEO_CEILING_BYTES` in `src/domain/academy-videos.ts` (6 GiB prod, 300 MiB beta, `local` as `beta`), fixed in code like the images' ceilings, so there is one definition and nothing to configure (changed at integration with the video uploads, 2027-01-01; it was first an environment variable).
 
 ## The cover
 

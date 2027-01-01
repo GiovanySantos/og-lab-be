@@ -121,7 +121,6 @@ the other environment keeps working.
 | `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | The project's secret API key. A legacy `service_role` JWT is refused. |
 | `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
 | `PLAYBACK_COOKIE_KEY_PROD` / `PLAYBACK_COOKIE_KEY_BETA` | 64+ hex characters | another 64+ hex characters | The key that signs Academia OG's playback tickets (`openssl rand -hex 32`), each environment's own and used for nothing else. Optional GitHub secrets: «Deploy Cloudflare» uploads each only when it is set. Missing or invalid, it is logged by name and that environment's `GET /academy/lessons/{id}` and `GET /academy/videos/{videoId}` answer 503. See «Recorded courses». |
-| `ACADEMY_VIDEO_CEILING_BYTES_PROD` / `ACADEMY_VIDEO_CEILING_BYTES_BETA` | `6442450944` (6 GB) | `314572800` (300 MB) | The cap of the environment's lesson videos in the shared R2 bucket, which `GET /admin/academy` reports. Fixed in the workflow, not secrets. Missing or invalid, it is logged by name and only `GET /admin/academy` answers 503. |
 
 ### Shared
 
@@ -171,8 +170,8 @@ The workflow uploads the Worker secrets with each version (`wrangler deploy
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
 `CF_ANALYTICS_TOKEN` when the latter is set, and `NOTICE_RESEND_API_KEY`,
 `NOTICE_FROM` and `NOTICE_REPLY_TO` when the key is set, and `REALTIME_APP_ID`
-and `REALTIME_APP_TOKEN` when the token is set, `ACADEMY_VIDEO_CEILING_BYTES_*`
-always and each `PLAYBACK_COOKIE_KEY_*` when it is set. Secrets left out are not
+and `REALTIME_APP_TOKEN` when the token is set, and each
+`PLAYBACK_COOKIE_KEY_*` when it is set. Secrets left out are not
 deleted from the Worker.
 
 ### Variables of the GitHub `production` environment
@@ -432,9 +431,10 @@ main moves («Deploy main»)
   hands R2's stream to the entry (`src/handed-bodies.ts`), which puts it in
   the answer untouched, so the engine carries it at the reader's pace. Each
   account may ask 240 ranges a minute and 2,400 an hour.
-- **The cap.** `ACADEMY_VIDEO_CEILING_BYTES_*` is what the admin panel shows
-  as the space for videos: 6 GB in prod, leaving the rest of R2's free 10 GB
-  to the images, and 300 MB in beta.
+- **The cap.** `ACADEMY_VIDEO_CEILING_BYTES` (fixed in
+  `src/domain/academy-videos.ts`, like the images' ceilings, not a setting)
+  is what the admin panel shows as the space for videos: 6 GiB in prod,
+  leaving the rest of R2's free 10 GB to the images, and 300 MiB in beta.
 
 ## Free plan limits
 

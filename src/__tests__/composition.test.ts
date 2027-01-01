@@ -1175,12 +1175,10 @@ describe('composeApplication without configuration', () => {
         'TURNSTILE_SECRET_KEY',
         'TRUST_PROXY',
         'PLAYBACK_COOKIE_KEY_PROD',
-        'ACADEMY_VIDEO_CEILING_BYTES_PROD',
         'SUPABASE_URL_BETA',
         'SUPABASE_SERVICE_ROLE_KEY_BETA',
         'APP_ORIGIN_BETA',
         'PLAYBACK_COOKIE_KEY_BETA',
-        'ACADEMY_VIDEO_CEILING_BYTES_BETA',
         'CF_ACCOUNT_ID',
         'CF_ANALYTICS_TOKEN',
       ].map((name) => [
@@ -1739,7 +1737,6 @@ describe('Academia OG\'s recorded courses (academy v1)', () => {
     APP_ORIGIN_PROD: 'https://oglab.example.com',
     TRUST_PROXY: '1',
     PLAYBACK_COOKIE_KEY_PROD: 'a'.repeat(64),
-    ACADEMY_VIDEO_CEILING_BYTES_PROD: '6442450944',
   };
   const LOCAL = {
     NODE_ENV: 'development',
@@ -1747,7 +1744,6 @@ describe('Academia OG\'s recorded courses (academy v1)', () => {
     SUPABASE_SERVICE_ROLE_KEY: SECRETS.SUPABASE_SERVICE_ROLE_KEY,
     APP_ORIGIN: 'http://127.0.0.1:5173',
     PLAYBACK_COOKIE_KEY: 'b'.repeat(64),
-    ACADEMY_VIDEO_CEILING_BYTES: '314572800',
   };
 
   function bucket() {
@@ -1799,7 +1795,7 @@ describe('Academia OG\'s recorded courses (academy v1)', () => {
       expect(full.member?.appOrigin).toBe('http://127.0.0.1:5173');
       expect(full.admin?.appOrigin).toBe('http://127.0.0.1:5173');
       expect(
-        composeAcademyServices(session, { playbackKey: null, videoCeilingBytes: null }, { fetch, clock: new ManualClock(NOW) }, shared).member,
+        composeAcademyServices(session, { playbackKey: null }, { fetch, clock: new ManualClock(NOW) }, shared).member,
       ).not.toBeNull();
     }
 

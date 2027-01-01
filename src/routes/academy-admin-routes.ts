@@ -253,11 +253,7 @@ export function createAcademyAdminRouter(dependencies: AcademyAdminRouteDependen
       const outcome = await academy.overview(actor, deadline);
 
       return () => {
-        if (outcome.kind === 'not-set-up') {
-          response.status(503).json(ACADEMY_BODIES.unavailable);
-        } else {
-          answer(response, outcome);
-        }
+        answer(response, outcome);
       };
     }),
   );

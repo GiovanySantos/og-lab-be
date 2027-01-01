@@ -120,12 +120,6 @@ describe('the admins\' recorded courses routes (academy v1)', () => {
     expect(use.course).toHaveBeenCalledWith(ADMIN, COURSE, expect.anything());
   });
 
-  it('answers 503 on the overview without the environment cap', async () => {
-    use.overview.mockResolvedValueOnce({ kind: 'not-set-up' });
-
-    expectErrorFixture(await read(app, '/admin/academy'), fixtures.academyUnavailable);
-  });
-
   it('creates, edits, publishes and deletes a track', async () => {
     const created = await write(app, 'post', '/admin/academy/tracks').send({ title: ' Cultivo ao ar livre ', description: '', levelId: 'aluno' });
 
