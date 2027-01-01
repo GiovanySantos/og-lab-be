@@ -1,4 +1,5 @@
 import type { AdminGate } from './accounts.js';
+import { monthOf, type LiveMonth } from './academy-live.js';
 import type { Deadline } from './time.js';
 import type { RoomOccupancy, VoiceRooms } from './voice.js';
 
@@ -235,6 +236,31 @@ export class VoiceUnavailableError extends Error {
   }
 }
 
+/** The plan's estimate of one person-hour of a live class, in GB (plano-academia, 2026-12-30). */
+export const ESTIMATED_GB_PER_PERSON_HOUR = 1.1;
+
+/** One environment's live classes against the month's cap (`academy_month_person_hours`). */
+export interface AcademyMonthReadings {
+  /** The São Paulo month `YYYY-MM`. */
+  month(month: string, deadline: Deadline): Promise<LiveMonth>;
+}
+
+/** The Academia reading of `GET /admin/data/health/academy` (data v1, `academy`). */
+export type AcademyHealth = {
+  readonly personHours: LiveMonth;
+  /** The Academia's Realtime egress this UTC month, or `null` while its app is not configured. */
+  readonly egressBytes: number | null;
+  /** That egress in GB over both environments' used person-hours, two decimals; `null` when either is missing or zero. */
+  readonly gbPerPersonHour: number | null;
+};
+
+/** The environment has no database to read its classes from: the route answers 503. */
+export class AcademyMonthUnavailableError extends Error {
+  public constructor() {
+    super('The environment has no live classes database to read.');
+  }
+}
+
 /**
  * The month's egress carried at the same pace to the month's end, rounded
  * down to a whole byte; `used` itself in the month's first hour.
@@ -277,6 +303,8 @@ export type HealthDependencies = {
   /** The staff gate: an active admin with no pending change, within the staff read limit. */
   readonly admission: { admit(accessToken: string | null, access: 'read', deadline: Deadline): Promise<AdminGate> };
   readonly readings: HealthReadings;
+  /** Each environment's live classes' month; `null` (or absent) for one this Worker cannot reach. */
+  readonly academy?: (environment: HealthEnvironment) => AcademyMonthReadings | null;
   /** Each environment's image database; `null` (or absent) for one this Worker cannot reach. */
   readonly cleanup?: (environment: HealthEnvironment) => ImageCleanupReadings | null;
   /** «Canais»: the SFU app, its usage and each environment's rooms; `null` (or absent) when voice is not configured. */
@@ -421,6 +449,42 @@ export class HealthService {
         people: open.reduce((sum, room) => sum + room.people, 0),
         micsOn: open.reduce((sum, room) => sum + room.micsOn, 0),
       },
+    };
+  }
+
+  /**
+   * The Academia's live classes against the month's cap (academy metrics,
+   * 2026-12-31): `environment`'s person-hours, the Academia's Realtime egress
+   * and the GB one person-hour really took, over both environments' presence,
+   * since the app is the account's. The other environment's month is read
+   * only for that ratio; missing, the ratio is `null`.
+   */
+  public async academy(environment: HealthEnvironment, now: Date, deadline: Deadline): Promise<AcademyHealth> {
+    const own: AcademyMonthReadings | null = this.dependencies.academy?.(environment) ?? null;
+
+    if (own === null) {
+      throw new AcademyMonthUnavailableError();
+    }
+
+    const other: AcademyMonthReadings | null = this.dependencies.academy?.(environment === 'prod' ? 'beta' : 'prod') ?? null;
+    const month: string = monthOf(now.getTime());
+    const appId: string | null = this.dependencies.voice?.academyAppId ?? null;
+    const usage: VoiceUsageReadings | null = this.dependencies.voice?.usage ?? null;
+    const [personHours, otherMonth, egressBytes] = await Promise.all([
+      own.month(month, deadline),
+      other === null || other === own ? Promise.resolve(null) : other.month(month, deadline),
+      appId === null || usage === null ? Promise.resolve(null) : usage.voiceEgress(appId, utcMonthStart(now), now, deadline),
+    ]);
+    const used: number | null =
+      other === own ? personHours.used : otherMonth === null ? null : personHours.used + otherMonth.used;
+
+    return {
+      personHours,
+      egressBytes,
+      gbPerPersonHour:
+        egressBytes === null || egressBytes === 0 || used === null || used === 0
+          ? null
+          : Math.round((egressBytes / 1e9 / used) * 100) / 100,
     };
   }
 }

@@ -1,0 +1,23 @@
+{
+  "endpoint": "GET /admin/data/health/academy?env=prod",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academy": {
+      "env": "prod",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "month": "2026-12",
+      "personHours": {
+        "used": 410.5,
+        "scheduled": 120,
+        "free": 189.5,
+        "cap": 720
+      },
+      "egressBytes": 455000000000,
+      "gbPerPersonHour": 1.08,
+      "estimatedGbPerPersonHour": 1.1
+    }
+  }
+}

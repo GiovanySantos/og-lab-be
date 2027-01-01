@@ -127,6 +127,10 @@ import libraryTextDefault from '../../../contracts/library/v1/text.default.json'
 import libraryTextsDefault from '../../../contracts/library/v1/texts.default.json';
 import libraryTextsEmpty from '../../../contracts/library/v1/texts.empty.json';
 import libraryUnavailable from '../../../contracts/library/v1/unavailable.json';
+import dataAcademyDefault from '../../../contracts/data/v1/academy.default.json';
+import dataAcademyEmpty from '../../../contracts/data/v1/academy.empty.json';
+import dataInsightsAcademyLiveDefault from '../../../contracts/data/v1/insights-academy-live.default.json';
+import dataInsightsAcademyLiveEmpty from '../../../contracts/data/v1/insights-academy-live.empty.json';
 import dataVoiceDefault from '../../../contracts/data/v1/voice.default.json';
 import dataVoiceEmpty from '../../../contracts/data/v1/voice.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
@@ -701,6 +705,10 @@ export const fixtures = {
   dataStorageEmpty,
   dataVoiceDefault,
   dataVoiceEmpty,
+  dataAcademyDefault,
+  dataAcademyEmpty,
+  dataInsightsAcademyLiveDefault,
+  dataInsightsAcademyLiveEmpty,
   voiceForbidden,
   voiceInvalidInput,
   voiceNicknameRequired,

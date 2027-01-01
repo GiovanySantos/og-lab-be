@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { AdminGate } from '../domain/accounts.js';
 import {
+  ESTIMATED_GB_PER_PERSON_HOUR,
   FREE_PLAN_DAILY,
   R2_FREE_MONTHLY,
   VOICE_FREE_MONTHLY_EGRESS_BYTES,
@@ -8,6 +9,7 @@ import {
   parseHealthEnvironment,
   parseHealthRange,
   utcDayStart,
+  type AcademyHealth,
   type ClientErrorGroup,
   type DailyUsage,
   type HealthEnvironment,
@@ -42,13 +44,13 @@ export const DATA_BODIES = {
 /** The «Saúde» use cases the routes call. */
 export type HealthUseCases = Pick<
   HealthService,
-  'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage' | 'storage' | 'voice'
+    'admit' | 'summary' | 'routes' | 'errors' | 'clientErrors' | 'availability' | 'usage' | 'storage' | 'voice' | 'academy'
 >;
 
 /** The «Insights» use cases the routes call. */
 export type InsightUseCases = Pick<
   InsightsService,
-  'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'moderation' | 'activity' | 'retention'
+  'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'academyLive' | 'moderation' | 'activity' | 'retention'
 >;
 
 export type DataRouteDependencies = {
@@ -176,6 +178,10 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
     for (const name of INSIGHT_SECTIONS) {
       router.get(`/admin/data/insights/${name}`, section(name));
     }
+
+    // The Academia's live classes (academy metrics, 2026-12-31): the path is
+    // kebab-case, the body's key camelCase.
+    router.get('/admin/data/insights/academy-live', section('academyLive'));
   }
 
   router.use(
@@ -197,7 +203,7 @@ export const INSIGHT_SECTIONS = [
   'retention',
 ] as const;
 
-type InsightSection = (typeof INSIGHT_SECTIONS)[number];
+type InsightSection = (typeof INSIGHT_SECTIONS)[number] | 'academyLive';
 
 function unavailable(_request: Request, response: Response): void {
   response.status(503).json(DATA_BODIES.unavailable);
@@ -415,6 +421,26 @@ function healthRoutes(
     }),
   );
 
+  router.get(
+    '/admin/data/health/academy',
+    route(admit, environmentQuery, async (env, response, deadline) => {
+      const now = new Date(clock.now());
+      const academy: AcademyHealth = await health.academy(env, now, deadline);
+      const { month, ...personHours } = academy.personHours;
+
+      response.status(200).json({
+        academy: {
+          env,
+          generatedAt: now.toISOString(),
+          month,
+          personHours: { used: personHours.used, scheduled: personHours.scheduled, free: personHours.free, cap: personHours.cap },
+          egressBytes: academy.egressBytes,
+          gbPerPersonHour: academy.gbPerPersonHour,
+          estimatedGbPerPersonHour: ESTIMATED_GB_PER_PERSON_HOUR,
+        },
+      });
+    }),
+  );
 }
 
 /** Requests per minute over the whole range, to two decimals. */

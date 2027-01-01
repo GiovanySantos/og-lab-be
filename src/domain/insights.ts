@@ -112,6 +112,23 @@ export type AcademyInsights = {
   readonly joinTiming: readonly { readonly window: JoinWindow; readonly joins: number }[];
 };
 
+/**
+ * The Academia's live classes whose room opened in the period (academy
+ * metrics, 2026-12-31): counts only, hosts by @apelido.
+ */
+export type AcademyLiveInsights = {
+  readonly classes: number;
+  readonly people: number;
+  /** One decimal. */
+  readonly personHours: number;
+  /** An account's mean stay in a class, whole minutes; `null` without presence. */
+  readonly averageMinutes: number | null;
+  readonly peak: number;
+  readonly openedCamera: GroupCount;
+  readonly sharedScreen: GroupCount;
+  readonly teachers: readonly { readonly nickname: string | null; readonly classes: number }[];
+};
+
 export type ModerationInsights = {
   readonly reports: number;
   readonly reportedMessages: number;
@@ -157,6 +174,7 @@ export interface InsightReadings {
   journey(days: number, deadline: Deadline): Promise<JourneyInsights>;
   diaries(days: number, deadline: Deadline): Promise<DiaryInsights>;
   academy(days: number, deadline: Deadline): Promise<AcademyInsights>;
+  academyLive(days: number, deadline: Deadline): Promise<AcademyLiveInsights>;
   moderation(days: number, deadline: Deadline): Promise<ModerationInsights>;
   activity(days: number, deadline: Deadline): Promise<ActivityInsights>;
   retention(days: number, deadline: Deadline): Promise<RetentionInsights>;
@@ -194,6 +212,10 @@ export class InsightsService {
 
   public academy(range: InsightRange, deadline: Deadline): Promise<AcademyInsights> {
     return this.dependencies.readings.academy(RANGE_DAYS[range], deadline);
+  }
+
+  public academyLive(range: InsightRange, deadline: Deadline): Promise<AcademyLiveInsights> {
+    return this.dependencies.readings.academyLive(RANGE_DAYS[range], deadline);
   }
 
   public moderation(range: InsightRange, deadline: Deadline): Promise<ModerationInsights> {

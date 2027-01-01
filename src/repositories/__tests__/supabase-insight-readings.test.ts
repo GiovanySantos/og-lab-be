@@ -95,6 +95,25 @@ describe('SupabaseInsightReadings', () => {
     expect(rpc).toHaveBeenCalledWith(`insights_${section}`, { p_days: 90 }, expect.anything());
   });
 
+  it.each([fixtures.dataInsightsAcademyLiveDefault.body.academyLive, fixtures.dataInsightsAcademyLiveEmpty.body.academyLive])(
+    'reads insights_academy_live as it answers',
+    async (body) => {
+      const { readings, rpc } = readingsAnswering(answer(body));
+
+      await expect(readings.academyLive(30, fixedDeadline())).resolves.toEqual(answer(body));
+      expect(rpc).toHaveBeenCalledWith('insights_academy_live', { p_days: 30 }, expect.anything());
+    },
+  );
+
+  it.each<[string, JsonObject]>([
+    ['person-hours missing', without(answer(fixtures.dataInsightsAcademyLiveDefault.body.academyLive), 'personHours')],
+    ['person-hours as null', { ...answer(fixtures.dataInsightsAcademyLiveDefault.body.academyLive), personHours: null }],
+    ['person-hours below zero', { ...answer(fixtures.dataInsightsAcademyLiveDefault.body.academyLive), personHours: -1 }],
+    ['a teacher without a count', { ...answer(fixtures.dataInsightsAcademyLiveDefault.body.academyLive), teachers: [{ nickname: 'a' }] }],
+  ])('fails insights_academy_live with %s', async (_name, value) => {
+    await expect(readingsAnswering(value).readings.academyLive(7, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
   it('reads insights_academy, times in UTC', async () => {
     const value: JsonObject = {
       ...answer(ACADEMY),
