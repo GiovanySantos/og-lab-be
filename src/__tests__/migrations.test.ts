@@ -183,14 +183,14 @@ describe('migration privileges', () => {
       '20261229200000_add_profile_photos_lookup.sql',
       '20261229210000_add_library_pages.sql',
       '20261231120000_academy_xp.sql',
-      '20261231130000_create_academy_courses.sql',
-      '20261231130100_add_academy_to_privacy.sql',
-      '20261231130200_add_academy_covers.sql',
-      '20261231130300_academy_deletes_without_version.sql',
       '20261231140000_create_academy_live_classes.sql',
       '20261231140100_add_academy_live_to_privacy.sql',
       '20261231150000_create_academy_live_insights.sql',
-      '20261231160000_join_academy_courses_and_live_classes.sql',
+      '20270101150600_create_academy_courses.sql',
+      '20270101150700_add_academy_to_privacy.sql',
+      '20270101150800_add_academy_covers.sql',
+      '20270101150900_academy_deletes_without_version.sql',
+      '20270101151000_join_academy_courses_and_live_classes.sql',
     ]);
   });
 
@@ -3013,10 +3013,10 @@ describe('20261231120000_academy_xp.sql', () => {
   });
 });
 
-describe('the Academia\'s recorded courses (20261231130000, 20261231130100 and 20261231130200)', () => {
-  const COURSES = '20261231130000_create_academy_courses.sql';
-  const PRIVACY = '20261231130100_add_academy_to_privacy.sql';
-  const COVERS = '20261231130200_add_academy_covers.sql';
+describe('the Academia\'s recorded courses (20270101150600, 20270101150700 and 20270101150800)', () => {
+  const COURSES = '20270101150600_create_academy_courses.sql';
+  const PRIVACY = '20270101150700_add_academy_to_privacy.sql';
+  const COVERS = '20270101150800_add_academy_covers.sql';
   const TABLES = [
     'academy_tracks',
     'academy_courses',
@@ -3268,8 +3268,8 @@ describe('20261231150000_create_academy_live_insights.sql', () => {
   });
 });
 
-describe('20261231160000_join_academy_courses_and_live_classes.sql', () => {
-  const NAME = '20261231160000_join_academy_courses_and_live_classes.sql';
+describe('20270101151000_join_academy_courses_and_live_classes.sql', () => {
+  const NAME = '20270101151000_join_academy_courses_and_live_classes.sql';
   const code = (): string => migration(NAME);
   const EXPORT_KEYS = [
     'academyProgress',

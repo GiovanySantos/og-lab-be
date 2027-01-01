@@ -142,7 +142,7 @@ create table public.academy_courses (
     references public.access_levels (id),
   audience_min_plan_id text
     references public.access_plans (id),
-  -- An image of use academy-cover (20261231130200), in R2 under img/<id>.
+  -- An image of use academy-cover (20270101150800), in R2 under img/<id>.
   cover_image_id uuid
     references public.media_images (id) on delete set null,
   status text not null default 'draft'

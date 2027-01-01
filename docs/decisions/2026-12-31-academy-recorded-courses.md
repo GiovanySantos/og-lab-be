@@ -74,6 +74,6 @@ Decided by:
 ## Migrations and check constraints
 
 - **Expand/contract.**
-  - `20261231130000`, `20261231130100` and `20261231130200` add tables, columns and functions.
+  - `20270101150600`, `20270101150700` and `20270101150800` add tables, columns and functions.
   - They replace `account_export`, `media_image_create` and `media_image_readable` with their signatures.
   - They widen two checks: `access_audit_log_action_known` and `media_images_use_known`. Each is recreated as the union of the values present and the new ones, read from the catalog, so a parallel migration that widens the same check in any order keeps its values.

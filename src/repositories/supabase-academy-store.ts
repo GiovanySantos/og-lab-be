@@ -34,7 +34,7 @@ const VIDEO_URL = /^\/academy\/videos\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 const OBJECT_KEY = /^vid\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The academy functions of `20261231130000`, called under the service role.
+ * The academy functions of `20270101150600`, called under the service role.
  * Each answers academy v1's body itself; this store checks its outer shape
  * and passes it on. Every write happens inside them, and each call decides
  * the access again there.

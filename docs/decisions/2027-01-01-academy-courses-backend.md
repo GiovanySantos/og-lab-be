@@ -14,7 +14,7 @@ Decided by:
 
 - **The database answers the contract's body.** Each `academy_*` function already returns the exact body of the fixture, so the store checks only its outer shape (the wrapping key, the arrays, the progress fields) and passes it through as an opaque JSON object. A second TypeScript model of every field would only be a second place to keep in step; the pgTAP tests and the contract tests hold the shape.
 - **The errors are the SQL codes.** `OGA01`, `OGA02`, `OGA05`, `OGA06`, `OGD02`, `OGK01`, `OGK03`, `OGK11` and `OGK12` become the contract's 403, 404, 409, 400, 422, 403, 409, 409 and 409; any other failure is a 503.
-- **Deletes carry no version.** The contract's `DELETE` routes have no body, while the database's delete functions required `p_version`. The additive migration `20261231130300_academy_deletes_without_version.sql` makes a `null` version skip the check (any other value still refuses a stale one), and the Worker passes `null`. One Worker version serves both databases, so the old signature stays.
+- **Deletes carry no version.** The contract's `DELETE` routes have no body, while the database's delete functions required `p_version`. The additive migration `20270101150900_academy_deletes_without_version.sql` makes a `null` version skip the check (any other value still refuses a stale one), and the Worker passes `null`. One Worker version serves both databases, so the old signature stays.
 
 ## Playing a video
 

@@ -1,6 +1,6 @@
 -- The covers of the recorded courses (build spec, section 1: «reuse the R2
 -- image pipeline the Biblioteca uses», media use academy-cover;
--- 20261231130000): the cover is an image of media v1, stripped of its
+-- 20270101150600): the cover is an image of media v1, stripped of its
 -- metadata by the Worker like every photo, never bytes in the database.
 --   - media_images takes the use 'academy-cover' (the check widened to the
 --     union of what it allows and this use), which media_image_create, as
@@ -8,7 +8,7 @@
 --     admin;
 --   - media_academy_cover_allowed answers whether the account may send one,
 --     so the Worker refuses before reading the body;
---   - academy_admin_set_course_cover attaches it (20261231130000), and
+--   - academy_admin_set_course_cover attaches it (20270101150600), and
 --     media_image_readable, as 20261229090000 wrote it, lets the admins and
 --     whoever sees the course read it.
 -- A cover goes, like every image, when it is replaced, when its course is
@@ -153,7 +153,7 @@ begin
     return null;
   end if;
 
-  -- A course cover (20261231130200): the admins, and whoever sees its course.
+  -- A course cover (20270101150800): the admins, and whoever sees its course.
   if v_image.state = 'attached' and v_image.use = 'academy-cover' then
     if public.access_holds_admin(p_user)
       or exists (

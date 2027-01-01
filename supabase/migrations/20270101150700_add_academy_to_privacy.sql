@@ -1,24 +1,21 @@
--- The recorded courses (20261231130000) and the live classes
--- (20261231140000) landed in separate changes, each written against the
--- database before the other:
+-- The recorded courses of the Academia OG in the LGPD functions (build
+-- spec, section 1; 20270101150600): account_export, as 20261229150000 wrote
+-- it, gains five keys before liveClasses: academyProgress (each lesson the
+-- account opened, where it stopped and how it completed it),
+-- academyCourseCompletions, academyTeacherTerms (the term a Mestre
+-- accepted), academyVideoRequests and academyVideos (the videos it sent).
+-- Nothing in them names another person.
 --
---   - account_export: 20261231130100 added academyProgress,
---     academyCourseCompletions, academyTeacherTerms, academyVideoRequests and
---     academyVideos before liveClasses; 20261231140100, written from
---     20261229150000, added academyLive after liveClasses and so dropped the
---     first five. This one carries both, in that order;
---   - academy_live_classes.course_id gains the foreign key 20261231140000
---     left for later: a live class keeps its course while it exists and
---     loses it (set null) when the course is deleted. Every class scheduled
---     so far names no course or an existing one (academy_live_check_new
---     refuses an unknown course), so the key holds for the rows already
---     there.
+-- account_erase needs no change: progress, completions, terms and requests
+-- go with the account by cascade; the courses and lessons it taught, the
+-- videos it sent and the decisions it took stay with the person set to null
+-- (on delete set null), and its audit rows are already anonymised there.
+-- privacy_purge needs none either: these rows are the member's own record,
+-- kept while the account lives, as library_progress.
 --
--- Additive: one function replaced with its signature and privileges, and one
--- constraint added; the Worker before it reads the export as a whole.
+-- Additive: one function replaced with its signature; the Worker before this
+-- one reads the export as a whole and passes it on.
 
--- As 20261231140100 wrote it, with the recorded courses' keys of
--- 20261231130100 before liveClasses.
 create or replace function public.account_export(p_user uuid)
 returns jsonb
 language plpgsql
@@ -429,45 +426,6 @@ begin
       join public.live_classes c on c.id = lr.live_class_id
       where lr.user_id = p_user
     ), '[]'::jsonb),
-    'academyLive', jsonb_build_object(
-      'presence', coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'classId', x.class_id,
-          'title', c.title,
-          'joinedAt', x.joined_at,
-          'leftAt', x.left_at,
-          'openedCamera', x.opened_camera,
-          'sharedScreen', x.shared_screen
-        ) order by x.joined_at, x.id)
-        from public.academy_live_presence x
-        join public.academy_live_classes c on c.id = x.class_id
-        where x.account_id = p_user
-      ), '[]'::jsonb),
-      'reminders', coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'classId', r.class_id,
-          'title', c.title,
-          'createdAt', r.created_at
-        ) order by r.created_at, r.class_id)
-        from public.academy_live_reminders r
-        join public.academy_live_classes c on c.id = r.class_id
-        where r.account_id = p_user
-      ), '[]'::jsonb),
-      'notifyNextSince', (select n.since from public.academy_live_notify_next n where n.account_id = p_user),
-      'hostedClasses', coalesce((
-        select jsonb_agg(jsonb_build_object(
-          'id', c.id,
-          'title', c.title,
-          'startsAt', c.starts_at,
-          'endsAt', c.ends_at,
-          'capacity', c.capacity,
-          'state', c.state,
-          'createdAt', c.created_at
-        ) order by c.starts_at, c.id)
-        from public.academy_live_classes c
-        where c.host_account_id = p_user
-      ), '[]'::jsonb)
-    ),
     'images', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', i.id,
@@ -487,11 +445,9 @@ begin
   );
 end;
 $$;
+
+
 revoke all on function public.account_export(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.account_export(uuid) to service_role;
-
-alter table public.academy_live_classes
-  add constraint academy_live_classes_course_fk foreign key (course_id)
-  references public.academy_courses (id) on delete set null;
 
 notify pgrst, 'reload schema';

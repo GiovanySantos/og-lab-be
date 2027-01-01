@@ -35,7 +35,7 @@ export type VideoLimits = {
 };
 
 /**
- * The admins' academy functions of `20261231130000`, under the service role.
+ * The admins' academy functions of `20270101150600`, under the service role.
  * Each re-checks the admin in the database; a refusal rejects with
  * `AcademyRefusedError`. A delete takes no version: academy v1's deletes
  * carry no body.

@@ -41,7 +41,7 @@ export type AcademyResult<T> =
 
 /**
  * An answer's body as academy v1 gives it. The academy functions shape each
- * one themselves (`20261231130000`, whose pgTAP suite checks them against the
+ * one themselves (`20270101150600`, whose pgTAP suite checks them against the
  * fixtures), so the backend passes it on as it came, after the store checked
  * its outer shape (docs/decisions/2027-01-01-academy-courses-backend.md).
  */
@@ -56,7 +56,7 @@ export type VideoAccess =
   | { readonly kind: 'closed' };
 
 /**
- * The members' academy functions of `20261231130000`, under the service
+ * The members' academy functions of `20270101150600`, under the service
  * role. Each call decides the access again in the database; a refusal
  * rejects with `AcademyRefusedError`.
  */

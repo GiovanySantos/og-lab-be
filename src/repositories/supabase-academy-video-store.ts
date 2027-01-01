@@ -21,7 +21,7 @@ import { SupabaseResponseError, SupabaseRestError } from './supabase-rest-port.j
 
 /**
  * The SQLSTATEs the academy functions raise for a refusal (og-lab-be
- * `20261231130000`): the access functions' own and the OGK codes. OGK09, an
+ * `20270101150600`): the access functions' own and the OGK codes. OGK09, an
  * upload not in the state a step needs, answers as a closed request.
  */
 const REFUSALS: ReadonlyMap<string, AcademyVideoRefusal> = new Map([
@@ -43,7 +43,7 @@ const REFUSALS: ReadonlyMap<string, AcademyVideoRefusal> = new Map([
 const OBJECT_KEY = /^vid\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The academy functions of `20261231130000` the video uploads and the hourly
+ * The academy functions of `20270101150600` the video uploads and the hourly
  * job call, under the service role. Every write happens inside them; each
  * decides the access again there.
  */

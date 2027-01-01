@@ -1,5 +1,5 @@
--- The recorded courses of the Academia OG (20261231130000 to
--- 20261231130200; build spec, sections 1 and 2): tracks, courses, modules
+-- The recorded courses of the Academia OG (20270101150600 to
+-- 20270101150800; build spec, sections 1 and 2): tracks, courses, modules
 -- and lessons managed by the admins with their versions; the Mestre's video
 -- request, its approval, the upload and its checks; the limits and the
 -- space; what a member sees (audience, track lock by level, modules in
@@ -1113,7 +1113,7 @@ select throws_ok(
   format($$ select public.academy_admin_delete_track(pg_temp.ana(), %L, 99) $$, pg_temp.id('T3')),
   'OGA05', null, 'a track delete with a version still checks it'
 );
--- academy v1's deletes carry no body, so the Worker passes no version (20261231130300).
+-- academy v1's deletes carry no body, so the Worker passes no version (20270101150900).
 select public.academy_admin_delete_track(pg_temp.ana(), pg_temp.id('T3'), null);
 select is(
   (select track_id from public.academy_courses where id = pg_temp.id('C')),

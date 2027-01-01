@@ -117,7 +117,7 @@ export type DueVideos = {
 };
 
 /**
- * The academy functions of `20261231130000` the video uploads call, under
+ * The academy functions of `20270101150600` the video uploads call, under
  * the service role. Each decides the access again in the database (the
  * teacher's `create-content` on `academia`, the owner of the upload, the
  * admin role); a refusal rejects with `AcademyVideoRefusedError`.

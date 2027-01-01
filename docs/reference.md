@@ -137,7 +137,7 @@ the Worker passes through after checking its outer shape
   /admin/academy/modules/{id}`, `POST …/modules/{id}/lessons`, `PUT` and
   `DELETE /admin/academy/lessons/{id}` and `PUT /admin/academy/video-limits`.
   Edits carry `version` (409 when stale); deletes carry none, and
-  `20261231130300` lets the delete functions take a `null` version.
+  `20270101150900` lets the delete functions take a `null` version.
 - The SQL codes map to the contract: `OGA01` 403, `OGA02` 404, `OGA05` 409,
   `OGA06` 400, `OGD02` 422, `OGK01` 403 (`lesson-locked`), `OGK03` 409
   (`module-full`), `OGK11` 409 (`course-empty`), `OGK12` 409
@@ -987,8 +987,8 @@ app; og-lab-be negotiates the tracks and records nothing but the presence.
 - `20261231140000` adds the tables, the monthly budget (720 person-hours) and
   the functions; `20261231140100` adds the presence to `privacy_purge` (120
   days after the class ended) and the `academyLive` section to
-  `account_export`; `20261231160000` writes `account_export` again with both
-  the recorded courses' keys (`20261231130100`) and `academyLive`, and gives
+  `account_export`; `20270101151000` writes `account_export` again with both
+  the recorded courses' keys (`20270101150700`) and `academyLive`, and gives
   `academy_live_classes.course_id` its foreign key to `academy_courses`
   (`on delete set null`).
 - On Node there are no rooms, so `/academy/live` and `/academy/manage/live`
@@ -1152,7 +1152,7 @@ and the admins' decisions (`contracts/academy/v1/`, readings 12 to 14,
 `src/domain/academy-videos.ts`). The videos live in the environment's media
 bucket (`MEDIA_PROD`, `MEDIA_BETA`), as `vid/<videoId>`; without a bucket or
 a Supabase project these routes answer 503 `unavailable.json`. The database
-functions of `20261231130000` decide every access and keep every state; the
+functions of `20270101150600` decide every access and keep every state; the
 Worker only moves the bytes.
 
 | Route | Gate and limit | Answer |

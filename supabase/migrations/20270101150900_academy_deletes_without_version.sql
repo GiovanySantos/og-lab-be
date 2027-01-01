@@ -1,6 +1,6 @@
 -- The deletes of academy v1 carry no body, so no `expectedVersion`
 -- (contracts/academy/v1, «Requests»: «every other write (DELETE, …) none»),
--- while the delete functions of 20261231130000 compared `p_version` always,
+-- while the delete functions of 20270101150600 compared `p_version` always,
 -- so a delete without one answered OGA05. Replaced with their signatures: a
 -- null `p_version` now skips the comparison, and a given one keeps it.
 -- The Worker passes null (docs/decisions/2027-01-01-academy-courses-backend.md).
