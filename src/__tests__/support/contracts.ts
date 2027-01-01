@@ -164,6 +164,22 @@ import academyTracksEmpty from '../../../contracts/academy/v1/tracks.empty.json'
 import academyUnavailable from '../../../contracts/academy/v1/unavailable.json';
 import academyVideoLimitsDefault from '../../../contracts/academy/v1/video-limits.default.json';
 import academyVideoStream from '../../../contracts/academy/v1/video.stream.json';
+import academyDurationMismatch from '../../../contracts/academy/v1/duration-mismatch.json';
+import academyOverLimits from '../../../contracts/academy/v1/over-limits.json';
+import academyPartsMissing from '../../../contracts/academy/v1/parts-missing.json';
+import academyRequestClosed from '../../../contracts/academy/v1/request-closed.json';
+import academyRequestExpired from '../../../contracts/academy/v1/request-expired.json';
+import academySpaceFull from '../../../contracts/academy/v1/space-full.json';
+import academyTeachingDefault from '../../../contracts/academy/v1/teaching.default.json';
+import academyTeachingFirstTime from '../../../contracts/academy/v1/teaching.first-time.json';
+import academyTeachingPaused from '../../../contracts/academy/v1/teaching.paused.json';
+import academyTermRequired from '../../../contracts/academy/v1/term-required.json';
+import academyUploadReady from '../../../contracts/academy/v1/upload.ready.json';
+import academyUploadReserved from '../../../contracts/academy/v1/upload.reserved.json';
+import academyVideoInvalid from '../../../contracts/academy/v1/video-invalid.json';
+import academyVideoRequestApproved from '../../../contracts/academy/v1/video-request.approved.json';
+import academyVideoRequestCreated from '../../../contracts/academy/v1/video-request.created.json';
+import academyVideoRequestRefused from '../../../contracts/academy/v1/video-request.refused.json';
 import adminAccountCreate from '../../../contracts/admin/v1/account-create.default.json';
 import adminAccount from '../../../contracts/admin/v1/account.default.json';
 import adminAccountsDefault from '../../../contracts/admin/v1/accounts.default.json';
@@ -508,6 +524,22 @@ export const fixtures = {
   academyUnavailable,
   academyVideoLimitsDefault,
   academyVideoStream,
+  academyDurationMismatch,
+  academyOverLimits,
+  academyPartsMissing,
+  academyRequestClosed,
+  academyRequestExpired,
+  academySpaceFull,
+  academyTeachingDefault,
+  academyTeachingFirstTime,
+  academyTeachingPaused,
+  academyTermRequired,
+  academyUploadReady,
+  academyUploadReserved,
+  academyVideoInvalid,
+  academyVideoRequestApproved,
+  academyVideoRequestCreated,
+  academyVideoRequestRefused,
   unauthorized,
   passwordChangeRequired,
   joinDefault,

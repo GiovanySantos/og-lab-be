@@ -1,28 +1,6 @@
 import { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
 import request from 'supertest';
-import durationMismatch from '../../../contracts/academy/v1/duration-mismatch.json';
-import forbidden from '../../../contracts/academy/v1/forbidden.json';
-import invalidInput from '../../../contracts/academy/v1/invalid-input.json';
-import moduleFull from '../../../contracts/academy/v1/module-full.json';
-import noContent from '../../../contracts/academy/v1/no-content.json';
-import notFound from '../../../contracts/academy/v1/not-found.json';
-import overLimits from '../../../contracts/academy/v1/over-limits.json';
-import partsMissing from '../../../contracts/academy/v1/parts-missing.json';
-import rateLimited from '../../../contracts/academy/v1/rate-limited.json';
-import requestClosed from '../../../contracts/academy/v1/request-closed.json';
-import requestExpired from '../../../contracts/academy/v1/request-expired.json';
-import spaceFull from '../../../contracts/academy/v1/space-full.json';
-import teachingDefault from '../../../contracts/academy/v1/teaching.default.json';
-import termRequired from '../../../contracts/academy/v1/term-required.json';
-import tooLarge from '../../../contracts/academy/v1/too-large.json';
-import unavailable from '../../../contracts/academy/v1/unavailable.json';
-import uploadReady from '../../../contracts/academy/v1/upload.ready.json';
-import uploadReserved from '../../../contracts/academy/v1/upload.reserved.json';
-import videoInvalid from '../../../contracts/academy/v1/video-invalid.json';
-import videoRequestApproved from '../../../contracts/academy/v1/video-request.approved.json';
-import videoRequestCreated from '../../../contracts/academy/v1/video-request.created.json';
-import videoRequestRefused from '../../../contracts/academy/v1/video-request.refused.json';
 import { createApp } from '../../app.js';
 import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
@@ -33,6 +11,31 @@ import type { JsonObject } from '../../clients/json.js';
 import type { MemberGate } from '../../domain/members.js';
 import type { AccessContext } from '../../domain/students.js';
 import { createAcademyVideoRouter, PartLengthError, partStream, type AcademyVideoUseCases } from '../academy-video-routes.js';
+
+const {
+  academyDurationMismatch: durationMismatch,
+  academyForbidden: forbidden,
+  academyInvalidInput: invalidInput,
+  academyModuleFull: moduleFull,
+  academyNoContent: noContent,
+  academyNotFound: notFound,
+  academyOverLimits: overLimits,
+  academyPartsMissing: partsMissing,
+  academyRateLimited: rateLimited,
+  academyRequestClosed: requestClosed,
+  academyRequestExpired: requestExpired,
+  academySpaceFull: spaceFull,
+  academyTeachingDefault: teachingDefault,
+  academyTermRequired: termRequired,
+  academyTooLarge: tooLarge,
+  academyUnavailable: unavailable,
+  academyUploadReady: uploadReady,
+  academyUploadReserved: uploadReserved,
+  academyVideoInvalid: videoInvalid,
+  academyVideoRequestApproved: videoRequestApproved,
+  academyVideoRequestCreated: videoRequestCreated,
+  academyVideoRequestRefused: videoRequestRefused,
+} = fixtures;
 
 const ORIGIN = 'https://oglab.example.com';
 const ID = '8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d01';
@@ -156,6 +159,15 @@ describe('the academy video routes (academy v1)', () => {
       expectFixture(response, teachingDefault);
       expect(use.admit).toHaveBeenCalledWith('access-1', 'reads', expect.anything());
       expect(use.teaching).toHaveBeenCalledWith(STUDENT, expect.anything());
+    });
+
+    it.each([
+      ['teaching.first-time.json', fixtures.academyTeachingFirstTime],
+      ['teaching.paused.json', fixtures.academyTeachingPaused],
+    ])('passes %s through as the store answers it', async (_name, fixture) => {
+      use.teaching.mockReturnValueOnce(done(fixture.body));
+
+      expectFixture(await request(app).get('/academy/teaching').set('Authorization', 'Bearer access-1'), fixture);
     });
 
     it.each<[MemberGate, { readonly body: object }]>([

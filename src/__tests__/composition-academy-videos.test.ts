@@ -73,6 +73,19 @@ describe('the lesson videos (academy v1)', () => {
     const withoutBucket = composeApplication(DEVELOPMENT, { fetch, clock: new ManualClock(NOW) });
 
     expectErrorFixture(await request(withBucket).get('/academy/teaching'), fixtures.unauthorized);
+    // Mounted first: a part's raw body and the admins' decisions reach the video routes' own gates.
+    expectErrorFixture(
+      await request(withBucket)
+        .put(`/academy/uploads/${VIDEO}/parts/1`)
+        .set('Origin', 'http://127.0.0.1:5173')
+        .set('Content-Type', 'application/octet-stream')
+        .send(Buffer.from([1, 2, 3])),
+      fixtures.unauthorized,
+    );
+    expectErrorFixture(
+      await request(withBucket).post(`/admin/academy/video-requests/${VIDEO}/approve`).set('Origin', 'http://127.0.0.1:5173').send({}),
+      fixtures.unauthorized,
+    );
     expectErrorFixture(await request(withoutBucket).get('/academy/teaching'), unavailable);
     expectErrorFixture(await request(withoutBucket).post(`/admin/academy/video-requests/${VIDEO}/approve`), unavailable);
   });
