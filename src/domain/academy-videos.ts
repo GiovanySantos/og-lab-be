@@ -4,7 +4,7 @@ import { exactKeys, parseLine } from './library.js';
 import type { AttemptLimiter } from './limits.js';
 import type { MediaEnvironment } from './media-space.js';
 import { admitMember, type MemberGate } from './members.js';
-import { checkLessonVideo, type VideoCheck, type VideoRefusal } from './mp4.js';
+import { applyCleanPlan, checkLessonVideo, cleanFirstPart, MP4_HEAD_BYTES, type CleanPlan, type FirstPartOutcome, type VideoCheck, type VideoRefusal } from './mp4.js';
 import { withOptionalFields } from './optional-fields.js';
 import type { AccessContext, AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
@@ -23,10 +23,11 @@ export const ACADEMY_VIDEO_CEILING_BYTES: Readonly<Record<MediaEnvironment, numb
 
 /**
  * Every part but the last (academy v1, reading 13): 10 MiB, well under the
- * 100 MB a request body may have on Cloudflare's free plan, and over R2's
- * 5 MiB minimum part.
+ * 100 MB a request body may have on Cloudflare's free plan, over R2's 5 MiB
+ * minimum part, and the bytes where the file's whole index must lie, since
+ * the first part is cleaned alone (`MP4_HEAD_BYTES`).
  */
-export const ACADEMY_PART_SIZE = 10_485_760;
+export const ACADEMY_PART_SIZE: number = MP4_HEAD_BYTES;
 /** R2's most parts in one multipart upload. */
 export const MAX_PART_NUMBER = 10_000;
 /** A whole number PostgreSQL's `integer` holds. */
@@ -91,8 +92,20 @@ export type UploadReservation = { readonly videoId: string; readonly partSize: n
 /** What the database answers a reservation: the reservation and the uploads it gave up. */
 export type ReservedUpload = UploadReservation & { readonly aborted: readonly AbortedUpload[] };
 
-/** Where part `partNumber` goes, and the exact size it must have. */
-export type PartTarget = { readonly objectKey: string; readonly uploadId: string; readonly partNumber: number; readonly sizeBytes: number };
+/**
+ * Where part `partNumber` goes, the exact size it must have, where it lies
+ * in the file and the file's size, and, after the first part, the cleaning
+ * plan the first part gave (the database refuses a later part before it).
+ */
+export type PartTarget = {
+  readonly objectKey: string;
+  readonly uploadId: string;
+  readonly partNumber: number;
+  readonly sizeBytes: number;
+  readonly offsetBytes: number;
+  readonly fileBytes: number;
+  readonly plan: CleanPlan | null;
+};
 
 export type UploadedPart = { readonly partNumber: number; readonly etag: string };
 
@@ -132,7 +145,10 @@ export interface AcademyVideoStore {
   reserve(userId: string, requestId: string, input: ReservationInput, partSize: number, ceilingBytes: number, deadline: Deadline): Promise<ReservedUpload>;
   adminReserve(actorId: string, lessonId: string, input: ReservationInput, partSize: number, ceilingBytes: number, deadline: Deadline): Promise<ReservedUpload>;
   uploadStarted(userId: string, videoId: string, uploadId: string, deadline: Deadline): Promise<void>;
+  /** A part after the first before the first is stored is `parts-missing`. */
   part(userId: string, videoId: string, partNumber: number, deadline: Deadline): Promise<PartTarget>;
+  /** Records the first part and the plan the later parts follow; a changed plan forgets the later parts. */
+  firstPartDone(userId: string, videoId: string, etag: string, plan: CleanPlan, deadline: Deadline): Promise<void>;
   partDone(userId: string, videoId: string, partNumber: number, etag: string, deadline: Deadline): Promise<void>;
   complete(userId: string, videoId: string, deadline: Deadline): Promise<CompletedUpload>;
   /** `deleted` when the lesson went while the file was checked. */
@@ -152,8 +168,6 @@ export interface AcademyVideoStore {
   expireRequests(deadline: Deadline): Promise<number>;
 }
 
-/** A part's bytes as they arrive, with the size they must have. */
-export type PartBody = { readonly stream: ReadableStream<Uint8Array>; readonly sizeBytes: number };
 
 /**
  * The videos' bytes: R2's multipart uploads in the environment's private
@@ -163,8 +177,8 @@ export type PartBody = { readonly stream: ReadableStream<Uint8Array>; readonly s
 export interface VideoFiles {
   /** Starts a multipart upload; answers its id. */
   start(objectKey: string, deadline: Deadline): Promise<string>;
-  /** Streams one part; answers its ETag. */
-  putPart(objectKey: string, uploadId: string, partNumber: number, body: PartBody, deadline: Deadline): Promise<string>;
+  /** Stores one part, already cleaned; answers its ETag. */
+  putPart(objectKey: string, uploadId: string, partNumber: number, bytes: Uint8Array, deadline: Deadline): Promise<string>;
   /** Joins the parts; answers the stored object's size. */
   complete(objectKey: string, uploadId: string, parts: readonly UploadedPart[], deadline: Deadline): Promise<number>;
   abort(objectKey: string, uploadId: string, deadline: Deadline): Promise<void>;
@@ -195,7 +209,14 @@ export type AcademyVideoDependencies = {
   readonly log: (line: string) => void;
 };
 
-export type PartOutcome = VideoResult<null> | { readonly kind: 'wrong-size' };
+export type PartOutcome = VideoResult<null> | { readonly kind: 'wrong-size' } | { readonly kind: 'video-invalid'; readonly reason: VideoRefusal };
+
+/** A part's body carried more or fewer bytes than it must. */
+export class PartLengthError extends Error {
+  public constructor() {
+    super('The part did not carry its declared length.');
+  }
+}
 
 export type CompleteOutcome = VideoResult<'ready'> | { readonly kind: 'video-invalid'; readonly reason: VideoRefusal };
 
@@ -300,8 +321,9 @@ async function attempt<T>(work: () => Promise<T>): Promise<VideoResult<T>> {
 /**
  * The teachers' video requests and uploads, and the admins' decisions and
  * direct uploads (academy v1, readings 12 to 14). The database decides who
- * may do what and keeps the state; this sends the bytes to R2 as they
- * arrive, checks the joined file and refuses it rather than rewrite it.
+ * may do what and keeps the state; this cleans each part of its metadata
+ * before it reaches R2 (`docs/decisions/2027-01-01-academy-video-metadata.md`),
+ * then checks the joined file is clean and of the lesson's form.
  */
 export class AcademyVideoService {
   public constructor(private readonly dependencies: AcademyVideoDependencies) {}
@@ -353,8 +375,12 @@ export class AcademyVideoService {
 
   /**
    * Part `partNumber` of an upload: its size must be exactly the one the
-   * database expects; then it streams to R2 and its ETag is recorded. A
-   * part sent again replaces the earlier one.
+   * database expects. The part is read whole (10 MiB at most) and cleaned
+   * before it reaches R2: the first part by `cleanFirstPart`, whose plan is
+   * recorded with its ETag, each later one by that plan. A first part not of
+   * the lesson's form gives the upload up (recorded failed, aborted in R2)
+   * and answers `video-invalid`. A part sent again replaces the earlier one;
+   * a first part sent again gives the same plan from the same bytes.
    */
   public async sendPart(
     member: AccessContext,
@@ -375,8 +401,28 @@ export class AcademyVideoService {
       return { kind: 'wrong-size' };
     }
 
-    const { objectKey, uploadId, sizeBytes } = target.value;
-    const etag: string = await files.putPart(objectKey, uploadId, partNumber, { stream: body(), sizeBytes }, deadline);
+    const { objectKey, uploadId, sizeBytes, offsetBytes, fileBytes, plan } = target.value;
+    const bytes: Uint8Array = await readPart(body(), sizeBytes);
+
+    if (plan === null) {
+      const first: FirstPartOutcome = cleanFirstPart(bytes, fileBytes);
+
+      if (first.kind === 'refused') {
+        return this.giveUp(member, videoId, { objectKey, uploadId }, first.reason, deadline);
+      }
+
+      const etag: string = await files.putPart(objectKey, uploadId, partNumber, bytes, deadline);
+
+      return attempt(async () => {
+        await store.firstPartDone(member.id, videoId, etag, first.plan, deadline);
+
+        return null;
+      });
+    }
+
+    applyCleanPlan(plan, fileBytes, bytes, offsetBytes);
+
+    const etag: string = await files.putPart(objectKey, uploadId, partNumber, bytes, deadline);
 
     return attempt(async () => {
       await store.partDone(member.id, videoId, partNumber, etag, deadline);
@@ -386,8 +432,11 @@ export class AcademyVideoService {
   }
 
   /**
-   * Joins the parts and checks the file (reading 14). A refused file is
-   * deleted, then recorded failed; a passed one becomes the lesson's video.
+   * Joins the parts and checks the file (reading 14): the server's guarantee
+   * that the stored bytes are clean, read again rather than trusted to the
+   * plan. A refused file (a bug of the cleaning, or a file not of the
+   * lesson's form) is deleted, then recorded failed; a passed one becomes
+   * the lesson's video.
    * A failure after the join leaves the video `checking`, and the hourly
    * job gives it up after 24 hours.
    */
@@ -439,6 +488,25 @@ export class AcademyVideoService {
 
     // The lesson went while the file was checked: its video is deleted and the hourly job removes the file.
     return state.value === 'ready' ? { kind: 'done', value: 'ready' } : { kind: 'refused', refusal: 'not-found' };
+  }
+
+  /** A first part not of the lesson's form: the upload is recorded failed, then aborted in R2. */
+  private async giveUp(
+    member: AccessContext,
+    videoId: string,
+    upload: { readonly objectKey: string; readonly uploadId: string },
+    reason: VideoRefusal,
+    deadline: Deadline,
+  ): Promise<PartOutcome> {
+    const failed: VideoResult<void> = await attempt(() => this.dependencies.store.fail(member.id, videoId, reason, deadline));
+
+    if (failed.kind !== 'done') {
+      return failed;
+    }
+
+    await this.abortAll([{ videoId, ...upload }], deadline);
+
+    return { kind: 'video-invalid', reason };
   }
 
   /** Gives up a running upload and aborts it in R2. */
@@ -506,6 +574,32 @@ export class AcademyVideoService {
   private log(what: string, name: string): void {
     this.dependencies.log(`[academy] ${what}: ${name}`);
   }
+}
+
+/**
+ * A part's bytes, read whole into one buffer of the size it must have; more
+ * or fewer bytes is a `PartLengthError`.
+ */
+export async function readPart(stream: ReadableStream<Uint8Array>, sizeBytes: number): Promise<Uint8Array> {
+  const bytes: Uint8Array = new Uint8Array(sizeBytes);
+  const reader: ReadableStreamDefaultReader<Uint8Array> = stream.getReader();
+  let received = 0;
+
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    if (received + chunk.value.length > sizeBytes) {
+      await reader.cancel();
+      throw new PartLengthError();
+    }
+
+    bytes.set(chunk.value, received);
+    received += chunk.value.length;
+  }
+
+  if (received !== sizeBytes) {
+    throw new PartLengthError();
+  }
+
+  return bytes;
 }
 
 /** A video's object key: its id alone (`vid/<uuid>`), so the key names no account, lesson or date. */

@@ -4,7 +4,7 @@ import type { HttpFetch } from '../clients/http.js';
 import type { JsonValue } from '../clients/json.js';
 import { composeAcademyVideoServices, composeAdminServices, composeApplication, composeSupabase, sweepEnvironmentAcademyVideos } from '../composition.js';
 import { readLiveConfiguration, readSessionConfiguration } from '../config.js';
-import type { SizedStream, VideoBucket, VideoMultipartUpload } from '../repositories/r2-video-store.js';
+import type { VideoBucket, VideoMultipartUpload } from '../repositories/r2-video-store.js';
 import { expectErrorFixture, fixtures } from './support/contracts.js';
 import { fakeResponse } from './support/fake-fetch.js';
 import { STUDENT } from './support/live-class-fixtures.js';
@@ -90,7 +90,7 @@ describe('the lesson videos (academy v1)', () => {
     expectErrorFixture(await request(withoutBucket).post(`/admin/academy/video-requests/${VIDEO}/approve`), unavailable);
   });
 
-  it('streams a part through the sized stream given, or the stream itself, with the beta ceiling for local', async () => {
+  it('cleans a part by its plan before its bytes reach the bucket, with the beta ceiling for local', async () => {
     const supabase = readLiveConfiguration(DEVELOPMENT).supabase;
     const session = readSessionConfiguration(DEVELOPMENT);
 
@@ -101,31 +101,28 @@ describe('the lesson videos (academy v1)', () => {
     }
 
     const { fetch: fetchDouble, calls } = postgrest({
-      academy_upload_part: { objectKey: `vid/${VIDEO}`, uploadId: 'u1', partNumber: 1, sizeBytes: 3 },
+      academy_upload_part_target: {
+        objectKey: `vid/${VIDEO}`,
+        uploadId: 'u1',
+        partNumber: 2,
+        sizeBytes: 3,
+        offsetBytes: 20,
+        fileBytes: 23,
+        plan: { mediaAt: 0, zero: [[21, 22]] },
+      },
       academy_upload_part_done: { videoId: VIDEO },
       academy_teaching: { courses: [] },
     });
-    const sized = jest.fn<ReturnType<SizedStream>, Parameters<SizedStream>>((stream) => stream);
+    const storage = bucket();
+    const infrastructure = { fetch: fetchDouble, clock: new ManualClock(NOW), videoBuckets: () => storage.binding };
+    const shared = composeSupabase(supabase, infrastructure);
+    const services = composeAcademyVideoServices(infrastructure, shared, composeAdminServices(session, infrastructure, shared));
+    const stream = new Blob([new Uint8Array([1, 2, 3])]).stream();
 
-    for (const sizedStream of [sized, undefined]) {
-      const storage = bucket();
-      const infrastructure = {
-        fetch: fetchDouble,
-        clock: new ManualClock(NOW),
-        videoBuckets: () => storage.binding,
-        ...(sizedStream === undefined ? {} : { sizedStream }),
-      };
-      const shared = composeSupabase(supabase, infrastructure);
-      const services = composeAcademyVideoServices(infrastructure, shared, composeAdminServices(session, infrastructure, shared));
-      const stream = new Blob([new Uint8Array([1, 2, 3])]).stream();
-
-      await expect(services?.videos.sendPart(STUDENT, VIDEO, 1, 3, () => stream, fixedDeadline())).resolves.toEqual({ kind: 'done', value: null });
-      expect(storage.upload.uploadPart).toHaveBeenCalledWith(1, stream);
-      await services?.videos.teaching(STUDENT, fixedDeadline());
-    }
-
-    expect(sized).toHaveBeenCalledTimes(1);
-    expect(calls.filter((name) => name === 'academy_teaching')).toHaveLength(2);
+    await expect(services?.videos.sendPart(STUDENT, VIDEO, 2, 3, () => stream, fixedDeadline())).resolves.toEqual({ kind: 'done', value: null });
+    expect(storage.upload.uploadPart).toHaveBeenCalledWith(2, new Uint8Array([1, 0, 3]));
+    await services?.videos.teaching(STUDENT, fixedDeadline());
+    expect(calls).toEqual(['academy_upload_part_target', 'academy_upload_part_done', 'academy_teaching']);
     expect(composeAcademyVideoServices({ fetch: fetchDouble, clock: new ManualClock(NOW) }, null, null)).toBeNull();
   });
 
@@ -165,7 +162,6 @@ describe('the lesson videos (academy v1)', () => {
       fetch: failing.fetch,
       clock: new ManualClock(NOW),
       videoBuckets: () => bucket().binding,
-      sizedStream: (stream) => stream,
     });
     expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[prod\] \[academy\] the video run failed: Supabase\w*Error$/)]]);
   });

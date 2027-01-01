@@ -192,6 +192,7 @@ describe('migration privileges', () => {
       '20270101150900_academy_deletes_without_version.sql',
       '20270101151000_join_academy_courses_and_live_classes.sql',
       '20270101160000_create_academy_course_insights.sql',
+      '20270101165000_clean_academy_video_metadata.sql',
     ]);
   });
 
@@ -3328,5 +3329,29 @@ describe('20270101160000_create_academy_course_insights.sql', () => {
     expect(code()).toContain("'ceilingBytes', public.academy_ceiling(p_ceiling_bytes)");
     expect(code()).toContain('perform public.insights_check_days(p_days);');
     expect(code()).not.toMatch(/'(userId|user_id|email|accountId)'/);
+  });
+});
+
+describe('20270101165000_clean_academy_video_metadata.sql', () => {
+  const NAME = '20270101165000_clean_academy_video_metadata.sql';
+  const code = (): string => migration(NAME);
+
+  it('adds one column and two functions for service_role alone, and replaces two keeping their signatures', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.academy_upload_part_target(uuid, uuid, integer) from ${EVERYONE};`,
+      `revoke all on function public.academy_upload_first_part_done(uuid, uuid, text, jsonb) from ${EVERYONE};`,
+      'grant execute on function public.academy_upload_part_target(uuid, uuid, integer) to service_role;',
+      'grant execute on function public.academy_upload_first_part_done(uuid, uuid, text, jsonb) to service_role;',
+    ]);
+    expect(code()).toContain('create or replace function public.academy_upload_part_done(p_user uuid, p_video uuid, p_part integer, p_etag text)');
+    expect(code()).toContain('create or replace function public.academy_complete_upload(p_user uuid, p_video uuid)');
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(4);
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(4);
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('caps the stored plan at the ranges the Worker may write', () => {
+    expect(code()).toContain("jsonb_array_length(clean_plan -> 'zero') <= 4096");
   });
 });

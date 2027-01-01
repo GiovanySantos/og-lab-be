@@ -20,9 +20,7 @@ function bucket() {
     ),
     delete: jest.fn<ReturnType<VideoBucket['delete']>, Parameters<VideoBucket['delete']>>(() => Promise.resolve()),
   };
-  const sized = jest.fn((stream: ReadableStream<Uint8Array>) => stream);
-
-  return { store: new R2VideoStore(binding, sized), binding, upload, sized };
+  return { store: new R2VideoStore(binding), binding, upload };
 }
 
 describe('R2VideoStore', () => {
@@ -33,14 +31,13 @@ describe('R2VideoStore', () => {
     expect(binding.createMultipartUpload).toHaveBeenCalledWith(KEY, { httpMetadata: { contentType: 'video/mp4' } });
   });
 
-  it('streams a part through the sized stream and answers its ETag', async () => {
-    const { store, binding, upload, sized } = bucket();
-    const stream = new ReadableStream<Uint8Array>();
+  it('writes a cleaned part\'s bytes and answers its ETag', async () => {
+    const { store, binding, upload } = bucket();
+    const bytes = new Uint8Array([1, 2, 3]);
 
-    await expect(store.putPart(KEY, 'u1', 3, { stream, sizeBytes: 10 }, fixedDeadline())).resolves.toBe('e1');
+    await expect(store.putPart(KEY, 'u1', 3, bytes, fixedDeadline())).resolves.toBe('e1');
     expect(binding.resumeMultipartUpload).toHaveBeenCalledWith(KEY, 'u1');
-    expect(sized).toHaveBeenCalledWith(stream, 10);
-    expect(upload.uploadPart).toHaveBeenCalledWith(3, stream);
+    expect(upload.uploadPart).toHaveBeenCalledWith(3, bytes);
   });
 
   it('completes and aborts an upload', async () => {
@@ -77,7 +74,7 @@ describe('R2VideoStore', () => {
 
     deadline.abort();
     await expect(store.start(KEY, deadline)).rejects.toThrow();
-    await expect(store.putPart(KEY, 'u1', 1, { stream: new ReadableStream(), sizeBytes: 1 }, deadline)).rejects.toThrow();
+    await expect(store.putPart(KEY, 'u1', 1, new Uint8Array(1), deadline)).rejects.toThrow();
     await expect(store.complete(KEY, 'u1', [], deadline)).rejects.toThrow();
     await expect(store.abort(KEY, 'u1', deadline)).rejects.toThrow();
     await expect(store.read(KEY, 0, 1, deadline)).rejects.toThrow();

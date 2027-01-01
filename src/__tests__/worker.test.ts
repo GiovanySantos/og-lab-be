@@ -261,31 +261,6 @@ describe('the Worker entry', () => {
     await expect(answer.text()).resolves.toBe('video');
   });
 
-  it('gives a part the known length R2 needs through a FixedLengthStream', async () => {
-    const lengths: number[] = [];
-
-    class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
-      public constructor(length: number) {
-        super();
-        lengths.push(length);
-      }
-    }
-
-    Object.defineProperty(globalThis, 'FixedLengthStream', { value: FixedLengthStream, configurable: true });
-
-    try {
-      loadWorker();
-
-      const sized = composeApplication.mock.calls[0]?.[1].sizedStream;
-      const reader = sized?.(new Blob([new Uint8Array([1, 2, 3])]).stream(), 3).getReader();
-
-      await expect(reader?.read()).resolves.toEqual({ done: false, value: new Uint8Array([1, 2, 3]) });
-      expect(lengths).toEqual([3]);
-    } finally {
-      Reflect.deleteProperty(globalThis, 'FixedLengthStream');
-    }
-  });
-
   it('runs the hourly removal of image files, the inactivity warnings and the lesson videos\' work under waitUntil, with the same infrastructure', async () => {
     const worker = loadWorker();
     const pending: Promise<void>[] = [];

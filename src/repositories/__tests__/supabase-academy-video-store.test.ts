@@ -100,24 +100,43 @@ describe('SupabaseAcademyVideoStore, the teachers', () => {
 });
 
 describe('SupabaseAcademyVideoStore, the upload steps', () => {
-  it('records the started upload, a part and its ETag', async () => {
+  const TARGET = { objectKey: KEY, uploadId: 'u', partNumber: 2, sizeBytes: 10485760, offsetBytes: 10485760, fileBytes: 30000000 };
+  const PLAN = { mediaAt: 3000, zero: [[3008, 4000], [29000000, 30000000]] };
+
+  it('records the started upload, the first part with its plan, a later part and its ETag', async () => {
     const upload = { videoId: VIDEO, objectKey: KEY };
-    const { store, rpc } = storeAnswering(upload, { objectKey: KEY, uploadId: 'u', partNumber: 2, sizeBytes: 10485760 }, upload);
+    const { store, rpc } = storeAnswering(upload, { ...TARGET, partNumber: 1, offsetBytes: 0, plan: null }, upload, { ...TARGET, plan: PLAN }, upload);
 
     await store.uploadStarted(USER, VIDEO, 'u', fixedDeadline());
-    await expect(store.part(USER, VIDEO, 2, fixedDeadline())).resolves.toEqual({ objectKey: KEY, uploadId: 'u', partNumber: 2, sizeBytes: 10485760 });
+    await expect(store.part(USER, VIDEO, 1, fixedDeadline())).resolves.toEqual({ ...TARGET, partNumber: 1, offsetBytes: 0, plan: null });
+    await store.firstPartDone(USER, VIDEO, '"e1"', { mediaAt: 3000, zero: [[3008, 4000], [29000000, 30000000]] }, fixedDeadline());
+    await expect(store.part(USER, VIDEO, 2, fixedDeadline())).resolves.toEqual({ ...TARGET, plan: PLAN });
     await store.partDone(USER, VIDEO, 2, '"etag"', fixedDeadline());
     expect(rpc.mock.calls.map((call) => call.slice(0, 2))).toEqual([
       ['academy_upload_started', { p_user: USER, p_video: VIDEO, p_upload_id: 'u' }],
-      ['academy_upload_part', { p_user: USER, p_video: VIDEO, p_part: 2 }],
+      ['academy_upload_part_target', { p_user: USER, p_video: VIDEO, p_part: 1 }],
+      ['academy_upload_first_part_done', { p_user: USER, p_video: VIDEO, p_etag: '"e1"', p_plan: PLAN }],
+      ['academy_upload_part_target', { p_user: USER, p_video: VIDEO, p_part: 2 }],
       ['academy_upload_part_done', { p_user: USER, p_video: VIDEO, p_part: 2, p_etag: '"etag"' }],
     ]);
   });
 
-  it('refuses a part with no upload id', async () => {
-    const { store } = storeAnswering({ objectKey: KEY, uploadId: null, partNumber: 2, sizeBytes: 1 });
+  it('refuses a part with no upload id, or with a plan off its form', async () => {
+    const { store } = storeAnswering(
+      { ...TARGET, uploadId: null, plan: null },
+      { ...TARGET },
+      { ...TARGET, plan: [] },
+      { ...TARGET, plan: { mediaAt: 1, zero: null } },
+      { ...TARGET, plan: { mediaAt: 1, zero: [5] } },
+      { ...TARGET, plan: { mediaAt: 1, zero: [[5]] } },
+      { ...TARGET, plan: { mediaAt: 1, zero: [[5, 5]] } },
+      { ...TARGET, plan: { mediaAt: 1, zero: [[5, -6]] } },
+      { ...TARGET, plan: { mediaAt: -1, zero: [] } },
+    );
 
-    await expect(store.part(USER, VIDEO, 2, fixedDeadline())).rejects.toThrow(SupabaseResponseError);
+    for (let answer = 0; answer < 9; answer += 1) {
+      await expect(store.part(USER, VIDEO, 2, fixedDeadline())).rejects.toThrow(SupabaseResponseError);
+    }
   });
 
   it('completes an upload with its parts', async () => {
@@ -150,10 +169,10 @@ describe('SupabaseAcademyVideoStore, the upload steps', () => {
   it('records a failed check and an abort', async () => {
     const { store, rpc } = storeAnswering({ videoId: VIDEO, state: 'failed' }, { videoId: VIDEO, state: 'failed', objectKey: KEY, uploadId: 'u' });
 
-    await store.fail(USER, VIDEO, 'metadata', fixedDeadline());
+    await store.fail(USER, VIDEO, 'notFaststart', fixedDeadline());
     await expect(store.abort(USER, VIDEO, fixedDeadline())).resolves.toEqual({ videoId: VIDEO, objectKey: KEY, uploadId: 'u' });
     expect(rpc.mock.calls.map((call) => call.slice(0, 2))).toEqual([
-      ['academy_video_fail', { p_user: USER, p_video: VIDEO, p_reason: 'metadata' }],
+      ['academy_video_fail', { p_user: USER, p_video: VIDEO, p_reason: 'notFaststart' }],
       ['academy_abort_upload', { p_user: USER, p_video: VIDEO }],
     ]);
   });

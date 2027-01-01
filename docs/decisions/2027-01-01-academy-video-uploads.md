@@ -13,3 +13,5 @@ Decided by:
 - **The recorded length.** `academy_video_ready` takes a length within one second of the reservation's, while the check allows 60 s (reading 14). The Worker records the file's length, rounded, when it is within a second of the reservation's, and the reservation's otherwise (the app read it from the same file).
 - **Failures after the database moved on are left to the hourly job.** An R2 failure while joining or checking leaves the video `checking`; the teacher reserves again, or the job gives it up after 24 hours and removes its object. An abort of a given-up upload that R2 refuses is logged by its class name alone (R2 drops unfinished uploads after seven days). A refused file is deleted before it is recorded failed; if the delete fails it is still recorded failed and the job removes the object.
 - **Limits per account**: 120 teaching reads a minute, 60 teacher writes an hour (requests, cancels, reservations, completions, aborts), 2000 parts an hour; the admin routes use the staff gate and its limits.
+
+Later: see 2027-01-01-academy-video-metadata.md.
