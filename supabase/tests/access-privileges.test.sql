@@ -669,7 +669,8 @@ insert into expected_functions values
   ('public.academy_live_set_cap(uuid,integer)', true, 'v'),
   ('public.academy_live_record_presence(text,uuid,timestamptz,timestamptz,boolean,boolean)', true, 'v'),
   ('public.academy_live_record_peak(text,integer)', true, 'v'),
-  ('public.academy_live_end(text)', true, 'v');
+  ('public.academy_live_end(text)', true, 'v'),
+  ('public.insights_academy_live(integer)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

@@ -1,0 +1,30 @@
+{
+  "endpoint": "GET /admin/data/insights/academy-live?range=30d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academyLive": {
+      "range": "30d",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "classes": 6,
+      "people": 41,
+      "personHours": 212.5,
+      "averageMinutes": 64,
+      "peak": 28,
+      "openedCamera": 17,
+      "sharedScreen": 6,
+      "teachers": [
+        {
+          "nickname": "prof_ana",
+          "classes": 4
+        },
+        {
+          "nickname": "mestre_leo",
+          "classes": 2
+        }
+      ]
+    }
+  }
+}

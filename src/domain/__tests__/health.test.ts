@@ -2,6 +2,8 @@ import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import type { AdminGate } from '../accounts.js';
 import {
+  AcademyMonthUnavailableError,
+  ESTIMATED_GB_PER_PERSON_HOUR,
   FREE_PLAN_DAILY,
   HEALTH_ENVIRONMENTS,
   HEALTH_RANGES,
@@ -166,6 +168,110 @@ describe('the images\' storage', () => {
       new HealthService({ admission: { admit: jest.fn() }, readings: source }).storage('prod', '1h', now, fixedDeadline()),
     ).rejects.toThrow('The environment has no image database to read.');
     expect(source.storage).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Academia\'s live classes', () => {
+  const MONTH = new Date('2026-12-01T00:00:00.000Z');
+  const month = (used: number) => ({ month: '2026-12', cap: 720, used, scheduled: 120, free: Math.max(0, 600 - used) });
+  const reader = (used: number) => ({ month: jest.fn(() => Promise.resolve(month(used))) });
+
+  it('estimates 1.1 GB per person-hour', () => {
+    expect(ESTIMATED_GB_PER_PERSON_HOUR).toBe(1.1);
+  });
+
+  it('fails without the environment\'s database', async () => {
+    const now = new Date('2026-12-21T15:00:00.000Z');
+
+    await expect(
+      new HealthService({ admission: { admit: jest.fn() }, readings: readings() }).academy('prod', now, fixedDeadline()),
+    ).rejects.toBeInstanceOf(AcademyMonthUnavailableError);
+    await expect(
+      new HealthService({ admission: { admit: jest.fn() }, readings: readings(), academy: () => null }).academy('beta', now, fixedDeadline()),
+    ).rejects.toThrow('The environment has no live classes database to read.');
+  });
+
+  it('reads the São Paulo month, the Academia\'s egress and the GB over both environments\' presence', async () => {
+    const prod = reader(410.5);
+    const beta = reader(10.8);
+    const voiceEgress = jest.fn(() => Promise.resolve(455_000_000_000));
+    const service = new HealthService({
+      admission: { admit: jest.fn() },
+      readings: readings(),
+      academy: (environment) => (environment === 'prod' ? prod : beta),
+      voice: { appId: 'app', academyAppId: 'academy', usage: { voiceEgress }, rooms: () => null },
+    });
+    const deadline = fixedDeadline();
+    const now = new Date('2026-12-21T15:00:00.000Z');
+
+    await expect(service.academy('prod', now, deadline)).resolves.toEqual({
+      personHours: month(410.5),
+      egressBytes: 455_000_000_000,
+      gbPerPersonHour: 1.08,
+    });
+    expect(prod.month).toHaveBeenCalledWith('2026-12', deadline);
+    expect(beta.month).toHaveBeenCalledWith('2026-12', deadline);
+    expect(voiceEgress).toHaveBeenCalledWith('academy', MONTH, now, deadline);
+
+    await service.academy('beta', new Date('2026-12-01T02:59:00.000Z'), deadline);
+    expect(beta.month).toHaveBeenLastCalledWith('2026-11', deadline);
+  });
+
+  it('reads one database once when it answers both environments', async () => {
+    const local = reader(20);
+    const voiceEgress = jest.fn(() => Promise.resolve(30_000_000_000));
+    const service = new HealthService({
+      admission: { admit: jest.fn() },
+      readings: readings(),
+      academy: () => local,
+      voice: { appId: 'app', academyAppId: 'academy', usage: { voiceEgress }, rooms: () => null },
+    });
+
+    await expect(service.academy('beta', new Date('2026-12-21T15:00:00.000Z'), fixedDeadline())).resolves.toMatchObject({
+      gbPerPersonHour: 1.5,
+    });
+    expect(local.month).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no measure without the app, the other environment, egress or presence', async () => {
+    const now = new Date('2026-12-21T15:00:00.000Z');
+    const measure = async (options: {
+      readonly academy: (environment: 'prod' | 'beta') => ReturnType<typeof reader> | null;
+      readonly egress?: number;
+      readonly appId?: string | null;
+    }) => {
+      const service = new HealthService({
+        admission: { admit: jest.fn() },
+        readings: readings(),
+        academy: options.academy,
+        voice:
+          options.egress === undefined
+            ? null
+            : { appId: 'app', academyAppId: options.appId ?? null, usage: { voiceEgress: () => Promise.resolve(options.egress ?? 0) }, rooms: () => null },
+      });
+
+      return service.academy('prod', now, fixedDeadline());
+    };
+    const prod = reader(10);
+
+    await expect(measure({ academy: (environment) => (environment === 'prod' ? prod : reader(5)) })).resolves.toEqual({
+      personHours: month(10),
+      egressBytes: null,
+      gbPerPersonHour: null,
+    });
+    await expect(measure({ academy: (environment) => (environment === 'prod' ? prod : reader(5)), egress: 9, appId: null })).resolves.toMatchObject({
+      egressBytes: null,
+    });
+    await expect(measure({ academy: (environment) => (environment === 'prod' ? prod : null), egress: 9e9, appId: 'a' })).resolves.toMatchObject({
+      egressBytes: 9e9,
+      gbPerPersonHour: null,
+    });
+    await expect(measure({ academy: (environment) => (environment === 'prod' ? prod : reader(5)), egress: 0, appId: 'a' })).resolves.toMatchObject({
+      gbPerPersonHour: null,
+    });
+    await expect(measure({ academy: (environment) => (environment === 'prod' ? reader(0) : reader(0)), egress: 9e9, appId: 'a' })).resolves.toMatchObject({
+      gbPerPersonHour: null,
+    });
   });
 });
 

@@ -1,0 +1,23 @@
+{
+  "endpoint": "GET /admin/data/health/academy?env=beta",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academy": {
+      "env": "beta",
+      "generatedAt": "2026-12-01T03:30:00.000Z",
+      "month": "2026-12",
+      "personHours": {
+        "used": 0,
+        "scheduled": 0,
+        "free": 720,
+        "cap": 720
+      },
+      "egressBytes": null,
+      "gbPerPersonHour": null,
+      "estimatedGbPerPersonHour": 1.1
+    }
+  }
+}

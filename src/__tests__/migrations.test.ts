@@ -189,7 +189,8 @@ describe('migration privileges', () => {
       '20261231130300_academy_deletes_without_version.sql',
       '20261231140000_create_academy_live_classes.sql',
       '20261231140100_add_academy_live_to_privacy.sql',
-      '20261231150000_join_academy_courses_and_live_classes.sql',
+      '20261231150000_create_academy_live_insights.sql',
+      '20261231160000_join_academy_courses_and_live_classes.sql',
     ]);
   });
 
@@ -3244,8 +3245,31 @@ describe('20261231140100_add_academy_live_to_privacy.sql', () => {
   });
 });
 
-describe('20261231150000_join_academy_courses_and_live_classes.sql', () => {
-  const NAME = '20261231150000_join_academy_courses_and_live_classes.sql';
+describe('20261231150000_create_academy_live_insights.sql', () => {
+  const NAME = '20261231150000_create_academy_live_insights.sql';
+  const code = (): string => migration(NAME);
+
+  it('adds one function, run by the service role alone, and changes nothing else', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.insights_academy_live(integer) from ${EVERYONE};`,
+      'grant execute on function public.insights_academy_live(integer) to service_role;',
+    ]);
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code()).toContain('create function public.insights_academy_live(p_days integer)');
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter |create table/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('checks the period, counts only the rooms that opened, and hides the camera and screen counts below five', () => {
+    expect(code()).toContain('perform public.insights_check_days(p_days);');
+    expect(code()).toContain('c.started_at is not null and c.started_at >= v_since and c.started_at <= now()');
+    expect(code()).toContain("'openedCamera', public.insights_k(");
+    expect(code()).toContain("'sharedScreen', public.insights_k(");
+  });
+});
+
+describe('20261231160000_join_academy_courses_and_live_classes.sql', () => {
+  const NAME = '20261231160000_join_academy_courses_and_live_classes.sql';
   const code = (): string => migration(NAME);
   const EXPORT_KEYS = [
     'academyProgress',

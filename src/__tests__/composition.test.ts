@@ -9,6 +9,7 @@ import {
   composeApplication,
   composeCommunityServices,
   composeLibraryServices,
+  composeAcademyMonths,
   composeImageCleanups,
   composeSupabase,
   composeLiveClassServices,
@@ -181,6 +182,9 @@ async function answerSupabase(
     sendJson(response, 200, { factors: [], pendingFactorIds: [], level: 'aal1', codeAt: null, requiredFrom: null });
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
+  } else if (path === '/rest/v1/rpc/academy_month_person_hours') {
+    const month: string = readString(asObject(await parseJson(recorded.body)) ?? {}, 'p_month')?.slice(0, 7) ?? '';
+    sendJson(response, 200, { month, cap: 720, used: 5, scheduled: 0, free: 715 });
   } else if (path === '/rest/v1/rpc/media_cleanup_counts') {
     sendJson(response, 200, { awaitingRemoval: 2, expiredPending: 1 });
   } else if (path === '/rest/v1/rpc/profile_get') {
@@ -1108,6 +1112,14 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         },
       });
 
+      const academy = await request(composed).get('/admin/data/health/academy?env=beta').set('Authorization', `Bearer ${await token()}`);
+
+      expect(academy.status).toBe(200);
+      // One local database answers both environments: its 5 person-hours, against 10 bytes.
+      expect(academy.body).toMatchObject({
+        academy: { env: 'beta', personHours: { used: 5, cap: 720 }, egressBytes: 5, gbPerPersonHour: 0 },
+      });
+
       const roomless = await request(composed).get('/admin/data/health/voice?env=beta').set('Authorization', `Bearer ${await token()}`);
 
       expect(roomless.status).toBe(503);
@@ -1577,6 +1589,11 @@ describe('the images (media v1)', () => {
 
     expect(cleanups('prod')).not.toBeNull();
     expect(cleanups('beta')).toBeNull();
+
+    const months = composeAcademyMonths(readApplicationConfiguration(PRODUCTION), { fetch: postgrest([]).fetch, clock: new ManualClock(NOW) });
+
+    expect(months('prod')).not.toBeNull();
+    expect(months('beta')).toBeNull();
   });
 
   it('does nothing without buckets or a project', async () => {
