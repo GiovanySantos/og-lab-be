@@ -102,7 +102,12 @@ insert into expected_tables values
   ('public.library_review_days'),
   ('public.library_review_goals'),
   ('public.beta_reports'),
-  ('public.beta_problems');
+  ('public.beta_problems'),
+  ('public.academy_live_classes'),
+  ('public.academy_live_presence'),
+  ('public.academy_live_reminders'),
+  ('public.academy_live_notify_next'),
+  ('public.academy_live_budget');
 
 -- Every function these migrations create, whether the backend calls it, and
 -- its volatility: s for reads, i for the pure helpers, v for writes.
@@ -516,7 +521,37 @@ insert into expected_functions values
   ('public.beta_admin_triage_report(uuid,uuid,uuid,boolean)', true, 'v'),
   ('public.beta_admin_problems(uuid)', true, 's'),
   ('public.beta_admin_problem(uuid,uuid)', true, 's'),
-  ('public.beta_admin_save_problem(uuid,uuid,text,text,text,text,text,text,text)', true, 'v');
+  ('public.beta_admin_save_problem(uuid,uuid,text,text,text,text,text,text,text)', true, 'v'),
+  ('public.academy_live_classes_cancel_hostless()', false, 'v'),
+  ('public.academy_live_allows(uuid,text,text)', false, 's'),
+  ('public.academy_live_require(uuid,text,text)', false, 's'),
+  ('public.academy_live_month_of(timestamptz)', false, 's'),
+  ('public.academy_live_closes_at(public.academy_live_classes)', false, 's'),
+  ('public.academy_live_presence_hours(text)', false, 's'),
+  ('public.academy_live_planned_hours(public.academy_live_classes)', false, 's'),
+  ('public.academy_live_month_json(date,numeric)', false, 's'),
+  ('public.academy_month_person_hours(date)', true, 's'),
+  ('public.academy_live_month_spent(timestamptz)', false, 's'),
+  ('public.academy_live_status(public.academy_live_classes)', false, 's'),
+  ('public.academy_live_course_title(uuid)', false, 's'),
+  ('public.academy_live_may_teach(uuid)', false, 's'),
+  ('public.academy_live_managed_json(public.academy_live_classes,uuid)', false, 's'),
+  ('public.academy_live_summary(uuid)', true, 'v'),
+  ('public.academy_live_visible(text)', false, 's'),
+  ('public.academy_live_set_reminder(uuid,text,boolean)', true, 'v'),
+  ('public.academy_live_set_notify_next(uuid,boolean)', true, 'v'),
+  ('public.academy_live_admit(uuid,text)', true, 'v'),
+  ('public.academy_live_require_manager(uuid)', false, 's'),
+  ('public.academy_live_manage(uuid,date)', true, 's'),
+  ('public.academy_live_check_new(uuid,uuid,text,timestamptz)', false, 's'),
+  ('public.academy_live_preview(uuid,uuid,text,timestamptz,integer,integer)', true, 's'),
+  ('public.academy_live_schedule(uuid,text,uuid,text,timestamptz,integer,integer)', true, 'v'),
+  ('public.academy_live_cancel(uuid,text)', true, 'v'),
+  ('public.academy_live_release(uuid,text)', true, 'v'),
+  ('public.academy_live_set_cap(uuid,integer)', true, 'v'),
+  ('public.academy_live_record_presence(text,uuid,timestamptz,timestamptz,boolean,boolean)', true, 'v'),
+  ('public.academy_live_record_peak(text,integer)', true, 'v'),
+  ('public.academy_live_end(text)', true, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

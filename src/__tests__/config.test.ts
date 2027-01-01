@@ -3,6 +3,7 @@ import {
   readLiveConfiguration,
   readAnalyticsConfiguration,
   readVoiceConfiguration,
+  readAcademyLiveConfiguration,
   readNoticeConfiguration,
   readApplicationConfiguration,
   readSessionConfiguration,
@@ -364,6 +365,26 @@ describe('readVoiceConfiguration', () => {
     [{}, ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN']],
   ])('names a missing or invalid variable, never its value, and keeps no settings', (environment, invalid) => {
     expect(readVoiceConfiguration(environment)).toEqual({ settings: null, invalid });
+  });
+});
+
+describe('readAcademyLiveConfiguration', () => {
+  const VALID = { REALTIME_ACADEMY_APP_ID: 'fedcba9876543210fedcba9876543210', REALTIME_ACADEMY_APP_TOKEN: 'realtime-app-token-0002' };
+
+  it('reads the Academia\'s own Realtime SFU app id and its token, apart from «Canais»\'', () => {
+    expect(readAcademyLiveConfiguration({ ...VALID, REALTIME_ACADEMY_APP_TOKEN: ' realtime-app-token-0002\n' })).toEqual({
+      settings: { appId: VALID.REALTIME_ACADEMY_APP_ID, appToken: VALID.REALTIME_ACADEMY_APP_TOKEN },
+      invalid: [],
+    });
+  });
+
+  it.each([
+    [{ REALTIME_ACADEMY_APP_TOKEN: VALID.REALTIME_ACADEMY_APP_TOKEN }, ['REALTIME_ACADEMY_APP_ID']],
+    [{ ...VALID, REALTIME_ACADEMY_APP_ID: 'not-an-app-id' }, ['REALTIME_ACADEMY_APP_ID']],
+    [{ ...VALID, REALTIME_ACADEMY_APP_TOKEN: 'has a space in it, so no' }, ['REALTIME_ACADEMY_APP_TOKEN']],
+    [{ REALTIME_APP_ID: VALID.REALTIME_ACADEMY_APP_ID, REALTIME_APP_TOKEN: VALID.REALTIME_ACADEMY_APP_TOKEN }, ['REALTIME_ACADEMY_APP_ID', 'REALTIME_ACADEMY_APP_TOKEN']],
+  ])('names a missing or invalid variable, never its value, and keeps no settings', (environment, invalid) => {
+    expect(readAcademyLiveConfiguration(environment)).toEqual({ settings: null, invalid });
   });
 });
 

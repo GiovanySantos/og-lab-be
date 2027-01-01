@@ -1,0 +1,10 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "client",
+  "message": {
+    "type": "pull",
+    "participantId": "p-0a1b2c3d",
+    "kind": "camera",
+    "layer": "m"
+  }
+}

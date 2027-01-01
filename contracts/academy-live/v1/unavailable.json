@@ -1,0 +1,10 @@
+{
+  "endpoint": "any /academy/live or /academy/manage/live route",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Live classes are unavailable."
+  }
+}

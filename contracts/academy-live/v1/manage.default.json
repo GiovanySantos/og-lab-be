@@ -1,0 +1,104 @@
+{
+  "endpoint": "GET /academy/manage/live",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "month": {
+      "month": "2027-01",
+      "cap": 720,
+      "used": 185,
+      "scheduled": 225,
+      "free": 310
+    },
+    "classes": [
+      {
+        "id": "lc-1a2b3c4d5e6f",
+        "title": "Pragas sem veneno",
+        "startsAt": "2027-01-05T22:00:00Z",
+        "durationMinutes": 90,
+        "capacity": 30,
+        "host": {
+          "nickname": "prof_ana"
+        },
+        "course": {
+          "id": "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+          "title": "Técnicas de Cultivo"
+        },
+        "status": "ended",
+        "release": "free",
+        "personHours": 41.5,
+        "canCancel": false
+      },
+      {
+        "id": "lc-3f9a1c2b7d4e",
+        "title": "Plantão de dúvidas: Floração",
+        "startsAt": "2027-01-08T22:00:00Z",
+        "durationMinutes": 90,
+        "capacity": 30,
+        "host": {
+          "nickname": "prof_ana"
+        },
+        "course": {
+          "id": "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+          "title": "Técnicas de Cultivo"
+        },
+        "status": "scheduled",
+        "release": "free",
+        "personHours": 45,
+        "canCancel": true
+      },
+      {
+        "id": "lc-8b2e6f0a1c93",
+        "title": "Secagem e cura sem mofo",
+        "startsAt": "2027-01-10T18:00:00Z",
+        "durationMinutes": 120,
+        "capacity": 50,
+        "host": {
+          "nickname": "mestre_leo"
+        },
+        "course": null,
+        "status": "scheduled",
+        "release": "released",
+        "personHours": 100,
+        "canCancel": true
+      },
+      {
+        "id": "lc-5d7c4a9e2f10",
+        "title": "Roda de conversa: primeiro cultivo",
+        "startsAt": "2027-01-13T23:00:00Z",
+        "durationMinutes": 60,
+        "capacity": 50,
+        "host": {
+          "nickname": "prof_ana"
+        },
+        "course": null,
+        "status": "scheduled",
+        "release": "pending",
+        "personHours": 50,
+        "canCancel": true
+      }
+    ],
+    "hosts": [
+      {
+        "nickname": "mestre_leo"
+      },
+      {
+        "nickname": "prof_ana"
+      }
+    ],
+    "courses": [
+      {
+        "id": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+        "title": "Fundamentos da Cannabis"
+      },
+      {
+        "id": "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+        "title": "Técnicas de Cultivo"
+      }
+    ],
+    "canRelease": true,
+    "canChooseHost": true
+  }
+}

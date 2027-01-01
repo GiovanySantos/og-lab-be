@@ -1,0 +1,11 @@
+{
+  "endpoint": "any /academy/live or /academy/manage/live route",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "30"
+  },
+  "body": {
+    "error": "Too many requests."
+  }
+}

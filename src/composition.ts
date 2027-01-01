@@ -17,9 +17,11 @@ import {
   ENVIRONMENT_IDS,
   LOCAL_ENVIRONMENT,
   readApplicationConfiguration,
+  readAcademyLiveConfiguration,
   readNoticeConfiguration,
   readVoiceConfiguration,
   type AnalyticsSettings,
+  type AcademyLiveSettings,
   type ApplicationConfiguration,
   type EnvironmentConfiguration,
   type EnvironmentKey,
@@ -33,6 +35,8 @@ import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { CommunityService } from './domain/community.js';
 import { LibraryService } from './domain/library.js';
 import { VoiceService, type VoiceRooms } from './domain/voice.js';
+import { AcademyLiveService, type AcademyLiveRooms } from './domain/academy-live.js';
+import type { AcademyRoomRecords } from './domain/academy-room.js';
 import { CommunityTabsService } from './domain/community-tabs.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
@@ -73,6 +77,7 @@ import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseCommunityStore } from './repositories/supabase-community-store.js';
 import { SupabaseLibraryStore } from './repositories/supabase-library-store.js';
 import { SupabaseVoiceStore } from './repositories/supabase-voice-store.js';
+import { SupabaseAcademyLiveStore } from './repositories/supabase-academy-live-store.js';
 import { SupabaseCommunityTabStore } from './repositories/supabase-community-tab-store.js';
 import { SupabaseDiscussionStore } from './repositories/supabase-discussion-store.js';
 import { SupabasePartnerStore } from './repositories/supabase-partner-store.js';
@@ -111,6 +116,7 @@ import {
 import { createAdminRouter, type AdminRouteDependencies } from './routes/admin-routes.js';
 import { createDataRouter, type DataRouteDependencies } from './routes/data-routes.js';
 import { createVoiceRouter, type VoiceRouteDependencies } from './routes/voice-routes.js';
+import { createAcademyLiveRouter, type AcademyLiveRouteDependencies } from './routes/academy-live-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createCommunityRouter, type CommunityRouteDependencies } from './routes/community-routes.js';
 import { createLibraryRouter, type LibraryRouteDependencies } from './routes/library-routes.js';
@@ -184,6 +190,13 @@ export type Infrastructure = {
    * (Node has no rooms).
    */
   readonly voiceRooms?: (environment: string) => VoiceRooms | null;
+  /**
+   * Each environment's live class rooms (academy-live v1): the Worker's
+   * Durable Objects. Absent, or `null` for an environment, its
+   * `/academy/live` and `/academy/manage/live` routes answer 503 (Node has
+   * no rooms).
+   */
+  readonly academyRooms?: (environment: string) => AcademyLiveRooms | null;
 };
 
 /** Node keeps running a detached promise after the answer; the work handles its own failures. */
@@ -960,6 +973,73 @@ export function composeVoiceServices(
 }
 
 /**
+ * The Academia's live classes (academy-live v1) need what the session BFF
+ * needs, the Academia's own SFU app and the environment's rooms; without
+ * them they answer 503. Per account, the community routes' reads and writes
+ * and 10 tickets a minute of their own (readings chosen 9).
+ */
+export function composeAcademyLiveServices(
+  configuration: SessionConfiguration,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  academyLive: AcademyLiveSettings | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): AcademyLiveRouteDependencies['service'] {
+  const rooms: AcademyLiveRooms | null = infrastructure.academyRooms?.(scope.id) ?? null;
+
+  if (shared === null || academyLive === null || rooms === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return null;
+  }
+
+  const { reads, writes } = familyLimiters(scope.limiters);
+  const tickets: AttemptLimiter = scope.limiters.attempts('academyLiveTickets', {
+    limit: 10,
+    windowMs: MINUTE,
+    maxKeys: MAX_LIMITER_KEYS,
+    atCap: 'refuse',
+  });
+
+  return {
+    appOrigin: configuration.appOrigin,
+    live: new AcademyLiveService({
+      authentication: shared.authentication,
+      store: new SupabaseAcademyLiveStore(shared.postgrest, infrastructure.clock),
+      rooms,
+      limiters: { reads, writes, tickets },
+      clock: infrastructure.clock,
+    }),
+  };
+}
+
+/**
+ * What a live class room writes to its environment's database (presence,
+ * peak, end), or `null` when that environment's Supabase settings are
+ * missing or invalid. The rooms run outside any request, so they build it
+ * from the Worker's variables themselves.
+ */
+export function composeAcademyRoomRecords(
+  environment: NodeJS.ProcessEnv,
+  id: string,
+  infrastructure: Pick<Infrastructure, 'fetch' | 'clock'>,
+): AcademyRoomRecords | null {
+  const supabase: SupabaseSettings | null =
+    readApplicationConfiguration(environment).environments.find((entry) => entry.id === id)?.live.supabase ?? null;
+
+  if (supabase === null) {
+    return null;
+  }
+
+  const postgrest = new SupabaseRestClient({
+    fetch: infrastructure.fetch,
+    clock: infrastructure.clock,
+    projectUrl: supabase.projectUrl,
+    serviceRoleKey: supabase.serviceRoleKey,
+  });
+
+  return new SupabaseAcademyLiveStore(postgrest, infrastructure.clock);
+}
+
+/**
  * Parceiros' own limits per account (2026-12-18): 120 reads and 60 writes per
  * minute, as the other areas, plus 10 new spaces and 30 reports of a space
  * per hour. One set per limiter factory, so the creators' rooms count their
@@ -1200,6 +1280,7 @@ export function composeEnvironment(
   analytics: AnalyticsSettings | null = null,
   cleanup: ImageCleanups,
   voice: VoiceSettings | null = null,
+  academyLive: AcademyLiveSettings | null = null,
 ): Router {
   const { live, session } = configuration;
   const scope: EnvironmentScope = scopeFor(configuration.id, infrastructure);
@@ -1245,6 +1326,11 @@ export function composeEnvironment(
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       service: composeVoiceServices(session, infrastructure, shared, voice, scope),
+    }),
+    createAcademyLiveRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeAcademyLiveServices(session, infrastructure, shared, academyLive, scope),
     }),
     // Before Parceiros' router, so /partners/{id}/messages answers with the rooms' bodies.
     createCreatorRoomRouter({
@@ -1339,8 +1425,24 @@ export function composeApplication(
     }
   }
 
+  const academyLiveConfiguration = readAcademyLiveConfiguration(environment);
+
+  // Likewise the live class rooms: only the Worker has them.
+  if (infrastructure.academyRooms !== undefined) {
+    for (const name of academyLiveConfiguration.invalid) {
+      console.warn(`[config] ${name} is missing or invalid; the routes that need it answer 503.`);
+    }
+  }
+
   for (const entry of configuration.environments) {
-    environments[entry.id] = composeEnvironment(entry, infrastructure, configuration.analytics, cleanup, voice);
+    environments[entry.id] = composeEnvironment(
+      entry,
+      infrastructure,
+      configuration.analytics,
+      cleanup,
+      voice,
+      academyLiveConfiguration.settings,
+    );
   }
 
   const local: Router | undefined = environments[LOCAL_ENVIRONMENT];

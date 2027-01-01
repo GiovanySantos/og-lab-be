@@ -22,6 +22,7 @@ operational settings stay outside the repository.
 | 2026-12-21 | The images' bytes live in two **private R2 buckets**, `oglab-media-prod` and `oglab-media-beta`, bound to `oglab-api` as `MEDIA_PROD` and `MEDIA_BETA`: no public URL (r2.dev or custom domain), no CORS, no API token; only the Worker reads or writes them. The old bucket `og-lab` (public URL on, never used) is deleted, and `og-lab-poc` stays for the live class tests. An hourly **Cron Trigger** on `oglab-api` removes the files that fell due. See «Images» below and [decisions.md](decisions.md). |
 | 2026-12-22 | An account **deactivated for 24 months** is warned by e-mail and erased 30 days later (LGPD retention). The hourly Cron Trigger sends the warning through **Resend's e-mail API** with its own key, `NOTICE_RESEND_API_KEY` (sending access only), from `NOTICE_FROM` with replies to `NOTICE_REPLY_TO`, all three shared by both environments; the database schedules the erasure only after a sent warning, so without them nothing is erased for inactivity. See «Inactivity warnings» below and [decisions.md](decisions.md). |
 | 2026-12-28 | «Canais», the voice rooms, run on **Cloudflare Realtime SFU**: the audio goes between each browser and the SFU, and `oglab-api` holds the SFU app's token (`REALTIME_APP_ID`, `REALTIME_APP_TOKEN`, shared by both environments) and negotiates every track. Each room is a Durable Object, `VoiceRoomObject`, with WebSocket Hibernation, and each environment's rooms report to one `VoiceDirectoryObject`. See «Voice channels» below and [decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md). |
+| 2026-12-31 | The Academia's live classes run in rooms of their own on **Realtime SFU**, through a second SFU app, `REALTIME_ACADEMY_APP_ID` and `REALTIME_ACADEMY_APP_TOKEN` (shared by both environments), so «Saúde» splits the egress by app. Each class's room is a Durable Object, `AcademyRoomObject` (binding `ACADEMY_ROOMS`, Worker migration `v3`), with WebSocket Hibernation; it writes only the presence, the peak and the end to the environment's database. See «Live class rooms» below and [decisions/2026-12-31-academy-live-classes.md](decisions/2026-12-31-academy-live-classes.md). |
 
 ## Architecture
 
@@ -46,6 +47,9 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            ├─ GET /voice/socket ─▶ Durable Objects VoiceRoomObject
                                            │  (prod:<channel>) and VoiceDirectoryObject (prod:voice)
                                            │  ─▶ Realtime SFU (rtc.live.cloudflare.com, REALTIME_APP_TOKEN)
+                                           ├─ GET /academy/live/socket ─▶ Durable Objects AcademyRoomObject
+                                           │  (prod:lc-<12 hex>) ─▶ Realtime SFU (REALTIME_ACADEMY_APP_TOKEN)
+                                           │  and the environment's Supabase (presence, peak, end)
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
                                               and oglab_client_errors (CLIENT_ERRORS)
   Cron Trigger 17 * * * * on oglab-api: removes the image files that fell due
@@ -132,6 +136,7 @@ the other environment keeps working.
 | `TURNSTILE_SECRET_KEY` | A Worker secret, uploaded by «Deploy Cloudflare» from the GitHub `production` environment; one value for both environments (see «Turnstile»). Missing or invalid, it is logged by name and `POST /session/password-recovery` answers 503 while every other route works. | The same; locally, Cloudflare's test secret `1x0000000000000000000000000000000AA` (always passes) with the frontend's test site key. In development only siteverify's `success` is compared, since the test keys answer a hostname and an action of their own. |
 | `NOTICE_RESEND_API_KEY`, `NOTICE_FROM`, `NOTICE_REPLY_TO` | Worker secrets for the inactivity warning, shared by both environments: «Deploy Cloudflare» uploads the three only when the GitHub secret `NOTICE_RESEND_API_KEY` is set. Missing or invalid, the hourly run logs their names and warns nobody, so nobody is erased for inactivity; every route works. | The same, in `.env`; usually left empty locally. |
 | `REALTIME_APP_ID`, `REALTIME_APP_TOKEN` | Worker secrets for «Canais», shared by both environments: «Deploy Cloudflare» uploads the two only when the GitHub secret `REALTIME_APP_TOKEN` is set, with the variable `REALTIME_APP_ID`. Missing or invalid, they are logged by name and only `/voice` answers 503. | Not used: the rooms need the Worker's Durable Objects, so `/voice` answers 503 on Node. |
+| `REALTIME_ACADEMY_APP_ID`, `REALTIME_ACADEMY_APP_TOKEN` | Worker secrets for the Academia's live classes, shared by both environments: «Deploy Cloudflare» uploads each when it is set (the variable `REALTIME_ACADEMY_APP_ID`, which «Saúde» also reads, and the secret `REALTIME_ACADEMY_APP_TOKEN`). Missing or invalid, they are logged by name and only `/academy/live` and `/academy/manage/live` answer 503. | Not used: the rooms need the Worker's Durable Objects, so those routes answer 503 on Node. |
 
 ### Development
 
@@ -161,13 +166,15 @@ only in its deploy job, which runs in the `production` environment.
 | `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
 | `NOTICE_RESEND_API_KEY` | Optional. A Resend API key with **Sending access** restricted to the sending domain, for the inactivity warning; a key of its own, not the SMTP one Supabase Auth uses. Unset, the deploy skips the three notice settings and nobody is warned or erased for inactivity. |
 | `REALTIME_APP_TOKEN` | Optional. The Realtime SFU app's **App Secret**, shown once when the app is created (see «Voice channels»). Unset, the deploy skips the two voice settings and `/voice` answers 503. |
+| `REALTIME_ACADEMY_APP_TOKEN` | Optional. The **App Secret** of the Academia's own Realtime SFU app (see «Live class rooms»). Unset, the deploy skips it and the live class routes answer 503. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
 `CF_ANALYTICS_TOKEN` when the latter is set, and `NOTICE_RESEND_API_KEY`,
 `NOTICE_FROM` and `NOTICE_REPLY_TO` when the key is set, and `REALTIME_APP_ID`
-and `REALTIME_APP_TOKEN` when the token is set. Secrets left out are not
+and `REALTIME_APP_TOKEN` when the token is set, and `REALTIME_ACADEMY_APP_ID`
+and `REALTIME_ACADEMY_APP_TOKEN` each when set. Secrets left out are not
 deleted from the Worker.
 
 ### Variables of the GitHub `production` environment
@@ -179,7 +186,7 @@ deleted from the Worker.
 | `NOTICE_FROM` | Optional, with `NOTICE_RESEND_API_KEY`: the warning's sender, an address of the verified domain or `Name <address>`, for example `OG Lab <nao-responda@oglab.app.br>` |
 | `NOTICE_REPLY_TO` | Optional, with `NOTICE_RESEND_API_KEY`: the address that answers the warning, the installation's privacy contact (for example `privacidade@oglab.app.br`, once it receives mail) |
 | `REALTIME_APP_ID` | Optional, with `REALTIME_APP_TOKEN`: the Realtime SFU app's **App ID**, 32 lowercase hexadecimal characters |
-| `REALTIME_ACADEMY_APP_ID` | Optional: the **App ID** of the Academia's live classes' own Realtime app, which «Saúde» reads beside «Canais»' (academy metrics, 2026-12-31) |
+| `REALTIME_ACADEMY_APP_ID` | Optional: the **App ID** of the Academia's live classes' own Realtime app, which «Saúde» reads beside «Canais»' (academy metrics, 2026-12-31) and which, with `REALTIME_ACADEMY_APP_TOKEN`, runs the live class rooms |
 
 ## Hosted projects
 
@@ -380,6 +387,30 @@ main moves («Deploy main»)
   Worker migration `v2` (`new_sqlite_classes`), which the deploy applies.
 - Nothing about a room is stored outside its Durable Object, which forgets a
   person when their socket closes and the tickets after 30 s.
+
+## Live class rooms (2026-12-31)
+
+- **Before the first deploy that serves the Academia's live classes**, the
+  owner creates a second Realtime SFU app in the Cloudflare panel (Realtime ›
+  Serverless SFU) and saves its App ID as the variable
+  `REALTIME_ACADEMY_APP_ID` and its App Secret as the secret
+  `REALTIME_ACADEMY_APP_TOKEN` of the GitHub `production` environment. The
+  next «Deploy main» uploads the two.
+- **Durable Objects.** `AcademyRoomObject`, one per environment and class
+  (`prod:lc-3f9a1c2b7d4e`), bound as `ACADEMY_ROOMS`, comes with the Worker
+  migration `v3` (`new_sqlite_classes`), which the deploy applies. Its sockets
+  hibernate as the voice rooms' do; its SQLite keeps the class's settings,
+  the unspent tickets, the peak and whether the class ended.
+- **What it costs.** The SFU charges the media it sends out, shared with
+  «Canais» against the account's 1,000 GB a month. The room forwards at most 6
+  voices, 6 cameras (each viewer picks a simulcast layer, `h`, `m` or `l`) and
+  one screen, and the monthly cap of person-hours (720 by default, in
+  «Gestão») keeps the month inside the free tier.
+- **The database.** Unlike the voice rooms, a class's room writes to its
+  environment's Supabase project: each entry's presence when the person
+  leaves, the peak when it rises and the end, each call with 10 s, with the
+  same `SUPABASE_URL_*` and `SUPABASE_SERVICE_ROLE_KEY_*`. A failed write loses
+  that reading, never the room.
 
 ## Free plan limits
 

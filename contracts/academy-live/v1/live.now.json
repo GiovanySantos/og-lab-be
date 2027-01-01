@@ -1,0 +1,72 @@
+{
+  "endpoint": "GET /academy/live",
+  "status": 200,
+  "body": {
+    "now": {
+      "id": "lc-3f9a1c2b7d4e",
+      "title": "Plantão de dúvidas: Floração",
+      "teacher": {
+        "nickname": "prof_ana"
+      },
+      "courseId": "6f1c8a2e-4b7d-4c9a-8e1f-2a3b4c5d6e55",
+      "startedAt": "2027-01-07T22:00:00Z",
+      "endsAt": "2027-01-07T23:30:00Z",
+      "people": 18,
+      "capacity": 50,
+      "sample": [
+        {
+          "nickname": "prof_ana"
+        },
+        {
+          "nickname": "joao"
+        },
+        {
+          "nickname": "mari"
+        },
+        {
+          "nickname": "zeca"
+        }
+      ]
+    },
+    "upcoming": [
+      {
+        "id": "lc-5b8e2d7a1c90",
+        "title": "Secagem e cura sem mofo",
+        "teacher": {
+          "nickname": "mestre_leo"
+        },
+        "courseId": null,
+        "startsAt": "2027-01-09T18:00:00Z",
+        "durationMinutes": 120,
+        "capacity": 50,
+        "reminded": true
+      },
+      {
+        "id": "lc-8c1f4a6e3b27",
+        "title": "Roda de conversa: primeiro cultivo",
+        "teacher": {
+          "nickname": "prof_ana"
+        },
+        "courseId": null,
+        "startsAt": "2027-01-12T23:00:00Z",
+        "durationMinutes": 60,
+        "capacity": 50,
+        "reminded": false
+      },
+      {
+        "id": "lc-2e9d7b4f6a13",
+        "title": "Pragas sem veneno",
+        "teacher": {
+          "nickname": "mestre_leo"
+        },
+        "courseId": null,
+        "startsAt": "2027-01-14T22:00:00Z",
+        "durationMinutes": 90,
+        "capacity": 40,
+        "reminded": false
+      }
+    ],
+    "notifyNext": false,
+    "canSchedule": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A live class must start in the future."
+  }
+}

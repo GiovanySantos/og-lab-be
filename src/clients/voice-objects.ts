@@ -230,7 +230,7 @@ export class VoiceRoomObject extends DurableObject {
   public async webSocketMessage(socket: HibernatableSocket, message: string | ArrayBuffer): Promise<void> {
     const sfu: VoiceSfu | null = sfuOf(fetch);
     const room = this.room();
-    const attachment: SocketAttachment | null = socket.deserializeAttachment();
+    const attachment: SocketAttachment | null = attachmentOf(socket);
 
     if (sfu === null || room === null || attachment === null) {
       socket.close(CLOSE.closed, 'closed');
@@ -267,7 +267,7 @@ export class VoiceRoomObject extends DurableObject {
     const idle: HibernatableSocket[] = this.ctx.getWebSockets().filter((socket) => {
       const ping: number = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
 
-      return socket.readyState === OPEN && now - Math.max(ping, socket.deserializeAttachment()?.seenAt ?? 0) > IDLE_MS;
+      return socket.readyState === OPEN && now - Math.max(ping, attachmentOf(socket)?.seenAt ?? 0) > IDLE_MS;
     });
 
     for (const socket of idle) {
@@ -287,7 +287,7 @@ export class VoiceRoomObject extends DurableObject {
     if (sfu !== null && room !== null) {
       const engine: VoiceRoom = this.engine(sfu, room);
 
-      for (const socket of sockets.filter((each) => each.deserializeAttachment() !== null)) {
+      for (const socket of sockets.filter((each) => attachmentOf(each) !== null)) {
         engine.leave(this.memberOf(socket));
       }
 
@@ -330,7 +330,7 @@ export class VoiceRoomObject extends DurableObject {
   private openMembers(): RoomMember[] {
     return this.ctx
       .getWebSockets()
-      .filter((socket) => socket.readyState === OPEN && socket.deserializeAttachment() !== null)
+      .filter((socket) => socket.readyState === OPEN && attachmentOf(socket) !== null)
       .map((socket) => this.memberOf(socket));
   }
 
@@ -343,7 +343,7 @@ export class VoiceRoomObject extends DurableObject {
     }
 
     const attachment = (): SocketAttachment => {
-      const value: SocketAttachment | null = socket.deserializeAttachment();
+      const value: SocketAttachment | null = attachmentOf(socket);
 
       if (value === null) {
         throw new Error('A room socket has no person.');
@@ -419,6 +419,13 @@ export class VoiceRoomObject extends DurableObject {
       this.ready = true;
     }
   }
+}
+
+/** The voice person beside a socket; `null` when it has none, or another room's (not a voice room's) person. */
+function attachmentOf(socket: HibernatableSocket): SocketAttachment | null {
+  const value = socket.deserializeAttachment();
+
+  return value !== null && 'person' in value ? value : null;
 }
 
 /** `JSON.parse`, typed as what it returns for a text frame; `null` when the text is not JSON. */

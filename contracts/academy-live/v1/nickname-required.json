@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live/{classId}/ticket",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A nickname is required to enter a live class."
+  }
+}

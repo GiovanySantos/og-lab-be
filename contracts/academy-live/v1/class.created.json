@@ -1,0 +1,31 @@
+{
+  "endpoint": "POST /academy/live",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "class": {
+      "id": "lc-5d7c4a9e2f10",
+      "title": "Roda de conversa: primeiro cultivo",
+      "startsAt": "2027-01-13T23:00:00Z",
+      "durationMinutes": 60,
+      "capacity": 50,
+      "host": {
+        "nickname": "prof_ana"
+      },
+      "course": null,
+      "status": "scheduled",
+      "release": "free",
+      "personHours": 50,
+      "canCancel": true
+    },
+    "month": {
+      "month": "2027-01",
+      "cap": 720,
+      "used": 185,
+      "scheduled": 275,
+      "free": 260
+    }
+  }
+}
