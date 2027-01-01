@@ -4,6 +4,7 @@ import {
   JOIN_WINDOWS,
   JOURNEY_STEPS,
   type AcademyInsights,
+  type AcademyLiveInsights,
   type ActivityInsights,
   type CommunityInsights,
   type DiaryInsights,
@@ -143,6 +144,21 @@ export class SupabaseInsightReadings implements InsightReadings {
     };
   }
 
+  public async academyLive(days: number, deadline: Deadline): Promise<AcademyLiveInsights> {
+    const answer = new Fields(await this.read('insights_academy_live', days, deadline));
+
+    return {
+      classes: answer.count('classes'),
+      people: answer.count('people'),
+      personHours: answer.number('personHours'),
+      averageMinutes: answer.countOrNull('averageMinutes'),
+      peak: answer.count('peak'),
+      openedCamera: answer.countOrNull('openedCamera'),
+      sharedScreen: answer.countOrNull('sharedScreen'),
+      teachers: answer.list('teachers').map((item) => ({ nickname: item.textOrNull('nickname'), classes: item.count('classes') })),
+    };
+  }
+
   public async moderation(days: number, deadline: Deadline): Promise<ModerationInsights> {
     const answer = new Fields(await this.read('insights_moderation', days, deadline));
     const outcomes = answer.fields('outcomes');
@@ -266,6 +282,17 @@ class Fields {
       return null;
     }
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new SupabaseResponseError();
+    }
+
+    return value;
+  }
+
+  /** A finite, non-negative number. */
+  public number(key: string): number {
+    const value: number | null = this.numberOrNull(key);
+
+    if (value === null) {
       throw new SupabaseResponseError();
     }
 

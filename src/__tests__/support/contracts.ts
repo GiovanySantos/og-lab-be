@@ -127,6 +127,10 @@ import libraryTextDefault from '../../../contracts/library/v1/text.default.json'
 import libraryTextsDefault from '../../../contracts/library/v1/texts.default.json';
 import libraryTextsEmpty from '../../../contracts/library/v1/texts.empty.json';
 import libraryUnavailable from '../../../contracts/library/v1/unavailable.json';
+import dataAcademyDefault from '../../../contracts/data/v1/academy.default.json';
+import dataAcademyEmpty from '../../../contracts/data/v1/academy.empty.json';
+import dataInsightsAcademyLiveDefault from '../../../contracts/data/v1/insights-academy-live.default.json';
+import dataInsightsAcademyLiveEmpty from '../../../contracts/data/v1/insights-academy-live.empty.json';
 import dataVoiceDefault from '../../../contracts/data/v1/voice.default.json';
 import dataVoiceEmpty from '../../../contracts/data/v1/voice.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
@@ -136,6 +140,50 @@ import dataUsageDefault from '../../../contracts/data/v1/usage.default.json';
 import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
+import academyAdminAcademyDefault from '../../../contracts/academy/v1/admin-academy.default.json';
+import academyAdminCourseCreated from '../../../contracts/academy/v1/admin-course.created.json';
+import academyAdminCourseDefault from '../../../contracts/academy/v1/admin-course.default.json';
+import academyAdminTrackCreated from '../../../contracts/academy/v1/admin-track.created.json';
+import academyAdminTrackDefault from '../../../contracts/academy/v1/admin-track.default.json';
+import academyCourseEmpty from '../../../contracts/academy/v1/course-empty.json';
+import academyCourseDefault from '../../../contracts/academy/v1/course.default.json';
+import academyCourseFree from '../../../contracts/academy/v1/course.free.json';
+import academyCoverInvalid from '../../../contracts/academy/v1/cover-invalid.json';
+import academyForbidden from '../../../contracts/academy/v1/forbidden.json';
+import academyInvalidInput from '../../../contracts/academy/v1/invalid-input.json';
+import academyLastLesson from '../../../contracts/academy/v1/last-lesson.json';
+import academyLessonLocked from '../../../contracts/academy/v1/lesson-locked.json';
+import academyLessonDefault from '../../../contracts/academy/v1/lesson.default.json';
+import academyModuleFull from '../../../contracts/academy/v1/module-full.json';
+import academyNoContent from '../../../contracts/academy/v1/no-content.json';
+import academyNotFound from '../../../contracts/academy/v1/not-found.json';
+import academyProgressCompleted from '../../../contracts/academy/v1/progress.completed.json';
+import academyProgressCourseCompleted from '../../../contracts/academy/v1/progress.course-completed.json';
+import academyProgressDefault from '../../../contracts/academy/v1/progress.default.json';
+import academyRateLimited from '../../../contracts/academy/v1/rate-limited.json';
+import academyStale from '../../../contracts/academy/v1/stale.json';
+import academyTooLarge from '../../../contracts/academy/v1/too-large.json';
+import academyTracksDefault from '../../../contracts/academy/v1/tracks.default.json';
+import academyTracksEmpty from '../../../contracts/academy/v1/tracks.empty.json';
+import academyUnavailable from '../../../contracts/academy/v1/unavailable.json';
+import academyVideoLimitsDefault from '../../../contracts/academy/v1/video-limits.default.json';
+import academyVideoStream from '../../../contracts/academy/v1/video.stream.json';
+import academyDurationMismatch from '../../../contracts/academy/v1/duration-mismatch.json';
+import academyOverLimits from '../../../contracts/academy/v1/over-limits.json';
+import academyPartsMissing from '../../../contracts/academy/v1/parts-missing.json';
+import academyRequestClosed from '../../../contracts/academy/v1/request-closed.json';
+import academyRequestExpired from '../../../contracts/academy/v1/request-expired.json';
+import academySpaceFull from '../../../contracts/academy/v1/space-full.json';
+import academyTeachingDefault from '../../../contracts/academy/v1/teaching.default.json';
+import academyTeachingFirstTime from '../../../contracts/academy/v1/teaching.first-time.json';
+import academyTeachingPaused from '../../../contracts/academy/v1/teaching.paused.json';
+import academyTermRequired from '../../../contracts/academy/v1/term-required.json';
+import academyUploadReady from '../../../contracts/academy/v1/upload.ready.json';
+import academyUploadReserved from '../../../contracts/academy/v1/upload.reserved.json';
+import academyVideoInvalid from '../../../contracts/academy/v1/video-invalid.json';
+import academyVideoRequestApproved from '../../../contracts/academy/v1/video-request.approved.json';
+import academyVideoRequestCreated from '../../../contracts/academy/v1/video-request.created.json';
+import academyVideoRequestRefused from '../../../contracts/academy/v1/video-request.refused.json';
 import adminAccountCreate from '../../../contracts/admin/v1/account-create.default.json';
 import adminAccount from '../../../contracts/admin/v1/account.default.json';
 import adminAccountsDefault from '../../../contracts/admin/v1/accounts.default.json';
@@ -452,6 +500,50 @@ export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
   liveClassesError,
+  academyAdminAcademyDefault,
+  academyAdminCourseCreated,
+  academyAdminCourseDefault,
+  academyAdminTrackCreated,
+  academyAdminTrackDefault,
+  academyCourseEmpty,
+  academyCourseDefault,
+  academyCourseFree,
+  academyCoverInvalid,
+  academyForbidden,
+  academyInvalidInput,
+  academyLastLesson,
+  academyLessonLocked,
+  academyLessonDefault,
+  academyModuleFull,
+  academyNoContent,
+  academyNotFound,
+  academyProgressCompleted,
+  academyProgressCourseCompleted,
+  academyProgressDefault,
+  academyRateLimited,
+  academyStale,
+  academyTooLarge,
+  academyTracksDefault,
+  academyTracksEmpty,
+  academyUnavailable,
+  academyVideoLimitsDefault,
+  academyVideoStream,
+  academyDurationMismatch,
+  academyOverLimits,
+  academyPartsMissing,
+  academyRequestClosed,
+  academyRequestExpired,
+  academySpaceFull,
+  academyTeachingDefault,
+  academyTeachingFirstTime,
+  academyTeachingPaused,
+  academyTermRequired,
+  academyUploadReady,
+  academyUploadReserved,
+  academyVideoInvalid,
+  academyVideoRequestApproved,
+  academyVideoRequestCreated,
+  academyVideoRequestRefused,
   unauthorized,
   passwordChangeRequired,
   joinDefault,
@@ -701,6 +793,10 @@ export const fixtures = {
   dataStorageEmpty,
   dataVoiceDefault,
   dataVoiceEmpty,
+  dataAcademyDefault,
+  dataAcademyEmpty,
+  dataInsightsAcademyLiveDefault,
+  dataInsightsAcademyLiveEmpty,
   voiceForbidden,
   voiceInvalidInput,
   voiceNicknameRequired,

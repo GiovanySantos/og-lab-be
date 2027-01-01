@@ -1,0 +1,12 @@
+{
+  "endpoint": "POST /academy/video-requests/{id}/upload, POST /admin/academy/lessons/{id}/upload",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "videoId": "6e3d2b50-7f4a-4b5c-8d16-9e0f1a2b3c06",
+    "partSize": 10485760,
+    "partCount": 18
+  }
+}

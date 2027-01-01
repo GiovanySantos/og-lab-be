@@ -88,6 +88,61 @@ characters (UTF-16 code units), and a longer one gets the same 403 as a
 missing one before registering. A registrant created earlier keeps the name
 Zoom already has until the meeting is deleted there.
 
+### Recorded courses (academy v1)
+
+The Academia's recorded courses (og-lab-fe `contracts/academy/v1/`, copied
+byte for byte, 2027-01-01) are served by `src/routes/academy-course-routes.ts`
+(`AcademyCourseService`, `src/domain/academy-courses.ts`) and
+`src/routes/academy-admin-routes.ts` (`AcademyAdminService`,
+`src/domain/academy-admin.ts`), over `SupabaseAcademyStore`. Each `academy_*`
+function decides access on every call and returns the contract's body, which
+the Worker passes through after checking its outer shape
+(`docs/decisions/2027-01-01-academy-courses-backend.md`).
+
+- Member routes, each needing an active account in standing `ok` with no
+  pending change (401, or the auth contract's 403): `GET /academy/tracks`,
+  `GET /academy/courses/{id}`, `GET /academy/lessons/{id}` (also sets the
+  playback cookie), `PUT /academy/lessons/{id}/progress` (`positionSeconds`,
+  0 to 86,400) and `POST /academy/lessons/{id}/complete`. Reads take 120 a
+  minute and writes 60 a minute per account (429 past them); writes pass the
+  origin guard and take 16 kB bodies; no route takes a query string. The
+  answers are `no-store`.
+- `GET /academy/videos/{videoId}` plays a lesson's video from the
+  environment's R2 bucket (`vid/<videoId>`). It needs the cookie
+  `__Secure-oglab-playback` (`oglab-playback-dev` in development), which
+  `GET /academy/lessons/{id}` sets with `Path=/academy/videos/{videoId}`,
+  `HttpOnly`, `SameSite=Strict` and `Max-Age=14400`: an HMAC-SHA256 ticket
+  naming the account, the session and the video, signed with
+  `PLAYBACK_COOKIE_KEY`. Every request checks the ticket and calls
+  `academy_video_access`; a missing, expired or foreign ticket, a revoked
+  session or a lesson the account may not open is a 404. A single
+  `bytes=start-[end]` range gives a 206 with `Content-Range`, no range a
+  200, a start past the end a 416 (`Content-Range: bytes */size`); always
+  `Content-Type: video/mp4`, `Accept-Ranges: bytes`, `Cache-Control: private,
+  no-store` and `nosniff`. 240 ranges a minute and 2,400 an hour per account,
+  counted in the isolate. On Workers the stream is handed to the entry
+  (`src/handed-bodies.ts`) untouched; on Node, which has no bucket, the route
+  answers 503.
+- Admin routes, behind the staff gate of `/admin` (an admin with the second
+  factor; anyone else gets admin v1's 403): `GET /admin/academy` (the
+  overview, with the environment's cap, `ACADEMY_VIDEO_CEILING_BYTES`), `POST
+  /admin/academy/tracks`, `PUT` and `DELETE /admin/academy/tracks/{id}`,
+  `POST …/tracks/{id}/publish` and `…/unpublish`, `POST
+  /admin/academy/courses`, `GET`, `PUT` and `DELETE
+  /admin/academy/courses/{id}`, `POST …/courses/{id}/publish` and
+  `…/unpublish`, `PUT …/courses/{id}/cover` (the raw image, at most 5 MiB,
+  through media v1's upload with the use `academy-cover`, which strips its
+  metadata; 413 past the size, 422 for a file that is not the declared
+  image), `POST …/courses/{id}/modules`, `PUT` and `DELETE
+  /admin/academy/modules/{id}`, `POST …/modules/{id}/lessons`, `PUT` and
+  `DELETE /admin/academy/lessons/{id}` and `PUT /admin/academy/video-limits`.
+  Edits carry `version` (409 when stale); deletes carry none, and
+  `20270101150900` lets the delete functions take a `null` version.
+- The SQL codes map to the contract: `OGA01` 403, `OGA02` 404, `OGA05` 409,
+  `OGA06` 400, `OGD02` 422, `OGK01` 403 (`lesson-locked`), `OGK03` 409
+  (`module-full`), `OGK11` 409 (`course-empty`), `OGK12` 409
+  (`last-lesson`); any other failure is a 503.
+
 ## Sessions and the staff panel
 
 The app talks only to this backend, on its own origin; the browser never
@@ -932,7 +987,10 @@ app; og-lab-be negotiates the tracks and records nothing but the presence.
 - `20261231140000` adds the tables, the monthly budget (720 person-hours) and
   the functions; `20261231140100` adds the presence to `privacy_purge` (120
   days after the class ended) and the `academyLive` section to
-  `account_export`.
+  `account_export`; `20270101151000` writes `account_export` again with both
+  the recorded courses' keys (`20270101150700`) and `academyLive`, and gives
+  `academy_live_classes.course_id` its foreign key to `academy_courses`
+  (`on delete set null`).
 - On Node there are no rooms, so `/academy/live` and `/academy/manage/live`
   answer 503, as they do without `REALTIME_ACADEMY_APP_ID` and
   `REALTIME_ACADEMY_APP_TOKEN`.
@@ -952,14 +1010,19 @@ environment's database (`media_cleanup_counts`, `20261222150000`). `/voice`
 reads the Realtime SFU app's egress since the 1st of the month
 (`callsUsageAdaptiveGroups`) against the 1,000 GB free tier, forecasts the
 month, prices what passes it at US$ 0.05 per GB, and counts the environment's
-open rooms; without the SFU settings or the rooms it answers 503. See [monitoring.md](monitoring.md),
+open rooms; without the SFU settings or the rooms it answers 503. `/academy`
+reads the asked environment's live classes against the month's cap
+(`academy_month_person_hours`, `20261231140000`, São Paulo months), the
+Academia's Realtime egress and the GB a person-hour really took over both
+environments' presence; without that environment's database it answers 503. See [monitoring.md](monitoring.md),
 «Dados».
 
-«Insights» reads the environment's own database through seven more:
+«Insights» reads the environment's own database through eight more:
 `GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy`,
-`/moderation`, `/activity` and `/retention`, each with `range` `7d`, `30d` or
-`90d`. Each calls one `insights_*` function of `20261212130000` or
-`20261212140000` (security definer, executable by the service role alone,
+`/moderation`, `/activity` and `/retention`, and `/academy-live` (the
+Academia's live classes, body key `academyLive`), each with `range` `7d`, `30d` or
+`90d`. Each calls one `insights_*` function of `20261212130000`,
+`20261212140000` or `20261231150000` (security definer, executable by the service role alone,
 read-only), which answers aggregates only: rankings name
 people by @apelido, a breakdown of people answers `null` for any group of fewer
 than five accounts, and the journey of fewer than five new accounts has no
@@ -1081,6 +1144,89 @@ serve the photos members send, in the environment's private R2 bucket
   as `media.space` (`20261222210000`, `media_space_get`,
   `media_space_admin_get`, `media_space_decide`).
 
+### Lesson videos (academy v1)
+
+The teachers' video requests and uploads of the Academia's recorded courses
+and the admins' decisions (`contracts/academy/v1/`, readings 12 to 14,
+2027-01-01, `src/routes/academy-video-routes.ts`,
+`src/domain/academy-videos.ts`). The videos live in the environment's media
+bucket (`MEDIA_PROD`, `MEDIA_BETA`), as `vid/<videoId>`; without a bucket or
+a Supabase project these routes answer 503 `unavailable.json`. The database
+functions of `20270101150600` decide every access and keep every state; the
+Worker only moves the bytes.
+
+| Route | Gate and limit | Answer |
+|---|---|---|
+| `GET /academy/teaching` | member gate, 120 a minute | `teaching.*.json` (`academy_teaching`) |
+| `POST /academy/video-requests` | E2, member gate, 60 writes an hour | 201 `video-request.created.json` |
+| `DELETE /academy/video-requests/{id}` | E2, member gate, writes | 204; the request's upload is aborted in R2 |
+| `POST /academy/video-requests/{id}/upload` | E2, member gate, writes | `upload.reserved.json` |
+| `PUT /academy/uploads/{videoId}/parts/{n}` | E2 with `application/octet-stream`, member gate, 2000 parts an hour | 204 |
+| `POST /academy/uploads/{videoId}/complete` | E2, member gate, writes | `upload.ready.json`, or 422 `video-invalid.json` with its `reason` |
+| `DELETE /academy/uploads/{videoId}` | E2, member gate, writes | 204; the upload is aborted in R2 |
+| `POST /admin/academy/video-requests/{id}/approve` | E2, staff gate | `video-request.approved.json` |
+| `POST /admin/academy/video-requests/{id}/refuse` | E2, staff gate | `video-request.refused.json` |
+| `POST /admin/academy/lessons/{id}/upload` | E2, staff gate | `upload.reserved.json` |
+
+- **Who.** The teachers' routes need `create-content` on `academia` (the
+  Mestre role; admins pass), which the functions read on every call
+  (`OGA01` → 403 `forbidden.json`); the upload steps, the account that
+  reserved or any admin. The admin routes pass the staff gate (the second
+  factor included) and the functions check the admin role again. The router
+  is mounted before every other one, so no folder-wide JSON guard reaches a
+  part, and it answers only its own routes.
+- **The ceiling.** Each call that reads or checks the space passes the
+  environment's cap as `p_ceiling_bytes`: 6,442,450,944 bytes in `prod` and
+  314,572,800 in `beta` (`local` reads as `beta`),
+  `ACADEMY_VIDEO_CEILING_BYTES` in `src/domain/academy-videos.ts`. The
+  database keeps the lower of it and its own stored ceiling.
+- **Reserving.** The functions answer the reservation and, apart, the
+  uploads it gave up (`aborted`), which the Worker aborts in R2 and never
+  answers. It then creates the R2 multipart upload (`video/mp4`) and records
+  its id (`academy_upload_started`); if that record fails, the new upload is
+  aborted. Every part but the last is 10,485,760 bytes
+  (`ACADEMY_PART_SIZE`).
+- **A part.** After the gate the route checks the ids, the part number (1 to
+  10,000), a `Content-Length` and no `Content-Encoding` (400), and a length
+  over the part size (413 `too-large.json`), all before the database. The
+  database answers the exact size the part must have; another length is
+  400. The body then streams to R2's `uploadPart` as it arrives, never held
+  whole (`partStream`; on Workers through a `FixedLengthStream`), and a body
+  that carries more or fewer bytes than its `Content-Length` is 400. Its
+  ETag is recorded (`academy_upload_part_done`); a part sent again replaces
+  the earlier one. A part may take 180 s.
+- **Completing** (60 s). `academy_complete_upload` checks every part is in
+  (409 `parts-missing.json`) and moves the video to `checking`; the Worker
+  joins the parts in R2 and checks the file (`src/domain/mp4.ts`, ported
+  from PR #46): the stored size equals the reservation's; `ftyp` first,
+  `moov` before any `mdat`, only padding besides, read from the first
+  16 MiB of the object and, past them, only the 16-byte headers of the
+  top-level boxes that follow; exactly one H.264 track in Baseline, Main or
+  High (8-bit 4:2:0) whose frame is the reserved one and at most 1280×720
+  (either orientation); at most one AAC track (by its `esds` object type);
+  no other track, no fragments, and no `udta`, `meta` or `uuid` box
+  anywhere; and a length within 60 s of the reservation's. A refused file
+  is deleted, recorded failed with its reason (`academy_video_fail`) and
+  answered 422 `video-invalid.json`, never rewritten. A passed one becomes
+  the lesson's video (`academy_video_ready`), recorded with the file's
+  length when it is within a second of the reservation's, else the
+  reservation's. A failure after the join leaves the video `checking`: the
+  teacher reserves again, or the hourly job gives it up.
+- **Refusals.** `OGA02` → 404 `not-found.json`; `OGA06` → 400;
+  `OGK02` → 409 `space-full.json`; `OGK03` → 409 `module-full.json`;
+  `OGK04` → 409 `term-required.json`; `OGK05` → 409 `request-expired.json`;
+  `OGK06` and `OGK09` → 409 `request-closed.json`; `OGK07` → 422
+  `duration-mismatch.json`; `OGK08` → 422 `over-limits.json`; `OGK10` → 409
+  `parts-missing.json`.
+- **The hourly job** (the images' Cron Trigger, `sweepEnvironmentAcademyVideos`,
+  25 s per environment): `academy_expire_requests`, then
+  `academy_videos_due` (at most 200 of each list): the objects of deleted and
+  failed videos are deleted, then marked (`academy_video_forget`); the
+  uploads older than 24 hours are aborted in R2 (a failed abort is ignored)
+  and turned failed (`academy_expire_upload`). An abort R2 refuses elsewhere
+  is logged by its class name alone; R2 drops an unfinished multipart upload
+  by itself after seven days.
+
 ### Environment
 
 Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
@@ -1130,6 +1276,11 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   lowercase hexadecimal characters) and its App Secret, for «Canais». Read
   only by the Worker, which logs them by name when missing or invalid; without
   them `/voice` and `/admin/data/health/voice` answer 503.
+- `PLAYBACK_COOKIE_KEY` (per environment, `_PROD` and `_BETA` outside
+  development): 64 or more lowercase hexadecimal characters that sign the
+  playback tickets of the Academia's videos, used for nothing else. Without
+  it `GET /academy/lessons/{id}` and `GET /academy/videos/{videoId}` answer
+  503.
 - `REALTIME_ACADEMY_APP_ID`, optional: the Academia's live classes' own
   Realtime app id (32 lowercase hexadecimal characters). «Saúde» reads its
   egress beside «Canais»'; unset, the voice reading's `academy` is `null`, and

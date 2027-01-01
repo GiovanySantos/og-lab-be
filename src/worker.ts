@@ -8,11 +8,13 @@ import { durableObjectVoiceRooms } from './clients/durable-object-voice-rooms.js
 import { systemClock } from './clients/system-clock.js';
 import {
   composeApplication,
+  sweepEnvironmentAcademyVideos,
   sweepEnvironmentImages,
   warnEnvironmentInactiveAccounts,
   type Infrastructure,
 } from './composition.js';
 import { isAcademyLiveSocket, openAcademyLiveSocket } from './academy-live-socket.js';
+import { HandedBodies } from './handed-bodies.js';
 import { isVoiceSocket, openVoiceSocket } from './voice-socket.js';
 import { imageBucketOf, processEnvironmentOf } from './worker-environment.js';
 
@@ -25,6 +27,9 @@ export { VoiceDirectoryObject, VoiceRoomObject } from './clients/voice-objects.j
  * reaches it. Not exported: a Worker module exports only handlers and classes.
  */
 const WORKER_PORT = 8080;
+
+/** The lessons' videos the app opened, on their way to the answers below (academy v1). */
+const bodies = new HandedBodies();
 
 /**
  * The Cloudflare Worker entry (`oglab-api`): the same Express app as the Node
@@ -65,6 +70,13 @@ const infrastructure: Infrastructure = {
   },
   // Each environment's R2 bucket of images (media v1).
   imageBuckets: (environment) => imageBucketOf(env, environment),
+  // The same buckets hold the lesson videos, under `vid/` (academy v1); the
+  // entry sends the members' video streams itself.
+  videoBuckets: (environment) => imageBucketOf(env, environment),
+  handOver: bodies.keep,
+  // R2 takes a part as a stream only when its length is known: a
+  // FixedLengthStream gives it, and fails a part of another length.
+  sizedStream: (stream, length) => stream.pipeThrough(new FixedLengthStream(length)),
   // «Canais»' rooms and their directory (voice v1), Durable Objects.
   voiceRooms: (environment) =>
     env.VOICE_ROOMS === undefined || env.VOICE_DIRECTORY === undefined
@@ -86,14 +98,19 @@ export default {
       return openVoiceSocket(request, env);
     }
 
-    return isAcademyLiveSocket(request) ? openAcademyLiveSocket(request, env) : http.fetch(request, bindings, context);
+    return isAcademyLiveSocket(request)
+      ? openAcademyLiveSocket(request, env)
+      : http.fetch(request, bindings, context).then((answer) => bodies.complete(answer));
   },
-  // The hourly Cron Trigger: removes the image files that fell due (media v1)
-  // and warns the accounts deactivated for 24 months (LGPD retention).
+  // The hourly Cron Trigger: removes the image files that fell due (media v1),
+  // warns the accounts deactivated for 24 months (LGPD retention), and
+  // removes the lesson videos that fell due and gives up stale uploads
+  // (academy v1).
   scheduled(_controller: object, _bindings: object, context: { waitUntil(promise: Promise<void>): void }): void {
     const environment: NodeJS.ProcessEnv = processEnvironmentOf(env);
 
     context.waitUntil(sweepEnvironmentImages(environment, infrastructure));
     context.waitUntil(warnEnvironmentInactiveAccounts(environment, infrastructure));
+    context.waitUntil(sweepEnvironmentAcademyVideos(environment, infrastructure));
   },
 };

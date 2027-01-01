@@ -1,0 +1,26 @@
+{
+  "endpoint": "GET /academy/courses",
+  "status": 200,
+  "body": {
+    "courses": [
+      {
+        "id": "crs_7f3k2a",
+        "title": "Fundamentos OG",
+        "lessonCount": 8,
+        "progress": { "status": "notStarted", "percent": 0 }
+      },
+      {
+        "id": "crs_9b1m4d",
+        "title": "História e cultura",
+        "lessonCount": 6,
+        "progress": { "status": "inProgress", "percent": 50 }
+      },
+      {
+        "id": "crs_2c8p6e",
+        "title": "Genética e pesquisa",
+        "lessonCount": 5,
+        "progress": { "status": "completed", "percent": 100 }
+      }
+    ]
+  }
+}

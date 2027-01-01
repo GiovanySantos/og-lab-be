@@ -1,0 +1,213 @@
+{
+  "endpoint": "GET /academy/tracks",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "level": {
+      "id": "novato",
+      "name": "Novato",
+      "xp": 64
+    },
+    "continue": {
+      "courseId": "6f1c8a2e-4b7d-4c9a-8e1f-2a3b4c5d6e55",
+      "courseTitle": "Técnicas de Cultivo",
+      "lessonId": "9a2b4c6d-8e1f-4a3b-9c5d-7e8f0a1b2c66",
+      "lessonNumber": "3.3",
+      "lessonTitle": "Treinamento de plantas",
+      "moduleTitle": "Módulo 2",
+      "teacher": {
+        "nickname": "prof_ana"
+      },
+      "positionSeconds": 420,
+      "durationSeconds": 1084
+    },
+    "tracks": [
+      {
+        "id": "3f6a2c1e-8b4d-4e7a-9c2f-1a5b7d9e0c11",
+        "title": "Guia do Cultivador",
+        "levelId": "novato",
+        "levelName": "Novato",
+        "locked": false,
+        "xpMissing": null,
+        "courses": [
+          {
+            "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c01",
+            "title": "Primeiros passos",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 4,
+            "durationSeconds": 3360,
+            "status": "completed"
+          },
+          {
+            "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c02",
+            "title": "Ambiente e luz",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 2,
+            "durationSeconds": 3720,
+            "status": "inProgress"
+          },
+          {
+            "id": "6f1c8a2e-4b7d-4c9a-8e1f-2a3b4c5d6e55",
+            "title": "Técnicas de Cultivo",
+            "coverUrl": null,
+            "lessons": 5,
+            "completedLessons": 2,
+            "durationSeconds": 4620,
+            "status": "inProgress"
+          },
+          {
+            "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c04",
+            "title": "Floração e colheita",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3900,
+            "status": "notStarted"
+          },
+          {
+            "id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c05",
+            "title": "Secagem e cura",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3480,
+            "status": "notStarted"
+          }
+        ]
+      },
+      {
+        "id": "7b1e9d4a-2c6f-4a8b-b3d5-6e0f2a4c8d22",
+        "title": "Cursos avulsos",
+        "levelId": null,
+        "levelName": null,
+        "locked": false,
+        "xpMissing": null,
+        "courses": [
+          {
+            "id": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d01",
+            "title": "Rega sem erro",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 2,
+            "durationSeconds": 2880,
+            "status": "inProgress"
+          },
+          {
+            "id": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d02",
+            "title": "Pragas sem veneno",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3000,
+            "status": "notStarted"
+          },
+          {
+            "id": "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d03",
+            "title": "Clones e mães",
+            "coverUrl": null,
+            "lessons": 3,
+            "completedLessons": 0,
+            "durationSeconds": 2520,
+            "status": "notStarted"
+          }
+        ]
+      },
+      {
+        "id": "c2d4f6a8-1b3e-4c5d-8e7f-9a0b1c2d3e33",
+        "title": "Solo vivo e nutrição",
+        "levelId": "aluno",
+        "levelName": "Aluno",
+        "locked": true,
+        "xpMissing": 36,
+        "courses": [
+          {
+            "id": "2c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e01",
+            "title": "Solo vivo",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3600,
+            "status": "notStarted"
+          },
+          {
+            "id": "2c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e02",
+            "title": "Adubação orgânica",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3480,
+            "status": "notStarted"
+          },
+          {
+            "id": "2c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e03",
+            "title": "Compostagem",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3240,
+            "status": "notStarted"
+          },
+          {
+            "id": "2c3d4e5f-6a7b-4c8d-ae9f-1a2b3c4d5e04",
+            "title": "Chás e biofertilizantes",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3120,
+            "status": "notStarted"
+          }
+        ]
+      },
+      {
+        "id": "e5f7a9b1-3c5d-4e6f-a8b9-0c1d2e3f4a44",
+        "title": "Genética e seleção",
+        "levelId": "grower",
+        "levelName": "Grower",
+        "locked": true,
+        "xpMissing": 236,
+        "courses": [
+          {
+            "id": "3d4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f01",
+            "title": "Genética básica",
+            "coverUrl": null,
+            "lessons": 5,
+            "completedLessons": 0,
+            "durationSeconds": 4200,
+            "status": "notStarted"
+          },
+          {
+            "id": "3d4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f02",
+            "title": "Fenotipagem",
+            "coverUrl": null,
+            "lessons": 5,
+            "completedLessons": 0,
+            "durationSeconds": 4500,
+            "status": "notStarted"
+          },
+          {
+            "id": "3d4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f03",
+            "title": "Cruzamentos",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3900,
+            "status": "notStarted"
+          },
+          {
+            "id": "3d4e5f6a-7b8c-4d9e-bfa0-2b3c4d5e6f04",
+            "title": "Estabilização",
+            "coverUrl": null,
+            "lessons": 4,
+            "completedLessons": 0,
+            "durationSeconds": 3600,
+            "status": "notStarted"
+          }
+        ]
+      }
+    ]
+  }
+}

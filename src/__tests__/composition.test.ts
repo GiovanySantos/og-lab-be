@@ -4,12 +4,16 @@ import request from 'supertest';
 import type { HttpFetch } from '../clients/http.js';
 import { asObject, readString, type JsonObject, type JsonValue } from '../clients/json.js';
 import {
+  composeAcademyServices,
+  composeAdminServices,
   composeApplication,
   composeCommunityServices,
   composeLibraryServices,
+  composeAcademyMonths,
   composeImageCleanups,
   composeSupabase,
   composeLiveClassServices,
+  composeMediaServices,
   composeVoiceServices,
   composeAcademyLiveServices,
   composeAcademyRoomRecords,
@@ -18,7 +22,12 @@ import {
   sweepEnvironmentImages,
   warnEnvironmentInactiveAccounts,
 } from '../composition.js';
-import { readApplicationConfiguration, readLiveConfiguration, readSessionConfiguration } from '../config.js';
+import {
+  readAcademyConfiguration,
+  readApplicationConfiguration,
+  readLiveConfiguration,
+  readSessionConfiguration,
+} from '../config.js';
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
@@ -173,6 +182,9 @@ async function answerSupabase(
     sendJson(response, 200, { factors: [], pendingFactorIds: [], level: 'aal1', codeAt: null, requiredFrom: null });
   } else if (path === '/rest/v1/rpc/insights_academy') {
     sendJson(response, 200, { upcoming: 1, classes: [], joinTiming: [] });
+  } else if (path === '/rest/v1/rpc/academy_month_person_hours') {
+    const month: string = readString(asObject(await parseJson(recorded.body)) ?? {}, 'p_month')?.slice(0, 7) ?? '';
+    sendJson(response, 200, { month, cap: 720, used: 5, scheduled: 0, free: 715 });
   } else if (path === '/rest/v1/rpc/media_cleanup_counts') {
     sendJson(response, 200, { awaitingRemoval: 2, expiredPending: 1 });
   } else if (path === '/rest/v1/rpc/profile_get') {
@@ -1100,6 +1112,14 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
         },
       });
 
+      const academy = await request(composed).get('/admin/data/health/academy?env=beta').set('Authorization', `Bearer ${await token()}`);
+
+      expect(academy.status).toBe(200);
+      // One local database answers both environments: its 5 person-hours, against 10 bytes.
+      expect(academy.body).toMatchObject({
+        academy: { env: 'beta', personHours: { used: 5, cap: 720 }, egressBytes: 5, gbPerPersonHour: 0 },
+      });
+
       const roomless = await request(composed).get('/admin/data/health/voice?env=beta').set('Authorization', `Bearer ${await token()}`);
 
       expect(roomless.status).toBe(503);
@@ -1170,9 +1190,11 @@ describe('composeApplication without configuration', () => {
         'APP_ORIGIN_PROD',
         'TURNSTILE_SECRET_KEY',
         'TRUST_PROXY',
+        'PLAYBACK_COOKIE_KEY_PROD',
         'SUPABASE_URL_BETA',
         'SUPABASE_SERVICE_ROLE_KEY_BETA',
         'APP_ORIGIN_BETA',
+        'PLAYBACK_COOKIE_KEY_BETA',
         'CF_ACCOUNT_ID',
         'CF_ANALYTICS_TOKEN',
       ].map((name) => [
@@ -1567,6 +1589,11 @@ describe('the images (media v1)', () => {
 
     expect(cleanups('prod')).not.toBeNull();
     expect(cleanups('beta')).toBeNull();
+
+    const months = composeAcademyMonths(readApplicationConfiguration(PRODUCTION), { fetch: postgrest([]).fetch, clock: new ManualClock(NOW) });
+
+    expect(months('prod')).not.toBeNull();
+    expect(months('beta')).toBeNull();
   });
 
   it('does nothing without buckets or a project', async () => {
@@ -1721,6 +1748,79 @@ describe('«Canais», the voice rooms (voice v1)', () => {
 
   it('composes no service for the local environment without its settings', () => {
     expect(composeVoiceServices(readSessionConfiguration({}), { fetch, clock: new ManualClock(NOW), voiceRooms: () => rooms() }, null, null)).toBeNull();
+  });
+});
+
+describe('Academia OG\'s recorded courses (academy v1)', () => {
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    APP_ORIGIN_PROD: 'https://oglab.example.com',
+    TRUST_PROXY: '1',
+    PLAYBACK_COOKIE_KEY_PROD: 'a'.repeat(64),
+  };
+  const LOCAL = {
+    NODE_ENV: 'development',
+    SUPABASE_URL: 'https://local.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY: SECRETS.SUPABASE_SERVICE_ROLE_KEY,
+    APP_ORIGIN: 'http://127.0.0.1:5173',
+    PLAYBACK_COOKIE_KEY: 'b'.repeat(64),
+  };
+
+  function bucket() {
+    return {
+      put: jest.fn(() => Promise.resolve({})),
+      get: jest.fn(() => Promise.resolve(null)),
+      delete: jest.fn<Promise<void>, [string[]]>(() => Promise.resolve()),
+      createMultipartUpload: jest.fn(() => Promise.reject(new Error('no uploads here'))),
+      resumeMultipartUpload: jest.fn(() => {
+        throw new Error('no uploads here');
+      }),
+    };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('mounts the member and the admin routes, reading the environment\'s videos from its own bucket', async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const videoBuckets = jest.fn((environment: string) => (environment === 'prod' ? bucket() : null));
+    const app = composeApplication(PRODUCTION, { fetch, clock: new ManualClock(NOW), videoBuckets });
+
+    expectErrorFixture(await request(app).get('/academy/tracks').set('x-env-id', 'prod'), fixtures.unauthorized);
+    expectErrorFixture(await request(app).get('/admin/academy').set('x-env-id', 'prod'), fixtures.unauthorized);
+    expect(videoBuckets).toHaveBeenCalledWith('prod');
+  });
+
+  it('composes the services with what the environment has, and none without its project', () => {
+    const infrastructure = { fetch, clock: new ManualClock(NOW), imageBuckets: () => bucket(), videoBuckets: () => bucket() };
+    const session = readSessionConfiguration(LOCAL);
+    const settings = readLiveConfiguration(LOCAL).supabase;
+    const academy = readAcademyConfiguration(LOCAL);
+
+    expect(academy.invalid).toEqual([]);
+    expect(settings).not.toBeNull();
+
+    if (settings !== null) {
+      const shared = composeSupabase(settings, infrastructure);
+      const admin = composeAdminServices(session, infrastructure, shared);
+      const media = composeMediaServices(infrastructure, shared, admin);
+
+      expect(composeAcademyServices(session, academy.settings, infrastructure, shared).admin).toBeNull();
+      expect(composeAcademyServices(session, academy.settings, infrastructure, shared, undefined, admin).admin).not.toBeNull();
+
+      const full = composeAcademyServices(session, academy.settings, infrastructure, shared, undefined, admin, media);
+
+      expect(full.member?.appOrigin).toBe('http://127.0.0.1:5173');
+      expect(full.admin?.appOrigin).toBe('http://127.0.0.1:5173');
+      expect(
+        composeAcademyServices(session, { playbackKey: null }, { fetch, clock: new ManualClock(NOW) }, shared).member,
+      ).not.toBeNull();
+    }
+
+    expect(composeAcademyServices(session, academy.settings, infrastructure, null)).toEqual({ member: null, admin: null });
   });
 });
 

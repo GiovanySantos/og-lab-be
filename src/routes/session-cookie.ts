@@ -22,14 +22,11 @@ export function sessionCookieFor(development: boolean): SessionCookie {
 }
 
 /**
- * Reads the one cookie name the backend uses (L3, N14), hand-written instead
- * of `cookie@0.7.2`, whose parse keeps one of two duplicates. It matches the
- * name exactly, case included; counts duplicates by name before looking at
- * any value; never percent-decodes; and accepts only a value of the refresh
- * token's form, so anything else counts as absent and reaches neither GoTrue
- * nor the database.
+ * Every value the header gives for one cookie name (L3, N14), hand-written
+ * instead of `cookie@0.7.2`, whose parse keeps one of two duplicates. It
+ * matches the name exactly, case included, and never percent-decodes.
  */
-export function readSessionCookie(header: string | undefined, name: string): CookieRead {
+export function cookieValues(header: string | undefined, name: string): readonly string[] {
   const values: string[] = [];
 
   for (const pair of (header ?? '').split(';')) {
@@ -40,6 +37,17 @@ export function readSessionCookie(header: string | undefined, name: string): Coo
     }
   }
 
+  return values;
+}
+
+/**
+ * Reads the refresh token's cookie: counts duplicates by name before looking
+ * at any value, and accepts only a value of the refresh token's form, so
+ * anything else counts as absent and reaches neither GoTrue nor the
+ * database.
+ */
+export function readSessionCookie(header: string | undefined, name: string): CookieRead {
+  const values: readonly string[] = cookieValues(header, name);
   const [value] = values;
 
   if (values.length > 1) {

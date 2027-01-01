@@ -2,7 +2,8 @@
 // instead of adding @cloudflare/workers-types, whose globals clash with
 // @types/node. Only src/worker.ts, src/clients/limiter-objects.ts,
 // src/clients/voice-objects.ts and src/clients/academy-room-object.ts import
-// them; wrangler resolves them at bundle time and Jest mocks them.
+// them (and src/worker.ts alone uses the FixedLengthStream global); wrangler
+// resolves them at bundle time and Jest mocks them.
 
 declare module 'cloudflare:node' {
   /** The Worker handler that serves the `node:http` server listening on `port`. */
@@ -77,6 +78,15 @@ declare module 'cloudflare:workers' {
 declare module '*.txt' {
   const text: string;
   export default text;
+}
+
+/**
+ * The Workers runtime's identity stream of a known length (a global there,
+ * absent on Node): R2 takes a stream body only with its length known, and
+ * the stream fails if it carries more or fewer bytes.
+ */
+declare class FixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
+  public constructor(length: number);
 }
 
 /** The Workers runtime's WebSocket pair constructor (a global there, absent on Node). */

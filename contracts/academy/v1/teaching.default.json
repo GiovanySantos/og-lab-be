@@ -1,0 +1,156 @@
+{
+  "endpoint": "GET /academy/teaching",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "courses": [
+      {
+        "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "title": "Técnicas de Cultivo",
+        "modules": [
+          {
+            "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f01",
+            "title": "Primeiros passos",
+            "lessons": 2,
+            "limit": 10
+          },
+          {
+            "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f02",
+            "title": "Manejo",
+            "lessons": 2,
+            "limit": 10
+          },
+          {
+            "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f03",
+            "title": "Poda",
+            "lessons": 2,
+            "limit": 10
+          }
+        ]
+      },
+      {
+        "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c06",
+        "title": "Regar sem errar",
+        "modules": [
+          {
+            "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f10",
+            "title": "Rega",
+            "lessons": 3,
+            "limit": 10
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d01",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "courseTitle": "Técnicas de Cultivo",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f02",
+        "moduleTitle": "Manejo",
+        "lessonNumber": "3.4",
+        "title": "Manejo de pragas",
+        "summary": "Como reconhecer as pragas mais comuns e tratar sem veneno.",
+        "durationSeconds": 905,
+        "sizeBytes": 149946368,
+        "status": "pending",
+        "reason": null,
+        "expiresAt": null,
+        "lessonId": null,
+        "videoId": null,
+        "videoState": null,
+        "createdAt": "2026-12-30T13:20:00.000Z",
+        "decidedAt": null
+      },
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d03",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "courseTitle": "Técnicas de Cultivo",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f03",
+        "moduleTitle": "Poda",
+        "lessonNumber": "3.6",
+        "title": "Poda de formação",
+        "summary": "Quando e onde cortar para a planta abrir por igual.",
+        "durationSeconds": 1140,
+        "sizeBytes": 188743680,
+        "status": "approved",
+        "reason": null,
+        "expiresAt": "2027-01-05T14:10:00.000Z",
+        "lessonId": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a06",
+        "videoId": "6e3d2b50-7f4a-4b5c-8d16-9e0f1a2b3c06",
+        "videoState": "uploading",
+        "createdAt": "2026-12-28T11:40:00.000Z",
+        "decidedAt": "2026-12-29T14:10:00.000Z"
+      },
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d04",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c06",
+        "courseTitle": "Regar sem errar",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f10",
+        "moduleTitle": "Rega",
+        "lessonNumber": "1.4",
+        "title": "Rega no inverno",
+        "summary": "O que muda na rega quando esfria.",
+        "durationSeconds": 760,
+        "sizeBytes": 120586240,
+        "status": "refused",
+        "reason": "O áudio ficou baixo: grave de novo mais perto do microfone, por favor.",
+        "expiresAt": null,
+        "lessonId": null,
+        "videoId": null,
+        "videoState": null,
+        "createdAt": "2026-12-20T10:00:00.000Z",
+        "decidedAt": "2026-12-21T16:30:00.000Z"
+      },
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d05",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "courseTitle": "Técnicas de Cultivo",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f01",
+        "moduleTitle": "Primeiros passos",
+        "lessonNumber": "3.2",
+        "title": "Espaçamento e transplante",
+        "summary": "Quanto espaço cada planta pede e como transplantar sem choque.",
+        "durationSeconds": 958,
+        "sizeBytes": 157286400,
+        "status": "uploaded",
+        "reason": null,
+        "expiresAt": null,
+        "lessonId": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a02",
+        "videoId": "6e3d2b50-7f4a-4b5c-8d16-9e0f1a2b3c02",
+        "videoState": "ready",
+        "createdAt": "2026-12-10T09:00:00.000Z",
+        "decidedAt": "2026-12-10T18:00:00.000Z"
+      }
+    ],
+    "limits": {
+      "maxDurationSeconds": 3600,
+      "maxSizeBytes": 734003200,
+      "maxVideosPerModule": 10
+    },
+    "space": {
+      "usedBytes": 2400000000,
+      "ceilingBytes": 6000000000,
+      "paused": false
+    },
+    "termAccepted": true
+  }
+}

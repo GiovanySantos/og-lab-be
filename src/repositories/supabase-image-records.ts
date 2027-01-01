@@ -7,7 +7,7 @@ import { objectOf } from './supabase-access-store.js';
 import { SupabaseResponseError } from './supabase-rest-port.js';
 
 const TYPES: readonly ImageType[] = ['image/jpeg', 'image/png', 'image/webp'];
-const USES: readonly ImageUse[] = ['avatar', 'message', 'library'];
+const USES: readonly ImageUse[] = ['avatar', 'message', 'library', 'academy-cover'];
 
 /** The media functions of `20261221130000`, called under the service role. */
 export class SupabaseImageRecords implements ImageRecords {

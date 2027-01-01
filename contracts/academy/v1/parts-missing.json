@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/uploads/{videoId}/complete",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "Some parts of the video were not sent."
+  }
+}

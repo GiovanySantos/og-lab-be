@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /admin/academy/courses/{id}/publish",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "A published course needs at least one lesson with a ready video."
+  }
+}

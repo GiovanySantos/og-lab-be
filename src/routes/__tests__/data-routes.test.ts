@@ -9,6 +9,7 @@ import {
   JOIN_WINDOWS,
   JOURNEY_STEPS,
   type AcademyInsights,
+  type AcademyLiveInsights,
   type ActivityInsights,
   type CommunityInsights,
   type DiaryInsights,
@@ -17,6 +18,7 @@ import {
   type RetentionInsights,
 } from '../../domain/insights.js';
 import type {
+  AcademyHealth,
   ClientErrorGroup,
   DailyUsage,
   HealthErrors,
@@ -26,6 +28,7 @@ import type {
   TargetAvailability,
   VoiceHealth,
 } from '../../domain/health.js';
+import { AcademyMonthUnavailableError } from '../../domain/health.js';
 import {
   DATA_BODIES,
   createDataRouter,
@@ -115,6 +118,12 @@ function voiceOf(fixture: typeof fixtures.dataVoiceDefault | typeof fixtures.dat
   };
 }
 
+function academyOf(fixture: typeof fixtures.dataAcademyDefault | typeof fixtures.dataAcademyEmpty): AcademyHealth {
+  const { month, personHours, egressBytes, gbPerPersonHour } = fixture.body.academy;
+
+  return { personHours: { month, ...personHours }, egressBytes, gbPerPersonHour };
+}
+
 function doubles() {
   return {
     admit: jest.fn<Promise<AdminGate>, Parameters<HealthUseCases['admit']>>(() =>
@@ -137,6 +146,9 @@ function doubles() {
     ),
     voice: jest.fn<Promise<VoiceHealth>, Parameters<HealthUseCases['voice']>>(() =>
       Promise.resolve(voiceOf(fixtures.dataVoiceDefault)),
+    ),
+    academy: jest.fn<Promise<AcademyHealth>, Parameters<HealthUseCases['academy']>>(() =>
+      Promise.resolve(academyOf(fixtures.dataAcademyDefault)),
     ),
   };
 }
@@ -331,6 +343,33 @@ describe('the data routes (data v1)', () => {
     expect(empty.body).toEqual(fixtures.dataVoiceEmpty.body);
   });
 
+  it('answers academy.default.json and academy.empty.json with the month\'s person-hours and the measured GB', async () => {
+    const generatedAt = Date.parse(fixtures.dataAcademyDefault.body.academy.generatedAt);
+    const response = await read(appWith(use, generatedAt), '/admin/data/health/academy?env=prod');
+
+    expect(response.status).toBe(200);
+    expect(response.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toEqual(fixtures.dataAcademyDefault.body);
+    expect(use.academy).toHaveBeenCalledWith('prod', new Date(generatedAt), expect.anything());
+
+    use.academy.mockResolvedValueOnce(academyOf(fixtures.dataAcademyEmpty));
+
+    const empty = await read(appWith(use, Date.parse(fixtures.dataAcademyEmpty.body.academy.generatedAt)), '/admin/data/health/academy?env=beta');
+
+    expect(empty.body).toEqual(fixtures.dataAcademyEmpty.body);
+  });
+
+  it('refuses the academy reading without env, and answers unavailable.json without its database', async () => {
+    expectErrorFixture(await read(app, '/admin/data/health/academy'), fixtures.dataInvalidInput);
+    expect(use.academy).not.toHaveBeenCalled();
+
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    use.academy.mockRejectedValueOnce(new AcademyMonthUnavailableError());
+    expectErrorFixture(await read(app, '/admin/data/health/academy?env=beta'), fixtures.dataUnavailable);
+    error.mockRestore();
+  });
+
   it('refuses the voice reading without env, before reading it', async () => {
     expectErrorFixture(await read(app, '/admin/data/health/voice?env=local'), fixtures.dataInvalidInput);
     expect(use.voice).not.toHaveBeenCalled();
@@ -465,6 +504,19 @@ function diaries(body: DiaryInsights): DiaryInsights {
   };
 }
 
+function academyLive(body: AcademyLiveInsights): AcademyLiveInsights {
+  return {
+    classes: body.classes,
+    people: body.people,
+    personHours: body.personHours,
+    averageMinutes: body.averageMinutes,
+    peak: body.peak,
+    openedCamera: body.openedCamera,
+    sharedScreen: body.sharedScreen,
+    teachers: body.teachers.map((teacher) => ({ ...teacher })),
+  };
+}
+
 function academy(
   body: Omit<AcademyInsights, 'joinTiming'> & {
     readonly joinTiming: readonly { readonly window: string; readonly joins: number }[];
@@ -534,6 +586,9 @@ function insightDoubles() {
     academy: jest.fn<Promise<AcademyInsights>, Parameters<InsightUseCases['academy']>>(() =>
       Promise.resolve(academy(fixtures.dataInsightsAcademyDefault.body.academy)),
     ),
+    academyLive: jest.fn<Promise<AcademyLiveInsights>, Parameters<InsightUseCases['academyLive']>>(() =>
+      Promise.resolve(academyLive(fixtures.dataInsightsAcademyLiveDefault.body.academyLive)),
+    ),
     moderation: jest.fn<Promise<ModerationInsights>, Parameters<InsightUseCases['moderation']>>(() =>
       Promise.resolve(moderation(fixtures.dataInsightsModerationDefault.body.moderation)),
     ),
@@ -595,6 +650,23 @@ describe('the insights routes (data v1)', () => {
     ] as const) {
       expect((await read(app, `/admin/data/insights/${section}?range=7d`)).body).toEqual(fixture.body);
     }
+  });
+
+  it('answers insights-academy-live.default.json and .empty.json at a kebab-case path', async () => {
+    const use = insightDoubles();
+    const app = appWithInsights(use);
+    const response = await read(app, '/admin/data/insights/academy-live?range=30d');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      academyLive: { ...fixtures.dataInsightsAcademyLiveDefault.body.academyLive, generatedAt: new Date(NOW).toISOString() },
+    });
+    expect(use.academyLive).toHaveBeenCalledWith('30d', expect.anything());
+
+    use.academyLive.mockResolvedValueOnce(academyLive(fixtures.dataInsightsAcademyLiveEmpty.body.academyLive));
+    expect((await read(app, '/admin/data/insights/academy-live?range=7d')).body).toEqual({
+      academyLive: { ...fixtures.dataInsightsAcademyLiveEmpty.body.academyLive, generatedAt: new Date(NOW).toISOString() },
+    });
   });
 
   it('serves the seven sections', () => {

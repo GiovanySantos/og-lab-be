@@ -1,0 +1,7 @@
+{
+  "endpoint": "GET /academy/courses",
+  "status": 503,
+  "body": {
+    "error": "Course catalog is temporarily unavailable."
+  }
+}

@@ -286,7 +286,7 @@ function spaceBody(space: MediaSpace): object {
 }
 
 /** E2 for an image: the exact origin, a same-origin fetch, and an image type no form can send. */
-function passesWriteGuard(request: Request, appOrigin: string): boolean {
+export function passesWriteGuard(request: Request, appOrigin: string): boolean {
   const site: string | undefined = request.get('sec-fetch-site');
   const type: string = request.get('content-type')?.trim().toLowerCase() ?? '';
 
@@ -300,11 +300,11 @@ function useOf(request: Request): ImageUse | null {
   return query.size === 1 && query.has('use') ? parseImageUse(String(query.get('use'))) : null;
 }
 
-function contentLengthOf(value: string | undefined): number | null {
+export function contentLengthOf(value: string | undefined): number | null {
   return value !== undefined && /^[0-9]{1,10}$/.test(value) ? Number(value) : null;
 }
 
-function hasNoEncoding(request: Request): boolean {
+export function hasNoEncoding(request: Request): boolean {
   const encoding: string | undefined = request.get('content-encoding');
 
   return encoding === undefined || encoding.trim().toLowerCase() === 'identity';

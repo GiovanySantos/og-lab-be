@@ -1,0 +1,117 @@
+{
+  "endpoint": "GET /academy/courses/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "course": {
+      "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+      "title": "Técnicas de Cultivo",
+      "description": "Da germinação à poda: o manejo do dia a dia, com o que fazer em cada semana e os erros mais comuns de quem está começando.",
+      "teacher": {
+        "nickname": "prof_ana"
+      },
+      "track": {
+        "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e01",
+        "title": "Guia do Cultivador",
+        "levelName": "Novato"
+      },
+      "positionInTrack": {
+        "position": 3,
+        "courses": 5
+      },
+      "audience": {
+        "levelName": "Novato",
+        "planName": "Básico"
+      },
+      "progression": "modulesInOrder",
+      "coverUrl": "/media/images/5f6a7b80-2c3d-4e5f-8a39-1b2c3d4e5f03",
+      "supportText": {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e21",
+        "title": "Técnicas de Cultivo: material do curso"
+      },
+      "progress": {
+        "completedLessons": 2,
+        "lessons": 5,
+        "percent": 40
+      },
+      "durationSeconds": 4620,
+      "nextLessonId": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a03",
+      "modules": [
+        {
+          "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f01",
+          "title": "Primeiros passos",
+          "locked": false,
+          "lockedReason": null,
+          "completed": true,
+          "lessons": [
+            {
+              "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a01",
+              "number": "3.1",
+              "title": "Germinação e mudas",
+              "durationSeconds": 842,
+              "positionSeconds": 842,
+              "completed": true,
+              "locked": false
+            },
+            {
+              "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a02",
+              "number": "3.2",
+              "title": "Espaçamento e transplante",
+              "durationSeconds": 958,
+              "positionSeconds": 958,
+              "completed": true,
+              "locked": false
+            }
+          ]
+        },
+        {
+          "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f02",
+          "title": "Manejo",
+          "locked": false,
+          "lockedReason": null,
+          "completed": false,
+          "lessons": [
+            {
+              "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a03",
+              "number": "3.3",
+              "title": "Treinamento de plantas",
+              "durationSeconds": 1084,
+              "positionSeconds": 432,
+              "completed": false,
+              "locked": false
+            },
+            {
+              "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a04",
+              "number": "3.4",
+              "title": "Manejo de pragas",
+              "durationSeconds": 905,
+              "positionSeconds": 0,
+              "completed": false,
+              "locked": false
+            }
+          ]
+        },
+        {
+          "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f03",
+          "title": "Poda",
+          "locked": true,
+          "lockedReason": "previousModule",
+          "completed": false,
+          "lessons": [
+            {
+              "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a05",
+              "number": "3.5",
+              "title": "Poda e desfolha",
+              "durationSeconds": 831,
+              "positionSeconds": 0,
+              "completed": false,
+              "locked": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/video-requests, POST /admin/academy/video-requests/{id}/approve, POST /admin/academy/modules/{id}/lessons, PATCH /admin/academy/lessons/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The module reached its lesson limit."
+  }
+}

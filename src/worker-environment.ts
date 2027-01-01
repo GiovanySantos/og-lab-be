@@ -7,6 +7,8 @@ import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
 import type { AcademyRoomRpc } from './clients/academy-room-names.js';
 import type { VoiceDirectoryRpc, VoiceNamespace, VoiceRoomRpc } from './clients/voice-names.js';
 import type { ObjectBucket } from './repositories/r2-image-store.js';
+import type { VideoBucket as LessonVideoBucket } from './repositories/r2-lesson-videos.js';
+import type { VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
 import {
   ACADEMY_LIVE_VARIABLES,
   ANALYTICS_VARIABLES,
@@ -52,9 +54,9 @@ export type WorkerBindings = {
   /** The deployed version's id, so a «Dados» error names the deploy it came from. */
   readonly CF_VERSION_METADATA?: VersionMetadata;
   /** The production images' bucket, `oglab-media-prod` (media v1); absent, prod's `/media` answers 503. */
-  readonly MEDIA_PROD?: ObjectBucket;
+  readonly MEDIA_PROD?: MediaBucket;
   /** The beta images' bucket, `oglab-media-beta`; absent, beta's `/media` answers 503. */
-  readonly MEDIA_BETA?: ObjectBucket;
+  readonly MEDIA_BETA?: MediaBucket;
   /** «Canais»' rooms, one per environment and channel (voice v1); absent, `/voice` answers 503. */
   readonly VOICE_ROOMS?: VoiceNamespace<VoiceRoomRpc>;
   /** Each environment's directory of rooms (`prod:voice`). */
@@ -72,6 +74,9 @@ export type WorkerBindings = {
     | ObjectBucket
     | undefined;
 };
+
+/** An environment's R2 bucket: the images (`img/…`) and the lessons' videos (`vid/…`, academy v1). */
+export type MediaBucket = ObjectBucket & LessonVideoBucket & UploadVideoBucket;
 
 /** The `version_metadata` binding: the id of the Worker version that runs. */
 export type VersionMetadata = { readonly id: string };
@@ -98,8 +103,8 @@ export function processEnvironmentOf(bindings: WorkerBindings): NodeJS.ProcessEn
   return { ...environment, NODE_ENV: 'production', TRUST_PROXY: '1' };
 }
 
-/** Each environment's image bucket binding (media v1); `null` for an environment without one. */
-export function imageBucketOf(bindings: WorkerBindings, environment: string): ObjectBucket | null {
+/** Each environment's bucket binding (media v1, academy v1); `null` for an environment without one. */
+export function imageBucketOf(bindings: WorkerBindings, environment: string): MediaBucket | null {
   if (environment === 'prod') {
     return bindings.MEDIA_PROD ?? null;
   }

@@ -1,0 +1,26 @@
+{
+  "endpoint": "GET /admin/data/insights/academy-live?range=7d",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "academyLive": {
+      "range": "7d",
+      "generatedAt": "2026-12-21T15:00:00.000Z",
+      "classes": 1,
+      "people": 3,
+      "personHours": 2.5,
+      "averageMinutes": 50,
+      "peak": 3,
+      "openedCamera": null,
+      "sharedScreen": null,
+      "teachers": [
+        {
+          "nickname": null,
+          "classes": 1
+        }
+      ]
+    }
+  }
+}

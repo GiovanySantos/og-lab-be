@@ -1,0 +1,10 @@
+{
+  "endpoint": "DELETE /academy/video-requests/{id}, POST /academy/video-requests/{id}/upload, POST /admin/academy/video-requests/{id}/approve, POST /admin/academy/video-requests/{id}/refuse",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The video request is no longer open."
+  }
+}
