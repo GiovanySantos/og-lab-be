@@ -1,0 +1,71 @@
+{
+  "endpoint": "PATCH /admin/academy/tracks/{id}, POST /admin/academy/tracks/{id}/publish, POST /admin/academy/tracks/{id}/unpublish",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "track": {
+      "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e01",
+      "title": "Guia do Cultivador",
+      "description": "Do primeiro vaso à primeira colheita, no ritmo de quem está começando.",
+      "levelId": "novato",
+      "levelName": "Novato",
+      "status": "published",
+      "version": 7,
+      "publishedAt": "2026-11-30T12:00:00.000Z",
+      "courses": [
+        {
+          "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c01",
+          "title": "Primeiro cultivo: o básico",
+          "status": "published",
+          "teacher": {
+            "nickname": "prof_ana"
+          },
+          "lessons": 4,
+          "lessonsWithVideo": 4
+        },
+        {
+          "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c02",
+          "title": "Ambiente e luz",
+          "status": "published",
+          "teacher": {
+            "nickname": "mestre_leo"
+          },
+          "lessons": 4,
+          "lessonsWithVideo": 4
+        },
+        {
+          "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+          "title": "Técnicas de Cultivo",
+          "status": "published",
+          "teacher": {
+            "nickname": "prof_ana"
+          },
+          "lessons": 6,
+          "lessonsWithVideo": 5
+        },
+        {
+          "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c04",
+          "title": "Floração e Colheita",
+          "status": "published",
+          "teacher": {
+            "nickname": "mestre_leo"
+          },
+          "lessons": 4,
+          "lessonsWithVideo": 4
+        },
+        {
+          "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c05",
+          "title": "Secagem e cura",
+          "status": "published",
+          "teacher": {
+            "nickname": "mestre_leo"
+          },
+          "lessons": 4,
+          "lessonsWithVideo": 4
+        }
+      ]
+    }
+  }
+}

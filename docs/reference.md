@@ -88,6 +88,61 @@ characters (UTF-16 code units), and a longer one gets the same 403 as a
 missing one before registering. A registrant created earlier keeps the name
 Zoom already has until the meeting is deleted there.
 
+### Recorded courses (academy v1)
+
+The Academia's recorded courses (og-lab-fe `contracts/academy/v1/`, copied
+byte for byte, 2027-01-01) are served by `src/routes/academy-course-routes.ts`
+(`AcademyCourseService`, `src/domain/academy-courses.ts`) and
+`src/routes/academy-admin-routes.ts` (`AcademyAdminService`,
+`src/domain/academy-admin.ts`), over `SupabaseAcademyStore`. Each `academy_*`
+function decides access on every call and returns the contract's body, which
+the Worker passes through after checking its outer shape
+(`docs/decisions/2027-01-01-academy-courses-backend.md`).
+
+- Member routes, each needing an active account in standing `ok` with no
+  pending change (401, or the auth contract's 403): `GET /academy/tracks`,
+  `GET /academy/courses/{id}`, `GET /academy/lessons/{id}` (also sets the
+  playback cookie), `PUT /academy/lessons/{id}/progress` (`positionSeconds`,
+  0 to 86,400) and `POST /academy/lessons/{id}/complete`. Reads take 120 a
+  minute and writes 60 a minute per account (429 past them); writes pass the
+  origin guard and take 16 kB bodies; no route takes a query string. The
+  answers are `no-store`.
+- `GET /academy/videos/{videoId}` plays a lesson's video from the
+  environment's R2 bucket (`vid/<videoId>`). It needs the cookie
+  `__Secure-oglab-playback` (`oglab-playback-dev` in development), which
+  `GET /academy/lessons/{id}` sets with `Path=/academy/videos/{videoId}`,
+  `HttpOnly`, `SameSite=Strict` and `Max-Age=14400`: an HMAC-SHA256 ticket
+  naming the account, the session and the video, signed with
+  `PLAYBACK_COOKIE_KEY`. Every request checks the ticket and calls
+  `academy_video_access`; a missing, expired or foreign ticket, a revoked
+  session or a lesson the account may not open is a 404. A single
+  `bytes=start-[end]` range gives a 206 with `Content-Range`, no range a
+  200, a start past the end a 416 (`Content-Range: bytes */size`); always
+  `Content-Type: video/mp4`, `Accept-Ranges: bytes`, `Cache-Control: private,
+  no-store` and `nosniff`. 240 ranges a minute and 2,400 an hour per account,
+  counted in the isolate. On Workers the stream is handed to the entry
+  (`src/handed-bodies.ts`) untouched; on Node, which has no bucket, the route
+  answers 503.
+- Admin routes, behind the staff gate of `/admin` (an admin with the second
+  factor; anyone else gets admin v1's 403): `GET /admin/academy` (the
+  overview, with the environment's `ACADEMY_VIDEO_CEILING_BYTES`), `POST
+  /admin/academy/tracks`, `PUT` and `DELETE /admin/academy/tracks/{id}`,
+  `POST …/tracks/{id}/publish` and `…/unpublish`, `POST
+  /admin/academy/courses`, `GET`, `PUT` and `DELETE
+  /admin/academy/courses/{id}`, `POST …/courses/{id}/publish` and
+  `…/unpublish`, `PUT …/courses/{id}/cover` (the raw image, at most 5 MiB,
+  through media v1's upload with the use `academy-cover`, which strips its
+  metadata; 413 past the size, 422 for a file that is not the declared
+  image), `POST …/courses/{id}/modules`, `PUT` and `DELETE
+  /admin/academy/modules/{id}`, `POST …/modules/{id}/lessons`, `PUT` and
+  `DELETE /admin/academy/lessons/{id}` and `PUT /admin/academy/video-limits`.
+  Edits carry `version` (409 when stale); deletes carry none, and
+  `20261231130300` lets the delete functions take a `null` version.
+- The SQL codes map to the contract: `OGA01` 403, `OGA02` 404, `OGA05` 409,
+  `OGA06` 400, `OGD02` 422, `OGK01` 403 (`lesson-locked`), `OGK03` 409
+  (`module-full`), `OGK11` 409 (`course-empty`), `OGK12` 409
+  (`last-lesson`); any other failure is a 503.
+
 ## Sessions and the staff panel
 
 The app talks only to this backend, on its own origin; the browser never
@@ -1082,6 +1137,15 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   lowercase hexadecimal characters) and its App Secret, for «Canais». Read
   only by the Worker, which logs them by name when missing or invalid; without
   them `/voice` and `/admin/data/health/voice` answer 503.
+- `PLAYBACK_COOKIE_KEY` (per environment, `_PROD` and `_BETA` outside
+  development): 64 or more lowercase hexadecimal characters that sign the
+  playback tickets of the Academia's videos, used for nothing else. Without
+  it `GET /academy/lessons/{id}` and `GET /academy/videos/{videoId}` answer
+  503.
+- `ACADEMY_VIDEO_CEILING_BYTES` (per environment): the cap of the
+  environment's lesson videos in bytes, 1 to 13 digits (6442450944 in prod,
+  314572800 in beta), passed to `academy_admin_overview`. Without it only
+  `GET /admin/academy` answers 503.
 - `REALTIME_ACADEMY_APP_ID`, optional: the Academia's live classes' own
   Realtime app id (32 lowercase hexadecimal characters). «Saúde» reads its
   egress beside «Canais»'; unset, the voice reading's `academy` is `null`, and

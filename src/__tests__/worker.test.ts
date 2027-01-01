@@ -215,6 +215,31 @@ describe('the Worker entry', () => {
     expect(buckets?.('prod')).toBe(prod);
     expect(buckets?.('beta')).toBe(beta);
     expect(buckets?.('local')).toBeNull();
+
+    const videos = composeApplication.mock.calls[0]?.[1].videoBuckets;
+
+    expect(videos?.('prod')).toBe(prod);
+    expect(videos?.('beta')).toBe(beta);
+    expect(videos?.('local')).toBeNull();
+  });
+
+  it('puts a handed video stream in the server\'s answer (academy v1)', async () => {
+    const worker = loadWorker();
+    const handOver = composeApplication.mock.calls[0]?.[1].handOver;
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        controller.enqueue(new TextEncoder().encode('video'));
+        controller.close();
+      },
+    });
+
+    expect(handOver).toBeDefined();
+    handler.fetch.mockResolvedValue(new Response(null, { status: 206, headers: handOver?.(stream, 5) ?? {} }));
+
+    const answer: Response = await worker.default.fetch(new Request('https://api.internal/academy/videos/x'), {}, {});
+
+    expect(answer.status).toBe(206);
+    await expect(answer.text()).resolves.toBe('video');
   });
 
   it('runs the hourly removal of image files and the inactivity warnings under waitUntil, with the same infrastructure', async () => {

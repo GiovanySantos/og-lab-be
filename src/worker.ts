@@ -11,6 +11,7 @@ import {
   warnEnvironmentInactiveAccounts,
   type Infrastructure,
 } from './composition.js';
+import { HandedBodies } from './handed-bodies.js';
 import { isVoiceSocket, openVoiceSocket } from './voice-socket.js';
 import { imageBucketOf, processEnvironmentOf } from './worker-environment.js';
 
@@ -22,6 +23,9 @@ export { VoiceDirectoryObject, VoiceRoomObject } from './clients/voice-objects.j
  * reaches it. Not exported: a Worker module exports only handlers and classes.
  */
 const WORKER_PORT = 8080;
+
+/** The lessons' videos the app opened, on their way to the answers below (academy v1). */
+const bodies = new HandedBodies();
 
 /**
  * The Cloudflare Worker entry (`oglab-api`): the same Express app as the Node
@@ -62,6 +66,10 @@ const infrastructure: Infrastructure = {
   },
   // Each environment's R2 bucket of images (media v1).
   imageBuckets: (environment) => imageBucketOf(env, environment),
+  // The lessons' videos live in the same bucket (academy v1), and the entry
+  // sends their streams itself.
+  videoBuckets: (environment) => imageBucketOf(env, environment),
+  handOver: bodies.keep,
   // «Canais»' rooms and their directory (voice v1), Durable Objects.
   voiceRooms: (environment) =>
     env.VOICE_ROOMS === undefined || env.VOICE_DIRECTORY === undefined
@@ -76,7 +84,9 @@ const http = httpServerHandler({ port: WORKER_PORT });
 export default {
   // The voice rooms' socket never reaches Express: the room answers its 101.
   fetch: (request: Request, bindings: object, context: object): Promise<Response> =>
-    isVoiceSocket(request) ? openVoiceSocket(request, env) : http.fetch(request, bindings, context),
+    isVoiceSocket(request)
+      ? openVoiceSocket(request, env)
+      : http.fetch(request, bindings, context).then((answer) => bodies.complete(answer)),
   // The hourly Cron Trigger: removes the image files that fell due (media v1)
   // and warns the accounts deactivated for 24 months (LGPD retention).
   scheduled(_controller: object, _bindings: object, context: { waitUntil(promise: Promise<void>): void }): void {

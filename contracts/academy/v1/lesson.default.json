@@ -1,0 +1,84 @@
+{
+  "endpoint": "GET /academy/lessons/{id}",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Set-Cookie": "__Secure-oglab-playback=<signed value>; Path=/academy/videos/6e3d2b50-7f4a-4b5c-8d16-9e0f1a2b3c03; HttpOnly; Secure; SameSite=Strict; Max-Age=14400"
+  },
+  "body": {
+    "lesson": {
+      "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a03",
+      "number": "3.3",
+      "title": "Treinamento de plantas",
+      "summary": "LST, topping e SCROG: quando usar cada um e como não estressar a planta.",
+      "teacher": {
+        "nickname": "prof_ana"
+      },
+      "module": {
+        "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f02",
+        "number": 2,
+        "title": "Manejo"
+      },
+      "course": {
+        "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "title": "Técnicas de Cultivo",
+        "progress": {
+          "completedLessons": 2,
+          "lessons": 5,
+          "percent": 40
+        }
+      },
+      "durationSeconds": 1084,
+      "positionSeconds": 432,
+      "completed": false,
+      "supportText": {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e22",
+        "title": "Treinamento de plantas"
+      },
+      "siblings": [
+        {
+          "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a03",
+          "number": "3.3",
+          "title": "Treinamento de plantas",
+          "durationSeconds": 1084,
+          "positionSeconds": 432,
+          "completed": false,
+          "locked": false
+        },
+        {
+          "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a04",
+          "number": "3.4",
+          "title": "Manejo de pragas",
+          "durationSeconds": 905,
+          "positionSeconds": 0,
+          "completed": false,
+          "locked": false
+        }
+      ],
+      "nextModule": {
+        "id": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f03",
+        "number": 3,
+        "title": "Poda",
+        "locked": true,
+        "lessons": [
+          {
+            "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a05",
+            "number": "3.5",
+            "title": "Poda e desfolha",
+            "durationSeconds": 831,
+            "positionSeconds": 0,
+            "completed": false,
+            "locked": true
+          }
+        ]
+      },
+      "next": {
+        "id": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a04",
+        "number": "3.4",
+        "title": "Manejo de pragas",
+        "locked": false
+      },
+      "videoUrl": "/academy/videos/6e3d2b50-7f4a-4b5c-8d16-9e0f1a2b3c03"
+    }
+  }
+}

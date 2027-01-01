@@ -186,6 +186,7 @@ describe('migration privileges', () => {
       '20261231130000_create_academy_courses.sql',
       '20261231130100_add_academy_to_privacy.sql',
       '20261231130200_add_academy_covers.sql',
+      '20261231130300_academy_deletes_without_version.sql',
     ]);
   });
 

@@ -1,0 +1,20 @@
+{
+  "endpoint": "POST /admin/academy/tracks",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "track": {
+      "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e05",
+      "title": "Cultivo ao ar livre",
+      "description": "",
+      "levelId": "aluno",
+      "levelName": "Aluno",
+      "status": "draft",
+      "version": 1,
+      "publishedAt": null,
+      "courses": []
+    }
+  }
+}

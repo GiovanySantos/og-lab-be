@@ -1,0 +1,26 @@
+{
+  "endpoint": "POST /admin/academy/courses",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "course": {
+      "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c17",
+      "trackId": null,
+      "position": null,
+      "title": "Clones e estacas",
+      "description": "",
+      "teacher": null,
+      "progression": "modulesInOrder",
+      "supportText": null,
+      "audience": null,
+      "coverUrl": null,
+      "status": "draft",
+      "version": 1,
+      "publishedAt": null,
+      "updatedAt": "2026-12-31T10:00:00.000Z",
+      "modules": []
+    }
+  }
+}

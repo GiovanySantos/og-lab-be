@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/video-requests, POST /academy/video-requests/{id}/upload, POST /admin/academy/lessons/{id}/upload, POST /admin/academy/video-requests/{id}/approve",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The video space is full."
+  }
+}

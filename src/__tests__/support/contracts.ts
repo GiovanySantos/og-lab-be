@@ -136,6 +136,34 @@ import dataUsageDefault from '../../../contracts/data/v1/usage.default.json';
 import liveClassesDefault from '../../../contracts/academy/v1/live-classes.default.json';
 import liveClassesEmpty from '../../../contracts/academy/v1/live-classes.empty.json';
 import liveClassesError from '../../../contracts/academy/v1/live-classes.error.json';
+import academyAdminAcademyDefault from '../../../contracts/academy/v1/admin-academy.default.json';
+import academyAdminCourseCreated from '../../../contracts/academy/v1/admin-course.created.json';
+import academyAdminCourseDefault from '../../../contracts/academy/v1/admin-course.default.json';
+import academyAdminTrackCreated from '../../../contracts/academy/v1/admin-track.created.json';
+import academyAdminTrackDefault from '../../../contracts/academy/v1/admin-track.default.json';
+import academyCourseEmpty from '../../../contracts/academy/v1/course-empty.json';
+import academyCourseDefault from '../../../contracts/academy/v1/course.default.json';
+import academyCourseFree from '../../../contracts/academy/v1/course.free.json';
+import academyCoverInvalid from '../../../contracts/academy/v1/cover-invalid.json';
+import academyForbidden from '../../../contracts/academy/v1/forbidden.json';
+import academyInvalidInput from '../../../contracts/academy/v1/invalid-input.json';
+import academyLastLesson from '../../../contracts/academy/v1/last-lesson.json';
+import academyLessonLocked from '../../../contracts/academy/v1/lesson-locked.json';
+import academyLessonDefault from '../../../contracts/academy/v1/lesson.default.json';
+import academyModuleFull from '../../../contracts/academy/v1/module-full.json';
+import academyNoContent from '../../../contracts/academy/v1/no-content.json';
+import academyNotFound from '../../../contracts/academy/v1/not-found.json';
+import academyProgressCompleted from '../../../contracts/academy/v1/progress.completed.json';
+import academyProgressCourseCompleted from '../../../contracts/academy/v1/progress.course-completed.json';
+import academyProgressDefault from '../../../contracts/academy/v1/progress.default.json';
+import academyRateLimited from '../../../contracts/academy/v1/rate-limited.json';
+import academyStale from '../../../contracts/academy/v1/stale.json';
+import academyTooLarge from '../../../contracts/academy/v1/too-large.json';
+import academyTracksDefault from '../../../contracts/academy/v1/tracks.default.json';
+import academyTracksEmpty from '../../../contracts/academy/v1/tracks.empty.json';
+import academyUnavailable from '../../../contracts/academy/v1/unavailable.json';
+import academyVideoLimitsDefault from '../../../contracts/academy/v1/video-limits.default.json';
+import academyVideoStream from '../../../contracts/academy/v1/video.stream.json';
 import adminAccountCreate from '../../../contracts/admin/v1/account-create.default.json';
 import adminAccount from '../../../contracts/admin/v1/account.default.json';
 import adminAccountsDefault from '../../../contracts/admin/v1/accounts.default.json';
@@ -452,6 +480,34 @@ export const fixtures = {
   liveClassesDefault,
   liveClassesEmpty,
   liveClassesError,
+  academyAdminAcademyDefault,
+  academyAdminCourseCreated,
+  academyAdminCourseDefault,
+  academyAdminTrackCreated,
+  academyAdminTrackDefault,
+  academyCourseEmpty,
+  academyCourseDefault,
+  academyCourseFree,
+  academyCoverInvalid,
+  academyForbidden,
+  academyInvalidInput,
+  academyLastLesson,
+  academyLessonLocked,
+  academyLessonDefault,
+  academyModuleFull,
+  academyNoContent,
+  academyNotFound,
+  academyProgressCompleted,
+  academyProgressCourseCompleted,
+  academyProgressDefault,
+  academyRateLimited,
+  academyStale,
+  academyTooLarge,
+  academyTracksDefault,
+  academyTracksEmpty,
+  academyUnavailable,
+  academyVideoLimitsDefault,
+  academyVideoStream,
   unauthorized,
   passwordChangeRequired,
   joinDefault,

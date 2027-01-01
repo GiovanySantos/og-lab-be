@@ -1,0 +1,14 @@
+{
+  "endpoint": "PUT /admin/academy/video-limits",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "limits": {
+      "maxDurationSeconds": 3600,
+      "maxSizeBytes": 734003200,
+      "maxVideosPerModule": 10
+    }
+  }
+}

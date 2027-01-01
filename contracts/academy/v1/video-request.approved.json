@@ -1,0 +1,33 @@
+{
+  "endpoint": "POST /admin/academy/video-requests/{id}/approve",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "request": {
+      "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d01",
+      "teacher": {
+        "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+        "nickname": "prof_ana"
+      },
+      "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+      "courseTitle": "Técnicas de Cultivo",
+      "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f02",
+      "moduleTitle": "Manejo",
+      "lessonNumber": "3.4",
+      "title": "Manejo de pragas",
+      "summary": "Como reconhecer as pragas mais comuns e tratar sem veneno.",
+      "durationSeconds": 905,
+      "sizeBytes": 149946368,
+      "status": "approved",
+      "reason": null,
+      "expiresAt": "2027-01-07T15:00:00.000Z",
+      "lessonId": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a07",
+      "videoId": null,
+      "videoState": null,
+      "createdAt": "2026-12-30T13:20:00.000Z",
+      "decidedAt": "2026-12-31T15:00:00.000Z"
+    }
+  }
+}

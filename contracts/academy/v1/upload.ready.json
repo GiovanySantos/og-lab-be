@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/uploads/{videoId}/complete",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "state": "ready"
+  }
+}

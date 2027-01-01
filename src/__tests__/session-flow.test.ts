@@ -899,6 +899,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       SUPABASE_URL_PROD: 'https://project.supabase.example.com',
       SUPABASE_SERVICE_ROLE_KEY_PROD: SECRET,
       APP_ORIGIN_PROD: 'https://academia.example.com',
+      PLAYBACK_COOKIE_KEY_PROD: 'a'.repeat(64),
+      ACADEMY_VIDEO_CEILING_BYTES_PROD: '6442450944',
       TRUST_PROXY: '1',
     };
 
@@ -1032,6 +1034,8 @@ describe('the session BFF against GoTrue and PostgREST stand-ins', () => {
       'local:staffReads:120/60000:refuse',
       'local:staffWrites:60/60000:refuse',
       'local:secondFactorEnrollments:10/3600000:refuse',
+      'local:academyReads:120/60000:refuse',
+      'local:academyWrites:60/60000:refuse',
       'local:signInPerAddress:20/300000:evict',
       'local:signInFailures:5/900000:evict',
       'local:signInFailuresPerEmail:50/3600000:evict',

@@ -492,3 +492,45 @@ export const VOICE_BODIES: Readonly<Record<VoiceBodyName, ErrorBody>> = {
   /** unavailable.json */
   unavailable: { error: 'Voice is temporarily unavailable.' },
 };
+
+export type AcademyBodyName =
+  | 'courseEmpty'
+  | 'coverInvalid'
+  | 'forbidden'
+  | 'invalidInput'
+  | 'lastLesson'
+  | 'lessonLocked'
+  | 'moduleFull'
+  | 'notFound'
+  | 'rateLimited'
+  | 'stale'
+  | 'tooLarge'
+  | 'unavailable';
+
+/** The recorded courses' error bodies (contracts/academy/v1, amended 2026-12-31). */
+export const ACADEMY_BODIES: Readonly<Record<AcademyBodyName, ErrorBody>> = {
+  /** course-empty.json */
+  courseEmpty: { error: 'A published course needs at least one lesson with a ready video.' },
+  /** cover-invalid.json */
+  coverInvalid: { error: 'The cover is not an accepted image.' },
+  /** forbidden.json */
+  forbidden: { error: 'This request cannot use the academy.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'Invalid academy request.' },
+  /** last-lesson.json */
+  lastLesson: { error: 'The last visible lesson of a published course cannot be removed.' },
+  /** lesson-locked.json */
+  lessonLocked: { error: 'The lesson is locked.' },
+  /** module-full.json */
+  moduleFull: { error: 'The module reached its lesson limit.' },
+  /** not-found.json */
+  notFound: { error: 'Not found.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many academy requests for this account.' },
+  /** stale.json */
+  stale: { error: 'The item changed since it was read.' },
+  /** too-large.json */
+  tooLarge: { error: 'The upload is too large.' },
+  /** unavailable.json */
+  unavailable: { error: 'The academy is temporarily unavailable.' },
+};

@@ -1,0 +1,33 @@
+{
+  "endpoint": "POST /admin/academy/video-requests/{id}/refuse",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "request": {
+      "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d02",
+      "teacher": {
+        "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a02",
+        "nickname": "mestre_leo"
+      },
+      "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c04",
+      "courseTitle": "Floração e Colheita",
+      "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f06",
+      "moduleTitle": "Antes da virada",
+      "lessonNumber": "4.1",
+      "title": "Cronograma de floração",
+      "summary": "Semana a semana, do fim da vega à colheita.",
+      "durationSeconds": 1320,
+      "sizeBytes": 209715200,
+      "status": "refused",
+      "reason": "Divida em duas aulas de até 15 minutos, por favor.",
+      "expiresAt": null,
+      "lessonId": null,
+      "videoId": null,
+      "videoState": null,
+      "createdAt": "2026-12-30T21:05:00.000Z",
+      "decidedAt": "2026-12-31T15:02:00.000Z"
+    }
+  }
+}

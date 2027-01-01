@@ -1,0 +1,10 @@
+{
+  "endpoint": "PATCH /admin/academy/tracks/{id}, PATCH /admin/academy/courses/{id}, PATCH /admin/academy/modules/{id}, PATCH /admin/academy/lessons/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The item changed since it was read."
+  }
+}

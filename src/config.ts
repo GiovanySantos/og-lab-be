@@ -50,6 +50,17 @@ export const NOTICE_VARIABLES = ['NOTICE_RESEND_API_KEY', 'NOTICE_FROM', 'NOTICE
 export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN', 'REALTIME_ACADEMY_APP_ID'] as const;
 
 /**
+ * The recorded courses' settings (academy v1, 2027-01-01), each
+ * environment's own: the key that signs the playback cookie (64 or more
+ * lowercase hex characters, as `ZOOM_REGISTRANT_ID_KEY`) and the
+ * environment's video space cap in bytes (6 GB in prod, 300 MB in beta),
+ * which the database caps again with the ceiling it stores. Without the key
+ * only the lesson page and the video answer 503; without the cap only the
+ * admins' overview does.
+ */
+export const ACADEMY_VARIABLES = ['PLAYBACK_COOKIE_KEY', 'ACADEMY_VIDEO_CEILING_BYTES'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -63,7 +74,7 @@ export const LOCAL_ENVIRONMENT = 'local' as const;
  * `_BETA` outside development (`SUPABASE_URL_PROD`, …). Every other
  * variable (`NODE_ENV`, `TRUST_PROXY`, the Zoom ones) is shared.
  */
-export const PER_ENVIRONMENT_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ORIGIN'] as const;
+export const PER_ENVIRONMENT_VARIABLES = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ORIGIN', ...ACADEMY_VARIABLES] as const;
 
 export type EnvironmentId = (typeof ENVIRONMENT_IDS)[number];
 /** Every environment the app can serve: `prod`, `beta`, or `local` in development. */
@@ -71,6 +82,15 @@ export type EnvironmentKey = EnvironmentId | typeof LOCAL_ENVIRONMENT;
 export type LiveClassVariable = (typeof LIVE_CLASS_VARIABLES)[number];
 export type SessionVariable = (typeof SESSION_VARIABLES)[number];
 export type NoticeVariable = (typeof NOTICE_VARIABLES)[number];
+export type AcademyVariable = (typeof ACADEMY_VARIABLES)[number];
+
+/** The recorded courses' settings; each `null` when missing or invalid. */
+export type AcademySettings = {
+  /** `PLAYBACK_COOKIE_KEY`: never logged. */
+  readonly playbackKey: string | null;
+  /** `ACADEMY_VIDEO_CEILING_BYTES`: a whole number of bytes from 1. */
+  readonly videoCeilingBytes: number | null;
+};
 
 /** The inactivity warning's sender: the Resend key and the installation's own addresses. */
 export type NoticeSettings = {
@@ -191,6 +211,22 @@ function reader<Name extends string>(
 
     return value;
   };
+}
+
+/** A whole number of bytes, from 1 to 1 TB, digits only. */
+const CEILING_BYTES = /^[1-9][0-9]{0,12}$/;
+
+/** Reads the recorded courses' settings of one environment; never throws. */
+export function readAcademyConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: AcademySettings;
+  readonly invalid: readonly AcademyVariable[];
+} {
+  const invalid: AcademyVariable[] = [];
+  const read = reader(environment, invalid);
+  const playbackKey = read('PLAYBACK_COOKIE_KEY', (value) => REGISTRANT_ID_KEY.test(value));
+  const ceiling = read('ACADEMY_VIDEO_CEILING_BYTES', (value) => CEILING_BYTES.test(value));
+
+  return { settings: { playbackKey, videoCeilingBytes: ceiling === null ? null : Number(ceiling) }, invalid };
 }
 
 /** Reads the «Dados» screen's Cloudflare settings; never throws. */
@@ -387,6 +423,7 @@ export type EnvironmentConfiguration = {
   readonly id: EnvironmentKey;
   readonly live: LiveConfiguration;
   readonly session: SessionConfiguration;
+  readonly academy: AcademySettings;
 };
 
 export type ApplicationConfiguration = {
@@ -415,12 +452,13 @@ export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): Ap
   if (development) {
     const live: LiveConfiguration = readLiveConfiguration(environment);
     const session: SessionConfiguration = readSessionConfiguration(environment);
+    const academy = readAcademyConfiguration(environment);
 
     return {
       development,
-      environments: [{ id: LOCAL_ENVIRONMENT, live, session }],
+      environments: [{ id: LOCAL_ENVIRONMENT, live, session, academy: academy.settings }],
       analytics: analytics.settings,
-      invalid: [...live.invalid, ...session.invalid, ...analytics.invalid],
+      invalid: [...live.invalid, ...session.invalid, ...academy.invalid, ...analytics.invalid],
     };
   }
 
@@ -435,12 +473,13 @@ export function readApplicationConfiguration(environment: NodeJS.ProcessEnv): Ap
 
     const live: LiveConfiguration = readLiveConfiguration(view);
     const session: SessionConfiguration = readSessionConfiguration(view);
+    const academy = readAcademyConfiguration(view);
 
-    for (const name of [...live.invalid, ...session.invalid]) {
+    for (const name of [...live.invalid, ...session.invalid, ...academy.invalid]) {
       invalid.add(isPerEnvironment(name) ? `${name}${suffix}` : name);
     }
 
-    return { id, live, session };
+    return { id, live, session, academy: academy.settings };
   });
 
   for (const name of analytics.invalid) {

@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /academy/uploads/{videoId}/parts/{n}, PUT /admin/academy/courses/{id}/cover",
+  "status": 413,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The upload is too large."
+  }
+}

@@ -119,6 +119,8 @@ the other environment keeps working.
 | `SUPABASE_URL_PROD` / `SUPABASE_URL_BETA` | `https://<oglab-prod ref>.supabase.co` | `https://<oglab-beta ref>.supabase.co` | The project URL, with no trailing slash. |
 | `SUPABASE_SERVICE_ROLE_KEY_PROD` / `SUPABASE_SERVICE_ROLE_KEY_BETA` | `sb_secret_…` of oglab-prod | `sb_secret_…` of oglab-beta | The project's secret API key. A legacy `service_role` JWT is refused. |
 | `APP_ORIGIN_PROD` / `APP_ORIGIN_BETA` | `https://oglab.app.br` | `https://beta.oglab.app.br` | **Variables** (not secrets) of the GitHub `production` environment, `vars.APP_ORIGIN_PROD` and `vars.APP_ORIGIN_BETA`, so a self-hosted copy sets its own origins. «Deploy Cloudflare» stops with an error naming the variable when one is empty. |
+| `PLAYBACK_COOKIE_KEY_PROD` / `PLAYBACK_COOKIE_KEY_BETA` | 64+ hex characters | another 64+ hex characters | The key that signs Academia OG's playback tickets (`openssl rand -hex 32`), each environment's own and used for nothing else. Optional GitHub secrets: «Deploy Cloudflare» uploads each only when it is set. Missing or invalid, it is logged by name and that environment's `GET /academy/lessons/{id}` and `GET /academy/videos/{videoId}` answer 503. See «Recorded courses». |
+| `ACADEMY_VIDEO_CEILING_BYTES_PROD` / `ACADEMY_VIDEO_CEILING_BYTES_BETA` | `6442450944` (6 GB) | `314572800` (300 MB) | The cap of the environment's lesson videos in the shared R2 bucket, which `GET /admin/academy` reports. Fixed in the workflow, not secrets. Missing or invalid, it is logged by name and only `GET /admin/academy` answers 503. |
 
 ### Shared
 
@@ -161,13 +163,15 @@ only in its deploy job, which runs in the `production` environment.
 | `CF_ANALYTICS_TOKEN` | Optional. A Cloudflare API token with **Account › Account Analytics › Read** on this account and nothing else, for «Dados». Unset, the deploy skips it and `/admin/data/health` answers 503 («Insights» reads the database and still works). |
 | `NOTICE_RESEND_API_KEY` | Optional. A Resend API key with **Sending access** restricted to the sending domain, for the inactivity warning; a key of its own, not the SMTP one Supabase Auth uses. Unset, the deploy skips the three notice settings and nobody is warned or erased for inactivity. |
 | `REALTIME_APP_TOKEN` | Optional. The Realtime SFU app's **App Secret**, shown once when the app is created (see «Voice channels»). Unset, the deploy skips the two voice settings and `/voice` answers 503. |
+| `PLAYBACK_COOKIE_KEY_PROD`, `PLAYBACK_COOKIE_KEY_BETA` | Optional. Each environment's key for the playback tickets of Academia OG's videos, 64 or more lowercase hexadecimal characters (`openssl rand -hex 32`), two different values. Unset, the deploy skips it and that environment's lessons and videos answer 503. |
 
 The workflow uploads the Worker secrets with each version (`wrangler deploy
 --secrets-file`): `SUPABASE_URL_*`, `SUPABASE_SERVICE_ROLE_KEY_*`,
 `APP_ORIGIN_*` and `TURNSTILE_SECRET_KEY`, plus `CF_ACCOUNT_ID` and
 `CF_ANALYTICS_TOKEN` when the latter is set, and `NOTICE_RESEND_API_KEY`,
 `NOTICE_FROM` and `NOTICE_REPLY_TO` when the key is set, and `REALTIME_APP_ID`
-and `REALTIME_APP_TOKEN` when the token is set. Secrets left out are not
+and `REALTIME_APP_TOKEN` when the token is set, `ACADEMY_VIDEO_CEILING_BYTES_*`
+always and each `PLAYBACK_COOKIE_KEY_*` when it is set. Secrets left out are not
 deleted from the Worker.
 
 ### Variables of the GitHub `production` environment
@@ -380,6 +384,30 @@ main moves («Deploy main»)
   Worker migration `v2` (`new_sqlite_classes`), which the deploy applies.
 - Nothing about a room is stored outside its Durable Object, which forgets a
   person when their socket closes and the tickets after 30 s.
+
+## Recorded courses (2027-01-01)
+
+- **Where the videos are.** A lesson's video lives in the environment's
+  images bucket (`MEDIA_PROD`, `MEDIA_BETA`) under `vid/<videoId>`, beside
+  the images' `img/<id>`: one private bucket per environment, no public URL,
+  read only by the Worker. On Node there is no bucket, so the videos answer
+  503. Sending and checking the videos is a separate change; this one only
+  plays them.
+- **How a video is played.** `GET /academy/lessons/{id}` sets a cookie,
+  `__Secure-oglab-playback`, scoped to `Path=/academy/videos/{videoId}`,
+  `HttpOnly`, `SameSite=Strict`, for 4 hours; it holds a ticket signed with
+  `PLAYBACK_COOKIE_KEY_*` that names the account, the session and the video.
+  `GET /academy/videos/{videoId}` checks the ticket and then asks the
+  database again whether the session, the account and the lesson still
+  allow it, on every request, and answers the bytes asked (`Range`) with
+  `Cache-Control: private, no-store`. Anything not allowed is a 404.
+- **CPU and the free plan.** The Worker does not read the video: the route
+  hands R2's stream to the entry (`src/handed-bodies.ts`), which puts it in
+  the answer untouched, so the engine carries it at the reader's pace. Each
+  account may ask 240 ranges a minute and 2,400 an hour.
+- **The cap.** `ACADEMY_VIDEO_CEILING_BYTES_*` is what the admin panel shows
+  as the space for videos: 6 GB in prod, leaving the rest of R2's free 10 GB
+  to the images, and 300 MB in beta.
 
 ## Free plan limits
 

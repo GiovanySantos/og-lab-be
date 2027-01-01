@@ -172,6 +172,14 @@ jobs:
           # uploads the two only when the token is set.
           REALTIME_APP_ID: ${{ vars.REALTIME_APP_ID }}
           REALTIME_APP_TOKEN: ${{ secrets.REALTIME_APP_TOKEN }}
+          # Academia OG's recorded courses (docs/infra.md, «Recorded courses»):
+          # each environment's own playback-ticket key (64+ hex characters,
+          # used for nothing else). Optional: without it that environment's
+          # lessons and videos answer 503, so the deploy uploads each only when
+          # it is set. The video ceilings are fixed here: 6 GB in prod (R2's
+          # free 10 GB less the images' share) and 300 MB in beta.
+          PLAYBACK_COOKIE_KEY_PROD: ${{ secrets.PLAYBACK_COOKIE_KEY_PROD }}
+          PLAYBACK_COOKIE_KEY_BETA: ${{ secrets.PLAYBACK_COOKIE_KEY_BETA }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -191,8 +199,14 @@ jobs:
             SUPABASE_URL_BETA: env.SUPABASE_URL_BETA,
             SUPABASE_SERVICE_ROLE_KEY_BETA: env.SUPABASE_SERVICE_ROLE_KEY_BETA,
             APP_ORIGIN_BETA: env.APP_ORIGIN_BETA,
-            TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY
-          } + (if (env.CF_ANALYTICS_TOKEN // "") != "" then {
+            TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY,
+            ACADEMY_VIDEO_CEILING_BYTES_PROD: "6442450944",
+            ACADEMY_VIDEO_CEILING_BYTES_BETA: "314572800"
+          } + (if (env.PLAYBACK_COOKIE_KEY_PROD // "") != "" then {
+            PLAYBACK_COOKIE_KEY_PROD: env.PLAYBACK_COOKIE_KEY_PROD
+          } else {} end) + (if (env.PLAYBACK_COOKIE_KEY_BETA // "") != "" then {
+            PLAYBACK_COOKIE_KEY_BETA: env.PLAYBACK_COOKIE_KEY_BETA
+          } else {} end) + (if (env.CF_ANALYTICS_TOKEN // "") != "" then {
             CF_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
             CF_ANALYTICS_TOKEN: env.CF_ANALYTICS_TOKEN
           } else {} end) + (if (env.NOTICE_RESEND_API_KEY // "") != "" then {

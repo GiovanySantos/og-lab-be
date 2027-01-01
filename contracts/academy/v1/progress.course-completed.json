@@ -1,0 +1,14 @@
+{
+  "endpoint": "PUT /academy/lessons/{id}/progress, POST /academy/lessons/{id}/complete",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "positionSeconds": 831,
+    "furthestSeconds": 831,
+    "completed": true,
+    "xpGained": 17,
+    "courseCompleted": true
+  }
+}

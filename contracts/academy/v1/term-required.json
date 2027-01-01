@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/video-requests",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The teaching term must be accepted first."
+  }
+}

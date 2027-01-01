@@ -1,0 +1,11 @@
+{
+  "endpoint": "any recorded-course route of /academy or /admin/academy",
+  "status": 429,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "60"
+  },
+  "body": {
+    "error": "Too many academy requests for this account."
+  }
+}
