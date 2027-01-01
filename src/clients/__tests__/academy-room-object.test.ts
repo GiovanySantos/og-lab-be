@@ -284,7 +284,9 @@ describe('AcademyRoomObject', () => {
     expect(pairs[0]?.[1].person()).toMatchObject({ nickname: 'prof_ana', role: 'host', canEnd: true, account: HOST.account });
     const [welcome, roomState] = pairs[0]?.[1].messages() ?? [];
 
-    expect(String(welcome?.['participantId'])).toMatch(/^p-[0-9a-f]{8}$/);
+    const participantId = welcome?.['participantId'];
+
+    expect(typeof participantId === 'string' ? participantId : '').toMatch(/^p-[0-9a-f]{8}$/);
     expect(roomState?.['type']).toBe('state');
     expect(pairs[0]?.[1].messages()).toEqual([
       {
@@ -320,10 +322,13 @@ describe('AcademyRoomObject', () => {
     const { room } = setup();
     const older = await enter(room);
 
+    jest.setSystemTime(NOW + 1_000);
     await enter(room);
     expect(older.closed).toEqual([4000, 'replaced']);
     expect(store.presence).toHaveBeenCalledTimes(1);
+    jest.setSystemTime(NOW + 2_000);
     await enter(room, HOST);
+    jest.setSystemTime(NOW + 3_000);
     await enter(room, { ...GRANT, account: 'd'.repeat(36), nickname: 'mari' });
     expect(await room.reserve({ ...GRANT, account: 'e'.repeat(36) })).toBeNull();
     expect(await room.reserve(GRANT)).not.toBeNull();

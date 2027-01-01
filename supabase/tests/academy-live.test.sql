@@ -9,38 +9,13 @@ begin;
 
 select plan(63);
 
--- TEST-ONLY STUB. Thread A's migration 20261231120000_academy_xp.sql owns
--- public.academy_award_xp(uuid, text, text); until it is in this branch,
--- this transaction creates a stand-in that records each award once, so the
--- presence's XP can be tested. It is never created when the real function
--- exists, and it rolls back with the rest.
-create temporary table academy_xp_awards (user_id uuid, source text, ref text, primary key (user_id, source, ref));
-
-do $$
-begin
-  if to_regprocedure('public.academy_award_xp(uuid, text, text)') is null then
-    execute $stub$
-      create function public.academy_award_xp(p_user uuid, p_source text, p_ref text)
-      returns integer
-      language sql
-      volatile
-      as $body$
-        insert into pg_temp.academy_xp_awards (user_id, source, ref) values (p_user, p_source, p_ref)
-        on conflict do nothing;
-        select 0;
-      $body$
-    $stub$;
-  end if;
-end;
-$$;
-
--- How many times the account got the live presence XP for the class.
+-- How many times the account got the live presence XP for the class
+-- (thread A's academy_award_xp, 20261231120000, writes xp_events).
 create function pg_temp.awards(p_user uuid, p_class text)
 returns bigint
 language sql
 as $$
-  select (select count(*) from pg_temp.academy_xp_awards a where a.user_id = p_user and a.source = 'academy_live_presence' and a.ref = p_class)
-    + (select count(*) from public.xp_events x where x.user_id = p_user and x.source = 'academy_live_presence');
+  select count(*) from public.xp_events x where x.user_id = p_user and x.source = 'academy_live_presence' and x.ref = p_class;
 $$;
 
 create function pg_temp.make_user(p_id uuid, p_email text, p_nickname text)
