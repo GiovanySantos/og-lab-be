@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live/{classId}/release",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This live class does not wait for a release."
+  }
+}

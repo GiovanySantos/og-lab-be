@@ -945,6 +945,56 @@ between the browser and Cloudflare Realtime SFU, never through og-lab-be.
   `20261228140000` adds the management functions above.
 - On Node there are no rooms, so `/voice` answers 503.
 
+### Academia's live classes (academy-live v1)
+
+The Academia's own live rooms (`contracts/academy-live/v1/`,
+[decisions/2026-12-31-academy-live-classes.md](decisions/2026-12-31-academy-live-classes.md)),
+apart from the Zoom live classes above. The audio, cameras and screens go
+between each browser and Cloudflare Realtime SFU, through the Academia's own
+app; og-lab-be negotiates the tracks and records nothing but the presence.
+
+- `GET /academy/live` (member gate, Comunidade's read limit) answers the
+  entrance's summary of the Academia contract, section 4.2: `now` (the open
+  room the reader may join, with `people` and up to 4 nicknames, the host
+  first, from its `AcademyRoomObject`), `upcoming` (at most 10), `notifyNext`
+  and `canSchedule` (`academy_live_summary`).
+- `PUT`/`DELETE /academy/live/{classId}/reminder` and
+  `PUT`/`DELETE /academy/live/notify-next` (origin guard, member gate,
+  Comunidade's write limit) set or clear «Lembrar» and «Me avise da próxima»:
+  `204`.
+- `POST /academy/live/{classId}/ticket` (origin guard, member gate,
+  Comunidade's write limit and 10 tickets a minute per account) checks the
+  page `academia.aula-ao-vivo`, the nickname and the room's window
+  (`academy_live_admit`), then reserves a seat: `201` with a ticket of 30 s,
+  or `409` `nickname-required`, `room-closed`, `room-paused` or `room-full`.
+- `GET /academy/manage/live?month=`, `POST /academy/live/preview`,
+  `POST /academy/live`, `DELETE /academy/live/{classId}`,
+  `POST /academy/live/{classId}/release` and `PUT /academy/manage/live/cap`
+  are «Gestão»: the month and its classes (`academy_live_manage`), the
+  preview and the scheduling (`academy_live_preview`, `academy_live_schedule`:
+  past the cap a class waits for a release), the cancel (`academy_live_cancel`,
+  then the room closes everyone with `4002`), and the superadmin's release
+  and cap (`academy_live_release`, `academy_live_set_cap`).
+- `GET /academy/live/socket?class=&ticket=` is answered by `src/worker.ts`
+  before Express, as `/voice/socket`; the room (`AcademyRoomObject`, binding
+  `ACADEMY_ROOMS`) spends the ticket and answers `101`, then runs the
+  messages of `contracts/academy-live/v1/README.md`: `mic`, `camera` (simulcast
+  `h`/`m`/`l`) and `screen`, at most 6 voices, 6 cameras and one screen
+  forwarded, raised hands, the moderators' `stop`, `lower` and `remove`, and
+  the host's `end` (`4005`). It writes each entry's presence when the person
+  leaves (`academy_live_record_presence`, +5 XP through `academy_award_xp` at
+  30 minutes), the peak when it rises and the end, with 10 s each.
+- `20261231140000` adds the tables, the monthly budget (720 person-hours) and
+  the functions; `20261231140100` adds the presence to `privacy_purge` (120
+  days after the class ended) and the `academyLive` section to
+  `account_export`; `20261231150000` writes `account_export` again with both
+  the recorded courses' keys (`20261231130100`) and `academyLive`, and gives
+  `academy_live_classes.course_id` its foreign key to `academy_courses`
+  (`on delete set null`).
+- On Node there are no rooms, so `/academy/live` and `/academy/manage/live`
+  answer 503, as they do without `REALTIME_ACADEMY_APP_ID` and
+  `REALTIME_ACADEMY_APP_TOKEN`.
+
 ### Dados (data v1)
 
 The staff screen «Dados» reads the app's health through eight admin routes
@@ -1180,7 +1230,8 @@ Outside development each environment reads its own set: `SUPABASE_URL_PROD`,
 for the one local environment. A request outside development must carry
 `x-env-id: prod` or `x-env-id: beta`, or it answers 404 (`/health` excepted).
 `TRUST_PROXY`, `TURNSTILE_SECRET_KEY`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`,
-`REALTIME_APP_ID`, `REALTIME_APP_TOKEN` and the Zoom variables are shared. See
+`REALTIME_APP_ID`, `REALTIME_APP_TOKEN`, `REALTIME_ACADEMY_APP_ID`,
+`REALTIME_ACADEMY_APP_TOKEN` and the Zoom variables are shared. See
 [infra.md](infra.md) for the Worker, where `NODE_ENV` and `TRUST_PROXY` are
 fixed.
 
@@ -1229,6 +1280,10 @@ live class room. `.env.example` lists them with empty values; copy it to `.env`
   Realtime app id (32 lowercase hexadecimal characters). «Saúde» reads its
   egress beside «Canais»'; unset, the voice reading's `academy` is `null`, and
   an invalid value is logged by name and read as unset.
+- `REALTIME_ACADEMY_APP_TOKEN`: that app's App Secret. With a valid
+  `REALTIME_ACADEMY_APP_ID`, the live class routes and their rooms run; without
+  either, the Worker logs them by name and `/academy/live` and
+  `/academy/manage/live` answer 503.
 - `ZOOM_SDK_CLIENT_ID` and `ZOOM_SDK_CLIENT_SECRET`: the Meeting SDK app.
 - `ZOOM_S2S_ACCOUNT_ID`, `ZOOM_S2S_CLIENT_ID` and `ZOOM_S2S_CLIENT_SECRET`: the
   Server-to-Server OAuth app.

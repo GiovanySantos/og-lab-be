@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live/{classId}/ticket",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "This month's live class hours are used up."
+  }
+}

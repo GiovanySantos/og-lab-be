@@ -10,7 +10,7 @@
 
 begin;
 
-select plan(188);
+select plan(190);
 
 create function pg_temp.make_user(p_id uuid, p_nickname text)
 returns void
@@ -1203,6 +1203,15 @@ select is(
   (select jsonb_agg(x ->> 'status' order by x ->> 'title') from jsonb_array_elements(public.account_export(pg_temp.leo()) -> 'academyVideoRequests') x),
   '["pending", "cancelled", "refused", "uploaded", "expired"]'::jsonb,
   'a Mestre''s export carries the requests'
+);
+select ok(
+  public.account_export(pg_temp.bia()) ? 'academyLive',
+  'the export keeps the live classes beside the courses'
+);
+select fk_ok(
+  'public', 'academy_live_classes', 'course_id',
+  'public', 'academy_courses', 'id',
+  'a live class names its course by key'
 );
 select ok(
   (select count(*) from public.access_audit_log where action like 'academy.%' and actor_id = pg_temp.ana()) > 20,

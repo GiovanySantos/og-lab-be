@@ -1,0 +1,11 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "server",
+  "message": {
+    "type": "pulled",
+    "participantId": "p-0a1b2c3d",
+    "kind": "camera",
+    "mid": "3",
+    "sdp": "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+  }
+}

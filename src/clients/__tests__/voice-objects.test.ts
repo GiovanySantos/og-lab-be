@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { DurableObjectState, HibernatableSocket } from 'cloudflare:workers';
 import { objectState } from '../../__tests__/support/sqlite.js';
+import { newLivePerson } from '../../domain/academy-room.js';
 import type { RoomOccupancy } from '../../domain/voice.js';
 import type { WorkerBindings } from '../../worker-environment.js';
 import {
@@ -323,6 +324,25 @@ describe('VoiceRoomObject', () => {
 
     await room.webSocketMessage(stranger, 'ping');
     expect(stranger.closed).toEqual([4002, 'closed']);
+
+    // A socket of another kind of room (a live class's) is no voice room's either.
+    const closes: (number | undefined)[] = [];
+    const foreign: HibernatableSocket = {
+      readyState: 1,
+      send: () => undefined,
+      close: (code?: number) => {
+        closes.push(code);
+      },
+      serializeAttachment: () => undefined,
+      deserializeAttachment: () => ({
+        member: newLivePerson('p-0000000a', { account: 'x', nickname: 'joao', role: 'member', canEnd: false }, NOW),
+        seenAt: NOW,
+        left: false,
+      }),
+    };
+
+    await room.webSocketMessage(foreign, 'ping');
+    expect(closes).toEqual([4002]);
 
     const other = await enter(room, { ...GRANT, account: 'c'.repeat(64) });
 

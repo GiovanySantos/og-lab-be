@@ -1,4 +1,5 @@
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
+import type { AcademySfu } from '../domain/academy-room.js';
 import type { VoiceSfu } from '../domain/voice-room.js';
 import { timedCall, type HttpFetch, type HttpRequest, type HttpResult } from './http.js';
 import { asArray, asObject, readString, type JsonObject, type JsonValue } from './json.js';
@@ -31,7 +32,7 @@ export class RealtimeSfuError extends Error {
  * through `timedCall`, so no redirect is followed and every call has its
  * own timeout. A request-level or per-track `errorCode` rejects.
  */
-export class RealtimeSfuClient implements VoiceSfu {
+export class RealtimeSfuClient implements VoiceSfu, AcademySfu {
   public constructor(private readonly options: RealtimeSfuOptions) {}
 
   public async newSession(): Promise<string> {
@@ -56,12 +57,19 @@ export class RealtimeSfuClient implements VoiceSfu {
     return sdpOf(body, 'answer');
   }
 
+  /**
+   * Adds another session's track. With `preferredRid` (an Academia camera),
+   * the SFU forwards that simulcast layer and, when it is not sent, the next
+   * one the publisher sends (`ridNotAvailable`); without, voice v1's call.
+   */
   public async pull(
     sessionId: string,
     remote: { readonly sessionId: string; readonly trackName: string },
+    preferredRid: string | null = null,
   ): Promise<{ readonly mid: string; readonly sdp: string | null }> {
+    const track: JsonObject = { location: 'remote', sessionId: remote.sessionId, trackName: remote.trackName };
     const body: JsonObject = await this.call('POST', `sessions/${sessionId}/tracks/new`, {
-      tracks: [{ location: 'remote', sessionId: remote.sessionId, trackName: remote.trackName }],
+      tracks: [preferredRid === null ? track : { ...track, simulcast: simulcastOf(preferredRid) }],
     });
     const mid: string | null = readString(firstTrackOf(body), 'mid');
 
@@ -70,6 +78,17 @@ export class RealtimeSfuClient implements VoiceSfu {
     }
 
     return { mid, sdp: body['requiresImmediateRenegotiation'] === true ? sdpOf(body, 'offer') : null };
+  }
+
+  /** Changes the simulcast layer of the camera pulled at `mid` (`tracks/update`). */
+  public async setLayer(sessionId: string, mid: string, rid: string): Promise<void> {
+    const body: JsonObject = await this.call('PUT', `sessions/${sessionId}/tracks/update`, {
+      tracks: [{ mid, simulcast: simulcastOf(rid) }],
+    });
+
+    if ((asArray(body['tracks']) ?? []).some((track) => readString(asObject(track) ?? {}, 'errorCode') !== null)) {
+      throw new RealtimeSfuError();
+    }
   }
 
   public async renegotiate(sessionId: string, answerSdp: string): Promise<void> {
@@ -128,6 +147,15 @@ export class RealtimeSfuClient implements VoiceSfu {
 
     return body;
   }
+}
+
+/**
+ * A simulcast choice: the preferred layer, kept under a constrained
+ * bandwidth (`priorityOrdering: none`), and the next one in the
+ * publisher's order when it is not sent (`ridNotAvailable: asciibetical`).
+ */
+function simulcastOf(preferredRid: string): JsonObject {
+  return { preferredRid, priorityOrdering: 'none', ridNotAvailable: 'asciibetical' };
 }
 
 /** The answer's first track, when it has tracks and none has an error, or the call fails. */

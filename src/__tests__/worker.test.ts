@@ -77,6 +77,7 @@ describe('the Worker entry', () => {
     expect(typeof worker.JoinLimiterObject).toBe('function');
     expect(typeof worker.VoiceRoomObject).toBe('function');
     expect(typeof worker.VoiceDirectoryObject).toBe('function');
+    expect(typeof worker.AcademyRoomObject).toBe('function');
 
     const limiter = infrastructure?.limiters?.('prod').attempts('signInPerAddress', {
       limit: 20,
@@ -184,6 +185,25 @@ describe('the Worker entry', () => {
 
     expect(answer.status).toBe(404);
     expect(handler.fetch).not.toHaveBeenCalledWith(incoming, {}, {});
+  });
+
+  it('answers the live class socket before Express, and anything else through it', async () => {
+    const worker = loadWorker();
+    const incoming = new Request('https://api.internal/academy/live/socket?ticket=x', { headers: { 'x-env-id': 'local' } });
+
+    expect((await worker.default.fetch(incoming, {}, {})).status).toBe(404);
+    expect(handler.fetch).not.toHaveBeenCalledWith(incoming, {}, {});
+  });
+
+  it('hands the live class rooms only when their binding is bound', () => {
+    loadWorker();
+    expect(composeApplication.mock.calls[0]?.[1].academyRooms?.('prod')).toBeNull();
+
+    composeApplication.mockClear();
+    bindings = { ...baseBindings, ACADEMY_ROOMS: { idFromName: () => ({}), get: jest.fn() } };
+    loadWorker();
+    bindings = baseBindings;
+    expect(composeApplication.mock.calls[0]?.[1].academyRooms?.('prod')).not.toBeNull();
   });
 
   it.each<[string, Partial<WorkerBindings>, boolean]>([

@@ -585,3 +585,48 @@ export const ACADEMY_VIDEO_BODIES: Readonly<Record<AcademyVideoBodyName, ErrorBo
 
 /** contracts/academy/v1/video-invalid.json's `error`. */
 export const ACADEMY_VIDEO_INVALID_ERROR = 'The video did not pass the check.';
+
+export type AcademyLiveBodyName =
+  | 'courseNotFound'
+  | 'forbidden'
+  | 'hostNotFound'
+  | 'invalidInput'
+  | 'nicknameRequired'
+  | 'notFound'
+  | 'notPending'
+  | 'rateLimited'
+  | 'roomClosed'
+  | 'roomFull'
+  | 'roomPaused'
+  | 'startsInPast'
+  | 'unavailable';
+
+/** The fixed error bodies of contracts/academy-live/v1 (og-lab-fe, 2026-12-31). */
+export const ACADEMY_LIVE_BODIES: Readonly<Record<AcademyLiveBodyName, ErrorBody>> = {
+  /** course-not-found.json */
+  courseNotFound: { error: 'No course has that id.' },
+  /** forbidden.json */
+  forbidden: { error: 'Forbidden.' },
+  /** host-not-found.json */
+  hostNotFound: { error: 'No teacher has that nickname.' },
+  /** invalid-input.json */
+  invalidInput: { error: 'The request is invalid.' },
+  /** nickname-required.json */
+  nicknameRequired: { error: 'A nickname is required to enter a live class.' },
+  /** not-found.json */
+  notFound: { error: 'Live class not found.' },
+  /** not-pending.json */
+  notPending: { error: 'This live class does not wait for a release.' },
+  /** rate-limited.json */
+  rateLimited: { error: 'Too many requests.' },
+  /** room-closed.json */
+  roomClosed: { error: 'This live class room is not open.' },
+  /** room-full.json */
+  roomFull: { error: 'This live class room is full.' },
+  /** room-paused.json */
+  roomPaused: { error: "This month's live class hours are used up." },
+  /** starts-in-past.json */
+  startsInPast: { error: 'A live class must start in the future.' },
+  /** unavailable.json */
+  unavailable: { error: 'Live classes are unavailable.' },
+};

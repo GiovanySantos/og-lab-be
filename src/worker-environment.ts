@@ -4,11 +4,13 @@ import type {
   RateLimiterRpc,
 } from './clients/durable-object-limiters.js';
 import type { AnalyticsEngineDataset } from './clients/analytics-engine.js';
+import type { AcademyRoomRpc } from './clients/academy-room-names.js';
 import type { VoiceDirectoryRpc, VoiceNamespace, VoiceRoomRpc } from './clients/voice-names.js';
 import type { ObjectBucket } from './repositories/r2-image-store.js';
 import type { VideoBucket as LessonVideoBucket } from './repositories/r2-lesson-videos.js';
 import type { VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
 import {
+  ACADEMY_LIVE_VARIABLES,
   ANALYTICS_VARIABLES,
   ENVIRONMENT_IDS,
   LIVE_CLASS_VARIABLES,
@@ -26,7 +28,8 @@ export type DurableObjectId = object;
 /**
  * The variables the Worker reads: each environment's own set, the shared Zoom
  * set, the Turnstile secret, the «Dados» screen's Cloudflare settings, the
- * inactivity warning's e-mail settings and «Canais»' Realtime SFU app.
+ * inactivity warning's e-mail settings, «Canais»' Realtime SFU app and the
+ * Academia's own.
  */
 export const WORKER_VARIABLES: readonly string[] = [
   ...ENVIRONMENT_IDS.flatMap((id) =>
@@ -37,6 +40,7 @@ export const WORKER_VARIABLES: readonly string[] = [
   ...ANALYTICS_VARIABLES,
   ...NOTICE_VARIABLES,
   ...VOICE_VARIABLES,
+  ...ACADEMY_LIVE_VARIABLES,
 ];
 
 /** The bindings `wrangler.jsonc` declares; the variables are Worker secrets. */
@@ -57,11 +61,14 @@ export type WorkerBindings = {
   readonly VOICE_ROOMS?: VoiceNamespace<VoiceRoomRpc>;
   /** Each environment's directory of rooms (`prod:voice`). */
   readonly VOICE_DIRECTORY?: VoiceNamespace<VoiceDirectoryRpc>;
+  /** The Academia's live class rooms, one per environment and class (academy-live v1); absent, `/academy/live` answers 503. */
+  readonly ACADEMY_ROOMS?: VoiceNamespace<AcademyRoomRpc>;
   readonly [variable: string]:
     | string
     | ObjectNamespace<DurableObjectId, RateLimiterRpc | JoinLimiterRpc>
     | VoiceNamespace<VoiceRoomRpc>
     | VoiceNamespace<VoiceDirectoryRpc>
+    | VoiceNamespace<AcademyRoomRpc>
     | AnalyticsEngineDataset
     | VersionMetadata
     | ObjectBucket

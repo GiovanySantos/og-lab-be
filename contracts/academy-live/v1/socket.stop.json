@@ -1,0 +1,9 @@
+{
+  "endpoint": "WebSocket /academy/live/socket",
+  "direction": "client",
+  "message": {
+    "type": "stop",
+    "participantId": "p-8c9d0e1f",
+    "kind": "camera"
+  }
+}

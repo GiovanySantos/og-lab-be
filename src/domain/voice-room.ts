@@ -11,8 +11,8 @@ export const SPEAKING_PER_SECOND = 4;
 export const MAX_REFUSALS_PER_MINUTE = 20;
 /** The longest SDP a message may carry, in characters. */
 const MAX_SDP = 30_000;
-const MEDIA_ID = /^[A-Za-z0-9_-]{1,16}$/;
-const PARTICIPANT_ID = /^p-[0-9a-f]{8}$/;
+export const MEDIA_ID = /^[A-Za-z0-9_-]{1,16}$/;
+export const PARTICIPANT_ID = /^p-[0-9a-f]{8}$/;
 const MINUTE = 60_000;
 
 /** The room's close codes (voice v1, «The socket»). */
@@ -169,18 +169,18 @@ export function newPerson(
 export type MessageValue = string | number | boolean | null | MessageValue[] | MessageObject;
 export type MessageObject = { [key: string]: MessageValue };
 
-function plainObject(value: MessageValue): MessageObject | null {
+export function plainObject(value: MessageValue): MessageObject | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null;
 }
 
 /** An object with exactly these keys, `type` included. */
-function exactly(object: MessageObject, keys: readonly string[]): boolean {
+export function exactly(object: MessageObject, keys: readonly string[]): boolean {
   const own: string[] = Object.keys(object);
 
   return own.length === keys.length + 1 && keys.every((key) => key in object);
 }
 
-function sdpOf(value: MessageValue | undefined): string | null {
+export function sdpOf(value: MessageValue | undefined): string | null {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_SDP ? value : null;
 }
 
@@ -238,14 +238,17 @@ export function parseClientMessage(object: MessageObject): ClientMessage | null 
 }
 
 /** The `type` a refused message names: its own when it is a string of the contract's form, else `unknown`. */
-function requestOf(object: MessageObject | null): string {
+export function requestOf(object: MessageObject | null): string {
   const type: MessageValue | undefined = object?.['type'];
 
   return typeof type === 'string' && /^[a-z]{1,16}$/.test(type) ? type : 'unknown';
 }
 
+/** What `audibleOf` reads of a person: the academy's rooms pass their cameras through it too. */
+export type Claimant = Pick<RoomPerson, 'participantId' | 'micOn' | 'micOnAt' | 'speaking' | 'spokeAt' | 'audible' | 'publishedMid'>;
+
 /** Sorts the people who may be heard: speaking first, then who spoke most recently, then who turned the microphone on first. */
-function byClaim(a: RoomPerson, b: RoomPerson): number {
+function byClaim(a: Claimant, b: Claimant): number {
   if (a.speaking !== b.speaking) {
     return a.speaking ? -1 : 1;
   }
@@ -256,7 +259,7 @@ function byClaim(a: RoomPerson, b: RoomPerson): number {
 }
 
 /** The one silent the longest first: never spoke, then spoke earliest, then turned the microphone on first. */
-function bySilence(a: RoomPerson, b: RoomPerson): number {
+function bySilence(a: Claimant, b: Claimant): number {
   const spoke: number = (a.spokeAt ?? -1) - (b.spokeAt ?? -1);
 
   return spoke !== 0 ? spoke : (a.micOnAt ?? 0) - (b.micOnAt ?? 0);
@@ -268,15 +271,15 @@ function bySilence(a: RoomPerson, b: RoomPerson): number {
  * places go to the best claims; and a person speaking outside them takes the
  * place of the one silent the longest who is not speaking. At most `max`.
  */
-export function audibleOf(people: readonly RoomPerson[], max: number = MAX_AUDIBLE): ReadonlySet<string> {
-  const eligible: RoomPerson[] = people.filter((person) => person.micOn && person.publishedMid !== null);
-  const kept: RoomPerson[] = eligible.filter((person) => person.audible).sort(byClaim).slice(0, max);
-  const waiting: RoomPerson[] = eligible.filter((person) => !kept.includes(person)).sort(byClaim);
+export function audibleOf(people: readonly Claimant[], max: number = MAX_AUDIBLE): ReadonlySet<string> {
+  const eligible: Claimant[] = people.filter((person) => person.micOn && person.publishedMid !== null);
+  const kept: Claimant[] = eligible.filter((person) => person.audible).sort(byClaim).slice(0, max);
+  const waiting: Claimant[] = eligible.filter((person) => !kept.includes(person)).sort(byClaim);
 
   kept.push(...waiting.splice(0, max - kept.length));
 
   for (const speaker of waiting.filter((person) => person.speaking)) {
-    const silent: RoomPerson | undefined = kept.filter((person) => !person.speaking).sort(bySilence)[0];
+    const silent: Claimant | undefined = kept.filter((person) => !person.speaking).sort(bySilence)[0];
 
     if (silent === undefined) {
       break;

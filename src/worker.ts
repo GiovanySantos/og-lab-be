@@ -2,6 +2,7 @@ import { httpServerHandler } from 'cloudflare:node';
 import { env, waitUntil } from 'cloudflare:workers';
 import blocklistText from '../data/password-blocklist.txt';
 import { writeClientError, writeRequestMetric } from './clients/analytics-engine.js';
+import { durableObjectAcademyRooms } from './clients/durable-object-academy-rooms.js';
 import { durableObjectLimiters } from './clients/durable-object-limiters.js';
 import { durableObjectVoiceRooms } from './clients/durable-object-voice-rooms.js';
 import { systemClock } from './clients/system-clock.js';
@@ -12,10 +13,12 @@ import {
   warnEnvironmentInactiveAccounts,
   type Infrastructure,
 } from './composition.js';
+import { isAcademyLiveSocket, openAcademyLiveSocket } from './academy-live-socket.js';
 import { HandedBodies } from './handed-bodies.js';
 import { isVoiceSocket, openVoiceSocket } from './voice-socket.js';
 import { imageBucketOf, processEnvironmentOf } from './worker-environment.js';
 
+export { AcademyRoomObject } from './clients/academy-room-object.js';
 export { JoinLimiterObject, RateLimiterObject } from './clients/limiter-objects.js';
 export { VoiceDirectoryObject, VoiceRoomObject } from './clients/voice-objects.js';
 
@@ -79,6 +82,9 @@ const infrastructure: Infrastructure = {
     env.VOICE_ROOMS === undefined || env.VOICE_DIRECTORY === undefined
       ? null
       : durableObjectVoiceRooms(environment, env.VOICE_ROOMS, env.VOICE_DIRECTORY),
+  // The Academia's live class rooms (academy-live v1), Durable Objects.
+  academyRooms: (environment) =>
+    env.ACADEMY_ROOMS === undefined ? null : durableObjectAcademyRooms(environment, env.ACADEMY_ROOMS),
 };
 
 composeApplication(processEnvironmentOf(env), infrastructure).listen(WORKER_PORT);
@@ -86,11 +92,16 @@ composeApplication(processEnvironmentOf(env), infrastructure).listen(WORKER_PORT
 const http = httpServerHandler({ port: WORKER_PORT });
 
 export default {
-  // The voice rooms' socket never reaches Express: the room answers its 101.
-  fetch: (request: Request, bindings: object, context: object): Promise<Response> =>
-    isVoiceSocket(request)
-      ? openVoiceSocket(request, env)
-      : http.fetch(request, bindings, context).then((answer) => bodies.complete(answer)),
+  // The rooms' sockets never reach Express: the room answers its 101.
+  fetch: (request: Request, bindings: object, context: object): Promise<Response> => {
+    if (isVoiceSocket(request)) {
+      return openVoiceSocket(request, env);
+    }
+
+    return isAcademyLiveSocket(request)
+      ? openAcademyLiveSocket(request, env)
+      : http.fetch(request, bindings, context).then((answer) => bodies.complete(answer));
+  },
   // The hourly Cron Trigger: removes the image files that fell due (media v1),
   // warns the accounts deactivated for 24 months (LGPD retention), and
   // removes the lesson videos that fell due and gives up stale uploads

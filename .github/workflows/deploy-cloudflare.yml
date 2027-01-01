@@ -180,6 +180,12 @@ jobs:
           # (src/domain/academy-videos.ts), not here.
           PLAYBACK_COOKIE_KEY_PROD: ${{ secrets.PLAYBACK_COOKIE_KEY_PROD }}
           PLAYBACK_COOKIE_KEY_BETA: ${{ secrets.PLAYBACK_COOKIE_KEY_BETA }}
+          # The Academia's live classes (academy-live v1, docs/infra.md, «Live
+          # class rooms»): their own Realtime app's id as a variable, which
+          # «Saúde» also reads, and its token as a secret. Optional: each is
+          # uploaded only when set; without both the live class routes answer 503.
+          REALTIME_ACADEMY_APP_ID: ${{ vars.REALTIME_ACADEMY_APP_ID }}
+          REALTIME_ACADEMY_APP_TOKEN: ${{ secrets.REALTIME_ACADEMY_APP_TOKEN }}
           # Variables of the production environment (not secrets): the owner
           # creates them before this change merges; an empty one stops the job.
           APP_ORIGIN_PROD: ${{ vars.APP_ORIGIN_PROD }}
@@ -214,6 +220,10 @@ jobs:
           } else {} end) + (if (env.REALTIME_APP_TOKEN // "") != "" then {
             REALTIME_APP_ID: env.REALTIME_APP_ID,
             REALTIME_APP_TOKEN: env.REALTIME_APP_TOKEN
+          } else {} end) + (if (env.REALTIME_ACADEMY_APP_ID // "") != "" then {
+            REALTIME_ACADEMY_APP_ID: env.REALTIME_ACADEMY_APP_ID
+          } else {} end) + (if (env.REALTIME_ACADEMY_APP_TOKEN // "") != "" then {
+            REALTIME_ACADEMY_APP_TOKEN: env.REALTIME_ACADEMY_APP_TOKEN
           } else {} end)' > "$secrets")
           npx --prefix deploy --no-install wrangler deploy --secrets-file "$secrets" --message "main $SHA" \
             | tee "$RUNNER_TEMP/deploy.log"

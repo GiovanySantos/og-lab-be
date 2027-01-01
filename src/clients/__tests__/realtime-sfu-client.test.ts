@@ -66,6 +66,36 @@ describe('RealtimeSfuClient', () => {
     await expect(sfu.pull('session-2', { sessionId: 'session-1', trackName: 'mic' })).resolves.toEqual({ mid: '4', sdp: null });
   });
 
+  it('pulls a camera at a simulcast layer, and changes the layer it pulls', async () => {
+    const replies: FakeReply[] = [
+      { status: 200, body: { requiresImmediateRenegotiation: true, sessionDescription: { type: 'offer', sdp: 'offer-sdp' }, tracks: [{ mid: '5' }] } },
+      { status: 200, body: { tracks: [{ mid: '5' }, 'x'] } },
+      { status: 200, body: {} },
+      { status: 200, body: { tracks: [{ mid: '5', errorCode: 'invalid_rid' }] } },
+    ];
+    const { sfu, calls } = client(() => replies.shift() ?? { status: 500 });
+
+    await expect(sfu.pull('session-2', { sessionId: 'session-1', trackName: 'camera' }, 'm')).resolves.toEqual({ mid: '5', sdp: 'offer-sdp' });
+    expect(bodyOf(calls[0])).toEqual({
+      tracks: [
+        {
+          location: 'remote',
+          sessionId: 'session-1',
+          trackName: 'camera',
+          simulcast: { preferredRid: 'm', priorityOrdering: 'none', ridNotAvailable: 'asciibetical' },
+        },
+      ],
+    });
+
+    await expect(sfu.setLayer('session-2', '5', 'l')).resolves.toBeUndefined();
+    expect(calls[1]).toMatchObject({ url: `${BASE}/sessions/session-2/tracks/update`, method: 'PUT' });
+    expect(bodyOf(calls[1])).toEqual({
+      tracks: [{ mid: '5', simulcast: { preferredRid: 'l', priorityOrdering: 'none', ridNotAvailable: 'asciibetical' } }],
+    });
+    await expect(sfu.setLayer('session-2', '5', 'h')).resolves.toBeUndefined();
+    await expect(sfu.setLayer('session-2', '5', 'x')).rejects.toBeInstanceOf(RealtimeSfuError);
+  });
+
   it('renegotiates with the browser\'s answer and closes tracks without renegotiating', async () => {
     const { sfu, calls } = client((call) =>
       call.url.endsWith('/tracks/close')

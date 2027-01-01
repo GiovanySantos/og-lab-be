@@ -187,6 +187,9 @@ describe('migration privileges', () => {
       '20261231130100_add_academy_to_privacy.sql',
       '20261231130200_add_academy_covers.sql',
       '20261231130300_academy_deletes_without_version.sql',
+      '20261231140000_create_academy_live_classes.sql',
+      '20261231140100_add_academy_live_to_privacy.sql',
+      '20261231150000_join_academy_courses_and_live_classes.sql',
     ]);
   });
 
@@ -3127,5 +3130,152 @@ describe('the Academia\'s recorded courses (20261231130000, 20261231130100 and 2
       expect(migration(PRIVACY).indexOf(`'${key}'`)).toBeGreaterThan(0);
       expect(migration(PRIVACY).indexOf(`'${key}'`)).toBeLessThan(migration(PRIVACY).indexOf("'liveClasses'"));
     }
+  });
+});
+
+describe('20261231140000_create_academy_live_classes.sql', () => {
+  const NAME = '20261231140000_create_academy_live_classes.sql';
+  const TABLES = [
+    'academy_live_classes',
+    'academy_live_presence',
+    'academy_live_reminders',
+    'academy_live_notify_next',
+    'academy_live_budget',
+  ];
+  const HELPERS = [
+    'academy_live_classes_cancel_hostless()',
+    'academy_live_allows(uuid, text, text)',
+    'academy_live_require(uuid, text, text)',
+    'academy_live_month_of(timestamptz)',
+    'academy_live_closes_at(public.academy_live_classes)',
+    'academy_live_presence_hours(text)',
+    'academy_live_planned_hours(public.academy_live_classes)',
+    'academy_live_month_json(date, numeric)',
+  ];
+  const READ = ['academy_month_person_hours(date)'];
+  const MORE_HELPERS = [
+    'academy_live_month_spent(timestamptz)',
+    'academy_live_status(public.academy_live_classes)',
+    'academy_live_course_title(uuid)',
+    'academy_live_may_teach(uuid)',
+    'academy_live_managed_json(public.academy_live_classes, uuid)',
+  ];
+  const CALLED = [
+    'academy_live_summary(uuid)',
+    'academy_live_visible(text)',
+    'academy_live_set_reminder(uuid, text, boolean)',
+    'academy_live_set_notify_next(uuid, boolean)',
+    'academy_live_admit(uuid, text)',
+    'academy_live_require_manager(uuid)',
+    'academy_live_manage(uuid, date)',
+    'academy_live_check_new(uuid, uuid, text, timestamptz)',
+    'academy_live_preview(uuid, uuid, text, timestamptz, integer, integer)',
+    'academy_live_schedule(uuid, text, uuid, text, timestamptz, integer, integer)',
+    'academy_live_cancel(uuid, text)',
+    'academy_live_release(uuid, text)',
+    'academy_live_set_cap(uuid, integer)',
+    'academy_live_record_presence(text, uuid, timestamptz, timestamptz, boolean, boolean)',
+    'academy_live_record_peak(text, integer)',
+    'academy_live_end(text)',
+  ];
+  const INNER = ['academy_live_visible(text)', 'academy_live_require_manager(uuid)', 'academy_live_check_new(uuid, uuid, text, timestamptz)'];
+  const code = (): string =>
+    migration(NAME)
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('--'))
+      .join('\n');
+
+  it('closes the new tables but to the service role\'s reads, and runs the backend\'s functions under the service role alone', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      ...TABLES.flatMap((table) => [revokeTable(table), grantSelect(table)]),
+      ...[...HELPERS, ...READ, ...MORE_HELPERS, ...CALLED].map((signature) => `revoke all on function public.${signature} from ${EVERYONE};`),
+      ...[...READ, ...CALLED.filter((signature) => !INNER.includes(signature))].map(
+        (signature) => `grant execute on function public.${signature} to service_role;`,
+      ),
+    ]);
+
+    for (const table of TABLES) {
+      expect(code()).toContain(`alter table public.${table} enable row level security;`);
+    }
+
+    expect(migration(NAME).trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('declares every function it creates SECURITY DEFINER with an empty search_path', () => {
+    const bodies: string[] = code().split(/create (?:or replace )?function /).slice(1);
+
+    for (const body of bodies) {
+      expect(body).toMatch(/\n(volatile|stable|immutable)\nsecurity definer\nset search_path = ''\n/);
+    }
+
+    expect(bodies).toHaveLength(HELPERS.length + READ.length + MORE_HELPERS.length + CALLED.length);
+  });
+
+  it('is additive and leaves the catalogue and its rules alone', () => {
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column|create or replace/i);
+    expect(code()).not.toMatch(/public\.access_(areas|pages|rules|rule_roles)\b/);
+  });
+
+  it('awards the presence XP only through thread A\'s function, and never writes xp_events', () => {
+    expect(code()).toContain("perform public.academy_award_xp(p_user, 'academy_live_presence', p_class);");
+    expect(code()).not.toMatch(/xp_events/);
+  });
+});
+
+describe('20261231140100_add_academy_live_to_privacy.sql', () => {
+  const NAME = '20261231140100_add_academy_live_to_privacy.sql';
+  const code = (): string => migration(NAME);
+
+  it('replaces privacy_purge and account_export alone, keeping their signatures and privileges', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.privacy_purge() from ${EVERYONE};`,
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(2);
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('erases the presence 120 days after the class ended, and exports academyLive after liveClasses', () => {
+    expect(code()).toContain("< now() - interval '120 days';\n  get diagnostics v_count = row_count;\n  v_result := v_result || jsonb_build_object('academyLivePresence', v_count);");
+    expect(code().indexOf("'liveClasses'")).toBeLessThan(code().indexOf("'academyLive'"));
+    expect(code().indexOf("'academyLive'")).toBeLessThan(code().indexOf("'images'"));
+  });
+});
+
+describe('20261231150000_join_academy_courses_and_live_classes.sql', () => {
+  const NAME = '20261231150000_join_academy_courses_and_live_classes.sql';
+  const code = (): string => migration(NAME);
+  const EXPORT_KEYS = [
+    'academyProgress',
+    'academyCourseCompletions',
+    'academyTeacherTerms',
+    'academyVideoRequests',
+    'academyVideos',
+    'liveClasses',
+    'academyLive',
+    'images',
+  ];
+
+  it('replaces account_export alone, keeping its signature and privileges, and adds one key', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.account_export(uuid) from ${EVERYONE};`,
+      'grant execute on function public.account_export(uuid) to service_role;',
+    ]);
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code()).toMatch(/\nstable\nsecurity definer\nset search_path = ''\n/);
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code()).toContain(
+      'add constraint academy_live_classes_course_fk foreign key (course_id)\n  references public.academy_courses (id) on delete set null;',
+    );
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('exports the recorded courses before liveClasses and academyLive after it', () => {
+    const positions: number[] = EXPORT_KEYS.map((key) => code().indexOf(`'${key}'`));
+
+    expect(positions.every((position) => position > 0)).toBe(true);
+    expect([...positions].sort((left, right) => left - right)).toEqual(positions);
   });
 });

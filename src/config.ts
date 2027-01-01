@@ -59,6 +59,16 @@ export const VOICE_VARIABLES = ['REALTIME_APP_ID', 'REALTIME_APP_TOKEN', 'REALTI
 export const ACADEMY_VARIABLES = ['PLAYBACK_COOKIE_KEY'] as const;
 
 /**
+ * The Academia's own Cloudflare Realtime SFU application for its live
+ * classes (academy-live v1, 2026-12-31), shared by both environments, so
+ * «Saúde» tells its gigabytes apart from «Canais»'. Its id,
+ * `REALTIME_ACADEMY_APP_ID`, is already one of `VOICE_VARIABLES` («Saúde»
+ * reads it); its secret is this. Without both the live class routes and
+ * their socket answer 503.
+ */
+export const ACADEMY_LIVE_VARIABLES = ['REALTIME_ACADEMY_APP_TOKEN'] as const;
+
+/**
  * The environments one backend serves (2026-12-07): the frontend Worker of
  * each sets `x-env-id` to its id, which picks the Supabase project.
  */
@@ -96,6 +106,14 @@ export type NoticeSettings = {
 };
 
 /** The Realtime SFU application of «Canais». */
+/** The Academia's own Realtime SFU app: its id and its secret (academy-live v1). */
+export type AcademyLiveSettings = {
+  /** `REALTIME_ACADEMY_APP_ID`: 32 hexadecimal characters. */
+  readonly appId: string;
+  /** `REALTIME_ACADEMY_APP_TOKEN`: never logged, never sent to a browser. */
+  readonly appToken: string;
+};
+
 export type VoiceSettings = {
   /** `REALTIME_APP_ID`: 32 lowercase hexadecimal characters. */
   readonly appId: string;
@@ -251,6 +269,19 @@ export function readVoiceConfiguration(environment: NodeJS.ProcessEnv): {
   }
 
   return { settings: appId === null || appToken === null ? null : { appId, appToken, academyAppId }, invalid };
+}
+
+/** Reads the Academia's Realtime SFU settings; never throws. */
+export function readAcademyLiveConfiguration(environment: NodeJS.ProcessEnv): {
+  readonly settings: AcademyLiveSettings | null;
+  readonly invalid: readonly string[];
+} {
+  const invalid: string[] = [];
+  const read = reader(environment, invalid);
+  const appId = read('REALTIME_ACADEMY_APP_ID', (value) => ACCOUNT_ID.test(value));
+  const appToken = read('REALTIME_ACADEMY_APP_TOKEN', (value) => API_TOKEN.test(value));
+
+  return { settings: appId === null || appToken === null ? null : { appId, appToken }, invalid };
 }
 
 /** Reads the inactivity warning's e-mail settings; never throws. */

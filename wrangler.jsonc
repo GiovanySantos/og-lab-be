@@ -24,7 +24,10 @@
       // «Canais»' voice rooms (voice v1): one per environment and channel,
       // with hibernating WebSockets, and one directory of rooms per environment.
       { "name": "VOICE_ROOMS", "class_name": "VoiceRoomObject" },
-      { "name": "VOICE_DIRECTORY", "class_name": "VoiceDirectoryObject" }
+      { "name": "VOICE_DIRECTORY", "class_name": "VoiceDirectoryObject" },
+      // The Academia's live class rooms (academy-live v1): one per environment
+      // and class, with hibernating WebSockets.
+      { "name": "ACADEMY_ROOMS", "class_name": "AcademyRoomObject" }
     ]
   },
   // One data point per request (docs/monitoring.md, «Metrics store»); the
@@ -49,7 +52,8 @@
   // SQLite-backed classes, the only kind the free plan allows.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RateLimiterObject", "JoinLimiterObject"] },
-    { "tag": "v2", "new_sqlite_classes": ["VoiceRoomObject", "VoiceDirectoryObject"] }
+    { "tag": "v2", "new_sqlite_classes": ["VoiceRoomObject", "VoiceDirectoryObject"] },
+    { "tag": "v3", "new_sqlite_classes": ["AcademyRoomObject"] }
   ],
   // Console logs only (security audit L-4). An invocation log records the full
   // request URL, and the staff list's ?search= can carry an e-mail; the pinned

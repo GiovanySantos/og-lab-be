@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/live",
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "No teacher has that nickname."
+  }
+}

@@ -14,6 +14,8 @@ import {
   composeLiveClassServices,
   composeMediaServices,
   composeVoiceServices,
+  composeAcademyLiveServices,
+  composeAcademyRoomRecords,
   detached,
   logClientError,
   sweepEnvironmentImages,
@@ -28,7 +30,9 @@ import {
 import { ADMIN_ROLE_ID } from '../domain/students.js';
 import { DeadlineExceededError, startDeadline } from '../domain/time.js';
 import { HmacRegistrantPseudonym } from '../repositories/hmac-registrant-pseudonym.js';
+import { liveFixtures } from './support/academy-live-contracts.js';
 import { expectErrorFixture, expectJoinFixture, fixtures } from './support/contracts.js';
+import { fakeFetch } from './support/fake-fetch.js';
 import { fakeResponse } from './support/fake-fetch.js';
 import { ManualClock, settle } from './support/manual-clock.js';
 import {
@@ -1800,5 +1804,70 @@ describe('Academia OG\'s recorded courses (academy v1)', () => {
     }
 
     expect(composeAcademyServices(session, academy.settings, infrastructure, null)).toEqual({ member: null, admin: null });
+  });
+});
+
+describe('the Academia\'s live classes (academy-live v1)', () => {
+  const PRODUCTION = {
+    SUPABASE_URL_PROD: 'https://prod.supabase.example.com',
+    SUPABASE_SERVICE_ROLE_KEY_PROD: 'sb_secret_prod-service-role-key-0001',
+    APP_ORIGIN_PROD: 'https://oglab.example.com',
+    TRUST_PROXY: '1',
+  };
+  const ACADEMY = { REALTIME_ACADEMY_APP_ID: 'fedcba9876543210fedcba9876543210', REALTIME_ACADEMY_APP_TOKEN: 'realtime-app-token-0002' };
+
+  function rooms() {
+    return { people: jest.fn(), reserve: jest.fn(), close: jest.fn() };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('serves the live classes with the Academia\'s SFU app and the environment\'s rooms, and answers 503 without either', async () => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const academyRooms = jest.fn((environment: string) => (environment === 'prod' ? rooms() : null));
+    const agenda = (app: ReturnType<typeof composeApplication>) => request(app).get('/academy/live').set('x-env-id', 'prod');
+
+    expectErrorFixture(
+      await agenda(composeApplication({ ...PRODUCTION, ...ACADEMY }, { fetch, clock: new ManualClock(NOW), academyRooms })),
+      fixtures.unauthorized,
+    );
+    expect(academyRooms).toHaveBeenCalledWith('prod');
+    expect(warn.mock.calls.flat().some((line) => String(line).includes('REALTIME_ACADEMY'))).toBe(false);
+
+    expectErrorFixture(
+      await agenda(composeApplication({ ...PRODUCTION, REALTIME_ACADEMY_APP_ID: 'nope' }, { fetch, clock: new ManualClock(NOW), academyRooms })),
+      liveFixtures.unavailable,
+    );
+    expect(warn.mock.calls.flat()).toEqual(
+      expect.arrayContaining([
+        '[config] REALTIME_ACADEMY_APP_ID is missing or invalid; the routes that need it answer 503.',
+        '[config] REALTIME_ACADEMY_APP_TOKEN is missing or invalid; the routes that need it answer 503.',
+      ]),
+    );
+    warn.mockClear();
+    expectErrorFixture(
+      await agenda(composeApplication({ ...PRODUCTION, ...ACADEMY }, { fetch, clock: new ManualClock(NOW) })),
+      liveFixtures.unavailable,
+    );
+    expect(warn.mock.calls.flat().some((line) => String(line).includes('REALTIME_ACADEMY'))).toBe(false);
+  });
+
+  it('composes no service for the local environment without its settings', () => {
+    expect(
+      composeAcademyLiveServices(readSessionConfiguration({}), { fetch, clock: new ManualClock(NOW), academyRooms: () => rooms() }, null, null),
+    ).toBeNull();
+  });
+
+  it('builds a room\'s writes for its environment\'s database, or none without its settings', async () => {
+    const { fetch: fake, calls } = fakeFetch(() => ({ status: 200, body: 1 }));
+    const recordsOf = composeAcademyRoomRecords(PRODUCTION, 'prod', { fetch: fake, clock: new ManualClock(NOW) });
+
+    await recordsOf?.end('lc-3f9a1c2b7d4e');
+    expect(calls[0]?.url).toBe('https://prod.supabase.example.com/rest/v1/rpc/academy_live_end');
+    expect(composeAcademyRoomRecords(PRODUCTION, 'beta', { fetch: fake, clock: new ManualClock(NOW) })).toBeNull();
+    expect(composeAcademyRoomRecords(PRODUCTION, 'staging', { fetch: fake, clock: new ManualClock(NOW) })).toBeNull();
   });
 });

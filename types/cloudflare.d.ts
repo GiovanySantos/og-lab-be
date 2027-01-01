@@ -1,9 +1,9 @@
 // The few Workers runtime modules the Worker entry uses, declared by hand
 // instead of adding @cloudflare/workers-types, whose globals clash with
-// @types/node. Only src/worker.ts, src/clients/limiter-objects.ts and
-// src/clients/voice-objects.ts import them (and src/worker.ts alone uses the
-// FixedLengthStream global); wrangler resolves them at bundle
-// time and Jest mocks them.
+// @types/node. Only src/worker.ts, src/clients/limiter-objects.ts,
+// src/clients/voice-objects.ts and src/clients/academy-room-object.ts import
+// them (and src/worker.ts alone uses the FixedLengthStream global); wrangler
+// resolves them at bundle time and Jest mocks them.
 
 declare module 'cloudflare:node' {
   /** The Worker handler that serves the `node:http` server listening on `port`. */
@@ -16,16 +16,21 @@ declare module 'cloudflare:workers' {
   type SqlValue = ArrayBuffer | string | number | null;
 
   /**
-   * A WebSocket a Durable Object accepted for hibernation. Its attachment is
-   * declared as the one thing this Worker keeps there: a voice room's person
-   * (src/clients/voice-objects.ts).
+   * What this Worker keeps beside a socket: a voice room's person
+   * (src/clients/voice-objects.ts) or a live class room's person
+   * (src/clients/academy-room-object.ts); each room reads only its own.
    */
+  export type SocketAttachments =
+    | import('../src/clients/voice-objects.js').SocketAttachment
+    | import('../src/clients/academy-room-object.js').LiveSocketAttachment;
+
+  /** A WebSocket a Durable Object accepted for hibernation. */
   export interface HibernatableSocket {
     readonly readyState: number;
     send(message: string): void;
     close(code?: number, reason?: string): void;
-    serializeAttachment(value: import('../src/clients/voice-objects.js').SocketAttachment): void;
-    deserializeAttachment(): import('../src/clients/voice-objects.js').SocketAttachment | null;
+    serializeAttachment(value: SocketAttachments): void;
+    deserializeAttachment(): SocketAttachments | null;
   }
 
   export interface DurableObjectState {

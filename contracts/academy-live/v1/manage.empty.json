@@ -1,0 +1,25 @@
+{
+  "endpoint": "GET /academy/manage/live",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "month": {
+      "month": "2027-02",
+      "cap": 720,
+      "used": 0,
+      "scheduled": 0,
+      "free": 720
+    },
+    "classes": [],
+    "hosts": [
+      {
+        "nickname": "prof_ana"
+      }
+    ],
+    "courses": [],
+    "canRelease": false,
+    "canChooseHost": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "GET /academy/live",
+  "status": 200,
+  "body": {
+    "now": null,
+    "upcoming": [],
+    "notifyNext": false,
+    "canSchedule": false
+  }
+}
