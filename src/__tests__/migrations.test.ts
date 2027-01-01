@@ -193,6 +193,7 @@ describe('migration privileges', () => {
       '20270101151000_join_academy_courses_and_live_classes.sql',
       '20270101160000_create_academy_course_insights.sql',
       '20270101165000_clean_academy_video_metadata.sql',
+      '20270101173000_add_level_to_academy_tracks.sql',
     ]);
   });
 
@@ -3353,5 +3354,20 @@ describe('20270101165000_clean_academy_video_metadata.sql', () => {
 
   it('caps the stored plan at the ranges the Worker may write', () => {
     expect(code()).toContain("jsonb_array_length(clean_plan -> 'zero') <= 4096");
+  });
+});
+
+describe('20270101173000_add_level_to_academy_tracks.sql', () => {
+  const NAME = '20270101173000_add_level_to_academy_tracks.sql';
+  const code = (): string => migration(NAME);
+
+  it('replaces academy_tracks keeping its signature and grants, adding the reader\'s level', () => {
+    expect(privilegeLines(NAME)).toEqual([]);
+    expect(code()).toContain('create or replace function public.academy_tracks(p_user uuid)');
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(1);
+    expect(code()).toContain("'level', jsonb_build_object(");
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
 });

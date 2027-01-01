@@ -137,6 +137,26 @@ describe('RealtimeSfuClient', () => {
     await expect(call(sfu)).rejects.toBeInstanceOf(RealtimeSfuError);
   });
 
+  it('reports each refused call by its path, without the session id', async () => {
+    const replies: FakeReply[] = [
+      { status: 401, body: { errorCode: 'unauthorized' } },
+      { status: 200, body: [] },
+      { status: 200, body: { errorCode: 'invalid_request' } },
+    ];
+    const { fetch } = fakeFetch(() => replies.shift() ?? 'network-error');
+    const report = jest.fn();
+    const sfu = new RealtimeSfuClient({ fetch, clock: new ManualClock(), appId: APP, appToken: TOKEN, report });
+
+    await expect(sfu.publish('session-9', 'o', '0', 'mic')).rejects.toBeInstanceOf(RealtimeSfuError);
+    await expect(sfu.newSession()).rejects.toBeInstanceOf(RealtimeSfuError);
+    await expect(sfu.renegotiate('session-9', 'a')).rejects.toBeInstanceOf(RealtimeSfuError);
+    expect(report.mock.calls).toEqual([
+      [{ call: 'sessions/:id/tracks/new', status: 401, errorCode: 'unauthorized' }],
+      [{ call: 'sessions/new', status: 200, errorCode: null }],
+      [{ call: 'sessions/:id/renegotiate', status: 200, errorCode: 'invalid_request' }],
+    ]);
+  });
+
   it('uses the base URL and the timeout it is given', async () => {
     const { fetch, calls } = fakeFetch(() => ({ status: 201, body: { sessionId: 'session-1' } }));
     const sfu = new RealtimeSfuClient({ fetch, clock: new ManualClock(), appId: APP, appToken: TOKEN, baseUrl: 'http://127.0.0.1:9/v1', timeoutMs: 1_000 });
