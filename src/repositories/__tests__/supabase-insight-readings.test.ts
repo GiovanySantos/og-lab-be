@@ -114,6 +114,30 @@ describe('SupabaseInsightReadings', () => {
     await expect(readingsAnswering(value).readings.academyLive(7, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
   });
 
+  it.each([fixtures.dataInsightsAcademyCoursesDefault.body.academyCourses, fixtures.dataInsightsAcademyCoursesEmpty.body.academyCourses])(
+    'reads insights_academy_courses as it answers',
+    async (body) => {
+      const { readings, rpc } = readingsAnswering(answer(body));
+
+      await expect(readings.academyCourses(30, fixedDeadline())).resolves.toEqual(answer(body));
+      expect(rpc).toHaveBeenCalledWith('insights_academy_courses', { p_days: 30 }, expect.anything());
+    },
+  );
+
+  it.each<[string, (courses: JsonObject) => JsonObject]>([
+    ['a rate over 100', (body) => ({ ...body, courses: [{ title: 'a', track: null, started: 1, completed: 1, completionRate: 101 }] })],
+    ['a course without a title', (body) => ({ ...body, courses: [{ title: '', track: null, started: 0, completed: 0, completionRate: null }] })],
+    ['three quarters', (body) => ({ ...body, lessons: [{ title: 'a', course: 'b', viewers: 1, completedPercent: 0, stops: [1, 0, 0] }] })],
+    ['five quarters', (body) => ({ ...body, lessons: [{ title: 'a', course: 'b', viewers: 1, completedPercent: 0, stops: [1, 0, 0, 0, 0] }] })],
+    ['a fractional stop', (body) => ({ ...body, lessons: [{ title: 'a', course: 'b', viewers: 1, completedPercent: 0, stops: [0.5, 0, 0, 0] }] })],
+    ['a track without its finishes', (body) => ({ ...body, tracks: [{ title: 'a', level: null, started: 0 }] })],
+    ['a teacher without a count', (body) => ({ ...body, teachers: [{ nickname: null }] })],
+  ])('fails insights_academy_courses with %s', async (_name, change) => {
+    const value: JsonObject = change(answer(fixtures.dataInsightsAcademyCoursesEmpty.body.academyCourses));
+
+    await expect(readingsAnswering(value).readings.academyCourses(7, fixedDeadline())).rejects.toBeInstanceOf(SupabaseResponseError);
+  });
+
   it('reads insights_academy, times in UTC', async () => {
     const value: JsonObject = {
       ...answer(ACADEMY),
