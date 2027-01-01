@@ -43,7 +43,7 @@ const REFUSALS: ReadonlyMap<string, AcademyVideoRefusal> = new Map([
 const OBJECT_KEY = /^vid\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The academy functions of `20270101150600` (and `20270101151100`, the
+ * The academy functions of `20270101150600` (and `20270101165000`, the
  * cleaning plan) the video uploads and the hourly job call, under the
  * service role. Every write happens inside them; each
  * decides the access again there.

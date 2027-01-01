@@ -129,6 +129,42 @@ export type AcademyLiveInsights = {
   readonly teachers: readonly { readonly nickname: string | null; readonly classes: number }[];
 };
 
+/**
+ * The Academia's recorded courses in the period (academy metrics,
+ * 2026-12-31): counts only, teachers by @apelido.
+ */
+export type AcademyCoursesInsights = {
+  /** Every published course, in its track's order. */
+  readonly courses: readonly {
+    readonly title: string;
+    readonly track: string | null;
+    /** The accounts whose first lesson of the course was opened in the period. */
+    readonly started: number;
+    /** How many of them completed the course. */
+    readonly completed: number;
+    /** `completed` over `started`, whole percent; `null` when none started. */
+    readonly completionRate: number | null;
+  }[];
+  /** The published lessons opened in the period, most viewers first, at most 50. */
+  readonly lessons: readonly {
+    readonly title: string;
+    readonly course: string;
+    readonly viewers: number;
+    /** Whole percent of `viewers`. */
+    readonly completedPercent: number;
+    /** Where those who did not complete it stopped, by quarter of the video. */
+    readonly stops: readonly [number, number, number, number];
+  }[];
+  /** Every published track, in order. */
+  readonly tracks: readonly {
+    readonly title: string;
+    readonly level: string | null;
+    readonly started: number;
+    readonly finished: number;
+  }[];
+  readonly teachers: readonly { readonly nickname: string | null; readonly lessons: number }[];
+};
+
 export type ModerationInsights = {
   readonly reports: number;
   readonly reportedMessages: number;
@@ -175,6 +211,7 @@ export interface InsightReadings {
   diaries(days: number, deadline: Deadline): Promise<DiaryInsights>;
   academy(days: number, deadline: Deadline): Promise<AcademyInsights>;
   academyLive(days: number, deadline: Deadline): Promise<AcademyLiveInsights>;
+  academyCourses(days: number, deadline: Deadline): Promise<AcademyCoursesInsights>;
   moderation(days: number, deadline: Deadline): Promise<ModerationInsights>;
   activity(days: number, deadline: Deadline): Promise<ActivityInsights>;
   retention(days: number, deadline: Deadline): Promise<RetentionInsights>;
@@ -216,6 +253,10 @@ export class InsightsService {
 
   public academyLive(range: InsightRange, deadline: Deadline): Promise<AcademyLiveInsights> {
     return this.dependencies.readings.academyLive(RANGE_DAYS[range], deadline);
+  }
+
+  public academyCourses(range: InsightRange, deadline: Deadline): Promise<AcademyCoursesInsights> {
+    return this.dependencies.readings.academyCourses(RANGE_DAYS[range], deadline);
   }
 
   public moderation(range: InsightRange, deadline: Deadline): Promise<ModerationInsights> {

@@ -3,6 +3,7 @@ import { CONTENT_KINDS, type ContentKind } from '../domain/content-views.js';
 import {
   JOIN_WINDOWS,
   JOURNEY_STEPS,
+  type AcademyCoursesInsights,
   type AcademyInsights,
   type AcademyLiveInsights,
   type ActivityInsights,
@@ -23,7 +24,8 @@ import { SupabaseResponseError } from './supabase-rest-port.js';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * The `insights_*` functions of `20261212130000` and `20261212140000`, called under the service
+ * The `insights_*` functions of `20261212130000`, `20261212140000`, `20261231150000` and
+ * `20270101160000`, called under the service
  * role. Each answer is read field by field; anything off its shape fails the
  * read, so the route answers 503 rather than a half-read body.
  */
@@ -159,6 +161,34 @@ export class SupabaseInsightReadings implements InsightReadings {
     };
   }
 
+  public async academyCourses(days: number, deadline: Deadline): Promise<AcademyCoursesInsights> {
+    const answer = new Fields(await this.read('insights_academy_courses', days, deadline));
+
+    return {
+      courses: answer.list('courses').map((item) => ({
+        title: item.text('title'),
+        track: item.textOrNull('track'),
+        started: item.count('started'),
+        completed: item.count('completed'),
+        completionRate: item.betweenOrNull('completionRate', 0, 100),
+      })),
+      lessons: answer.list('lessons').map((item) => ({
+        title: item.text('title'),
+        course: item.text('course'),
+        viewers: item.count('viewers'),
+        completedPercent: item.between('completedPercent', 0, 100),
+        stops: item.quarters('stops'),
+      })),
+      tracks: answer.list('tracks').map((item) => ({
+        title: item.text('title'),
+        level: item.textOrNull('level'),
+        started: item.count('started'),
+        finished: item.count('finished'),
+      })),
+      teachers: answer.list('teachers').map((item) => ({ nickname: item.textOrNull('nickname'), lessons: item.count('lessons') })),
+    };
+  }
+
   public async moderation(days: number, deadline: Deadline): Promise<ModerationInsights> {
     const answer = new Fields(await this.read('insights_moderation', days, deadline));
     const outcomes = answer.fields('outcomes');
@@ -274,6 +304,10 @@ class Fields {
     return value;
   }
 
+  public betweenOrNull(key: string, low: number, high: number): number | null {
+    return this.value(key) === null ? null : this.between(key, low, high);
+  }
+
   /** A finite, non-negative number, or `null`. */
   public numberOrNull(key: string): number | null {
     const value: JsonValue = this.value(key);
@@ -333,6 +367,17 @@ class Fields {
     }
 
     return value;
+  }
+
+  /** Four counts, one per quarter. */
+  public quarters(key: string): [number, number, number, number] {
+    const [first, second, third, fourth, ...rest] = arrayOf(this.value(key)).map((value) => new Fields({ value }).count('value'));
+
+    if (first === undefined || second === undefined || third === undefined || fourth === undefined || rest.length > 0) {
+      throw new SupabaseResponseError();
+    }
+
+    return [first, second, third, fourth];
   }
 
   /** A list of whole percentages, 0 to 100. */

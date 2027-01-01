@@ -191,7 +191,8 @@ describe('migration privileges', () => {
       '20270101150800_add_academy_covers.sql',
       '20270101150900_academy_deletes_without_version.sql',
       '20270101151000_join_academy_courses_and_live_classes.sql',
-      '20270101151100_clean_academy_video_metadata.sql',
+      '20270101160000_create_academy_course_insights.sql',
+      '20270101165000_clean_academy_video_metadata.sql',
     ]);
   });
 
@@ -3305,8 +3306,34 @@ describe('20270101151000_join_academy_courses_and_live_classes.sql', () => {
   });
 });
 
-describe('20270101151100_clean_academy_video_metadata.sql', () => {
-  const NAME = '20270101151100_clean_academy_video_metadata.sql';
+describe('20270101160000_create_academy_course_insights.sql', () => {
+  const NAME = '20270101160000_create_academy_course_insights.sql';
+  const code = (): string => migration(NAME);
+
+  it('adds two functions, run by the service role alone, and changes nothing else', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.health_academy_video(bigint) from ${EVERYONE};`,
+      `revoke all on function public.insights_academy_courses(integer) from ${EVERYONE};`,
+      'grant execute on function public.health_academy_video(bigint) to service_role;',
+      'grant execute on function public.insights_academy_courses(integer) to service_role;',
+    ]);
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(2);
+    expect(code()).toContain('create function public.health_academy_video(p_ceiling_bytes bigint)');
+    expect(code()).toContain('create function public.insights_academy_courses(p_days integer)');
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter |create table/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('reads the space as the uploads do, checks the period, and lists no one', () => {
+    expect(code()).toContain("'usedBytes', public.academy_space_used()");
+    expect(code()).toContain("'ceilingBytes', public.academy_ceiling(p_ceiling_bytes)");
+    expect(code()).toContain('perform public.insights_check_days(p_days);');
+    expect(code()).not.toMatch(/'(userId|user_id|email|accountId)'/);
+  });
+});
+
+describe('20270101165000_clean_academy_video_metadata.sql', () => {
+  const NAME = '20270101165000_clean_academy_video_metadata.sql';
   const code = (): string => migration(NAME);
 
   it('adds one column and two functions for service_role alone, and replaces two keeping their signatures', () => {

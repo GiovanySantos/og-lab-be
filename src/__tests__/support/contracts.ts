@@ -131,6 +131,8 @@ import dataAcademyDefault from '../../../contracts/data/v1/academy.default.json'
 import dataAcademyEmpty from '../../../contracts/data/v1/academy.empty.json';
 import dataInsightsAcademyLiveDefault from '../../../contracts/data/v1/insights-academy-live.default.json';
 import dataInsightsAcademyLiveEmpty from '../../../contracts/data/v1/insights-academy-live.empty.json';
+import dataInsightsAcademyCoursesDefault from '../../../contracts/data/v1/insights-academy-courses.default.json';
+import dataInsightsAcademyCoursesEmpty from '../../../contracts/data/v1/insights-academy-courses.empty.json';
 import dataVoiceDefault from '../../../contracts/data/v1/voice.default.json';
 import dataVoiceEmpty from '../../../contracts/data/v1/voice.empty.json';
 import dataSummaryDefault from '../../../contracts/data/v1/summary.default.json';
@@ -797,6 +799,8 @@ export const fixtures = {
   dataAcademyEmpty,
   dataInsightsAcademyLiveDefault,
   dataInsightsAcademyLiveEmpty,
+  dataInsightsAcademyCoursesDefault,
+  dataInsightsAcademyCoursesEmpty,
   voiceForbidden,
   voiceInvalidInput,
   voiceNicknameRequired,

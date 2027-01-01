@@ -1,4 +1,4 @@
--- The cleaning plan of the lesson videos (20270101151100;
+-- The cleaning plan of the lesson videos (20270101165000;
 -- docs/decisions/2027-01-01-academy-video-metadata.md): the first part is
 -- recorded with its plan, a later part needs it, the plan answers with each
 -- later part, a first part sent again with another plan forgets the later

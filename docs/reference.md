@@ -1014,15 +1014,18 @@ open rooms; without the SFU settings or the rooms it answers 503. `/academy`
 reads the asked environment's live classes against the month's cap
 (`academy_month_person_hours`, `20261231140000`, São Paulo months), the
 Academia's Realtime egress and the GB a person-hour really took over both
-environments' presence; without that environment's database it answers 503. See [monitoring.md](monitoring.md),
+environments' presence, and the lesson videos' space under the environment's
+cap (`health_academy_video`, `20270101160000`); without that environment's
+database it answers 503. See [monitoring.md](monitoring.md),
 «Dados».
 
-«Insights» reads the environment's own database through eight more:
+«Insights» reads the environment's own database through nine more:
 `GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy`,
-`/moderation`, `/activity` and `/retention`, and `/academy-live` (the
-Academia's live classes, body key `academyLive`), each with `range` `7d`, `30d` or
+`/moderation`, `/activity` and `/retention`, `/academy-live` (the
+Academia's live classes, body key `academyLive`) and `/academy-courses` (its
+recorded courses, body key `academyCourses`), each with `range` `7d`, `30d` or
 `90d`. Each calls one `insights_*` function of `20261212130000`,
-`20261212140000` or `20261231150000` (security definer, executable by the service role alone,
+`20261212140000`, `20261231150000` or `20270101160000` (security definer, executable by the service role alone,
 read-only), which answers aggregates only: rankings name
 people by @apelido, a breakdown of people answers `null` for any group of fewer
 than five accounts, and the journey of fewer than five new accounts has no
@@ -1189,7 +1192,7 @@ Worker only moves the bytes.
 - **A part.** After the gate the route checks the ids, the part number (1 to
   10,000), a `Content-Length` and no `Content-Encoding` (400), and a length
   over the part size (413 `too-large.json`), all before the database.
-  `academy_upload_part_target` (`20270101151100`) answers the exact size the
+  `academy_upload_part_target` (`20270101165000`) answers the exact size the
   part must have, where it starts in the file, the file's size and the
   upload's cleaning plan; another length is 400, and a part other than 1
   before part 1 is stored is `OGK10` → 409 `parts-missing.json`. The Worker

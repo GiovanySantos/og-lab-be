@@ -50,7 +50,7 @@ export type HealthUseCases = Pick<
 /** The «Insights» use cases the routes call. */
 export type InsightUseCases = Pick<
   InsightsService,
-  'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'academyLive' | 'moderation' | 'activity' | 'retention'
+  'admit' | 'community' | 'journey' | 'diaries' | 'academy' | 'academyLive' | 'academyCourses' | 'moderation' | 'activity' | 'retention'
 >;
 
 export type DataRouteDependencies = {
@@ -179,9 +179,10 @@ export function createDataRouter(dependencies: DataRouteDependencies): Router {
       router.get(`/admin/data/insights/${name}`, section(name));
     }
 
-    // The Academia's live classes (academy metrics, 2026-12-31): the path is
-    // kebab-case, the body's key camelCase.
+    // The Academia's live classes and recorded courses (academy metrics,
+    // 2026-12-31): the path is kebab-case, the body's key camelCase.
     router.get('/admin/data/insights/academy-live', section('academyLive'));
+    router.get('/admin/data/insights/academy-courses', section('academyCourses'));
   }
 
   router.use(
@@ -203,7 +204,7 @@ export const INSIGHT_SECTIONS = [
   'retention',
 ] as const;
 
-type InsightSection = (typeof INSIGHT_SECTIONS)[number] | 'academyLive';
+type InsightSection = (typeof INSIGHT_SECTIONS)[number] | 'academyLive' | 'academyCourses';
 
 function unavailable(_request: Request, response: Response): void {
   response.status(503).json(DATA_BODIES.unavailable);
@@ -437,6 +438,7 @@ function healthRoutes(
           egressBytes: academy.egressBytes,
           gbPerPersonHour: academy.gbPerPersonHour,
           estimatedGbPerPersonHour: ESTIMATED_GB_PER_PERSON_HOUR,
+          video: { ...academy.video },
         },
       });
     }),
