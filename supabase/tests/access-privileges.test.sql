@@ -11,7 +11,8 @@
 -- and reports, since 2026-12-27 the admins' creating, archiving and
 -- deleting of Comunidade's tabs, and since 2026-12-28 the voice channels and
 -- their management, the Biblioteca's texts, chapters, blocks, audiences
--- and reading places, and the closed beta's bug reports and their triage.
+-- and reading places, and the closed beta's bug reports and their triage, and since 2026-12-31
+-- the Academia's XP awards.
 -- Read with the has_*_privilege functions, which count grants to public, never from a catalogue's grantee
 -- list alone. Runs with `supabase test db`; everything rolls back.
 
@@ -178,6 +179,7 @@ insert into expected_functions values
   ('public.admin_set_account_standing(uuid,uuid,text,timestamptz,text,text)', true, 'v'),
   ('public.admin_set_account_progression(uuid,uuid,boolean,boolean)', true, 'v'),
   ('public.admin_adjust_account_xp(uuid,uuid,integer,text)', true, 'v'),
+  ('public.academy_award_xp(uuid,text,text)', true, 'v'),
   ('public.admin_add_account_override(uuid,uuid,text,text,text,text,timestamptz)', true, 'v'),
   ('public.admin_remove_account_override(uuid,uuid,uuid)', true, 'v'),
   ('public.profile_require_member(uuid)', false, 's'),
