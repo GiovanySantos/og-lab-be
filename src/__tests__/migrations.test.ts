@@ -185,6 +185,7 @@ describe('migration privileges', () => {
       '20261231120000_academy_xp.sql',
       '20261231140000_create_academy_live_classes.sql',
       '20261231140100_add_academy_live_to_privacy.sql',
+      '20261231150000_create_academy_live_insights.sql',
     ]);
   });
 
@@ -3115,5 +3116,28 @@ describe('20261231140100_add_academy_live_to_privacy.sql', () => {
     expect(code()).toContain("< now() - interval '120 days';\n  get diagnostics v_count = row_count;\n  v_result := v_result || jsonb_build_object('academyLivePresence', v_count);");
     expect(code().indexOf("'liveClasses'")).toBeLessThan(code().indexOf("'academyLive'"));
     expect(code().indexOf("'academyLive'")).toBeLessThan(code().indexOf("'images'"));
+  });
+});
+
+describe('20261231150000_create_academy_live_insights.sql', () => {
+  const NAME = '20261231150000_create_academy_live_insights.sql';
+  const code = (): string => migration(NAME);
+
+  it('adds one function, run by the service role alone, and changes nothing else', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.insights_academy_live(integer) from ${EVERYONE};`,
+      'grant execute on function public.insights_academy_live(integer) to service_role;',
+    ]);
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code()).toContain('create function public.insights_academy_live(p_days integer)');
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter |create table/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('checks the period, counts only the rooms that opened, and hides the camera and screen counts below five', () => {
+    expect(code()).toContain('perform public.insights_check_days(p_days);');
+    expect(code()).toContain('c.started_at is not null and c.started_at >= v_since and c.started_at <= now()');
+    expect(code()).toContain("'openedCamera', public.insights_k(");
+    expect(code()).toContain("'sharedScreen', public.insights_k(");
   });
 });

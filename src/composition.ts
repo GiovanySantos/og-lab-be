@@ -41,7 +41,12 @@ import { CommunityTabsService } from './domain/community-tabs.js';
 import { DiscussionService } from './domain/discussions.js';
 import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
-import { HealthService, type HealthEnvironment, type ImageCleanupReadings } from './domain/health.js';
+import {
+  HealthService,
+  type AcademyMonthReadings,
+  type HealthEnvironment,
+  type ImageCleanupReadings,
+} from './domain/health.js';
 import { warnInactiveAccounts, type InactivityRun } from './domain/inactive-accounts.js';
 import { InsightsService } from './domain/insights.js';
 import { HomeService } from './domain/home.js';
@@ -87,6 +92,7 @@ import { SupabaseInsightReadings } from './repositories/supabase-insight-reading
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
+import { SupabaseAcademyMonthReadings } from './repositories/supabase-academy-month.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
 import { SupabaseBetaReportStore } from './repositories/supabase-beta-report-store.js';
 import { SupabaseBugTriageStore } from './repositories/supabase-bug-triage-store.js';
@@ -518,7 +524,7 @@ export function composeDataServices(
   analytics: AnalyticsSettings | null,
   infrastructure: Infrastructure,
   shared: SupabaseServices | null,
-  cleanup: ImageCleanups,
+  databases: HealthDatabases,
   voice: VoiceSettings | null = null,
 ): DataRouteDependencies['service'] {
   if (admin === null || shared === null) {
@@ -526,7 +532,7 @@ export function composeDataServices(
   }
 
   return {
-    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure, cleanup, voice),
+    health: analytics === null ? null : composeHealth(admin, analytics, infrastructure, databases, voice),
     insights: new InsightsService({ admission: admin.admin, readings: new SupabaseInsightReadings(shared.postgrest) }),
   };
 }
@@ -535,7 +541,7 @@ function composeHealth(
   admin: NonNullable<AdminRouteDependencies['service']>,
   analytics: AnalyticsSettings,
   infrastructure: Infrastructure,
-  cleanup: ImageCleanups,
+  databases: HealthDatabases,
   voice: VoiceSettings | null,
 ): HealthService {
   const api = new CloudflareAnalyticsClient({
@@ -551,7 +557,8 @@ function composeHealth(
   return new HealthService({
     admission: admin.admin,
     readings,
-    cleanup,
+    cleanup: databases.cleanup,
+    academy: databases.academy,
     // «Canais»' usage reads either environment's rooms, whichever serves the request.
     voice:
       voice === null
@@ -573,6 +580,12 @@ function composeHealth(
  */
 export type ImageCleanups = (environment: HealthEnvironment) => ImageCleanupReadings | null;
 
+/** Each environment's live classes' month, read by «Saúde»'s academy route whichever environment serves the request. */
+export type AcademyMonths = (environment: HealthEnvironment) => AcademyMonthReadings | null;
+
+/** What «Saúde» reads from each environment's database. */
+export type HealthDatabases = { readonly cleanup: ImageCleanups; readonly academy: AcademyMonths };
+
 export function composeImageCleanups(
   configuration: ApplicationConfiguration,
   infrastructure: Infrastructure,
@@ -590,6 +603,27 @@ export function composeImageCleanups(
   }
 
   return (environment) => cleanups[environment] ?? null;
+}
+
+/**
+ * Each environment's live classes against the month's cap (academy metrics,
+ * 2026-12-31), like the removal backlog: `env=beta` from the prod app reads
+ * beta's database, and in development the one `local` database answers both.
+ */
+export function composeAcademyMonths(configuration: ApplicationConfiguration, infrastructure: Infrastructure): AcademyMonths {
+  const months: Partial<Record<HealthEnvironment, AcademyMonthReadings>> = {};
+
+  for (const entry of configuration.environments) {
+    if (entry.live.supabase !== null) {
+      const readings = new SupabaseAcademyMonthReadings(composeSupabase(entry.live.supabase, infrastructure).postgrest);
+
+      for (const id of entry.id === LOCAL_ENVIRONMENT ? ENVIRONMENT_IDS : [entry.id]) {
+        months[id] = readings;
+      }
+    }
+  }
+
+  return (environment) => months[environment] ?? null;
 }
 
 /**
@@ -1278,7 +1312,7 @@ export function composeEnvironment(
   configuration: EnvironmentConfiguration,
   infrastructure: Infrastructure,
   analytics: AnalyticsSettings | null = null,
-  cleanup: ImageCleanups,
+  databases: HealthDatabases,
   voice: VoiceSettings | null = null,
   academyLive: AcademyLiveSettings | null = null,
 ): Router {
@@ -1353,7 +1387,7 @@ export function composeEnvironment(
     createDataRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeDataServices(admin, analytics, infrastructure, shared, cleanup, voice),
+      service: composeDataServices(admin, analytics, infrastructure, shared, databases, voice),
     }),
     // Before the staff router, so /admin/beta answers with the triage's bodies.
     createBugTriageRouter({
@@ -1414,7 +1448,10 @@ export function composeApplication(
   }
 
   const environments: Partial<Record<EnvironmentKey, Router>> = {};
-  const cleanup: ImageCleanups = composeImageCleanups(configuration, infrastructure);
+  const databases: HealthDatabases = {
+    cleanup: composeImageCleanups(configuration, infrastructure),
+    academy: composeAcademyMonths(configuration, infrastructure),
+  };
   const voiceConfiguration = readVoiceConfiguration(environment);
   const voice: VoiceSettings | null = voiceConfiguration.settings;
 
@@ -1439,7 +1476,7 @@ export function composeApplication(
       entry,
       infrastructure,
       configuration.analytics,
-      cleanup,
+      databases,
       voice,
       academyLiveConfiguration.settings,
     );

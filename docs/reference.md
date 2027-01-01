@@ -952,14 +952,19 @@ environment's database (`media_cleanup_counts`, `20261222150000`). `/voice`
 reads the Realtime SFU app's egress since the 1st of the month
 (`callsUsageAdaptiveGroups`) against the 1,000 GB free tier, forecasts the
 month, prices what passes it at US$ 0.05 per GB, and counts the environment's
-open rooms; without the SFU settings or the rooms it answers 503. See [monitoring.md](monitoring.md),
+open rooms; without the SFU settings or the rooms it answers 503. `/academy`
+reads the asked environment's live classes against the month's cap
+(`academy_month_person_hours`, `20261231140000`, São Paulo months), the
+Academia's Realtime egress and the GB a person-hour really took over both
+environments' presence; without that environment's database it answers 503. See [monitoring.md](monitoring.md),
 «Dados».
 
-«Insights» reads the environment's own database through seven more:
+«Insights» reads the environment's own database through eight more:
 `GET /admin/data/insights/community`, `/journey`, `/diaries`, `/academy`,
-`/moderation`, `/activity` and `/retention`, each with `range` `7d`, `30d` or
-`90d`. Each calls one `insights_*` function of `20261212130000` or
-`20261212140000` (security definer, executable by the service role alone,
+`/moderation`, `/activity` and `/retention`, and `/academy-live` (the
+Academia's live classes, body key `academyLive`), each with `range` `7d`, `30d` or
+`90d`. Each calls one `insights_*` function of `20261212130000`,
+`20261212140000` or `20261231150000` (security definer, executable by the service role alone,
 read-only), which answers aggregates only: rankings name
 people by @apelido, a breakdown of people answers `null` for any group of fewer
 than five accounts, and the journey of fewer than five new accounts has no
