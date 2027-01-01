@@ -72,34 +72,34 @@ const TICKET: LiveTicket = {
   expiresAt: Date.parse(liveFixtures.ticketDefault.body.ticket.expiresAt),
 };
 
-/** The entrance's summary as the Academia contract's section 4.2 draws it (thread A writes its fixtures). */
-const SUMMARY: LiveSummary = {
-  now: {
-    id: CLASS,
-    title: 'Plantão de dúvidas: Floração',
-    teacher: { nickname: 'prof_ana' },
-    courseId: '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f',
-    startedAt: Date.parse('2027-01-08T22:00:00Z'),
-    endsAt: Date.parse('2027-01-08T23:30:00Z'),
-    capacity: 30,
-    people: 12,
-    sample: ['prof_ana', 'joao', 'mari', 'lu'],
-  },
-  upcoming: [
-    {
-      id: 'lc-8b2e6f0a1c93',
-      title: 'Secagem e cura sem mofo',
-      teacher: { nickname: 'mestre_leo' },
-      courseId: null,
-      startsAt: Date.parse('2027-01-10T18:00:00Z'),
-      durationMinutes: 120,
-      capacity: 50,
-      reminded: true,
-    },
-  ],
-  notifyNext: false,
-  canSchedule: true,
-};
+type SummaryBody = typeof liveFixtures.liveNow.body | typeof liveFixtures.liveNext.body | typeof liveFixtures.liveEmpty.body;
+
+/** The domain's summary behind a fixture of GET /academy/live (thread A's bodies). */
+function summaryOf(body: SummaryBody): LiveSummary {
+  const { now } = body;
+
+  return {
+    now:
+      now === null
+        ? null
+        : {
+            id: now.id,
+            title: now.title,
+            teacher: now.teacher,
+            courseId: now.courseId,
+            startedAt: Date.parse(now.startedAt),
+            endsAt: Date.parse(now.endsAt),
+            capacity: now.capacity,
+            people: now.people,
+            sample: now.sample.map((person) => person.nickname),
+          },
+    upcoming: body.upcoming.map((upcoming) => ({ ...upcoming, startsAt: Date.parse(upcoming.startsAt) })),
+    notifyNext: body.notifyNext,
+    canSchedule: body.canSchedule,
+  };
+}
+
+const SUMMARY: LiveSummary = summaryOf(liveFixtures.liveNow.body);
 
 const NEW_CLASS = {
   title: '  Roda de conversa: primeiro cultivo ',
@@ -174,47 +174,21 @@ describe('the live class routes (academy-live v1)', () => {
     app = appWith(live);
   });
 
-  it('GET /academy/live answers the Academia contract\'s section 4.2, counting the read limit', async () => {
-    const response = await read(app, '/academy/live');
-
-    expect(response.status).toBe(200);
-    expect(response.get('Cache-Control')).toBe('no-store');
-    expect(response.body).toEqual({
-      now: {
-        id: CLASS,
-        title: 'Plantão de dúvidas: Floração',
-        teacher: { nickname: 'prof_ana' },
-        courseId: '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f',
-        startedAt: '2027-01-08T22:00:00Z',
-        endsAt: '2027-01-08T23:30:00Z',
-        people: 12,
-        capacity: 30,
-        sample: [{ nickname: 'prof_ana' }, { nickname: 'joao' }, { nickname: 'mari' }, { nickname: 'lu' }],
-      },
-      upcoming: [
-        {
-          id: 'lc-8b2e6f0a1c93',
-          title: 'Secagem e cura sem mofo',
-          teacher: { nickname: 'mestre_leo' },
-          courseId: null,
-          startsAt: '2027-01-10T18:00:00Z',
-          durationMinutes: 120,
-          capacity: 50,
-          reminded: true,
-        },
-      ],
-      notifyNext: false,
-      canSchedule: true,
-    });
+  it.each<[string, { status: number; body: SummaryBody }]>([
+    ['live.now.json', liveFixtures.liveNow],
+    ['live.next.json', liveFixtures.liveNext],
+    ['live.empty.json', liveFixtures.liveEmpty],
+  ])('GET /academy/live answers %s, counting the read limit', async (_name, fixture) => {
+    live.summary.mockImplementation(() => done(summaryOf(fixture.body)));
+    expectSuccess(await read(app, '/academy/live'), { ...fixture, headers: { 'Cache-Control': 'no-store' } });
     expect(live.admit).toHaveBeenCalledWith('access-1', 'read', expect.anything());
     expect(live.summary).toHaveBeenCalledWith(STUDENT, expect.anything());
+  });
 
-    live.summary.mockImplementation(() => done({ now: null, upcoming: [], notifyNext: true, canSchedule: false }));
-    expect((await read(app, '/academy/live')).body).toEqual({ now: null, upcoming: [], notifyNext: true, canSchedule: false });
-
+  it('refuses a query or a body on GET /academy/live', async () => {
     expectErrorFixture(await read(app, '/academy/live?x=1'), liveFixtures.invalidInput);
     expectErrorFixture(await read(app, '/academy/live').set('Content-Type', 'application/json').send({ a: 1 }), liveFixtures.invalidInput);
-    expect(live.summary).toHaveBeenCalledTimes(2);
+    expect(live.summary).not.toHaveBeenCalled();
   });
 
   it('PUT and DELETE /academy/live/{classId}/reminder answer reminder.set.json and reminder.cleared.json', async () => {

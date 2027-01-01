@@ -6,6 +6,9 @@ import courseNotFound from '../../../contracts/academy-live/v1/course-not-found.
 import forbidden from '../../../contracts/academy-live/v1/forbidden.json';
 import hostNotFound from '../../../contracts/academy-live/v1/host-not-found.json';
 import invalidInput from '../../../contracts/academy-live/v1/invalid-input.json';
+import liveEmpty from '../../../contracts/academy-live/v1/live.empty.json';
+import liveNext from '../../../contracts/academy-live/v1/live.next.json';
+import liveNow from '../../../contracts/academy-live/v1/live.now.json';
 import manageDefault from '../../../contracts/academy-live/v1/manage.default.json';
 import manageEmpty from '../../../contracts/academy-live/v1/manage.empty.json';
 import nicknameRequired from '../../../contracts/academy-live/v1/nickname-required.json';
@@ -58,6 +61,9 @@ export const liveFixtures = {
   forbidden,
   hostNotFound,
   invalidInput,
+  liveEmpty,
+  liveNext,
+  liveNow,
   manageDefault,
   manageEmpty,
   nicknameRequired,
@@ -108,6 +114,9 @@ export const LIVE_FIXTURE_FILES: ReadonlyMap<string, object> = new Map<string, o
   ['forbidden.json', forbidden],
   ['host-not-found.json', hostNotFound],
   ['invalid-input.json', invalidInput],
+  ['live.empty.json', liveEmpty],
+  ['live.next.json', liveNext],
+  ['live.now.json', liveNow],
   ['manage.default.json', manageDefault],
   ['manage.empty.json', manageEmpty],
   ['nickname-required.json', nicknameRequired],
