@@ -1,0 +1,348 @@
+{
+  "endpoint": "GET /admin/academy",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "space": {
+      "usedBytes": 2400000000,
+      "ceilingBytes": 6000000000,
+      "storedSeconds": 14700,
+      "paused": false
+    },
+    "limits": {
+      "maxDurationSeconds": 3600,
+      "maxSizeBytes": 734003200,
+      "maxVideosPerModule": 10
+    },
+    "requests": [
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d01",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "courseTitle": "Técnicas de Cultivo",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f02",
+        "moduleTitle": "Manejo",
+        "lessonNumber": "3.4",
+        "title": "Manejo de pragas",
+        "summary": "Como reconhecer as pragas mais comuns e tratar sem veneno.",
+        "durationSeconds": 905,
+        "sizeBytes": 149946368,
+        "status": "pending",
+        "reason": null,
+        "expiresAt": null,
+        "lessonId": null,
+        "videoId": null,
+        "videoState": null,
+        "createdAt": "2026-12-30T13:20:00.000Z",
+        "decidedAt": null
+      },
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d02",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a02",
+          "nickname": "mestre_leo"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c04",
+        "courseTitle": "Floração e Colheita",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f06",
+        "moduleTitle": "Antes da virada",
+        "lessonNumber": "4.1",
+        "title": "Cronograma de floração",
+        "summary": "Semana a semana, do fim da vega à colheita.",
+        "durationSeconds": 1320,
+        "sizeBytes": 209715200,
+        "status": "pending",
+        "reason": null,
+        "expiresAt": null,
+        "lessonId": null,
+        "videoId": null,
+        "videoState": null,
+        "createdAt": "2026-12-30T21:05:00.000Z",
+        "decidedAt": null
+      },
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d03",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+        "courseTitle": "Técnicas de Cultivo",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f03",
+        "moduleTitle": "Poda",
+        "lessonNumber": "3.6",
+        "title": "Poda de formação",
+        "summary": "Quando e onde cortar para a planta abrir por igual.",
+        "durationSeconds": 1140,
+        "sizeBytes": 188743680,
+        "status": "approved",
+        "reason": null,
+        "expiresAt": "2027-01-05T14:10:00.000Z",
+        "lessonId": "2f8a1c40-6d2e-4f3a-9b04-7c8d9e0f1a06",
+        "videoId": "6e3d2b50-7f4a-4b5c-8d16-9e0f1a2b3c06",
+        "videoState": "uploading",
+        "createdAt": "2026-12-28T11:40:00.000Z",
+        "decidedAt": "2026-12-29T14:10:00.000Z"
+      },
+      {
+        "id": "8b4c3d60-1a5b-4c6d-9e27-0f1a2b3c4d04",
+        "teacher": {
+          "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+          "nickname": "prof_ana"
+        },
+        "courseId": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c06",
+        "courseTitle": "Regar sem errar",
+        "moduleId": "4b7e9a30-5c1d-4e2f-8a93-6b7c8d9e0f10",
+        "moduleTitle": "Rega",
+        "lessonNumber": "1.4",
+        "title": "Rega no inverno",
+        "summary": "O que muda na rega quando esfria.",
+        "durationSeconds": 760,
+        "sizeBytes": 120586240,
+        "status": "refused",
+        "reason": "O áudio ficou baixo: grave de novo mais perto do microfone, por favor.",
+        "expiresAt": null,
+        "lessonId": null,
+        "videoId": null,
+        "videoState": null,
+        "createdAt": "2026-12-20T10:00:00.000Z",
+        "decidedAt": "2026-12-21T16:30:00.000Z"
+      }
+    ],
+    "tracks": [
+      {
+        "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e01",
+        "title": "Guia do Cultivador",
+        "description": "Do primeiro vaso à primeira colheita, no ritmo de quem está começando.",
+        "levelId": "novato",
+        "levelName": "Novato",
+        "status": "published",
+        "version": 7,
+        "publishedAt": "2026-11-30T12:00:00.000Z",
+        "courses": [
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c01",
+            "title": "Primeiro cultivo: o básico",
+            "status": "published",
+            "teacher": {
+              "nickname": "prof_ana"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c02",
+            "title": "Ambiente e luz",
+            "status": "published",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c03",
+            "title": "Técnicas de Cultivo",
+            "status": "published",
+            "teacher": {
+              "nickname": "prof_ana"
+            },
+            "lessons": 6,
+            "lessonsWithVideo": 5
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c04",
+            "title": "Floração e Colheita",
+            "status": "published",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c05",
+            "title": "Secagem e cura",
+            "status": "published",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          }
+        ]
+      },
+      {
+        "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e02",
+        "title": "Cursos avulsos",
+        "description": "Para qualquer nível, fora de uma trilha.",
+        "levelId": null,
+        "levelName": null,
+        "status": "published",
+        "version": 3,
+        "publishedAt": "2026-12-01T12:00:00.000Z",
+        "courses": [
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c06",
+            "title": "Regar sem errar",
+            "status": "published",
+            "teacher": null,
+            "lessons": 3,
+            "lessonsWithVideo": 3
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c07",
+            "title": "Pragas sem veneno",
+            "status": "published",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c08",
+            "title": "Cultivo e a lei",
+            "status": "published",
+            "teacher": null,
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          }
+        ]
+      },
+      {
+        "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e03",
+        "title": "Solo vivo e nutrição",
+        "description": "O solo como um ser vivo: montar, alimentar e manter.",
+        "levelId": "aluno",
+        "levelName": "Aluno",
+        "status": "published",
+        "version": 4,
+        "publishedAt": "2026-12-05T12:00:00.000Z",
+        "courses": [
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c09",
+            "title": "Solo vivo do zero",
+            "status": "published",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c10",
+            "title": "Compostagem caseira",
+            "status": "published",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c11",
+            "title": "Adubação orgânica",
+            "status": "published",
+            "teacher": {
+              "nickname": "prof_ana"
+            },
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c12",
+            "title": "A vida no solo",
+            "status": "published",
+            "teacher": null,
+            "lessons": 4,
+            "lessonsWithVideo": 4
+          }
+        ]
+      },
+      {
+        "id": "7d1e4a20-3b5c-4d6e-8f70-1a2b3c4d5e04",
+        "title": "Genética e seleção",
+        "description": "Polinizar, selecionar e guardar as suas próprias sementes.",
+        "levelId": "grower",
+        "levelName": "Grower",
+        "status": "draft",
+        "version": 2,
+        "publishedAt": null,
+        "courses": [
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c13",
+            "title": "Polinização controlada",
+            "status": "draft",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 5,
+            "lessonsWithVideo": 3
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c14",
+            "title": "Seleção de mães",
+            "status": "draft",
+            "teacher": {
+              "nickname": "mestre_leo"
+            },
+            "lessons": 5,
+            "lessonsWithVideo": 3
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c15",
+            "title": "Estabilizar uma linhagem",
+            "status": "draft",
+            "teacher": null,
+            "lessons": 4,
+            "lessonsWithVideo": 0
+          },
+          {
+            "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c16",
+            "title": "Fenótipos",
+            "status": "draft",
+            "teacher": null,
+            "lessons": 4,
+            "lessonsWithVideo": 0
+          }
+        ]
+      }
+    ],
+    "looseCourses": [
+      {
+        "id": "9c2f6b10-4e7a-4b8c-9d01-2e3f4a5b6c17",
+        "title": "Clones e estacas",
+        "status": "draft",
+        "teacher": null,
+        "lessons": 0,
+        "lessonsWithVideo": 0
+      }
+    ],
+    "teachers": [
+      {
+        "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a01",
+        "nickname": "prof_ana"
+      },
+      {
+        "id": "0e5c8a11-2b3d-4c4e-9f5a-6b7c8d9e0a02",
+        "nickname": "mestre_leo"
+      }
+    ],
+    "supportTexts": [
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e21",
+        "title": "Técnicas de Cultivo: material do curso"
+      },
+      {
+        "id": "3d0b6a52-7c1e-4f0a-9b8e-1a2f6c4d5e22",
+        "title": "Treinamento de plantas"
+      }
+    ]
+  }
+}

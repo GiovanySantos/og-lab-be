@@ -8,9 +8,11 @@ describe('processEnvironmentOf', () => {
       'SUPABASE_URL_PROD',
       'SUPABASE_SERVICE_ROLE_KEY_PROD',
       'APP_ORIGIN_PROD',
+      'PLAYBACK_COOKIE_KEY_PROD',
       'SUPABASE_URL_BETA',
       'SUPABASE_SERVICE_ROLE_KEY_BETA',
       'APP_ORIGIN_BETA',
+      'PLAYBACK_COOKIE_KEY_BETA',
       'ZOOM_SDK_CLIENT_ID',
       'ZOOM_SDK_CLIENT_SECRET',
       'ZOOM_S2S_ACCOUNT_ID',
@@ -63,8 +65,8 @@ describe('imageBucketOf', () => {
   };
 
   it('answers each environment its own bucket, and null when it is not bound', () => {
-    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
-    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
+    const prod = { put: jest.fn(), get: jest.fn(), delete: jest.fn(), createMultipartUpload: jest.fn(), resumeMultipartUpload: jest.fn() };
+    const beta = { put: jest.fn(), get: jest.fn(), delete: jest.fn(), createMultipartUpload: jest.fn(), resumeMultipartUpload: jest.fn() };
 
     expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod, MEDIA_BETA: beta }, 'prod')).toBe(prod);
     expect(imageBucketOf({ ...limiters, MEDIA_PROD: prod, MEDIA_BETA: beta }, 'beta')).toBe(beta);

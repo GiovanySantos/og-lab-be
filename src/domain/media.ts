@@ -4,17 +4,28 @@ import { admitMember, type MemberGate } from './members.js';
 import type { AccessContext, AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
 
-/** Where an image is used (media v1, «The model»). */
-export type ImageUse = 'avatar' | 'message' | 'library';
+/**
+ * Where an image is used (media v1, «The model»); `academy-cover`, a
+ * recorded course's cover, is sent only through `PUT
+ * /admin/academy/courses/{id}/cover` (academy v1), never as a `use` of
+ * `POST /media/images`.
+ */
+export type ImageUse = 'avatar' | 'message' | 'library' | 'academy-cover';
 
 /** The types media v1 accepts, read from the file's own bytes. */
 export type ImageType = 'image/jpeg' | 'image/png' | 'image/webp';
 
+/** The uses `POST /media/images` takes. */
 const IMAGE_USES: readonly ImageUse[] = ['avatar', 'message', 'library'];
 const IMAGE_TYPES: readonly ImageType[] = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** The size of the file sent, per use (media v1, «Limits»). */
-export const MAX_IMAGE_BYTES: Readonly<Record<ImageUse, number>> = { avatar: 1_048_576, message: 5_242_880, library: 5_242_880 };
+export const MAX_IMAGE_BYTES: Readonly<Record<ImageUse, number>> = {
+  avatar: 1_048_576,
+  message: 5_242_880,
+  library: 5_242_880,
+  'academy-cover': 5_242_880,
+};
 
 /** The longest side media v1 accepts, in pixels. */
 export const MAX_IMAGE_SIDE = 4_096;

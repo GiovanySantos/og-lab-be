@@ -1,0 +1,10 @@
+{
+  "endpoint": "any recorded-course route of /academy or /admin/academy",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The academy is temporarily unavailable."
+  }
+}

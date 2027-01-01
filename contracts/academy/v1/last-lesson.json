@@ -1,0 +1,10 @@
+{
+  "endpoint": "DELETE /admin/academy/modules/{id}, DELETE /admin/academy/lessons/{id}, PATCH /admin/academy/lessons/{id}",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The last visible lesson of a published course cannot be removed."
+  }
+}

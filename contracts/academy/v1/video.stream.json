@@ -1,0 +1,12 @@
+{
+  "endpoint": "GET /academy/videos/{videoId}",
+  "status": 206,
+  "headers": {
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Type": "video/mp4",
+    "Accept-Ranges": "bytes",
+    "Content-Range": "bytes <first>-<size - 1>/<size>",
+    "Content-Length": "<size - first>"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "endpoint": "DELETE /academy/video-requests/{id}, PUT /academy/uploads/{videoId}/parts/{n}, DELETE /academy/uploads/{videoId}, DELETE /admin/academy/tracks/{id}, DELETE /admin/academy/courses/{id}",
+  "status": 204,
+  "headers": {
+    "Cache-Control": "no-store"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "endpoint": "PUT /admin/academy/courses/{id}/cover",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The cover is not an accepted image."
+  }
+}

@@ -20,6 +20,7 @@ import {
   readAcademyLiveConfiguration,
   readNoticeConfiguration,
   readVoiceConfiguration,
+  type AcademySettings,
   type AnalyticsSettings,
   type AcademyLiveSettings,
   type ApplicationConfiguration,
@@ -33,6 +34,8 @@ import {
 import { AccountAdministration } from './domain/accounts.js';
 import { DiaryService, type DiaryLimiters } from './domain/diaries.js';
 import { CommunityService } from './domain/community.js';
+import { AcademyAdminService } from './domain/academy-admin.js';
+import { AcademyCourseService } from './domain/academy-courses.js';
 import { LibraryService } from './domain/library.js';
 import { VoiceService, type VoiceRooms } from './domain/voice.js';
 import { AcademyLiveService, type AcademyLiveRooms } from './domain/academy-live.js';
@@ -62,6 +65,12 @@ import {
   type CaptchaVerifier,
   type SessionLimiters,
 } from './domain/sessions.js';
+import {
+  ACADEMY_VIDEO_CEILING_BYTES,
+  AcademyVideoService,
+  sweepAcademyVideos,
+  type AcademySweep,
+} from './domain/academy-videos.js';
 import { MediaService, sweepImages } from './domain/media.js';
 import { MediaSpaceService, mediaEnvironmentOf, type MediaEnvironment } from './domain/media-space.js';
 import { ProfileService } from './domain/profiles.js';
@@ -80,6 +89,10 @@ import { SupabaseAccessStore } from './repositories/supabase-access-store.js';
 import { SupabaseAuthGateway } from './repositories/supabase-auth-gateway.js';
 import { SupabaseDiaryStore } from './repositories/supabase-diary-store.js';
 import { SupabaseCommunityStore } from './repositories/supabase-community-store.js';
+import { HmacPlaybackTickets } from './repositories/hmac-playback-tickets.js';
+import { MediaCoverUploads } from './repositories/media-cover-uploads.js';
+import { R2LessonVideos, type VideoBucket as LessonVideoBucket } from './repositories/r2-lesson-videos.js';
+import { SupabaseAcademyStore } from './repositories/supabase-academy-store.js';
 import { SupabaseLibraryStore } from './repositories/supabase-library-store.js';
 import { SupabaseVoiceStore } from './repositories/supabase-voice-store.js';
 import { SupabaseAcademyLiveStore } from './repositories/supabase-academy-live-store.js';
@@ -99,6 +112,8 @@ import { SupabaseBugTriageStore } from './repositories/supabase-bug-triage-store
 import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accounts.js';
 import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
+import { SupabaseAcademyVideoStore } from './repositories/supabase-academy-video-store.js';
+import { R2VideoStore, type SizedStream, type VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
 import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseSecondFactorStore } from './repositories/supabase-second-factor-store.js';
@@ -125,7 +140,14 @@ import { createVoiceRouter, type VoiceRouteDependencies } from './routes/voice-r
 import { createAcademyLiveRouter, type AcademyLiveRouteDependencies } from './routes/academy-live-routes.js';
 import { createDiaryRouter, type DiaryRouteDependencies } from './routes/diary-routes.js';
 import { createCommunityRouter, type CommunityRouteDependencies } from './routes/community-routes.js';
+import { createAcademyAdminRouter, type AcademyAdminRouteDependencies } from './routes/academy-admin-routes.js';
+import {
+  createAcademyCourseRouter,
+  type AcademyCourseRouteDependencies,
+  type HandOver,
+} from './routes/academy-course-routes.js';
 import { createLibraryRouter, type LibraryRouteDependencies } from './routes/library-routes.js';
+import { playbackCookieFor } from './routes/playback-cookie.js';
 import { createDiscussionRouter, type DiscussionRouteDependencies } from './routes/discussion-routes.js';
 import { createPartnerRouter, type PartnerRouteDependencies } from './routes/partner-routes.js';
 import { createCreatorRoomRouter, type CreatorRoomRouteDependencies } from './routes/creator-room-routes.js';
@@ -136,6 +158,7 @@ import { createTelemetryRouter, type TelemetryRouteDependencies } from './routes
 import { createBetaRouter, type BetaRouteDependencies } from './routes/beta-routes.js';
 import { createBugTriageRouter, type BugTriageRouteDependencies } from './routes/bug-triage-routes.js';
 import { createMediaRouter, type MediaRouteDependencies } from './routes/media-routes.js';
+import { createAcademyVideoRouter, type AcademyVideoRouteDependencies } from './routes/academy-video-routes.js';
 import { createProfileRouter, type ProfileRouteDependencies } from './routes/profile-routes.js';
 import { sessionCookieFor } from './routes/session-cookie.js';
 import { createSessionRouter, type SessionRouteDependencies } from './routes/session-routes.js';
@@ -188,6 +211,15 @@ export type Infrastructure = {
    * (Node has no bucket yet).
    */
   readonly imageBuckets?: (environment: string) => ObjectBucket | null;
+  /**
+   * Each environment's bucket of lesson videos (academy v1): the Worker's
+   * R2 binding, the images' own, read by `/academy/videos` and written by
+   * the uploads. Absent, or `null` for an environment, those routes answer
+   * 503 (Node has no bucket).
+   */
+  readonly videoBuckets?: (environment: string) => VideoBucket | null;
+  /** Gives a part's stream the known length R2 needs; the stream itself when absent. */
+  readonly sizedStream?: SizedStream;
   /** An image's id; `crypto.randomUUID` when absent. */
   readonly newImageId?: () => string;
   /**
@@ -196,6 +228,8 @@ export type Infrastructure = {
    * (Node has no rooms).
    */
   readonly voiceRooms?: (environment: string) => VoiceRooms | null;
+  /** Keeps a video's stream for the Worker's entry; absent on Node, which writes the bytes itself. */
+  readonly handOver?: HandOver;
   /**
    * Each environment's live class rooms (academy-live v1): the Worker's
    * Durable Objects. Absent, or `null` for an environment, its
@@ -204,6 +238,9 @@ export type Infrastructure = {
    */
   readonly academyRooms?: (environment: string) => AcademyLiveRooms | null;
 };
+
+/** An environment's bucket of lesson videos: read by the members' player, written by the uploads (academy v1). */
+export type VideoBucket = LessonVideoBucket & UploadVideoBucket;
 
 /** Node keeps running a detached promise after the answer; the work handles its own failures. */
 export function detached(work: () => Promise<void>): void {
@@ -968,6 +1005,78 @@ export function composeLibraryServices(
   };
 }
 
+export type AcademyServices = {
+  readonly member: AcademyCourseRouteDependencies['service'];
+  readonly admin: AcademyAdminRouteDependencies['service'];
+};
+
+/**
+ * The recorded courses (academy v1) need what the session BFF needs; without
+ * it their routes answer 503. Without `PLAYBACK_COOKIE_KEY` only the lesson
+ * page and the video answer 503, and without the bucket only the video. The
+ * overview's cap is the environment's `ACADEMY_VIDEO_CEILING_BYTES`. Per
+ * account, members read 120 and write 60 times a minute (the progress is
+ * sent every 15 seconds); admins pass the staff gate and its limits. A
+ * video's requests are counted in this process's memory on Workers too, as
+ * og-lab-be PR #46 did: 240 a minute leave room for dragging the bar, and
+ * 2,400 an hour keep one account from spending the free plan's daily
+ * requests (docs/decisions/2027-01-01-academy-courses-backend.md).
+ */
+export function composeAcademyServices(
+  configuration: SessionConfiguration,
+  academy: AcademySettings,
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+  admin: AdminRouteDependencies['service'] = null,
+  media: MediaRouteDependencies['service'] = null,
+): AcademyServices {
+  if (shared === null || configuration.appOrigin === null || configuration.trustProxy === null) {
+    return { member: null, admin: null };
+  }
+
+  const { appOrigin } = configuration;
+  const { clock } = infrastructure;
+  const store = new SupabaseAcademyStore(shared.postgrest);
+  const bucket: VideoBucket | null = infrastructure.videoBuckets?.(scope.id) ?? null;
+  const limiter = (limiters: LimiterFactory, name: string, limit: number, windowMs: number = MINUTE): AttemptLimiter =>
+    limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+  const inProcess: LimiterFactory = inProcessLimiters(clock);
+
+  return {
+    member: {
+      appOrigin,
+      courses: new AcademyCourseService({
+        authentication: shared.authentication,
+        store,
+        limiters: {
+          reads: limiter(scope.limiters, 'academyReads', 120),
+          writes: limiter(scope.limiters, 'academyWrites', 60),
+          videos: limiter(inProcess, 'academyVideos', 240),
+          videosPerHour: limiter(inProcess, 'academyVideosPerHour', 2_400, 60 * MINUTE),
+        },
+        tickets:
+          academy.playbackKey === null
+            ? null
+            : new HmacPlaybackTickets({ key: academy.playbackKey, environment: scope.id, clock }),
+        source: bucket === null ? null : new R2LessonVideos(bucket),
+      }),
+    },
+    admin:
+      admin === null
+        ? null
+        : {
+            appOrigin,
+            academy: new AcademyAdminService({
+              admission: admin.admin,
+              store,
+              covers: new MediaCoverUploads(media?.media ?? null),
+              ceilingBytes: ACADEMY_VIDEO_CEILING_BYTES[mediaEnvironmentOf(scope.id)],
+            }),
+          },
+  };
+}
+
 /**
  * «Canais»' routes (voice v1) need what the session BFF needs, the Realtime
  * SFU's settings and the environment's rooms; without them they answer 503.
@@ -1205,6 +1314,50 @@ export function composeMediaServices(
   };
 }
 
+/** A stream as it is: where nothing needs its length known ahead. */
+const sameStream: SizedStream = (stream) => stream;
+
+/**
+ * The teachers' video requests and uploads and the admins' decisions
+ * (academy v1, readings 12 to 14) need what the session BFF needs and the
+ * environment's bucket; without either they answer 503. 120 teaching reads
+ * a minute, 60 writes and 2000 parts an hour per account; the admin routes
+ * share the staff routes' gate and limits. The ceiling is the
+ * environment's, `local` reading as `beta`.
+ */
+export function composeAcademyVideoServices(
+  infrastructure: Infrastructure,
+  shared: SupabaseServices | null,
+  admin: AdminRouteDependencies['service'],
+  scope: EnvironmentScope = scopeFor(LOCAL_ENVIRONMENT, infrastructure),
+): AcademyVideoRouteDependencies['service'] {
+  const bucket: VideoBucket | null = infrastructure.videoBuckets?.(scope.id) ?? null;
+
+  if (shared === null || admin === null || bucket === null) {
+    return null;
+  }
+
+  const limiter = (name: string, limit: number, windowMs: number): AttemptLimiter =>
+    scope.limiters.attempts(name, { limit, windowMs, maxKeys: MAX_LIMITER_KEYS, atCap: 'refuse' });
+
+  return {
+    appOrigin: admin.appOrigin,
+    videos: new AcademyVideoService({
+      authentication: shared.authentication,
+      admission: admin.admin,
+      store: new SupabaseAcademyVideoStore(shared.postgrest),
+      files: new R2VideoStore(bucket, infrastructure.sizedStream ?? sameStream),
+      limiters: {
+        reads: limiter('academyTeachingReads', 120, MINUTE),
+        writes: limiter('academyVideoWrites', 60, 60 * MINUTE),
+        parts: limiter('academyVideoParts', 2000, 60 * MINUTE),
+      },
+      ceilingBytes: ACADEMY_VIDEO_CEILING_BYTES[mediaEnvironmentOf(scope.id)],
+      log: scope.log,
+    }),
+  };
+}
+
 /**
  * Runs one environment's scheduled work and logs what it did, or the
  * failure's class name alone; the next run tries again.
@@ -1250,6 +1403,49 @@ export async function sweepEnvironmentImages(
         );
 
         return `removed ${String(removed)} image files`;
+      });
+      deadline.stop();
+    }),
+  );
+}
+
+/** How long one environment's hourly removal of lesson videos may run. */
+export const ACADEMY_SWEEP_DEADLINE_MS = 25_000;
+
+/**
+ * The hourly work of the lesson videos (academy v1, readings 12 and 13):
+ * expires the approvals past their 7 days, removes the files of deleted and
+ * failed videos and gives up the uploads older than 24 hours, one run per
+ * environment with a Supabase project and a bucket. A failed run is logged
+ * by its class name alone and tried again next hour.
+ */
+export async function sweepEnvironmentAcademyVideos(
+  environment: NodeJS.ProcessEnv,
+  infrastructure: Infrastructure,
+): Promise<void> {
+  const configuration: ApplicationConfiguration = readApplicationConfiguration(environment);
+
+  await Promise.all(
+    configuration.environments.map(async (entry): Promise<void> => {
+      const bucket: VideoBucket | null = infrastructure.videoBuckets?.(entry.id) ?? null;
+
+      if (entry.live.supabase === null || bucket === null) {
+        return;
+      }
+
+      const deadline = startDeadline(infrastructure.clock, ACADEMY_SWEEP_DEADLINE_MS);
+      const supabase: SupabaseSettings = entry.live.supabase;
+
+      await logRun(`[${entry.id}] [academy]`, 'the video run failed', async () => {
+        const run: AcademySweep = await sweepAcademyVideos(
+          {
+            store: new SupabaseAcademyVideoStore(composeSupabase(supabase, infrastructure).postgrest),
+            files: new R2VideoStore(bucket, infrastructure.sizedStream ?? sameStream),
+          },
+          deadline,
+        );
+
+        return `expired ${String(run.expiredRequests)} requests, removed ${String(run.removed)} video files, gave up ${String(run.expiredUploads)} uploads`;
       });
       deadline.stop();
     }),
@@ -1321,13 +1517,34 @@ export function composeEnvironment(
   const shared: SupabaseServices | null =
     live.supabase === null ? null : composeSupabase(live.supabase, infrastructure);
   const admin: AdminRouteDependencies['service'] = composeAdminServices(session, infrastructure, shared, scope);
+  const media: MediaRouteDependencies['service'] = composeMediaServices(infrastructure, shared, admin, scope);
+  const academy: AcademyServices = composeAcademyServices(session, configuration.academy, infrastructure, shared, scope, admin, media);
   const router = Router();
 
   router.use(
+    // Before every other router, so no folder-wide JSON guard reaches a part's raw body.
+    createAcademyVideoRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: composeAcademyVideoServices(infrastructure, shared, admin, scope),
+    }),
     createAcademyRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
       ...composeLiveClassServices(live, infrastructure, shared ?? undefined, scope),
+    }),
+    createAcademyCourseRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      cookie: playbackCookieFor(session.development),
+      handOver: infrastructure.handOver,
+      service: academy.member,
+    }),
+    // Before the staff router, so /admin/academy answers with academy v1's bodies.
+    createAcademyAdminRouter({
+      clock: infrastructure.clock,
+      deadlineMs: REQUEST_DEADLINE_MS,
+      service: academy.admin,
     }),
     createSessionRouter({
       clock: infrastructure.clock,
@@ -1381,7 +1598,7 @@ export function composeEnvironment(
     createMediaRouter({
       clock: infrastructure.clock,
       deadlineMs: REQUEST_DEADLINE_MS,
-      service: composeMediaServices(infrastructure, shared, admin, scope),
+      service: media,
     }),
     // Before the staff router, so /admin/data answers with its own bodies.
     createDataRouter({

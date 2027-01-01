@@ -1,0 +1,10 @@
+{
+  "endpoint": "POST /academy/video-requests, POST /academy/video-requests/{id}/upload, POST /admin/academy/lessons/{id}/upload",
+  "status": 422,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "error": "The video is over the academy's limits."
+  }
+}
