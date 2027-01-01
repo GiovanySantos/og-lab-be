@@ -18,6 +18,7 @@ import {
 } from '../domain/discussions.js';
 import type { Deadline } from '../domain/time.js';
 import { instantOf, objectOf, type AccessFunctions } from './supabase-access-store.js';
+import { descriptionOf } from './supabase-community-store.js';
 import {
   changesOf,
   cursorArgs,
@@ -356,7 +357,7 @@ function forumOf(value: JsonValue): Forum {
 
   return {
     ...refOf(object),
-    description: textOf(object, 'description'),
+    description: descriptionOf(object),
     topics: listOf(object, 'topics').map(topicOf),
     discussionCount: countOf(object, 'discussionCount'),
     lastActivityAt: lastActivityAt === null ? null : instantOf(lastActivityAt),

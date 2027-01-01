@@ -593,6 +593,12 @@ describe('the diary routes (diaries v1)', () => {
       );
     });
 
+    it('POST /diaries/{id}/messages takes an imageId of null as no image', async () => {
+      await write(app, 'post', `/diaries/${ID}/messages`).send({ text: ' Dia 25. ', imageId: null });
+
+      expect(members.postMessage).toHaveBeenLastCalledWith(STUDENT, ID, { text: 'Dia 25.', imageId: null }, expect.anything());
+    });
+
     it('POST /diaries/{id}/messages with an image answers message.created-image.json (201), the text may be empty', async () => {
       const created = fixtures.diariesMessageCreatedImage.body.message;
 

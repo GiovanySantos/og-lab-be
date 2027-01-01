@@ -160,6 +160,13 @@ describe('the admins\' tab routes (community v1, readings chosen 12 and 13)', ()
     );
   });
 
+  it('POST /admin/community/tabs takes the description left out or null as empty: it is optional', async () => {
+    await write(app, 'post', '/admin/community/tabs').send({ name: 'Memes', groupId: 'boteco' });
+    await write(app, 'post', '/admin/community/tabs').send({ name: 'Memes', description: null, groupName: 'Rádio' });
+
+    expect(tabs.create.mock.calls.map((call) => call[1].description)).toEqual(['', '']);
+  });
+
   it.each([
     { label: 'no name', body: { description: '', groupId: 'boteco' } },
     { label: 'an empty name', body: { name: '  ', description: '', groupId: 'boteco' } },

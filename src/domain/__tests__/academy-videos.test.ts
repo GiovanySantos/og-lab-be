@@ -112,10 +112,20 @@ describe('the parsers', () => {
   it('reads a video request, with or without the term', () => {
     expect(parseVideoRequest(request)).toEqual({ ...request, title: 'Manejo de pragas', acceptTerm: false });
     expect(parseVideoRequest({ ...request, acceptTerm: true })).toMatchObject({ acceptTerm: true });
+    expect(parseVideoRequest({ ...request, acceptTerm: false })).toMatchObject({ acceptTerm: false });
+    expect(parseVideoRequest({ ...request, acceptTerm: null })).toMatchObject({ acceptTerm: false });
+  });
+
+  it('takes a summary left out, null or blank as empty', () => {
+    const withoutSummary = { courseId: COURSE, moduleId: MODULE, title: 'Aula', durationSeconds: 905, sizeBytes: 149946368 };
+
+    expect(parseVideoRequest(withoutSummary)).toMatchObject({ summary: '' });
+    expect(parseVideoRequest({ ...request, summary: null })).toMatchObject({ summary: '' });
+    expect(parseVideoRequest({ ...request, summary: '  ' })).toMatchObject({ summary: '' });
   });
 
   it('refuses a request off its form', () => {
-    expect(parseVideoRequest({ ...request, acceptTerm: false })).toBeNull();
+    expect(parseVideoRequest({ ...request, acceptTerm: 'sim' })).toBeNull();
     expect(parseVideoRequest({ ...request, extra: 1 })).toBeNull();
     expect(parseVideoRequest({ ...request, courseId: COURSE.toUpperCase() })).toBeNull();
     expect(parseVideoRequest({ ...request, moduleId: 'x' })).toBeNull();
@@ -141,10 +151,14 @@ describe('the parsers', () => {
   it('reads a refusal reason', () => {
     expect(parseRefusalReason({ reason: null })).toEqual({ reason: null });
     expect(parseRefusalReason({ reason: ' Áudio baixo ' })).toEqual({ reason: 'Áudio baixo' });
-    expect(parseRefusalReason({ reason: '' })).toBeUndefined();
+    expect(parseRefusalReason({ reason: '' })).toEqual({ reason: null });
+    expect(parseRefusalReason({ reason: '  ' })).toEqual({ reason: null });
+    expect(parseRefusalReason({})).toEqual({ reason: null });
+    expect(parseRefusalReason(undefined)).toEqual({ reason: null });
     expect(parseRefusalReason({ reason: 'x'.repeat(241) })).toBeUndefined();
-    expect(parseRefusalReason({})).toBeUndefined();
-    expect(parseRefusalReason(undefined)).toBeUndefined();
+    expect(parseRefusalReason({ reason: 3 })).toBeUndefined();
+    expect(parseRefusalReason({ motivo: 'x' })).toBeUndefined();
+    expect(parseRefusalReason([])).toBeUndefined();
   });
 
   it('reads ids and part numbers', () => {

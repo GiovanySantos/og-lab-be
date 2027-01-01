@@ -22,6 +22,7 @@ import {
 } from '../domain/bug-triage.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import { PASSWORD_CHANGE_REQUIRED_BODY, SECOND_FACTOR_BODIES, UNAUTHORIZED_BODY, type ErrorBody } from './contract-bodies.js';
 import { noBody, queryOf } from './diary-routes.js';
@@ -291,7 +292,7 @@ function textField(value: BodyValue, min: number, max: number, multiline: boolea
 
 /** A problem's seven fields, each in its shape (beta v1, «Triage»), else `null`. */
 export function problemFieldsOf(body: BodyValue): ProblemFields | null {
-  const object = exactObject(body, ['title', 'layer', 'area', 'rootCause', 'reach', 'status', 'pullRequests']);
+  const object = withOptionalFields(body, ['title', 'layer', 'status'], { area: '', rootCause: '', reach: '', pullRequests: '' });
   const title: string | null = textField(object?.['title'], 1, MAX_TITLE, false);
   const layer = PROBLEM_LAYERS.find((option) => option === object?.['layer']);
   const area: string | null = textField(object?.['area'], 0, MAX_AREA, false);

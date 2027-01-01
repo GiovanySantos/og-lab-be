@@ -113,6 +113,19 @@ describe('the library inputs (library v1, «Requests»)', () => {
     expect(parseNewText({ ...DETAILS, source: 'epub' })).toEqual({ ...DETAILS, title: 'Solo vivo', cover: 'terra', source: 'epub' });
     expect(parseNewText({ ...DETAILS, source: 'odt' })).toBeNull();
     expect(parseNewText(DETAILS)).toBeNull();
+    expect(parseTextDetails({ title: 'Solo vivo', cover: DETAILS.cover })).toEqual({
+      title: 'Solo vivo',
+      author: '',
+      topic: '',
+      description: '',
+      cover: 'terra',
+      audience: null,
+    });
+    expect(parseNewText({ title: 'Solo vivo', author: null, topic: null, description: null, cover: DETAILS.cover, source: 'app' })).toMatchObject({
+      author: '',
+      topic: '',
+      description: '',
+    });
     expect(parseTextDetails({ ...DETAILS, source: 'app' })).toBeNull();
 
     for (const change of [
@@ -261,13 +274,22 @@ describe('the mark inputs (library v1, readings chosen 14 and 16)', () => {
     expect(parseMarkChange({ ...change, hidden: 'rai\u0301zes' })?.hidden).toBe('raízes');
     expect(parseMarkChange({ ...change, hidden: 'x'.repeat(60) })).not.toBeNull();
     expect(parseMarkChange({ ...change, note: 'x'.repeat(2001), topic: null })).toBeNull();
-    expect(parseMarkChange({ ...change, topic: '' })).toBeNull();
     expect(parseMarkChange({ ...change, topic: 'x'.repeat(81) })).toBeNull();
-    expect(parseMarkChange({ color: 'revisar', note: '', topic: null })).toBeNull();
+    expect(parseMarkChange({ ...change, topic: 3 })).toBeNull();
+    expect(parseMarkChange({ ...change, extra: 1 })).toBeNull();
+    expect(parseMarkChange({ note: 'x' })).toBeNull();
+  });
+
+  it('takes the optional parts of a mark left out, null or blank as absent', () => {
+    const bare = { color: 'revisar', note: '', topic: null, hidden: null };
+
+    expect(parseMarkChange({ color: 'revisar' })).toEqual(bare);
+    expect(parseMarkChange({ color: 'revisar', note: null, topic: '', hidden: ' ' })).toEqual(bare);
+    expect(parseNewMark({ chapterId: ID, blockId: OTHER, start: 3, end: 9, quote: 'raízes', color: 'duvida', topic: '', hidden: '' })).toMatchObject({ note: '', topic: null, hidden: null });
   });
 
   it('refuses a hidden word that is empty, too long or holds white space (reading 17)', () => {
-    for (const hidden of ['', ' ', 'x'.repeat(61), 'duas palavras', 'a\tb', 3]) {
+    for (const hidden of ['x'.repeat(61), 'duas palavras', 'a\tb', 3]) {
       expect(parseMarkChange({ color: 'revisar', note: '', topic: null, hidden })).toBeNull();
       expect(parseNewMark({ ...NEW_MARK, hidden })).toBeNull();
     }

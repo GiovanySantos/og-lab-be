@@ -166,6 +166,13 @@ describe('the voice routes (voice v1)', () => {
     );
   });
 
+  it('POST /voice/channels takes the description left out or null as empty: it is optional', async () => {
+    await write(app, 'post', '/voice/channels').send({ name: NEW_CHANNEL.name, capacity: 20, groupId: 'comunidade-og' }).expect(201);
+    await write(app, 'post', '/voice/channels').send({ ...NEW_CHANNEL, description: null }).expect(201);
+
+    expect(voice.create.mock.calls.map((call) => call[1].description)).toEqual(['', '']);
+  });
+
   it.each<[VoiceRefusal, Parameters<typeof expectErrorFixture>[1]]>([
     ['forbidden', fixtures.voiceForbidden],
     ['not-found', fixtures.voiceNotFound],

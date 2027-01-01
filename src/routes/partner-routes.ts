@@ -44,6 +44,7 @@ import {
   type SectionRef,
 } from '../domain/partners.js';
 import type { AccessContext } from '../domain/students.js';
+import { withOptionalFields, type EmptyValue } from '../domain/optional-fields.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { bearerToken } from './academy-routes.js';
 import { PARTNER_BODIES, PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY, type ErrorBody } from './contract-bodies.js';
@@ -92,7 +93,16 @@ const REFUSED: Readonly<Record<PartnerRefusal, { readonly status: number; readon
   'not-pending': { status: 409, body: PARTNER_BODIES.notPending },
 };
 
-const CONTENT_KEYS = ['name', 'headline', 'description', 'location', 'delivery', 'tags', 'links', 'coupons', 'products'];
+/** A space's content: the name, the headline and the description; the rest may be left out, `null` or empty. */
+const CONTENT_REQUIRED = ['name', 'headline', 'description'];
+const CONTENT_OPTIONAL: Readonly<Record<string, EmptyValue>> = {
+  location: '',
+  delivery: '',
+  tags: [],
+  links: [],
+  coupons: [],
+  products: [],
+};
 
 /** A route's work once the account is admitted; `null` means the input was refused (400). */
 type Work = (
@@ -359,7 +369,7 @@ export function createPartnerRouter(dependencies: PartnerRouteDependencies): Rou
     '/partners/reviews/:id/decision',
     route('write', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request);
-      const body = exactObject(request.body, ['decision', 'reason', 'expectedUpdatedAt']);
+      const body = withOptionalFields(request.body, ['decision', 'expectedUpdatedAt'], { reason: null });
       const decision: Decision | null = decisionOf(body?.['decision'], body?.['reason']);
       const expected: number | null = instantValue(body?.['expectedUpdatedAt']);
 
@@ -379,7 +389,7 @@ export function createPartnerRouter(dependencies: PartnerRouteDependencies): Rou
     '/partners/reviews/:id/pause',
     route('write', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request);
-      const body = exactObject(request.body, ['paused', 'reason', 'expectedUpdatedAt']);
+      const body = withOptionalFields(request.body, ['paused', 'expectedUpdatedAt'], { reason: null });
       const pause: Pause | null = pauseOf(body?.['paused'], body?.['reason']);
       const expected: number | null = instantValue(body?.['expectedUpdatedAt']);
 
@@ -463,8 +473,17 @@ function reasonText(value: BodyValue): string | null {
   return textValue(value, 1, 500);
 }
 
-/** A list of objects with exactly `keys`, each read by `item`; `null` when any is refused. */
-function listOf<T>(value: BodyValue, keys: readonly string[], item: (object: Readonly<Record<string, BodyValue>>) => T | null): T[] | null {
+/**
+ * A list of objects with the `required` keys and any of the `optional` ones,
+ * each read by `item`; `null` when any is refused. A missing or `null` list
+ * is an empty one: every list of a space is optional.
+ */
+function listOf<T>(
+  value: BodyValue,
+  required: readonly string[],
+  optional: Readonly<Record<string, EmptyValue>>,
+  item: (object: Readonly<Record<string, BodyValue>>) => T | null,
+): T[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
@@ -472,7 +491,7 @@ function listOf<T>(value: BodyValue, keys: readonly string[], item: (object: Rea
   const items: T[] = [];
 
   for (const entry of value) {
-    const object = exactObject(entry, keys);
+    const object = withOptionalFields(entry, required, optional);
     const read: T | null = object === null ? null : item(object);
 
     if (read === null) {
@@ -531,7 +550,7 @@ function productOf(object: Readonly<Record<string, BodyValue>>): ProductInput | 
 
 /** The content of a request (partners v1, «Requests»), every text and list checked, or `null`. */
 function contentOf(value: BodyValue): ContentInput | null {
-  const object = exactObject(value, CONTENT_KEYS);
+  const object = withOptionalFields(value, CONTENT_REQUIRED, CONTENT_OPTIONAL);
 
   if (object === null) {
     return null;
@@ -544,9 +563,9 @@ function contentOf(value: BodyValue): ContentInput | null {
   const delivery: string | null = textValue(object['delivery'], 0, 60);
   const rawTags: string[] | null = stringArray(object['tags']);
   const tags: string[] | null = rawTags === null ? null : parseTags(rawTags);
-  const links: PartnerLink[] | null = listOf(object['links'], ['label', 'url'], linkOf);
-  const coupons: CouponInput[] | null = listOf(object['coupons'], ['id', 'percent', 'code', 'scope', 'validUntil'], couponOf);
-  const products: ProductInput[] | null = listOf(object['products'], ['id', 'name', 'description', 'url'], productOf);
+  const links: PartnerLink[] | null = listOf(object['links'], ['label', 'url'], {}, linkOf);
+  const coupons: CouponInput[] | null = listOf(object['coupons'], ['percent', 'code', 'scope'], { id: null, validUntil: null }, couponOf);
+  const products: ProductInput[] | null = listOf(object['products'], ['name'], { id: null, description: '', url: null }, productOf);
 
   if (
     name === null ||

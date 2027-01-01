@@ -431,7 +431,7 @@ describe('the academy video routes (academy v1)', () => {
       expectErrorFixture(await write(app, 'post', '/admin/academy/video-requests/x/approve'), invalidInput);
       expectErrorFixture(await write(app, 'post', `/admin/academy/video-requests/${ID}/approve`).send({ a: 1 }), invalidInput);
       expectErrorFixture(await write(app, 'post', '/admin/academy/video-requests/x/refuse').send({ reason: null }), invalidInput);
-      expectErrorFixture(await write(app, 'post', `/admin/academy/video-requests/${ID}/refuse`).send({}), invalidInput);
+      expectErrorFixture(await write(app, 'post', `/admin/academy/video-requests/${ID}/refuse`).send({ reason: 3 }), invalidInput);
       expectErrorFixture(await write(app, 'post', '/admin/academy/lessons/x/upload').send(RESERVATION), invalidInput);
     });
 

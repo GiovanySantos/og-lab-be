@@ -38,6 +38,7 @@ import type { MemberGate } from '../domain/members.js';
 import type { ClientAddress } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import { clientAddressOf } from './client-address.js';
 import {
@@ -711,13 +712,13 @@ function settingsOf(body: ReturnType<typeof exactObject>): DiarySettings | null 
  * decide.
  */
 export function newMessageOf(body: BodyValue): { readonly text: string; readonly imageId: string | null } | null {
-  const object = exactObject(body, ['text']) ?? exactObject(body, ['text', 'imageId']);
+  const object = withOptionalFields(body, ['text'], { imageId: null });
   const raw: string | null = wellFormedString(object?.['text']);
 
   if (object === null || raw === null) {
     return null;
   }
-  if (!('imageId' in object)) {
+  if (object['imageId'] === null) {
     const text: string | null = parseMessageText(raw);
 
     return text === null ? null : { text, imageId: null };

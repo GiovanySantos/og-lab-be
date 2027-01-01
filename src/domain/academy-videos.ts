@@ -5,6 +5,7 @@ import type { AttemptLimiter } from './limits.js';
 import type { MediaEnvironment } from './media-space.js';
 import { admitMember, type MemberGate } from './members.js';
 import { checkLessonVideo, type VideoCheck, type VideoRefusal } from './mp4.js';
+import { withOptionalFields } from './optional-fields.js';
 import type { AccessContext, AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
 
@@ -218,8 +219,8 @@ function wholeNumber(value: JsonValue | undefined, max: number): number | null {
  * Above the limits is the database's `over-limits`, not this.
  */
 export function parseVideoRequest(body: JsonValue | undefined): VideoRequestInput | null {
-  const keys: string[] = ['courseId', 'moduleId', 'title', 'summary', 'durationSeconds', 'sizeBytes'];
-  const object: JsonObject | null = exactKeys(body, keys) ?? exactKeys(body, [...keys, 'acceptTerm']);
+  const keys: string[] = ['courseId', 'moduleId', 'title', 'durationSeconds', 'sizeBytes'];
+  const object: JsonObject | null = withOptionalFields(body, keys, { summary: '', acceptTerm: null });
   const title: string | null = parseLine(object?.['title'], 1, 80);
   const summary: string | null = parseLine(object?.['summary'], 0, 600, true);
   const durationSeconds: number | null = wholeNumber(object?.['durationSeconds'], MAX_INTEGER);
@@ -234,7 +235,7 @@ export function parseVideoRequest(body: JsonValue | undefined): VideoRequestInpu
     summary === null ||
     durationSeconds === null ||
     sizeBytes === null ||
-    (acceptTerm !== undefined && acceptTerm !== true)
+    !(acceptTerm === null || typeof acceptTerm === 'boolean')
   ) {
     return null;
   }
@@ -257,7 +258,7 @@ export function parseReservation(body: JsonValue | undefined): ReservationInput 
 
 /** `{ reason }`: `null`, or 1 to 240 characters on one line; else `undefined`. */
 export function parseRefusalReason(body: JsonValue | undefined): { readonly reason: string | null } | undefined {
-  const object: JsonObject | null = exactKeys(body, ['reason']);
+  const object: JsonObject | null = withOptionalFields(body ?? {}, [], { reason: null });
 
   if (object === null) {
     return undefined;
