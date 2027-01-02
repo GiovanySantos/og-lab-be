@@ -58,12 +58,13 @@ Restricted to the `dev` branch (the default branch, where schedules run).
 
 | Name | Kind | What it holds |
 |---|---|---|
-| `BACKUP_DB_URL_PROD`, `BACKUP_DB_URL_BETA` | Secret | `postgresql://oglab_backup.<project ref>:<password>@<session pooler host>:5432/postgres` of each project (Connect › Session pooler; IPv4, which the runners need) |
+| `BACKUP_DB_PASSWORD_PROD`, `BACKUP_DB_PASSWORD_BETA` | Secret | `oglab_backup`'s password in each project (hex). `backup/db-url.sh` builds the session pooler URL (IPv4, which the runners need), trying the region's pooler clusters until one accepts the user |
 | `AGE_IDENTITY` | Secret | The age private key, `AGE-SECRET-KEY-1…` |
 | `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY` | Secret | An R2 API token with Object Read & Write on `oglab-db-backups` only |
 | `AGE_RECIPIENT` | Variable | The age public key, `age1…` |
 | `R2_BACKUP_ACCOUNT_ID` | Variable | The Cloudflare account id |
 | `R2_BACKUP_BUCKET` | Variable | `oglab-db-backups` |
+| `SUPABASE_REF_PROD`, `SUPABASE_REF_BETA` | Variable | Each project's ref |
 
 ## LGPD and erased accounts
 

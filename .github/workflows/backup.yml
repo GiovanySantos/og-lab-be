@@ -5,7 +5,8 @@ name: Backup
 #
 # 1. Starts an empty local Supabase stack on the runner, the restore target.
 # 2. Dumps the database with the read-only role oglab_backup through the
-#    session pooler (backup/dump.sh) and encrypts it with age.
+#    session pooler (backup/db-url.sh finds the region's pooler cluster,
+#    backup/dump.sh dumps) and encrypts it with age.
 # 3. Sends the archive to the private R2 bucket, under <env>/.
 # 4. Downloads it back, decrypts it and restores it into the local stack,
 #    checking every table's rows (backup/restore.sh). That stack dies with the
@@ -70,9 +71,13 @@ jobs:
             >/dev/null
       - name: Dump and encrypt
         env:
-          BACKUP_DB_URL: ${{ matrix.env == 'prod' && secrets.BACKUP_DB_URL_PROD || secrets.BACKUP_DB_URL_BETA }}
+          BACKUP_DB_PASSWORD: ${{ matrix.env == 'prod' && secrets.BACKUP_DB_PASSWORD_PROD || secrets.BACKUP_DB_PASSWORD_BETA }}
+          PROJECT_REF: ${{ matrix.env == 'prod' && vars.SUPABASE_REF_PROD || vars.SUPABASE_REF_BETA }}
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
         run: |
+          BACKUP_DB_URL=$(backup/db-url.sh "$PROJECT_REF" sa-east-1)
+          echo "::add-mask::$BACKUP_DB_URL"
+          export BACKUP_DB_URL
           key="${{ matrix.env }}/$(date -u +%Y-%m-%dT%H%MZ).tar.gz.age"
           echo "KEY=$key" >> "$GITHUB_ENV"
           backup/dump.sh "$RUNNER_TEMP/backup.tar.gz.age" | tee "$RUNNER_TEMP/dump.txt"

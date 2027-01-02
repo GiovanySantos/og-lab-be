@@ -5,8 +5,8 @@
 --
 -- oglab_backup logs in, reads every table (pg_read_all_data) past row level
 -- security (BYPASSRLS, which pg_dump requires) and writes nothing. Its
--- password goes only into the GitHub `backup` environment's secret
--- BACKUP_DB_URL_PROD or BACKUP_DB_URL_BETA.
+-- password (hex, so a URL needs no encoding) goes only into the GitHub
+-- `backup` environment's secret BACKUP_DB_PASSWORD_PROD or BACKUP_DB_PASSWORD_BETA.
 --
 --   psql "<postgres connection>" -v ON_ERROR_STOP=1 -v password="$(openssl rand -hex 24)" \
 --     -f supabase/scripts/create-backup-role.sql
