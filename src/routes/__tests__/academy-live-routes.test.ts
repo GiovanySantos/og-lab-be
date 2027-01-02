@@ -402,6 +402,8 @@ describe('newClassOf', () => {
       capacity: 50,
     });
     expect(newClassOf({ ...GOOD, startsAt: '2027-01-13T23:00:00Z' })?.startsAt).toBe(Date.parse('2027-01-13T23:00:00Z'));
+    expect(newClassOf({ title: GOOD.title, hostNickname: GOOD.hostNickname, startsAt: GOOD.startsAt, durationMinutes: 60, capacity: 50 })?.courseId).toBeNull();
+    expect(newClassOf({ ...GOOD, courseId: '' })?.courseId).toBeNull();
     expect(newClassOf({ ...GOOD, startsAt: '2027-01-13T23:00:00.000Z' })?.startsAt).toBe(Date.parse('2027-01-13T23:00:00Z'));
     expect(newClassOf({ ...GOOD, durationMinutes: 30, capacity: 2 })).not.toBeNull();
     expect(newClassOf({ ...GOOD, durationMinutes: 240, title: 'a'.repeat(80) })).not.toBeNull();

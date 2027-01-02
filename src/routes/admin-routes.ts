@@ -30,6 +30,7 @@ import {
 import { GOTRUE_RETRY_AFTER_SECONDS } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import {
   ADMIN_BODIES,
@@ -178,7 +179,7 @@ export function createAdminRouter(dependencies: AdminRouteDependencies): Router 
   router.post(
     '/admin/accounts',
     route('write', async (actor, request, response, deadline) => {
-      const body = exactObject(request.body, ['email', 'displayName', 'roleIds']);
+      const body = withOptionalFields(request.body, ['email', 'displayName'], { roleIds: [] });
       const email: string | null = textOf(body?.['email'], parseEmail);
       const displayName: string | null = textOf(body?.['displayName'], parseDisplayName);
       const roleIds: readonly string[] | null = roleIdsOf(body?.['roleIds']);

@@ -32,6 +32,7 @@ import {
 import type { MemberGate } from '../domain/members.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import {
   DISCUSSION_BODIES,
@@ -251,9 +252,7 @@ export function createDiscussionRouter(dependencies: DiscussionRouteDependencies
   router.post(
     '/discussions',
     route('create', [], async (member, request, _query, response, deadline) => {
-      const body =
-        exactObject(request.body, ['forumId', 'topicIds', 'title', 'text']) ??
-        exactObject(request.body, ['forumId', 'topicIds', 'title', 'text', 'imageId']);
+      const body = withOptionalFields(request.body, ['forumId', 'topicIds', 'title', 'text'], { imageId: null });
       const forumId: string | null = slugValue(body?.['forumId']);
       const topicIds: string[] | null = topicIdsOf(body?.['topicIds']);
       const title: string | null = titleOf(body?.['title']);
@@ -321,7 +320,7 @@ export function createDiscussionRouter(dependencies: DiscussionRouteDependencies
     '/discussions/:id/status',
     route('write', [], async (member, request, _query, response, deadline) => {
       const id: string | null = idParam(request, 'id');
-      const body = exactObject(request.body, ['status', 'answerMessageId']);
+      const body = withOptionalFields(request.body, ['status'], { answerMessageId: null });
       const rawStatus: string | null = wellFormedString(body?.['status']);
       const status: DiscussionStatus | null = rawStatus === null ? null : parseStatus(rawStatus);
       const rawAnswer: BodyValue = body?.['answerMessageId'];
@@ -568,7 +567,7 @@ function openingOf(body: JsonObject): { readonly text: string; readonly imageId:
   if (raw === null) {
     return null;
   }
-  if (!('imageId' in body)) {
+  if (body['imageId'] === null) {
     const text: string | null = parseMessageText(raw);
 
     return text === null ? null : { text, imageId: null };

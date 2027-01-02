@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { MemberGate } from '../domain/members.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import {
   isChannelId,
   parseChannelText,
@@ -19,7 +20,7 @@ import {
 import { bearerToken } from './academy-routes.js';
 import { PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY, VOICE_BODIES, type ErrorBody } from './contract-bodies.js';
 import { noBody, queryOf } from './diary-routes.js';
-import { exactObject, wellFormedString, type BodyValue } from './json-body.js';
+import { wellFormedString, type BodyValue } from './json-body.js';
 import { apiErrorHandler, jsonBodyOf, writeGuard } from './request-guards.js';
 
 type ParamsRequest = Request<Record<string, string>, object, BodyValue>;
@@ -254,8 +255,8 @@ function channelParam(request: ParamsRequest): string | null {
  * "description", "capacity", "groupName" }` (voice v1, «Requests»), else `null`.
  */
 function newChannelOf(body: BodyValue): NewChannel | null {
-  const inGroup = exactObject(body, ['name', 'description', 'capacity', 'groupId']);
-  const inNewGroup = exactObject(body, ['name', 'description', 'capacity', 'groupName']);
+  const inGroup = withOptionalFields(body, ['name', 'capacity', 'groupId'], { description: '' });
+  const inNewGroup = withOptionalFields(body, ['name', 'capacity', 'groupName'], { description: '' });
   const object = inGroup ?? inNewGroup;
 
   if (object === null) {

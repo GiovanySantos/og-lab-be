@@ -3,6 +3,7 @@ import type { AdminGate } from './accounts.js';
 import { refusable, type AcademyBody, type AcademyResult } from './academy-courses.js';
 import { exactKeys, isLibraryId, parseAudience, parseLine, type Audience } from './library.js';
 import type { ImageType } from './media.js';
+import { withOptionalFields } from './optional-fields.js';
 import type { AccessContext } from './students.js';
 import type { Deadline } from './time.js';
 
@@ -142,7 +143,7 @@ function audienceValue(audience: Audience): JsonValue {
 
 /** `POST /admin/academy/tracks`: `{ "title", "description", "levelId" }`. */
 export function parseNewTrack(body: JsonValue | undefined): JsonObject | null {
-  const object: JsonObject | null = exactKeys(body, ['title', 'description', 'levelId']);
+  const object: JsonObject | null = withOptionalFields(body, ['title'], { description: '', levelId: null });
 
   return object === null ? null : trackFields(object);
 }
@@ -157,7 +158,7 @@ function trackFields(object: JsonObject): JsonObject | null {
 
 /** `PATCH /admin/academy/tracks/{id}`. */
 export function parseTrackEdit(body: JsonValue | undefined): Edit | null {
-  return editOf(exactKeys(body, ['title', 'description', 'levelId', 'position', 'expectedVersion']), (object) => {
+  return editOf(withOptionalFields(body, ['title', 'position', 'expectedVersion'], { description: '', levelId: null }), (object) => {
     const fields: JsonObject | null = trackFields(object);
     const position: number | null = whole(object['position'], 1, MAX_WHOLE);
 
@@ -167,7 +168,7 @@ export function parseTrackEdit(body: JsonValue | undefined): Edit | null {
 
 /** `POST /admin/academy/courses`: `{ "trackId", "title", "description" }`. */
 export function parseNewCourse(body: JsonValue | undefined): JsonObject | null {
-  const object: JsonObject | null = exactKeys(body, ['trackId', 'title', 'description']);
+  const object: JsonObject | null = withOptionalFields(body, ['title'], { trackId: null, description: '' });
 
   return object === null
     ? null
@@ -180,9 +181,9 @@ export function parseNewCourse(body: JsonValue | undefined): JsonObject | null {
 
 /** `PATCH /admin/academy/courses/{id}`; `position` is `null` for a course outside a track. */
 export function parseCourseEdit(body: JsonValue | undefined): Edit | null {
-  const keys = ['trackId', 'position', 'title', 'description', 'teacherId', 'progression', 'supportTextId', 'audience', 'expectedVersion'];
+  const optional = { trackId: null, position: null, description: '', teacherId: null, supportTextId: null, audience: null } as const;
 
-  return editOf(exactKeys(body, keys), (object) => {
+  return editOf(withOptionalFields(body, ['title', 'progression', 'expectedVersion'], optional), (object) => {
     const rawPosition: JsonValue | undefined = object['position'];
     const position: number | null = whole(rawPosition, 1, MAX_WHOLE);
     const progression: JsonValue | undefined = object['progression'];
@@ -220,7 +221,7 @@ export function parseModuleEdit(body: JsonValue | undefined): Edit | null {
 
 /** `POST /admin/academy/modules/{id}/lessons`: `{ "title", "summary", "supportTextId" }`. */
 export function parseNewLesson(body: JsonValue | undefined): JsonObject | null {
-  const object: JsonObject | null = exactKeys(body, ['title', 'summary', 'supportTextId']);
+  const object: JsonObject | null = withOptionalFields(body, ['title'], { summary: '', supportTextId: null });
 
   return object === null ? null : lessonFields(object);
 }
@@ -235,7 +236,7 @@ function lessonFields(object: JsonObject): JsonObject | null {
 
 /** `PATCH /admin/academy/lessons/{id}`. */
 export function parseLessonEdit(body: JsonValue | undefined): Edit | null {
-  return editOf(exactKeys(body, ['moduleId', 'position', 'title', 'summary', 'supportTextId', 'expectedVersion']), (object) => {
+  return editOf(withOptionalFields(body, ['moduleId', 'position', 'title', 'expectedVersion'], { summary: '', supportTextId: null }), (object) => {
     const fields: JsonObject | null = lessonFields(object);
     const moduleId: JsonValue | undefined = object['moduleId'];
     const position: number | null = whole(object['position'], 1, MAX_WHOLE);

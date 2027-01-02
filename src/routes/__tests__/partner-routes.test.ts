@@ -362,6 +362,50 @@ describe('the partner routes (partners v1)', () => {
       );
     });
 
+    it('POST /partners/mine takes a space with only its name, headline and description: no coupon, no link, no product (owner, 2027-01-01)', async () => {
+      const bare = { name: 'Growbox Sul', headline: 'Iluminação e tendas', description: 'Artigos de cultivo' };
+
+      expect((await write(app, 'post', '/partners/mine').send({ section: 'oficiais', content: bare })).status).toBe(201);
+      expect(
+        (
+          await write(app, 'post', '/partners/mine').send({
+            section: 'oficiais',
+            content: { ...bare, location: null, delivery: null, tags: null, links: null, coupons: null, products: null },
+          })
+        ).status,
+      ).toBe(201);
+
+      const empty = { ...bare, location: '', delivery: '', tags: [], links: [], coupons: [], products: [] };
+
+      expect(partners.create.mock.calls.map((call) => call[2])).toEqual([empty, empty]);
+    });
+
+    it('POST /partners/mine takes a coupon and a product with their optional fields left out, null or blank', async () => {
+      const content = {
+        ...CONTENT,
+        coupons: [{ percent: 10, code: 'OGLAB10', scope: 'Em todo o site' }, { id: null, percent: 5, code: 'OGLAB5', scope: 'Tendas', validUntil: '' }],
+        products: [{ name: 'Tenda' }, { id: null, name: 'Lâmpada', description: null, url: ' ' }],
+      };
+
+      expect((await write(app, 'post', '/partners/mine').send({ section: 'oficiais', content })).status).toBe(201);
+      expect(partners.create).toHaveBeenCalledWith(
+        STUDENT,
+        'oficiais',
+        {
+          ...PARSED,
+          coupons: [
+            { id: null, percent: 10, code: 'OGLAB10', scope: 'Em todo o site', validUntil: null },
+            { id: null, percent: 5, code: 'OGLAB5', scope: 'Tendas', validUntil: null },
+          ],
+          products: [
+            { id: null, name: 'Tenda', description: '', url: null },
+            { id: null, name: 'Lâmpada', description: '', url: null },
+          ],
+        },
+        expect.anything(),
+      );
+    });
+
     it.each<[PartnerRefusal, ErrorFixture]>([
       ['nickname-required', fixtures.partnersNicknameRequired],
       ['space-exists', fixtures.partnersSpaceExists],
@@ -389,7 +433,7 @@ describe('the partner routes (partners v1)', () => {
       ['a carriage return', { section: 'oficiais', content: { ...CONTENT, description: 'a\r\nb' } }],
       ['a format character', { section: 'oficiais', content: { ...CONTENT, description: 'a\u200bb' } }],
       ['a long location', { section: 'oficiais', content: { ...CONTENT, location: 'a'.repeat(61) } }],
-      ['a delivery not a string', { section: 'oficiais', content: { ...CONTENT, delivery: null } }],
+      ['a delivery not a string', { section: 'oficiais', content: { ...CONTENT, delivery: 3 } }],
       ['six tags', { section: 'oficiais', content: { ...CONTENT, tags: ['aa', 'bb', 'cc', 'dd', 'ee', 'ff'] } }],
       ['a repeated tag', { section: 'oficiais', content: { ...CONTENT, tags: ['Iluminação', ' Iluminação '] } }],
       ['a short tag', { section: 'oficiais', content: { ...CONTENT, tags: ['a'] } }],
@@ -416,7 +460,7 @@ describe('the partner routes (partners v1)', () => {
       ['a date of another form', { section: 'oficiais', content: coupon({ validUntil: '31/12/2026' }) }],
       ['a month that does not exist', { section: 'oficiais', content: coupon({ validUntil: '2026-13-01' }) }],
       ['a date not a string', { section: 'oficiais', content: coupon({ validUntil: 20261231 }) }],
-      ['a coupon without validUntil', { section: 'oficiais', content: { ...CONTENT, coupons: [{ id: null, percent: 1, code: 'ABC', scope: 'a' }] } }],
+      ['a coupon without a scope', { section: 'oficiais', content: { ...CONTENT, coupons: [{ id: null, percent: 1, code: 'ABC', validUntil: null }] } }],
       [
         'a repeated code',
         {
@@ -431,7 +475,7 @@ describe('the partner routes (partners v1)', () => {
       ['an empty product name', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: '', description: '', url: null }] } }],
       ['a long product description', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: 'a'.repeat(201), url: null }] } }],
       ['a product with photoUrl', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', url: null, photoUrl: null }] } }],
-      ['a product without url', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '' }] } }],
+      ['a product without a name', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, description: '', url: null }] } }],
       ['a product url over http', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', url: 'http://a.example' }] } }],
       ['a product url not a string', { section: 'oficiais', content: { ...CONTENT, products: [{ id: null, name: 'a', description: '', url: 1 }] } }],
       ['seven links', { section: 'oficiais', content: { ...CONTENT, links: Array.from({ length: 7 }, (_x, i) => ({ label: `L${String(i)}`, url: 'https://a.example' })) } }],
@@ -606,9 +650,13 @@ describe('the partner routes (partners v1)', () => {
     it('POST /partners/reviews/{id}/decision answers review.default.json, refusing with a reason or approving', async () => {
       expectSuccess(await write(app, 'post', `/partners/reviews/${ID}/decision`).send(DECISION), fixtures.partnersReviewDefault);
       await write(app, 'post', `/partners/reviews/${ID}/decision`).send({ ...DECISION, decision: 'approve', reason: null });
+      await write(app, 'post', `/partners/reviews/${ID}/decision`).send({ decision: 'approve', expectedUpdatedAt: DECISION.expectedUpdatedAt });
+      await write(app, 'post', `/partners/reviews/${ID}/decision`).send({ ...DECISION, decision: 'approve', reason: '' });
 
       expect(partners.decide.mock.calls.map((call) => [call[1], call[2], call[3]])).toEqual([
         [ID, { decision: 'refuse', reason: 'O cupom não funciona.' }, Date.parse(AT)],
+        [ID, { decision: 'approve', reason: null }, Date.parse(AT)],
+        [ID, { decision: 'approve', reason: null }, Date.parse(AT)],
         [ID, { decision: 'approve', reason: null }, Date.parse(AT)],
       ]);
     });
@@ -630,7 +678,7 @@ describe('the partner routes (partners v1)', () => {
       ['a reason with a line break', `/partners/reviews/${ID}/decision`, { ...DECISION, reason: 'a\nb' }],
       ['a malformed instant', `/partners/reviews/${ID}/decision`, { ...DECISION, expectedUpdatedAt: 'ontem' }],
       ['a malformed id', '/partners/reviews/x/decision', DECISION],
-      ['no reason key', `/partners/reviews/${ID}/decision`, { decision: 'approve', expectedUpdatedAt: AT }],
+      ['a refusal with no reason', `/partners/reviews/${ID}/decision`, { decision: 'refuse', expectedUpdatedAt: AT }],
     ])('POST /partners/reviews/{id}/decision refuses %s', async (_name, path, body) => {
       expectErrorFixture(await write(app, 'post', path).send(body), fixtures.partnersInvalidInput);
       expect(partners.decide).not.toHaveBeenCalled();
