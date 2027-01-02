@@ -239,6 +239,27 @@ describe('the names and settings', () => {
     bindings.current = { REALTIME_APP_ID: 'a'.repeat(32), REALTIME_APP_TOKEN: LIVE_SETTINGS.REALTIME_ACADEMY_APP_TOKEN };
     expect(academySfuOf(fetch)).toBeNull();
   });
+
+  it('logs a refused Realtime call with its status, never an id or the token', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const refusing = jest.fn<Promise<Response>, Parameters<typeof fetch>>(() =>
+      Promise.resolve(new Response(JSON.stringify({ errorCode: 'unauthorized' }), { status: 401 })),
+    );
+
+    try {
+      await expect(academySfuOf(refusing)?.publish('session-9', 'sdp', '0', 'mic')).rejects.toThrow('The Realtime SFU call failed.');
+      expect(warn).toHaveBeenCalledWith({
+        type: 'realtime-error',
+        app: 'academy',
+        call: 'sessions/:id/tracks/new',
+        status: 401,
+        errorCode: 'unauthorized',
+      });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('session-9');
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe('AcademyRoomObject', () => {

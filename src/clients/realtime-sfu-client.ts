@@ -18,6 +18,16 @@ export type RealtimeSfuOptions = {
   readonly timeoutMs?: number;
   /** Where the API lives; Cloudflare's own when absent. */
   readonly baseUrl?: string;
+  /** Told of each call the API refused: which call, its HTTP status and `errorCode`, never an id, SDP or the token. */
+  readonly report?: (failure: RealtimeSfuFailure) => void;
+};
+
+/** A call the API refused, as `report` hears of it. */
+export type RealtimeSfuFailure = {
+  /** The call with its session id replaced, such as `sessions/:id/tracks/new`. */
+  readonly call: string;
+  readonly status: number;
+  readonly errorCode: string | null;
 };
 
 /** The SFU refused a call or answered something unexpected. Fixed text: no SDP or id reaches a log. */
@@ -141,7 +151,10 @@ export class RealtimeSfuClient implements VoiceSfu, AcademySfu {
 
     const body: JsonObject | null = asObject(result.body ?? undefined);
 
-    if (result.status < 200 || result.status >= 300 || body === null || readString(body, 'errorCode') !== null) {
+    const errorCode: string | null = body === null ? null : readString(body, 'errorCode');
+
+    if (result.status < 200 || result.status >= 300 || body === null || errorCode !== null) {
+      this.options.report?.({ call: path.replace(/^sessions\/[^/]+\//, 'sessions/:id/'), status: result.status, errorCode });
       throw new RealtimeSfuError();
     }
 

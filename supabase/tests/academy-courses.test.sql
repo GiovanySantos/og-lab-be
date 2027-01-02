@@ -10,7 +10,7 @@
 
 begin;
 
-select plan(190);
+select plan(191);
 
 create function pg_temp.make_user(p_id uuid, p_nickname text)
 returns void
@@ -328,9 +328,14 @@ select throws_ok(
 -- The members see nothing yet: no course is published, no video is ready.
 
 select is(
-  public.academy_tracks(pg_temp.bia()),
+  public.academy_tracks(pg_temp.bia()) - 'level',
   '{"continue": null, "tracks": []}'::jsonb,
   'a member sees no track while no course is visible'
+);
+select is(
+  public.academy_tracks(pg_temp.bia()) -> 'level',
+  '{"id": "novato", "name": "Novato", "xp": 40}'::jsonb,
+  'the answer carries the reader''s level and XP'
 );
 select throws_ok(
   $$ select public.academy_tracks('ac000000-0000-4000-8000-0000000000ff') $$,
@@ -707,7 +712,7 @@ select ok(
   'a lesson without video stays unpublished'
 );
 select is(
-  public.academy_tracks(pg_temp.bia()),
+  public.academy_tracks(pg_temp.bia()) - 'level',
   jsonb_build_object(
     'continue', null,
     'tracks', jsonb_build_array(

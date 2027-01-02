@@ -34,7 +34,17 @@ export type LiveSocketAttachment = { readonly member: LiveRoomPerson; readonly s
 export function academySfuOf(fetcher: HttpFetch): AcademySfu | null {
   const settings: AcademyLiveSettings | null = readAcademyLiveConfiguration(processEnvironmentOf(env)).settings;
 
-  return settings === null ? null : new RealtimeSfuClient({ fetch: fetcher, clock: systemClock, ...settings });
+  return settings === null
+    ? null
+    : new RealtimeSfuClient({
+        fetch: fetcher,
+        clock: systemClock,
+        ...settings,
+        // Only the call, its status and Realtime's error code: no person, id or SDP (see the class's comment).
+        report: (failure) => {
+          console.warn({ type: 'realtime-error', app: 'academy', ...failure });
+        },
+      });
 }
 
 type RoomRow = {
@@ -58,7 +68,7 @@ function roleOf(value: ArrayBuffer | string | number | null | undefined): LiveRo
  * sockets accepted for hibernation. Each person lives beside their socket,
  * their account's id included, so the room writes their presence when they
  * leave; its SQLite storage keeps only the unspent tickets and the class's
- * settings, peak and whether it ended. Nothing of a room is logged.
+ * settings, peak and whether it ended. Nothing of a room is logged but a refused Realtime call: which call, its status and error code.
  */
 export class AcademyRoomObject extends DurableObject {
   private readonly members = new WeakMap<HibernatableSocket, LiveRoomMember>();
