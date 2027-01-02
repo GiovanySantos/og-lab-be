@@ -10,7 +10,7 @@
 
 begin;
 
-select plan(191);
+select plan(192);
 
 create function pg_temp.make_user(p_id uuid, p_nickname text)
 returns void
@@ -1039,6 +1039,16 @@ select ok(
   )
   and not ((public.academy_admin_overview(pg_temp.ana(), pg_temp.ceiling()) -> 'teachers') @> jsonb_build_array(jsonb_build_object('id', pg_temp.bia(), 'nickname', 'bia_ac'))),
   'the teachers are the Mestres and the admins, never a member'
+);
+select pg_temp.make_user('ac000000-0000-4000-8000-000000000006', null);
+insert into public.user_roles (user_id, role_id) values
+  ('ac000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000001');
+select ok(
+  not exists (
+    select 1 from jsonb_array_elements(public.academy_admin_overview(pg_temp.ana(), pg_temp.ceiling()) -> 'teachers') t
+    where t ->> 'nickname' is null or t ->> 'id' = 'ac000000-0000-4000-8000-000000000006'
+  ),
+  'an admin with no nickname is left out of the teachers, whose nicknames are always text (20270101180000)'
 );
 select is(
   jsonb_typeof(public.academy_admin_overview(pg_temp.ana(), pg_temp.ceiling()) -> 'supportTexts'),

@@ -194,6 +194,7 @@ describe('migration privileges', () => {
       '20270101160000_create_academy_course_insights.sql',
       '20270101165000_clean_academy_video_metadata.sql',
       '20270101173000_add_level_to_academy_tracks.sql',
+      '20270101180000_list_only_named_academy_teachers.sql',
     ]);
   });
 
@@ -3367,6 +3368,21 @@ describe('20270101173000_add_level_to_academy_tracks.sql', () => {
     expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
     expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(1);
     expect(code()).toContain("'level', jsonb_build_object(");
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+});
+
+describe('20270101180000_list_only_named_academy_teachers.sql', () => {
+  const NAME = '20270101180000_list_only_named_academy_teachers.sql';
+  const code = (): string => migration(NAME);
+
+  it('replaces academy_teachers_json keeping its signature and grants, leaving out accounts with no nickname', () => {
+    expect(privilegeLines(NAME)).toEqual([]);
+    expect(code()).toContain('create or replace function public.academy_teachers_json()');
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(1);
+    expect(code()).toContain('and public.discussion_nickname(t.user_id) is not null');
     expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
     expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
