@@ -195,6 +195,7 @@ describe('migration privileges', () => {
       '20270101165000_clean_academy_video_metadata.sql',
       '20270101173000_add_level_to_academy_tracks.sql',
       '20270101180000_list_only_named_academy_teachers.sql',
+      '20270102040000_create_account_erasure_log.sql',
     ]);
   });
 
@@ -3385,5 +3386,26 @@ describe('20270101180000_list_only_named_academy_teachers.sql', () => {
     expect(code()).toContain('and public.discussion_nickname(t.user_id) is not null');
     expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
     expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+});
+
+describe('20270102040000_create_account_erasure_log.sql', () => {
+  const NAME = '20270102040000_create_account_erasure_log.sql';
+  const code = (): string => migration(NAME);
+
+  it('keeps only the id and when of each deleted user, readable by no API role, purged after 31 days', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      revokeTable('account_erasure_log'),
+      `revoke all on function public.account_erasure_log_record() from ${EVERYONE};`,
+      `revoke all on function public.account_erasure_log_replay() from ${EVERYONE};`,
+      `revoke all on function public.account_erasure_log_purge() from ${EVERYONE};`,
+    ]);
+    expect(code()).toContain('create table public.account_erasure_log (\n  user_id uuid primary key,\n  erased_at timestamptz not null default now()\n);');
+    expect(code()).toContain('after delete on auth.users\nfor each row execute function public.account_erasure_log_record();');
+    expect(code()).toContain("delete from public.account_erasure_log where erased_at < now() - interval '31 days';");
+    expect(code()).toContain('perform public.account_erase(v_user);');
+    expect(code()).toContain("select cron.schedule('account-erasure-log-purge', '37 6 * * *', 'select public.account_erasure_log_purge()');");
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(3);
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
   });
 });

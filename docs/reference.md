@@ -338,6 +338,9 @@ Each has 120 reads and 60 writes per minute per account.
   the account), removes it from the audit log and the XP history, and leaves
   the nil uuid where staff work must still name someone. An admin answers 409
   and must lose the role first.
+- Every deleted GoTrue user leaves only its id and when in
+  `account_erasure_log` (`20270102040000`) for 31 days, so a restored backup
+  erases it again (`account_erasure_log_replay`, see [backup.md](backup.md)).
 - An account deactivated for 24 months (`account_status.is_active` false
   since then, kept in `account_deactivations`, `20261223150500`) is warned by
   e-mail and erased 30 days later the same way (reason `inactive`). The

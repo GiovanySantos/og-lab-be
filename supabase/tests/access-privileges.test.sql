@@ -674,7 +674,10 @@ insert into expected_functions values
   ('public.academy_live_end(text)', true, 'v'),
   ('public.insights_academy_live(integer)', true, 's'),
   ('public.health_academy_video(bigint)', true, 's'),
-  ('public.insights_academy_courses(integer)', true, 's');
+  ('public.insights_academy_courses(integer)', true, 's'),
+  ('public.account_erasure_log_record()', false, 'v'),
+  ('public.account_erasure_log_replay()', false, 'v'),
+  ('public.account_erasure_log_purge()', false, 'v');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

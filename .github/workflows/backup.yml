@@ -1,0 +1,111 @@
+name: Backup
+
+# The daily database backup (docs/backup.md,
+# docs/decisions/2027-01-02-database-backup.md). For prod and for beta:
+#
+# 1. Starts an empty local Supabase stack on the runner, the restore target.
+# 2. Dumps the database with the read-only role oglab_backup through the
+#    session pooler (backup/db-url.sh finds the region's pooler cluster,
+#    backup/dump.sh dumps) and encrypts it with age.
+# 3. Sends the archive to the private R2 bucket, under <env>/.
+# 4. Downloads it back, decrypts it and restores it into the local stack,
+#    checking every table's rows (backup/restore.sh). That stack dies with the
+#    runner: nothing is ever restored into beta or prod here.
+# 5. Writes status/<env>.json (when, the key, sizes and counts; no data).
+#
+# The repository is public, and so are these logs: the scripts print only
+# sizes and counts, and nothing is uploaded as an Action artifact. Runs at
+# 06:47 UTC, 30 minutes after privacy_purge, and on demand. A failed run
+# e-mails whoever last changed this schedule.
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  npm_config_ignore_scripts: 'true'
+  SUPABASE_TELEMETRY_DISABLED: '1'
+
+jobs:
+  backup:
+    name: Back up ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: backup
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        env: [prod, beta]
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ vars.R2_BACKUP_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ vars.R2_BACKUP_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install age
+        run: sudo apt-get install --yes --no-install-recommends age
+      - name: Start an empty local Supabase stack
+        run: |
+          mkdir -p "$RUNNER_TEMP/restore"
+          cd "$RUNNER_TEMP/restore"
+          "$GITHUB_WORKSPACE/node_modules/.bin/supabase" init --yes >/dev/null
+          "$GITHUB_WORKSPACE/node_modules/.bin/supabase" start \
+            --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
+            >/dev/null
+      - name: Dump and encrypt
+        env:
+          BACKUP_DB_PASSWORD: ${{ matrix.env == 'prod' && secrets.BACKUP_DB_PASSWORD_PROD || secrets.BACKUP_DB_PASSWORD_BETA }}
+          PROJECT_REF: ${{ matrix.env == 'prod' && vars.SUPABASE_REF_PROD || vars.SUPABASE_REF_BETA }}
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          BACKUP_DB_URL=$(backup/db-url.sh "$PROJECT_REF" sa-east-1)
+          echo "::add-mask::$BACKUP_DB_URL"
+          export BACKUP_DB_URL
+          key="${{ matrix.env }}/$(date -u +%Y-%m-%dT%H%MZ).tar.gz.age"
+          echo "KEY=$key" >> "$GITHUB_ENV"
+          backup/dump.sh "$RUNNER_TEMP/backup.tar.gz.age" | tee "$RUNNER_TEMP/dump.txt"
+      - name: Send to R2
+        run: |
+          aws s3api put-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \
+            --key "$KEY" --body "$RUNNER_TEMP/backup.tar.gz.age" >/dev/null
+          echo "sent $KEY"
+      - name: Restore the copy from R2 into the local stack
+        env:
+          AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
+        run: |
+          aws s3api get-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \
+            --key "$KEY" "$RUNNER_TEMP/restored.tar.gz.age" >/dev/null
+          backup/restore.sh "$RUNNER_TEMP/restored.tar.gz.age" \
+            'postgresql://postgres:postgres@127.0.0.1:54322/postgres' | tee "$RUNNER_TEMP/restore.txt"
+      - name: Write the status
+        run: |
+          jq -n --arg env '${{ matrix.env }}' --arg key "$KEY" \
+            --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg dump "$(cat "$RUNNER_TEMP/dump.txt")" --arg restore "$(cat "$RUNNER_TEMP/restore.txt")" \
+            '{env: $env, key: $key, at: $at, dump: $dump, restore: $restore}' > "$RUNNER_TEMP/status.json"
+          aws s3api put-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" \
+            --key 'status/${{ matrix.env }}.json' --body "$RUNNER_TEMP/status.json" \
+            --content-type application/json >/dev/null
+      - name: Stop the local stack
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/restore" 2>/dev/null \
+            && "$GITHUB_WORKSPACE/node_modules/.bin/supabase" stop --no-backup >/dev/null || true
+          rm -f "$RUNNER_TEMP"/*.age
