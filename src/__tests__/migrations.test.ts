@@ -191,6 +191,10 @@ describe('migration privileges', () => {
       '20270101150800_add_academy_covers.sql',
       '20270101150900_academy_deletes_without_version.sql',
       '20270101151000_join_academy_courses_and_live_classes.sql',
+      '20270101160000_create_academy_course_insights.sql',
+      '20270101165000_clean_academy_video_metadata.sql',
+      '20270101173000_add_level_to_academy_tracks.sql',
+      '20270101180000_list_only_named_academy_teachers.sql',
     ]);
   });
 
@@ -3301,5 +3305,85 @@ describe('20270101151000_join_academy_courses_and_live_classes.sql', () => {
 
     expect(positions.every((position) => position > 0)).toBe(true);
     expect([...positions].sort((left, right) => left - right)).toEqual(positions);
+  });
+});
+
+describe('20270101160000_create_academy_course_insights.sql', () => {
+  const NAME = '20270101160000_create_academy_course_insights.sql';
+  const code = (): string => migration(NAME);
+
+  it('adds two functions, run by the service role alone, and changes nothing else', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.health_academy_video(bigint) from ${EVERYONE};`,
+      `revoke all on function public.insights_academy_courses(integer) from ${EVERYONE};`,
+      'grant execute on function public.health_academy_video(bigint) to service_role;',
+      'grant execute on function public.insights_academy_courses(integer) to service_role;',
+    ]);
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(2);
+    expect(code()).toContain('create function public.health_academy_video(p_ceiling_bytes bigint)');
+    expect(code()).toContain('create function public.insights_academy_courses(p_days integer)');
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter |create table/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('reads the space as the uploads do, checks the period, and lists no one', () => {
+    expect(code()).toContain("'usedBytes', public.academy_space_used()");
+    expect(code()).toContain("'ceilingBytes', public.academy_ceiling(p_ceiling_bytes)");
+    expect(code()).toContain('perform public.insights_check_days(p_days);');
+    expect(code()).not.toMatch(/'(userId|user_id|email|accountId)'/);
+  });
+});
+
+describe('20270101165000_clean_academy_video_metadata.sql', () => {
+  const NAME = '20270101165000_clean_academy_video_metadata.sql';
+  const code = (): string => migration(NAME);
+
+  it('adds one column and two functions for service_role alone, and replaces two keeping their signatures', () => {
+    expect(privilegeLines(NAME)).toEqual([
+      `revoke all on function public.academy_upload_part_target(uuid, uuid, integer) from ${EVERYONE};`,
+      `revoke all on function public.academy_upload_first_part_done(uuid, uuid, text, jsonb) from ${EVERYONE};`,
+      'grant execute on function public.academy_upload_part_target(uuid, uuid, integer) to service_role;',
+      'grant execute on function public.academy_upload_first_part_done(uuid, uuid, text, jsonb) to service_role;',
+    ]);
+    expect(code()).toContain('create or replace function public.academy_upload_part_done(p_user uuid, p_video uuid, p_part integer, p_etag text)');
+    expect(code()).toContain('create or replace function public.academy_complete_upload(p_user uuid, p_video uuid)');
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(4);
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(4);
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it('caps the stored plan at the ranges the Worker may write', () => {
+    expect(code()).toContain("jsonb_array_length(clean_plan -> 'zero') <= 4096");
+  });
+});
+
+describe('20270101173000_add_level_to_academy_tracks.sql', () => {
+  const NAME = '20270101173000_add_level_to_academy_tracks.sql';
+  const code = (): string => migration(NAME);
+
+  it('replaces academy_tracks keeping its signature and grants, adding the reader\'s level', () => {
+    expect(privilegeLines(NAME)).toEqual([]);
+    expect(code()).toContain('create or replace function public.academy_tracks(p_user uuid)');
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(1);
+    expect(code()).toContain("'level', jsonb_build_object(");
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+});
+
+describe('20270101180000_list_only_named_academy_teachers.sql', () => {
+  const NAME = '20270101180000_list_only_named_academy_teachers.sql';
+  const code = (): string => migration(NAME);
+
+  it('replaces academy_teachers_json keeping its signature and grants, leaving out accounts with no nickname', () => {
+    expect(privilegeLines(NAME)).toEqual([]);
+    expect(code()).toContain('create or replace function public.academy_teachers_json()');
+    expect(code().split(/create (?:or replace )?function /).slice(1)).toHaveLength(1);
+    expect(code().match(/\nsecurity definer\nset search_path = ''\n/g)).toHaveLength(1);
+    expect(code()).toContain('and public.discussion_nickname(t.user_id) is not null');
+    expect(code()).not.toMatch(/drop (table|column|function|constraint)|rename |alter column/i);
+    expect(code().trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
 });

@@ -6,11 +6,11 @@ import { expectErrorFixture, fixtures } from '../../__tests__/support/contracts.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { ManualClock } from '../../__tests__/support/manual-clock.js';
 import type { AdminGate } from '../../domain/accounts.js';
-import type { AcademyVideoRefusal, CompleteOutcome, PartOutcome, UploadReservation, VideoResult } from '../../domain/academy-videos.js';
+import { PartLengthError, type AcademyVideoRefusal, type CompleteOutcome, type PartOutcome, type UploadReservation, type VideoResult } from '../../domain/academy-videos.js';
 import type { JsonObject } from '../../clients/json.js';
 import type { MemberGate } from '../../domain/members.js';
 import type { AccessContext } from '../../domain/students.js';
-import { createAcademyVideoRouter, PartLengthError, partStream, type AcademyVideoUseCases } from '../academy-video-routes.js';
+import { createAcademyVideoRouter, partStream, type AcademyVideoUseCases } from '../academy-video-routes.js';
 
 const {
   academyDurationMismatch: durationMismatch,
@@ -341,10 +341,18 @@ describe('the academy video routes (academy v1)', () => {
       expectErrorFixture(await part(app).send(Buffer.alloc(3)), invalidInput);
     });
 
-    it('answers the refusal of an upload that is not running', async () => {
+    it('answers the refusal of an upload that is not running, and of a part before the first', async () => {
       use.sendPart.mockReturnValueOnce(refusal('request-closed'));
-
       expectErrorFixture(await part(app).send(Buffer.alloc(3)), requestClosed);
+
+      use.sendPart.mockReturnValueOnce(refusal('parts-missing'));
+      expectErrorFixture(await part(app).send(Buffer.alloc(3)), partsMissing);
+    });
+
+    it('answers video-invalid.json with the reason to a first part not of the lesson\'s form', async () => {
+      use.sendPart.mockResolvedValueOnce({ kind: 'video-invalid', reason: 'notFaststart' });
+
+      expectFixture(await part(app).send(Buffer.alloc(3)), videoInvalid);
     });
 
     it('answers invalid-input.json when the body breaks its length, unavailable.json on another failure', async () => {
@@ -431,7 +439,7 @@ describe('the academy video routes (academy v1)', () => {
       expectErrorFixture(await write(app, 'post', '/admin/academy/video-requests/x/approve'), invalidInput);
       expectErrorFixture(await write(app, 'post', `/admin/academy/video-requests/${ID}/approve`).send({ a: 1 }), invalidInput);
       expectErrorFixture(await write(app, 'post', '/admin/academy/video-requests/x/refuse').send({ reason: null }), invalidInput);
-      expectErrorFixture(await write(app, 'post', `/admin/academy/video-requests/${ID}/refuse`).send({}), invalidInput);
+      expectErrorFixture(await write(app, 'post', `/admin/academy/video-requests/${ID}/refuse`).send({ reason: 3 }), invalidInput);
       expectErrorFixture(await write(app, 'post', '/admin/academy/lessons/x/upload').send(RESERVATION), invalidInput);
     });
 

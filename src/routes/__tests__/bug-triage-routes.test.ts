@@ -115,11 +115,18 @@ describe('problemFieldsOf', () => {
     ['an unknown layer', { ...FIELDS, layer: 'server' }],
     ['an area with a line break', { ...FIELDS, area: 'a\nb' }],
     ['a root cause of 2001', { ...FIELDS, rootCause: 'a'.repeat(2001) }],
-    ['a reach that is not text', { ...FIELDS, reach: null }],
+    ['a reach that is not text', { ...FIELDS, reach: 3 }],
     ['an unknown status', { ...FIELDS, status: 'done' }],
     ['pull requests of 501', { ...FIELDS, pullRequests: 'a'.repeat(501) }],
   ])('refuses %s', (_name, body) => {
     expect(problemFieldsOf(body)).toBeNull();
+  });
+
+  it('takes the optional fields left out or null as empty', () => {
+    const blank = { title: FIELDS.title, layer: FIELDS.layer, status: FIELDS.status, area: '', rootCause: '', reach: '', pullRequests: '' };
+
+    expect(problemFieldsOf({ title: FIELDS.title, layer: FIELDS.layer, status: FIELDS.status })).toEqual(blank);
+    expect(problemFieldsOf({ ...FIELDS, area: null, rootCause: null, reach: null, pullRequests: null })).toEqual(blank);
   });
 });
 

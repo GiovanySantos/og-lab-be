@@ -2,7 +2,7 @@ import { acceptingAuthentication } from '../../__tests__/support/authentication.
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import type { MockOf } from '../../__tests__/support/mocks.js';
-import { AUDIO_TRACK, FILE_TYPE, LESSON_MP4, MEDIA_DATA, VIDEO_TRACK, box, movie } from '../../__tests__/support/mp4.js';
+import { AUDIO_TRACK, FILE_TYPE, LESSON_MP4, VIDEO_TRACK, box, buildMp4, type BuiltFile } from '../../__tests__/support/mp4.js';
 import type { AdminGate } from '../accounts.js';
 import {
   ACADEMY_PART_SIZE,
@@ -11,15 +11,18 @@ import {
   AcademyVideoRefusedError,
   AcademyVideoService,
   isAcademyId,
+  PartLengthError,
   parsePartNumber,
   parseRefusalReason,
   parseReservation,
   parseVideoRequest,
+  readPart,
   recordedDuration,
   sweepAcademyVideos,
   videoKey,
   type AcademyVideoStore,
   type CompletedUpload,
+  type PartTarget,
   type ReservedUpload,
   type VideoFiles,
 } from '../academy-videos.js';
@@ -44,6 +47,16 @@ const COMPLETED: CompletedUpload = {
   parts: [{ partNumber: 1, etag: 'etag-1' }],
 };
 const REQUEST_BODY = { request: { id: REQUEST, status: 'pending' } };
+/** Part 2 of a file of 250 bytes in parts of 100, after the first gave its plan. */
+const LATER_PART: PartTarget = {
+  objectKey: videoKey(VIDEO),
+  uploadId: 'upload-1',
+  partNumber: 2,
+  sizeBytes: 100,
+  offsetBytes: 100,
+  fileBytes: 250,
+  plan: { mediaAt: 98, zero: [[106, 110], [195, 250]] },
+};
 
 function limiter(admission: Admission = ADMITTED): MockOf<AttemptLimiter> {
   return {
@@ -61,7 +74,8 @@ function store(): MockOf<AcademyVideoStore> {
     reserve: jest.fn<ReturnType<AcademyVideoStore['reserve']>, Parameters<AcademyVideoStore['reserve']>>(() => Promise.resolve(RESERVED)),
     adminReserve: jest.fn<ReturnType<AcademyVideoStore['adminReserve']>, Parameters<AcademyVideoStore['adminReserve']>>(() => Promise.resolve(RESERVED)),
     uploadStarted: jest.fn<ReturnType<AcademyVideoStore['uploadStarted']>, Parameters<AcademyVideoStore['uploadStarted']>>(() => Promise.resolve()),
-    part: jest.fn<ReturnType<AcademyVideoStore['part']>, Parameters<AcademyVideoStore['part']>>(() => Promise.resolve({ objectKey: videoKey(VIDEO), uploadId: 'upload-1', partNumber: 1, sizeBytes: 100 })),
+    part: jest.fn<ReturnType<AcademyVideoStore['part']>, Parameters<AcademyVideoStore['part']>>(() => Promise.resolve(LATER_PART)),
+    firstPartDone: jest.fn<ReturnType<AcademyVideoStore['firstPartDone']>, Parameters<AcademyVideoStore['firstPartDone']>>(() => Promise.resolve()),
     partDone: jest.fn<ReturnType<AcademyVideoStore['partDone']>, Parameters<AcademyVideoStore['partDone']>>(() => Promise.resolve()),
     complete: jest.fn<ReturnType<AcademyVideoStore['complete']>, Parameters<AcademyVideoStore['complete']>>(() => Promise.resolve(COMPLETED)),
     ready: jest.fn<ReturnType<AcademyVideoStore['ready']>, Parameters<AcademyVideoStore['ready']>>(() => Promise.resolve('ready')),
@@ -104,6 +118,16 @@ function setup(object?: Uint8Array) {
   return { service, admit, log, ...deps };
 }
 
+/** The bytes as a request's body, in one chunk. */
+function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+}
+
 const refused = (refusal: ConstructorParameters<typeof AcademyVideoRefusedError>[0]) => Promise.reject(new AcademyVideoRefusedError(refusal));
 
 describe('the parsers', () => {
@@ -112,10 +136,20 @@ describe('the parsers', () => {
   it('reads a video request, with or without the term', () => {
     expect(parseVideoRequest(request)).toEqual({ ...request, title: 'Manejo de pragas', acceptTerm: false });
     expect(parseVideoRequest({ ...request, acceptTerm: true })).toMatchObject({ acceptTerm: true });
+    expect(parseVideoRequest({ ...request, acceptTerm: false })).toMatchObject({ acceptTerm: false });
+    expect(parseVideoRequest({ ...request, acceptTerm: null })).toMatchObject({ acceptTerm: false });
+  });
+
+  it('takes a summary left out, null or blank as empty', () => {
+    const withoutSummary = { courseId: COURSE, moduleId: MODULE, title: 'Aula', durationSeconds: 905, sizeBytes: 149946368 };
+
+    expect(parseVideoRequest(withoutSummary)).toMatchObject({ summary: '' });
+    expect(parseVideoRequest({ ...request, summary: null })).toMatchObject({ summary: '' });
+    expect(parseVideoRequest({ ...request, summary: '  ' })).toMatchObject({ summary: '' });
   });
 
   it('refuses a request off its form', () => {
-    expect(parseVideoRequest({ ...request, acceptTerm: false })).toBeNull();
+    expect(parseVideoRequest({ ...request, acceptTerm: 'sim' })).toBeNull();
     expect(parseVideoRequest({ ...request, extra: 1 })).toBeNull();
     expect(parseVideoRequest({ ...request, courseId: COURSE.toUpperCase() })).toBeNull();
     expect(parseVideoRequest({ ...request, moduleId: 'x' })).toBeNull();
@@ -141,10 +175,14 @@ describe('the parsers', () => {
   it('reads a refusal reason', () => {
     expect(parseRefusalReason({ reason: null })).toEqual({ reason: null });
     expect(parseRefusalReason({ reason: ' Áudio baixo ' })).toEqual({ reason: 'Áudio baixo' });
-    expect(parseRefusalReason({ reason: '' })).toBeUndefined();
+    expect(parseRefusalReason({ reason: '' })).toEqual({ reason: null });
+    expect(parseRefusalReason({ reason: '  ' })).toEqual({ reason: null });
+    expect(parseRefusalReason({})).toEqual({ reason: null });
+    expect(parseRefusalReason(undefined)).toEqual({ reason: null });
     expect(parseRefusalReason({ reason: 'x'.repeat(241) })).toBeUndefined();
-    expect(parseRefusalReason({})).toBeUndefined();
-    expect(parseRefusalReason(undefined)).toBeUndefined();
+    expect(parseRefusalReason({ reason: 3 })).toBeUndefined();
+    expect(parseRefusalReason({ motivo: 'x' })).toBeUndefined();
+    expect(parseRefusalReason([])).toBeUndefined();
   });
 
   it('reads ids and part numbers', () => {
@@ -296,36 +334,110 @@ describe('AcademyVideoService reservations', () => {
 });
 
 describe('AcademyVideoService parts', () => {
-  const stream = (): ReadableStream<Uint8Array> => new ReadableStream();
+  const bytes = (length: number, value = 7): ReadableStream<Uint8Array> => streamOf(Buffer.alloc(length, value));
 
-  it('streams a part of the expected size and records its ETag', async () => {
+  it('cleans a later part by the plan of the first and records its ETag', async () => {
     const { service, store, files } = setup();
-    const readable: ReadableStream<Uint8Array> = stream();
-    const body = jest.fn(() => readable);
+    const body = jest.fn(() => bytes(100));
 
-    await expect(service.sendPart(STUDENT, VIDEO, 1, 100, body, fixedDeadline())).resolves.toEqual({ kind: 'done', value: null });
-    expect(store.part).toHaveBeenCalledWith(STUDENT.id, VIDEO, 1, expect.anything());
-    expect(files.putPart).toHaveBeenCalledWith(videoKey(VIDEO), 'upload-1', 1, { stream: readable, sizeBytes: 100 }, expect.anything());
-    expect(store.partDone).toHaveBeenCalledWith(STUDENT.id, VIDEO, 1, 'etag-1', expect.anything());
+    await expect(service.sendPart(STUDENT, VIDEO, 2, 100, body, fixedDeadline())).resolves.toEqual({ kind: 'done', value: null });
+    expect(store.part).toHaveBeenCalledWith(STUDENT.id, VIDEO, 2, expect.anything());
+
+    const expected: Buffer = Buffer.alloc(100, 7);
+
+    // The rest of the mdat header (bytes 100 to 105 of the file: its size, then «mdat»), then the ranges.
+    Buffer.from([0, 0, 0x98, 0x6d, 0x64, 0x61, 0x74]).copy(expected, 0, 1);
+    expected.fill(0, 6, 10);
+    expected.fill(0, 95, 100);
+    expect(files.putPart).toHaveBeenCalledWith(videoKey(VIDEO), 'upload-1', 2, new Uint8Array(expected), expect.anything());
+    expect(store.partDone).toHaveBeenCalledWith(STUDENT.id, VIDEO, 2, 'etag-1', expect.anything());
+    expect(store.firstPartDone).not.toHaveBeenCalled();
+  });
+
+  it('cleans the first part, stores it and records its ETag with the plan', async () => {
+    const built: BuiltFile = buildMp4({ tracks: [VIDEO_TRACK, AUDIO_TRACK], movieBoxes: [box('udta', Buffer.from('Leo'))] });
+    const lesson: Buffer = Buffer.from(built.bytes);
+    const { service, store, files } = setup();
+
+    store.part.mockResolvedValueOnce({ ...LATER_PART, partNumber: 1, sizeBytes: lesson.length, offsetBytes: 0, fileBytes: lesson.length, plan: null });
+
+    await expect(
+      service.sendPart(STUDENT, VIDEO, 1, lesson.length, () => streamOf(lesson), fixedDeadline()),
+    ).resolves.toEqual({ kind: 'done', value: null });
+
+    const stored: Uint8Array | undefined = files.putPart.mock.calls[0]?.[3];
+
+    expect(Buffer.from(stored ?? []).includes('Leo')).toBe(false);
+    expect(stored?.length).toBe(lesson.length);
+    expect(store.firstPartDone).toHaveBeenCalledWith(STUDENT.id, VIDEO, 'etag-1', { mediaAt: built.mediaAt, zero: [] }, expect.anything());
+    expect(store.partDone).not.toHaveBeenCalled();
+  });
+
+  it('gives the upload up on a first part not of the lesson\'s form, storing nothing', async () => {
+    const late: Buffer = Buffer.concat([FILE_TYPE, box('mdat', Buffer.alloc(10)), box('moov')]);
+    const { service, store, files } = setup();
+
+    store.part.mockResolvedValue({ ...LATER_PART, partNumber: 1, sizeBytes: late.length, offsetBytes: 0, fileBytes: late.length, plan: null });
+
+    await expect(service.sendPart(STUDENT, VIDEO, 1, late.length, () => streamOf(late), fixedDeadline())).resolves.toEqual({
+      kind: 'video-invalid',
+      reason: 'notFaststart',
+    });
+    expect(store.fail).toHaveBeenCalledWith(STUDENT.id, VIDEO, 'notFaststart', expect.anything());
+    expect(files.abort).toHaveBeenCalledWith(videoKey(VIDEO), 'upload-1', expect.anything());
+    expect(files.putPart).not.toHaveBeenCalled();
+
+    store.fail.mockImplementationOnce(() => refused('request-closed'));
+    await expect(service.sendPart(STUDENT, VIDEO, 1, late.length, () => streamOf(late), fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'request-closed',
+    });
+    expect(files.abort).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a part whose size is not the expected one before reading it', async () => {
     const { service, files } = setup();
-    const body = jest.fn(stream);
+    const body = jest.fn(() => bytes(99));
 
-    await expect(service.sendPart(STUDENT, VIDEO, 1, 99, body, fixedDeadline())).resolves.toEqual({ kind: 'wrong-size' });
+    await expect(service.sendPart(STUDENT, VIDEO, 2, 99, body, fixedDeadline())).resolves.toEqual({ kind: 'wrong-size' });
     expect(body).not.toHaveBeenCalled();
     expect(files.putPart).not.toHaveBeenCalled();
   });
 
-  it('answers the refusals of the part and of its record', async () => {
+  it('answers the refusals of the part and of its records', async () => {
     const { service, store } = setup();
 
-    store.part.mockImplementationOnce(() => refused('not-found'));
-    await expect(service.sendPart(STUDENT, VIDEO, 1, 100, stream, fixedDeadline())).resolves.toEqual({ kind: 'refused', refusal: 'not-found' });
+    store.part.mockImplementationOnce(() => refused('parts-missing'));
+    await expect(service.sendPart(STUDENT, VIDEO, 2, 100, () => bytes(100), fixedDeadline())).resolves.toEqual({ kind: 'refused', refusal: 'parts-missing' });
 
     store.partDone.mockImplementationOnce(() => refused('request-closed'));
-    await expect(service.sendPart(STUDENT, VIDEO, 1, 100, stream, fixedDeadline())).resolves.toEqual({ kind: 'refused', refusal: 'request-closed' });
+    await expect(service.sendPart(STUDENT, VIDEO, 2, 100, () => bytes(100), fixedDeadline())).resolves.toEqual({ kind: 'refused', refusal: 'request-closed' });
+
+    store.part.mockResolvedValueOnce({ ...LATER_PART, partNumber: 1, sizeBytes: LESSON_MP4.length, offsetBytes: 0, fileBytes: LESSON_MP4.length, plan: null });
+    store.firstPartDone.mockImplementationOnce(() => refused('request-closed'));
+    await expect(service.sendPart(STUDENT, VIDEO, 1, LESSON_MP4.length, () => streamOf(LESSON_MP4), fixedDeadline())).resolves.toEqual({
+      kind: 'refused',
+      refusal: 'request-closed',
+    });
+  });
+});
+
+describe('readPart', () => {
+  it('reads a part whole from its chunks', async () => {
+    const stream: ReadableStream<Uint8Array> = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2]));
+        controller.enqueue(new Uint8Array([3]));
+        controller.close();
+      },
+    });
+
+    await expect(readPart(stream, 3)).resolves.toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it('refuses more or fewer bytes than the part must have', async () => {
+    await expect(readPart(streamOf(new Uint8Array(4)), 3)).rejects.toThrow(PartLengthError);
+    await expect(readPart(streamOf(new Uint8Array(2)), 3)).rejects.toThrow(PartLengthError);
   });
 });
 
@@ -340,7 +452,7 @@ describe('AcademyVideoService completion', () => {
   });
 
   it('records the reserved length for a file 30 seconds off it, which the check allows and the database would not', async () => {
-    const off: Uint8Array = Buffer.concat([FILE_TYPE, movie(935, VIDEO_TRACK, AUDIO_TRACK), MEDIA_DATA]);
+    const off: Uint8Array = buildMp4({ tracks: [VIDEO_TRACK, AUDIO_TRACK], seconds: 935 }).bytes;
     const { service, store } = setup(off);
 
     store.complete.mockResolvedValueOnce({ ...COMPLETED, sizeBytes: off.length });
@@ -359,7 +471,7 @@ describe('AcademyVideoService completion', () => {
   });
 
   it('deletes a refused file, records it failed and answers the reason', async () => {
-    const late: Uint8Array = Buffer.concat([FILE_TYPE, MEDIA_DATA, box('moov')]);
+    const late: Uint8Array = Buffer.concat([FILE_TYPE, box('mdat', Buffer.alloc(10)), box('moov')]);
     const { service, store, files } = setup(late);
 
     store.complete.mockResolvedValueOnce({ ...COMPLETED, sizeBytes: late.length });

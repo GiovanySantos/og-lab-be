@@ -9,7 +9,7 @@ import {
   composeApplication,
   composeCommunityServices,
   composeLibraryServices,
-  composeAcademyMonths,
+  composeAcademyHealth,
   composeImageCleanups,
   composeSupabase,
   composeLiveClassServices,
@@ -185,6 +185,10 @@ async function answerSupabase(
   } else if (path === '/rest/v1/rpc/academy_month_person_hours') {
     const month: string = readString(asObject(await parseJson(recorded.body)) ?? {}, 'p_month')?.slice(0, 7) ?? '';
     sendJson(response, 200, { month, cap: 720, used: 5, scheduled: 0, free: 715 });
+  } else if (path === '/rest/v1/rpc/health_academy_video') {
+    // The ceiling in force: the environment cap asked for, or the database's 6 GiB.
+    const cap: JsonValue | undefined = asObject(await parseJson(recorded.body))?.['p_ceiling_bytes'];
+    sendJson(response, 200, { usedBytes: 0, ceilingBytes: typeof cap === 'number' ? cap : 6_442_450_944, storedHours: 0, readyVideos: 0 });
   } else if (path === '/rest/v1/rpc/media_cleanup_counts') {
     sendJson(response, 200, { awaitingRemoval: 2, expiredPending: 1 });
   } else if (path === '/rest/v1/rpc/profile_get') {
@@ -1117,7 +1121,13 @@ describe('composeApplication with Supabase and Zoom stand-ins', () => {
       expect(academy.status).toBe(200);
       // One local database answers both environments: its 5 person-hours, against 10 bytes.
       expect(academy.body).toMatchObject({
-        academy: { env: 'beta', personHours: { used: 5, cap: 720 }, egressBytes: 5, gbPerPersonHour: 0 },
+        academy: {
+          env: 'beta',
+          personHours: { used: 5, cap: 720 },
+          egressBytes: 5,
+          gbPerPersonHour: 0,
+          video: { usedBytes: 0, ceilingBytes: 314_572_800, storedHours: 0, readyVideos: 0 },
+        },
       });
 
       const roomless = await request(composed).get('/admin/data/health/voice?env=beta').set('Authorization', `Bearer ${await token()}`);
@@ -1590,7 +1600,7 @@ describe('the images (media v1)', () => {
     expect(cleanups('prod')).not.toBeNull();
     expect(cleanups('beta')).toBeNull();
 
-    const months = composeAcademyMonths(readApplicationConfiguration(PRODUCTION), { fetch: postgrest([]).fetch, clock: new ManualClock(NOW) });
+    const months = composeAcademyHealth(readApplicationConfiguration(PRODUCTION), { fetch: postgrest([]).fetch, clock: new ManualClock(NOW) });
 
     expect(months('prod')).not.toBeNull();
     expect(months('beta')).toBeNull();

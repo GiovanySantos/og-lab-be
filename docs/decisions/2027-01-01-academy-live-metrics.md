@@ -6,3 +6,5 @@ Decided by: the owner, approving the Academia plan (`plano-academia.html`, «Mé
 - **`GET /admin/data/insights/academy-live?range=`** calls `insights_academy_live` (`20261231150000`): the rooms that opened in the period, distinct people, person-hours, an account's mean stay in a class, the peak, the accounts that opened a camera or shared a screen (`null` below five) and the classes per host by @apelido. Counts only; presence keeps its 120 days. A route of its own rather than fields in `/academy`, which reads the Zoom classes of `live_classes`.
 - **Personal data.** Nothing new is collected or kept: the routes read, as aggregates, the presence the live classes already keep for the XP.
 - **Next**, with the recorded courses' tables: the video bytes and hours stored against `academy_video_limits` in the same `/academy` reading and meter, and the courses', lessons' and tracks' usage in «Insights».
+
+Later: see [2027-01-01-academy-course-metrics.md](2027-01-01-academy-course-metrics.md).

@@ -4,6 +4,7 @@ import type { AdminGate } from '../domain/accounts.js';
 import {
   ACADEMY_PART_SIZE,
   isAcademyId,
+  PartLengthError,
   parsePartNumber,
   parseRefusalReason,
   parseReservation,
@@ -94,13 +95,6 @@ const REFUSALS: Readonly<Record<AcademyVideoRefusal, readonly [number, ErrorBody
   'parts-missing': [409, ACADEMY_VIDEO_BODIES.partsMissing],
 };
 
-/** A part's body carried more or fewer bytes than its `Content-Length`. */
-export class PartLengthError extends Error {
-  public constructor() {
-    super('The part did not carry its declared length.');
-  }
-}
-
 /**
  * The teachers' video requests and uploads under `/academy` and the admins'
  * decisions and direct uploads under `/admin/academy` (academy v1,
@@ -109,7 +103,9 @@ export class PartLengthError extends Error {
  * then the gate: the member gate and the route's own limit under
  * `/academy`, whose access (`create-content` on `academia`, the upload's
  * owner) the database decides, the staff gate under `/admin/academy`. A
- * part streams to R2 as it arrives, never held whole.
+ * part is read whole (10 MiB at most) and cleaned of its metadata before it
+ * reaches R2; a first part not of the lesson's form answers 422
+ * `video-invalid.json`.
  */
 export function createAcademyVideoRouter(dependencies: AcademyVideoRouteDependencies): Router {
   const router: Router = Router();
@@ -250,6 +246,8 @@ export function createAcademyVideoRouter(dependencies: AcademyVideoRouteDependen
 
           if (outcome.kind === 'wrong-size') {
             invalid(response);
+          } else if (outcome.kind === 'video-invalid') {
+            response.status(422).json({ error: ACADEMY_VIDEO_INVALID_ERROR, reason: outcome.reason });
           } else {
             answer(response, outcome, () => response.status(204).end());
           }

@@ -10,6 +10,7 @@ import {
   type BetaStep,
 } from '../domain/beta-reports.js';
 import { startDeadline, type Clock, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import { clientAddressOf } from './client-address.js';
 import { exactObject, wellFormedString, type BodyValue } from './json-body.js';
@@ -78,7 +79,7 @@ function allOf<T>(values: readonly JsonValue[] | null, read: (value: JsonValue) 
 
 /** The body as a report of beta v1's shape, or `null`; its limits are the service's. */
 export function betaReportOf(body: BodyValue): BetaReportInput | null {
-  const fields: JsonObject | null = exactObject(body, ['clientId', 'kind', 'blocked', 'text', 'imageId', 'page', 'context']);
+  const fields: JsonObject | null = withOptionalFields(body, ['clientId', 'kind', 'text', 'page', 'context'], { blocked: null, imageId: null });
   const context: JsonObject | null = exactObject(fields?.['context'], ['appVersion', 'device', 'steps']);
   const clientId: string | null = wellFormedString(fields?.['clientId']);
   const kind = BETA_REPORT_KINDS.find((option) => option === fields?.['kind']);

@@ -185,7 +185,14 @@ describe('the profile routes (profile v1)', () => {
     expect(use.setPronoun).toHaveBeenCalledWith(STUDENT, pronoun, expect.anything());
   });
 
-  it.each([{ pronoun: 'Ela' }, { pronoun: 'they' }, { pronoun: 1 }, {}, { pronoun: 'ela', other: 1 }, []])(
+  it('PUT /profile/pronoun takes a pronoun left out or blank as none: the pronoun is optional', async () => {
+    await write(app, 'put', '/profile/pronoun').send({}).expect(200);
+    await write(app, 'put', '/profile/pronoun').send({ pronoun: '' }).expect(200);
+
+    expect(use.setPronoun.mock.calls.map((call) => call[1])).toEqual([null, null]);
+  });
+
+  it.each([{ pronoun: 'Ela' }, { pronoun: 'they' }, { pronoun: 1 }, { pronoun: 'ela', other: 1 }, []])(
     'PUT /profile/pronoun answers invalid-input.json for %p',
     async (body) => {
       expectErrorFixture(await write(app, 'put', '/profile/pronoun').send(body), fixtures.profileInvalidInput);

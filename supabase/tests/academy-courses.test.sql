@@ -10,7 +10,7 @@
 
 begin;
 
-select plan(190);
+select plan(192);
 
 create function pg_temp.make_user(p_id uuid, p_nickname text)
 returns void
@@ -74,7 +74,7 @@ begin
   v_upload := public.academy_admin_reserve_upload(pg_temp.ana(), pg_temp.id(p_lesson), 6000000, p_seconds, 1280, 720, 5242880, pg_temp.ceiling());
   v_video := (v_upload ->> 'videoId')::uuid;
   perform public.academy_upload_started(pg_temp.ana(), v_video, 'up-' || v_video::text);
-  perform public.academy_upload_part_done(pg_temp.ana(), v_video, 1, 'etag-1');
+  perform public.academy_upload_first_part_done(pg_temp.ana(), v_video, 'etag-1', '{"mediaAt": 2000, "zero": []}'::jsonb);
   perform public.academy_upload_part_done(pg_temp.ana(), v_video, 2, 'etag-2');
   perform public.academy_complete_upload(pg_temp.ana(), v_video);
   perform public.academy_video_ready(pg_temp.ana(), v_video, 6000000, p_seconds, 1280, 720);
@@ -328,9 +328,14 @@ select throws_ok(
 -- The members see nothing yet: no course is published, no video is ready.
 
 select is(
-  public.academy_tracks(pg_temp.bia()),
+  public.academy_tracks(pg_temp.bia()) - 'level',
   '{"continue": null, "tracks": []}'::jsonb,
   'a member sees no track while no course is visible'
+);
+select is(
+  public.academy_tracks(pg_temp.bia()) -> 'level',
+  '{"id": "novato", "name": "Novato", "xp": 40}'::jsonb,
+  'the answer carries the reader''s level and XP'
 );
 select throws_ok(
   $$ select public.academy_tracks('ac000000-0000-4000-8000-0000000000ff') $$,
@@ -601,7 +606,7 @@ select throws_ok(
   format($$ select public.academy_upload_part(pg_temp.leo(), %L, 4) $$, pg_temp.id('V1')),
   'OGA06', null, 'a part beyond the count is refused'
 );
-select public.academy_upload_part_done(pg_temp.leo(), pg_temp.id('V1'), 1, 'e1');
+select public.academy_upload_first_part_done(pg_temp.leo(), pg_temp.id('V1'), 'e1', '{"mediaAt": 2000, "zero": []}'::jsonb);
 select public.academy_upload_part_done(pg_temp.leo(), pg_temp.id('V1'), 3, 'e3');
 select throws_ok(
   format($$ select public.academy_complete_upload(pg_temp.leo(), %L) $$, pg_temp.id('V1')),
@@ -707,7 +712,7 @@ select ok(
   'a lesson without video stays unpublished'
 );
 select is(
-  public.academy_tracks(pg_temp.bia()),
+  public.academy_tracks(pg_temp.bia()) - 'level',
   jsonb_build_object(
     'continue', null,
     'tracks', jsonb_build_array(
@@ -1034,6 +1039,16 @@ select ok(
   )
   and not ((public.academy_admin_overview(pg_temp.ana(), pg_temp.ceiling()) -> 'teachers') @> jsonb_build_array(jsonb_build_object('id', pg_temp.bia(), 'nickname', 'bia_ac'))),
   'the teachers are the Mestres and the admins, never a member'
+);
+select pg_temp.make_user('ac000000-0000-4000-8000-000000000006', null);
+insert into public.user_roles (user_id, role_id) values
+  ('ac000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000001');
+select ok(
+  not exists (
+    select 1 from jsonb_array_elements(public.academy_admin_overview(pg_temp.ana(), pg_temp.ceiling()) -> 'teachers') t
+    where t ->> 'nickname' is null or t ->> 'id' = 'ac000000-0000-4000-8000-000000000006'
+  ),
+  'an admin with no nickname is left out of the teachers, whose nicknames are always text (20270101180000)'
 );
 select is(
   jsonb_typeof(public.academy_admin_overview(pg_temp.ana(), pg_temp.ceiling()) -> 'supportTexts'),

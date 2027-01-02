@@ -292,6 +292,12 @@ describe('the discussion routes (discussions v1)', () => {
       expect(members.create).toHaveBeenCalledWith(STUDENT, { ...NEW, imageId: null }, expect.anything());
     });
 
+    it('POST /discussions takes an imageId of null as no image', async () => {
+      await write(app, 'post', '/discussions').send({ ...NEW, imageId: null });
+
+      expect(members.create).toHaveBeenLastCalledWith(STUDENT, { ...NEW, imageId: null }, expect.anything());
+    });
+
     it('POST /discussions takes no topic, for a forum without topics', async () => {
       await write(app, 'post', '/discussions').send({ ...NEW, forumId: 'breeders', topicIds: [] });
 
@@ -418,6 +424,8 @@ describe('the discussion routes (discussions v1)', () => {
         { status: 'resolved', answerMessageId: MESSAGE_ID },
         { status: 'resolved', answerMessageId: null },
         { status: 'open', answerMessageId: null },
+        { status: 'resolved' },
+        { status: 'open' },
       ]) {
         expectSuccess(
           await write(app, 'put', `/discussions/${ID}/status`).send(body),
@@ -429,6 +437,8 @@ describe('the discussion routes (discussions v1)', () => {
         ['resolved', MESSAGE_ID],
         ['resolved', null],
         ['open', null],
+        ['resolved', null],
+        ['open', null],
       ]);
     });
 
@@ -438,7 +448,7 @@ describe('the discussion routes (discussions v1)', () => {
       ['a status not a string', { status: 1, answerMessageId: null }],
       ['a malformed answer', { status: 'resolved', answerMessageId: 'x' }],
       ['an answer not a string', { status: 'resolved', answerMessageId: 1 }],
-      ['no answer key', { status: 'resolved' }],
+      ['no status key', { answerMessageId: null }],
     ])('PUT .../status refuses %s', async (_name, body) => {
       expectErrorFixture(await write(app, 'put', `/discussions/${ID}/status`).send(body), fixtures.discussionsInvalidInput);
       expect(members.setStatus).not.toHaveBeenCalled();

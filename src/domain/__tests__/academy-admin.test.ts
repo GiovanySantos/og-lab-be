@@ -63,6 +63,18 @@ function serviceWith(ceilingBytes = 314_572_800) {
 }
 
 describe('the admins\' academy inputs', () => {
+  it('takes every optional field left out, null or blank as empty (owner, 2027-01-01)', () => {
+    expect(parseNewTrack({ title: 'T' })).toEqual({ title: 'T', description: '', levelId: null });
+    expect(parseNewTrack({ title: 'T', description: null, levelId: null })).toEqual({ title: 'T', description: '', levelId: null });
+    expect(parseNewCourse({ title: 'C' })).toEqual({ trackId: null, title: 'C', description: '' });
+    expect(parseNewLesson({ title: 'A' })).toEqual({ title: 'A', summary: '', supportTextId: null });
+    expect(parseNewLesson({ title: 'A', summary: null, supportTextId: '' })).toEqual({ title: 'A', summary: '', supportTextId: null });
+    expect(parseCourseEdit({ title: 'C', progression: 'free', expectedVersion: 1 })).toEqual({
+      version: 1,
+      fields: { trackId: null, position: null, title: 'C', description: '', teacherId: null, progression: 'free', supportTextId: null, audience: null },
+    });
+  });
+
   it('reads the bodies of academy v1', () => {
     expect(parseNewTrack({ title: 'T', description: '', levelId: null })).toEqual({ title: 'T', description: '', levelId: null });
     expect(parseNewTrack([])).toBeNull();

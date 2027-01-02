@@ -1,10 +1,10 @@
-import { VIDEO_CONTENT_TYPE, type PartBody, type UploadedPart, type VideoFiles } from '../domain/academy-videos.js';
+import { VIDEO_CONTENT_TYPE, type UploadedPart, type VideoFiles } from '../domain/academy-videos.js';
 import type { Deadline } from '../domain/time.js';
 import { R2_DELETE_BATCH } from './r2-image-store.js';
 
 /** The part of an R2 multipart upload the video store uses. */
 export interface VideoMultipartUpload {
-  uploadPart(partNumber: number, value: ReadableStream<Uint8Array>): Promise<{ readonly etag: string }>;
+  uploadPart(partNumber: number, value: Uint8Array): Promise<{ readonly etag: string }>;
   complete(parts: UploadedPart[]): Promise<{ readonly size: number }>;
   abort(): Promise<void>;
 }
@@ -21,13 +21,6 @@ export interface VideoBucket {
   delete(keys: string[]): Promise<void>;
 }
 
-/**
- * Gives a stream the known length R2 needs to take it without buffering: on
- * Workers, piped through a `FixedLengthStream`, which also fails a stream
- * that carries more or fewer bytes.
- */
-export type SizedStream = (stream: ReadableStream<Uint8Array>, length: number) => ReadableStream<Uint8Array>;
-
 /** The object the check reads is gone. */
 export class MissingVideoObjectError extends Error {
   public constructor() {
@@ -37,10 +30,7 @@ export class MissingVideoObjectError extends Error {
 
 /** The lesson videos' bytes in the environment's private R2 bucket, by R2's multipart uploads. */
 export class R2VideoStore implements VideoFiles {
-  public constructor(
-    private readonly bucket: VideoBucket,
-    private readonly sized: SizedStream,
-  ) {}
+  public constructor(private readonly bucket: VideoBucket) {}
 
   public async start(objectKey: string, deadline: Deadline): Promise<string> {
     deadline.signal.throwIfAborted();
@@ -48,10 +38,11 @@ export class R2VideoStore implements VideoFiles {
     return (await this.bucket.createMultipartUpload(objectKey, { httpMetadata: { contentType: VIDEO_CONTENT_TYPE } })).uploadId;
   }
 
-  public async putPart(objectKey: string, uploadId: string, partNumber: number, body: PartBody, deadline: Deadline): Promise<string> {
+  /** The part is whole and cleaned in memory (10 MiB at most), so R2 takes its bytes with their length. */
+  public async putPart(objectKey: string, uploadId: string, partNumber: number, bytes: Uint8Array, deadline: Deadline): Promise<string> {
     deadline.signal.throwIfAborted();
 
-    const part = await this.bucket.resumeMultipartUpload(objectKey, uploadId).uploadPart(partNumber, this.sized(body.stream, body.sizeBytes));
+    const part = await this.bucket.resumeMultipartUpload(objectKey, uploadId).uploadPart(partNumber, bytes);
 
     return part.etag;
   }

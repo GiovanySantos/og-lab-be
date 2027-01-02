@@ -2,6 +2,7 @@ import type { JsonObject, JsonValue } from '../clients/json.js';
 import type { MessageImage } from './diaries.js';
 import type { AttemptLimiter } from './limits.js';
 import { admitMember, type MemberGate } from './members.js';
+import { withOptionalFields } from './optional-fields.js';
 import type { AccessContext, AuthenticationDependencies } from './students.js';
 import type { Deadline } from './time.js';
 
@@ -347,16 +348,19 @@ export function parseAudience(value: JsonValue | undefined): Audience | undefine
   return levelAndPlan === null && roleIds.length === 0 ? undefined : { levelAndPlan, roleIds };
 }
 
+/** A text's optional details: left out, `null` or empty, each is stored empty (no audience: everyone). */
+const TEXT_OPTIONAL = { author: '', topic: '', description: '', audience: null } as const;
+
 /** The body of `PUT /library/texts/{textId}`, or `null`. */
 export function parseTextDetails(body: JsonValue | undefined): TextDetails | null {
-  const object: JsonObject | null = exactKeys(body, ['title', 'author', 'topic', 'description', 'cover', 'audience']);
+  const object: JsonObject | null = withOptionalFields(body, ['title', 'cover'], TEXT_OPTIONAL);
 
   return object === null ? null : detailsOf(object);
 }
 
 /** The body of `POST /library/texts`, or `null`. */
 export function parseNewText(body: JsonValue | undefined): NewText | null {
-  const object: JsonObject | null = exactKeys(body, ['title', 'author', 'topic', 'description', 'cover', 'source', 'audience']);
+  const object: JsonObject | null = withOptionalFields(body, ['title', 'cover', 'source'], TEXT_OPTIONAL);
   const details: TextDetails | null = object === null ? null : detailsOf(object);
   const source: TextSource | null = oneOf(TEXT_SOURCES, object?.['source']);
 
@@ -522,16 +526,19 @@ function emphasisOf(type: BlockType, text: string, value: JsonValue | undefined)
   return spans;
 }
 
+/** A mark's optional parts: no note, no topic, nothing hidden. */
+const MARK_OPTIONAL = { note: '', topic: null, hidden: null } as const;
+
 /** The body of `PUT /library/marks/{markId}`, or `null`. */
 export function parseMarkChange(body: JsonValue | undefined): MarkChange | null {
-  const object: JsonObject | null = exactKeys(body, ['color', 'note', 'topic', 'hidden']);
+  const object: JsonObject | null = withOptionalFields(body, ['color'], MARK_OPTIONAL);
 
   return object === null ? null : markChangeOf(object);
 }
 
 /** The body of `POST /library/texts/{textId}/marks`, or `null`. */
 export function parseNewMark(body: JsonValue | undefined): NewMark | null {
-  const object: JsonObject | null = exactKeys(body, ['chapterId', 'blockId', 'start', 'end', 'quote', 'color', 'note', 'topic', 'hidden']);
+  const object: JsonObject | null = withOptionalFields(body, ['chapterId', 'blockId', 'start', 'end', 'quote', 'color'], MARK_OPTIONAL);
   const change: MarkChange | null = object === null ? null : markChangeOf(object);
   const chapterId: JsonValue | undefined = object?.['chapterId'];
   const blockId: JsonValue | undefined = object?.['blockId'];

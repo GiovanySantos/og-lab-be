@@ -21,6 +21,7 @@ import { parseNickname } from '../domain/nicknames.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
 import { parseChannelText } from '../domain/voice.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import { ACADEMY_LIVE_BODIES, PASSWORD_CHANGE_REQUIRED_BODY, UNAUTHORIZED_BODY, type ErrorBody } from './contract-bodies.js';
 import { noBody, queryOf, type Query } from './diary-routes.js';
@@ -353,7 +354,7 @@ function wholeOf(value: BodyValue, min: number, max: number): number | null {
 
 /** The scheduling body (academy-live v1, «Requests»), else `null`. */
 export function newClassOf(body: BodyValue): NewLiveClass | null {
-  const object = exactObject(body, ['title', 'courseId', 'hostNickname', 'startsAt', 'durationMinutes', 'capacity']);
+  const object = withOptionalFields(body, ['title', 'hostNickname', 'startsAt', 'durationMinutes', 'capacity'], { courseId: null });
 
   if (object === null) {
     return null;

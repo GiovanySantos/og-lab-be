@@ -339,6 +339,16 @@ describe('the staff routes answer their fixtures (admin v1)', () => {
     });
   });
 
+  it('creates an account with no role when roleIds is left out or null: the roles are optional', async () => {
+    const admin = doubles();
+    const app = appWith(admin);
+
+    await send(app, { method: 'post', path: '/admin/accounts', body: { email: 'elisa@example.com', displayName: 'Elisa' } }).expect(201);
+    await send(app, { method: 'post', path: '/admin/accounts', body: { email: 'elisa@example.com', displayName: 'Elisa', roleIds: null } }).expect(201);
+
+    expect(admin.createAccount.mock.calls.map((call) => call[1].roleIds)).toEqual([[], []]);
+  });
+
   it('lets a DELETE with no body but the JSON content type through (criterion 20)', async () => {
     const admin = doubles();
 
@@ -491,7 +501,7 @@ describe('inputs (criteria 21, 22 and 29)', () => {
     { method: 'post', path: '/admin/accounts', body: { email: 'a@example.com', displayName: 'Ana', roleIds: [COHORT, COHORT] } },
     { method: 'post', path: '/admin/accounts', body: { email: 'a@example.com', displayName: 'Ana', roleIds: ROLE_IDS } },
     { method: 'post', path: '/admin/accounts', body: { email: 'a@example.com', displayName: 'Ana', roleIds: 'turma' } },
-    { method: 'post', path: '/admin/accounts', body: { email: 'a@example.com', displayName: 'Ana' } },
+    { method: 'post', path: '/admin/accounts', body: { email: 'a@example.com', roleIds: [] } },
     { method: 'post', path: '/admin/accounts', body: { email: 7, displayName: 'Ana', roleIds: [] } },
     { method: 'patch', path: '/admin/accounts/ana', body: { displayName: 'Ana' } },
     { method: 'patch', path: `/admin/accounts/${ANA.toUpperCase()}`, body: { displayName: 'Ana' } },

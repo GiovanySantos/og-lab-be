@@ -609,6 +609,8 @@ insert into expected_functions values
   ('public.academy_upload_started(uuid,uuid,text)', true, 'v'),
   ('public.academy_upload_part(uuid,uuid,integer)', true, 'v'),
   ('public.academy_upload_part_done(uuid,uuid,integer,text)', true, 'v'),
+  ('public.academy_upload_part_target(uuid,uuid,integer)', true, 'v'),
+  ('public.academy_upload_first_part_done(uuid,uuid,text,jsonb)', true, 'v'),
   ('public.academy_complete_upload(uuid,uuid)', true, 'v'),
   ('public.academy_video_ready(uuid,uuid,bigint,integer,integer,integer)', true, 'v'),
   ('public.academy_video_fail(uuid,uuid,text)', true, 'v'),
@@ -670,7 +672,9 @@ insert into expected_functions values
   ('public.academy_live_record_presence(text,uuid,timestamptz,timestamptz,boolean,boolean)', true, 'v'),
   ('public.academy_live_record_peak(text,integer)', true, 'v'),
   ('public.academy_live_end(text)', true, 'v'),
-  ('public.insights_academy_live(integer)', true, 's');
+  ('public.insights_academy_live(integer)', true, 's'),
+  ('public.health_academy_video(bigint)', true, 's'),
+  ('public.insights_academy_courses(integer)', true, 's');
 
 create temporary table outsider_roles (name text primary key) on commit drop;
 insert into outsider_roles values ('anon'), ('authenticated'), ('public');

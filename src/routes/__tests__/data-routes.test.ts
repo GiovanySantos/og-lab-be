@@ -9,6 +9,7 @@ import {
   JOIN_WINDOWS,
   JOURNEY_STEPS,
   type AcademyInsights,
+  type AcademyCoursesInsights,
   type AcademyLiveInsights,
   type ActivityInsights,
   type CommunityInsights,
@@ -28,7 +29,7 @@ import type {
   TargetAvailability,
   VoiceHealth,
 } from '../../domain/health.js';
-import { AcademyMonthUnavailableError } from '../../domain/health.js';
+import { AcademyHealthUnavailableError } from '../../domain/health.js';
 import {
   DATA_BODIES,
   createDataRouter,
@@ -119,9 +120,9 @@ function voiceOf(fixture: typeof fixtures.dataVoiceDefault | typeof fixtures.dat
 }
 
 function academyOf(fixture: typeof fixtures.dataAcademyDefault | typeof fixtures.dataAcademyEmpty): AcademyHealth {
-  const { month, personHours, egressBytes, gbPerPersonHour } = fixture.body.academy;
+  const { month, personHours, egressBytes, gbPerPersonHour, video } = fixture.body.academy;
 
-  return { personHours: { month, ...personHours }, egressBytes, gbPerPersonHour };
+  return { personHours: { month, ...personHours }, egressBytes, gbPerPersonHour, video: { ...video } };
 }
 
 function doubles() {
@@ -365,7 +366,7 @@ describe('the data routes (data v1)', () => {
 
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    use.academy.mockRejectedValueOnce(new AcademyMonthUnavailableError());
+    use.academy.mockRejectedValueOnce(new AcademyHealthUnavailableError());
     expectErrorFixture(await read(app, '/admin/data/health/academy?env=beta'), fixtures.dataUnavailable);
     error.mockRestore();
   });
@@ -504,6 +505,20 @@ function diaries(body: DiaryInsights): DiaryInsights {
   };
 }
 
+function academyCourses(
+  body: typeof fixtures.dataInsightsAcademyCoursesDefault.body.academyCourses | typeof fixtures.dataInsightsAcademyCoursesEmpty.body.academyCourses,
+): AcademyCoursesInsights {
+  return {
+    courses: body.courses.map((course) => ({ ...course })),
+    lessons: body.lessons.map(({ stops: [first = 0, second = 0, third = 0, fourth = 0], ...lesson }) => ({
+      ...lesson,
+      stops: [first, second, third, fourth],
+    })),
+    tracks: body.tracks.map((track) => ({ ...track })),
+    teachers: body.teachers.map((teacher) => ({ ...teacher })),
+  };
+}
+
 function academyLive(body: AcademyLiveInsights): AcademyLiveInsights {
   return {
     classes: body.classes,
@@ -589,6 +604,9 @@ function insightDoubles() {
     academyLive: jest.fn<Promise<AcademyLiveInsights>, Parameters<InsightUseCases['academyLive']>>(() =>
       Promise.resolve(academyLive(fixtures.dataInsightsAcademyLiveDefault.body.academyLive)),
     ),
+    academyCourses: jest.fn<Promise<AcademyCoursesInsights>, Parameters<InsightUseCases['academyCourses']>>(() =>
+      Promise.resolve(academyCourses(fixtures.dataInsightsAcademyCoursesDefault.body.academyCourses)),
+    ),
     moderation: jest.fn<Promise<ModerationInsights>, Parameters<InsightUseCases['moderation']>>(() =>
       Promise.resolve(moderation(fixtures.dataInsightsModerationDefault.body.moderation)),
     ),
@@ -666,6 +684,23 @@ describe('the insights routes (data v1)', () => {
     use.academyLive.mockResolvedValueOnce(academyLive(fixtures.dataInsightsAcademyLiveEmpty.body.academyLive));
     expect((await read(app, '/admin/data/insights/academy-live?range=7d')).body).toEqual({
       academyLive: { ...fixtures.dataInsightsAcademyLiveEmpty.body.academyLive, generatedAt: new Date(NOW).toISOString() },
+    });
+  });
+
+  it('answers insights-academy-courses.default.json and .empty.json at a kebab-case path', async () => {
+    const use = insightDoubles();
+    const app = appWithInsights(use);
+    const response = await read(app, '/admin/data/insights/academy-courses?range=30d');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      academyCourses: { ...fixtures.dataInsightsAcademyCoursesDefault.body.academyCourses, generatedAt: new Date(NOW).toISOString() },
+    });
+    expect(use.academyCourses).toHaveBeenCalledWith('30d', expect.anything());
+
+    use.academyCourses.mockResolvedValueOnce(academyCourses(fixtures.dataInsightsAcademyCoursesEmpty.body.academyCourses));
+    expect((await read(app, '/admin/data/insights/academy-courses?range=7d')).body).toEqual({
+      academyCourses: { ...fixtures.dataInsightsAcademyCoursesEmpty.body.academyCourses, generatedAt: new Date(NOW).toISOString() },
     });
   });
 

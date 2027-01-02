@@ -111,6 +111,12 @@ describe('SupabaseDiscussionStore', () => {
     ).resolves.toMatchObject([{ lastActivityAt: null }]);
   });
 
+  it('reads a forum with an empty description: the description is optional (0 to 300 characters)', async () => {
+    await expect(
+      storeAnswering({ forums: [{ ...FORUM, description: '' }] }).store.forums(READER, DEADLINE),
+    ).resolves.toMatchObject([{ description: '' }]);
+  });
+
   it.each<[string, JsonValue]>([
     ['a forum id not a slug', { ...FORUM, id: 'Dúvidas' }],
     ['no topics', { ...FORUM, topics: null }],

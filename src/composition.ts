@@ -46,7 +46,7 @@ import { PartnerService, type PartnerLimiters } from './domain/partners.js';
 import { CreatorRoomService } from './domain/creator-rooms.js';
 import {
   HealthService,
-  type AcademyMonthReadings,
+  type AcademyHealthReadings,
   type HealthEnvironment,
   type ImageCleanupReadings,
 } from './domain/health.js';
@@ -105,7 +105,7 @@ import { SupabaseInsightReadings } from './repositories/supabase-insight-reading
 import { SupabaseMyAccessStore } from './repositories/supabase-my-access-store.js';
 import { R2ImageStore, type ObjectBucket } from './repositories/r2-image-store.js';
 import { StrippingImageSanitizer } from './repositories/stripping-image-sanitizer.js';
-import { SupabaseAcademyMonthReadings } from './repositories/supabase-academy-month.js';
+import { SupabaseAcademyHealthReadings } from './repositories/supabase-academy-health.js';
 import { SupabaseImageCleanupReadings, SupabaseImageRecords } from './repositories/supabase-image-records.js';
 import { SupabaseBetaReportStore } from './repositories/supabase-beta-report-store.js';
 import { SupabaseBugTriageStore } from './repositories/supabase-bug-triage-store.js';
@@ -113,7 +113,7 @@ import { SupabaseInactiveAccounts } from './repositories/supabase-inactive-accou
 import { ResendInactivityNotices } from './repositories/resend-inactivity-notices.js';
 import { SupabaseMediaSpaceStore } from './repositories/supabase-media-space-store.js';
 import { SupabaseAcademyVideoStore } from './repositories/supabase-academy-video-store.js';
-import { R2VideoStore, type SizedStream, type VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
+import { R2VideoStore, type VideoBucket as UploadVideoBucket } from './repositories/r2-video-store.js';
 import { SupabaseNicknameDirectory } from './repositories/supabase-nickname-directory.js';
 import { SupabaseProfileStore } from './repositories/supabase-profile-store.js';
 import { SupabaseSecondFactorStore } from './repositories/supabase-second-factor-store.js';
@@ -218,8 +218,6 @@ export type Infrastructure = {
    * 503 (Node has no bucket).
    */
   readonly videoBuckets?: (environment: string) => VideoBucket | null;
-  /** Gives a part's stream the known length R2 needs; the stream itself when absent. */
-  readonly sizedStream?: SizedStream;
   /** An image's id; `crypto.randomUUID` when absent. */
   readonly newImageId?: () => string;
   /**
@@ -596,6 +594,7 @@ function composeHealth(
     readings,
     cleanup: databases.cleanup,
     academy: databases.academy,
+    academyVideoCeilingBytes: ACADEMY_VIDEO_CEILING_BYTES,
     // «Canais»' usage reads either environment's rooms, whichever serves the request.
     voice:
       voice === null
@@ -617,11 +616,11 @@ function composeHealth(
  */
 export type ImageCleanups = (environment: HealthEnvironment) => ImageCleanupReadings | null;
 
-/** Each environment's live classes' month, read by «Saúde»'s academy route whichever environment serves the request. */
-export type AcademyMonths = (environment: HealthEnvironment) => AcademyMonthReadings | null;
+/** Each environment's live classes' month and videos' space, read by «Saúde»'s academy route whichever environment serves the request. */
+export type AcademyHealthSources = (environment: HealthEnvironment) => AcademyHealthReadings | null;
 
 /** What «Saúde» reads from each environment's database. */
-export type HealthDatabases = { readonly cleanup: ImageCleanups; readonly academy: AcademyMonths };
+export type HealthDatabases = { readonly cleanup: ImageCleanups; readonly academy: AcademyHealthSources };
 
 export function composeImageCleanups(
   configuration: ApplicationConfiguration,
@@ -647,12 +646,12 @@ export function composeImageCleanups(
  * 2026-12-31), like the removal backlog: `env=beta` from the prod app reads
  * beta's database, and in development the one `local` database answers both.
  */
-export function composeAcademyMonths(configuration: ApplicationConfiguration, infrastructure: Infrastructure): AcademyMonths {
-  const months: Partial<Record<HealthEnvironment, AcademyMonthReadings>> = {};
+export function composeAcademyHealth(configuration: ApplicationConfiguration, infrastructure: Infrastructure): AcademyHealthSources {
+  const months: Partial<Record<HealthEnvironment, AcademyHealthReadings>> = {};
 
   for (const entry of configuration.environments) {
     if (entry.live.supabase !== null) {
-      const readings = new SupabaseAcademyMonthReadings(composeSupabase(entry.live.supabase, infrastructure).postgrest);
+      const readings = new SupabaseAcademyHealthReadings(composeSupabase(entry.live.supabase, infrastructure).postgrest);
 
       for (const id of entry.id === LOCAL_ENVIRONMENT ? ENVIRONMENT_IDS : [entry.id]) {
         months[id] = readings;
@@ -1314,9 +1313,6 @@ export function composeMediaServices(
   };
 }
 
-/** A stream as it is: where nothing needs its length known ahead. */
-const sameStream: SizedStream = (stream) => stream;
-
 /**
  * The teachers' video requests and uploads and the admins' decisions
  * (academy v1, readings 12 to 14) need what the session BFF needs and the
@@ -1346,7 +1342,7 @@ export function composeAcademyVideoServices(
       authentication: shared.authentication,
       admission: admin.admin,
       store: new SupabaseAcademyVideoStore(shared.postgrest),
-      files: new R2VideoStore(bucket, infrastructure.sizedStream ?? sameStream),
+      files: new R2VideoStore(bucket),
       limiters: {
         reads: limiter('academyTeachingReads', 120, MINUTE),
         writes: limiter('academyVideoWrites', 60, 60 * MINUTE),
@@ -1440,7 +1436,7 @@ export async function sweepEnvironmentAcademyVideos(
         const run: AcademySweep = await sweepAcademyVideos(
           {
             store: new SupabaseAcademyVideoStore(composeSupabase(supabase, infrastructure).postgrest),
-            files: new R2VideoStore(bucket, infrastructure.sizedStream ?? sameStream),
+            files: new R2VideoStore(bucket),
           },
           deadline,
         );
@@ -1667,7 +1663,7 @@ export function composeApplication(
   const environments: Partial<Record<EnvironmentKey, Router>> = {};
   const databases: HealthDatabases = {
     cleanup: composeImageCleanups(configuration, infrastructure),
-    academy: composeAcademyMonths(configuration, infrastructure),
+    academy: composeAcademyHealth(configuration, infrastructure),
   };
   const voiceConfiguration = readVoiceConfiguration(environment);
   const voice: VoiceSettings | null = voiceConfiguration.settings;

@@ -51,6 +51,13 @@ describe('betaReportOf', () => {
     expect(betaReportOf({ ...REPORT, blocked: null, imageId: 'x' })).toEqual({ ...REPORT, blocked: null, imageId: 'x' });
   });
 
+  it('takes the image and «blocked» left out or blank as none: both are optional', () => {
+    const bare = { clientId: REPORT.clientId, kind: REPORT.kind, text: REPORT.text, page: REPORT.page, context: REPORT.context };
+
+    expect(betaReportOf(bare)).toEqual({ ...REPORT, blocked: null, imageId: null });
+    expect(betaReportOf({ ...REPORT, imageId: '' })).toEqual({ ...REPORT, imageId: null });
+  });
+
   it.each([
     ['an extra field', { ...REPORT, extra: 1 }],
     ['a kind off the list', { ...REPORT, kind: 'bug' }],

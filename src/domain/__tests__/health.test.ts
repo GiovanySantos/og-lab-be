@@ -2,7 +2,7 @@ import { fixedDeadline } from '../../__tests__/support/manual-clock.js';
 import { STUDENT } from '../../__tests__/support/live-class-fixtures.js';
 import type { AdminGate } from '../accounts.js';
 import {
-  AcademyMonthUnavailableError,
+  AcademyHealthUnavailableError,
   ESTIMATED_GB_PER_PERSON_HOUR,
   FREE_PLAN_DAILY,
   HEALTH_ENVIRONMENTS,
@@ -174,7 +174,11 @@ describe('the images\' storage', () => {
 describe('the Academia\'s live classes', () => {
   const MONTH = new Date('2026-12-01T00:00:00.000Z');
   const month = (used: number) => ({ month: '2026-12', cap: 720, used, scheduled: 120, free: Math.max(0, 600 - used) });
-  const reader = (used: number) => ({ month: jest.fn(() => Promise.resolve(month(used))) });
+  const VIDEO = { usedBytes: 2_684_354_560, ceilingBytes: 6_442_450_944, storedHours: 4.6, readyVideos: 19 };
+  const reader = (used: number) => ({
+    month: jest.fn(() => Promise.resolve(month(used))),
+    video: jest.fn(() => Promise.resolve(VIDEO)),
+  });
 
   it('estimates 1.1 GB per person-hour', () => {
     expect(ESTIMATED_GB_PER_PERSON_HOUR).toBe(1.1);
@@ -185,10 +189,10 @@ describe('the Academia\'s live classes', () => {
 
     await expect(
       new HealthService({ admission: { admit: jest.fn() }, readings: readings() }).academy('prod', now, fixedDeadline()),
-    ).rejects.toBeInstanceOf(AcademyMonthUnavailableError);
+    ).rejects.toBeInstanceOf(AcademyHealthUnavailableError);
     await expect(
       new HealthService({ admission: { admit: jest.fn() }, readings: readings(), academy: () => null }).academy('beta', now, fixedDeadline()),
-    ).rejects.toThrow('The environment has no live classes database to read.');
+    ).rejects.toThrow('The environment has no Academia database to read.');
   });
 
   it('reads the São Paulo month, the Academia\'s egress and the GB over both environments\' presence', async () => {
@@ -208,13 +212,32 @@ describe('the Academia\'s live classes', () => {
       personHours: month(410.5),
       egressBytes: 455_000_000_000,
       gbPerPersonHour: 1.08,
+      video: VIDEO,
     });
     expect(prod.month).toHaveBeenCalledWith('2026-12', deadline);
+    expect(prod.video).toHaveBeenCalledWith(null, deadline);
+    expect(beta.video).not.toHaveBeenCalled();
     expect(beta.month).toHaveBeenCalledWith('2026-12', deadline);
     expect(voiceEgress).toHaveBeenCalledWith('academy', MONTH, now, deadline);
 
     await service.academy('beta', new Date('2026-12-01T02:59:00.000Z'), deadline);
     expect(beta.month).toHaveBeenLastCalledWith('2026-11', deadline);
+  });
+
+  it('reads the videos\' space under the environment\'s cap', async () => {
+    const local = reader(20);
+    const service = new HealthService({
+      admission: { admit: jest.fn() },
+      readings: readings(),
+      academy: () => local,
+      academyVideoCeilingBytes: { prod: 6_442_450_944, beta: 314_572_800 },
+    });
+    const deadline = fixedDeadline();
+
+    await service.academy('beta', new Date('2026-12-21T15:00:00.000Z'), deadline);
+    expect(local.video).toHaveBeenCalledWith(314_572_800, deadline);
+    await service.academy('prod', new Date('2026-12-21T15:00:00.000Z'), deadline);
+    expect(local.video).toHaveBeenLastCalledWith(6_442_450_944, deadline);
   });
 
   it('reads one database once when it answers both environments', async () => {
@@ -258,6 +281,7 @@ describe('the Academia\'s live classes', () => {
       personHours: month(10),
       egressBytes: null,
       gbPerPersonHour: null,
+      video: VIDEO,
     });
     await expect(measure({ academy: (environment) => (environment === 'prod' ? prod : reader(5)), egress: 9, appId: null })).resolves.toMatchObject({
       egressBytes: null,

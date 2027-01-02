@@ -11,6 +11,7 @@ import {
 } from '../domain/community-tabs.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import {
   COMMUNITY_BODIES,
@@ -181,8 +182,8 @@ export function communityTabRoutes(
  * "groupName" }` (community v1, «Requests»), else `null`.
  */
 function newTabOf(body: BodyValue): NewTab | null {
-  const inGroup = exactObject(body, ['name', 'description', 'groupId']);
-  const inNewGroup = exactObject(body, ['name', 'description', 'groupName']);
+  const inGroup = withOptionalFields(body, ['name', 'groupId'], { description: '' });
+  const inNewGroup = withOptionalFields(body, ['name', 'groupName'], { description: '' });
   const object = inGroup ?? inNewGroup;
 
   if (object === null) {

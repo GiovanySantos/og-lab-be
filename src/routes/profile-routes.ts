@@ -23,6 +23,7 @@ import {
 import type { ClientAddress } from '../domain/sessions.js';
 import type { AccessContext } from '../domain/students.js';
 import { startDeadline, type Clock, type Deadline, type RunningDeadline } from '../domain/time.js';
+import { withOptionalFields } from '../domain/optional-fields.js';
 import { bearerToken } from './academy-routes.js';
 import { queryOf } from './diary-routes.js';
 import { clientAddressOf } from './client-address.js';
@@ -289,7 +290,7 @@ export function createProfileRouter(dependencies: ProfileRouteDependencies): Rou
   router.put(
     '/profile/pronoun',
     route('write', async (member, _token, request, response, deadline) => {
-      const body = exactObject(request.body, ['pronoun']);
+      const body = withOptionalFields(request.body, [], { pronoun: null });
       const pronoun: Pronoun | null | undefined = body === null ? undefined : parsePronoun(body['pronoun']);
 
       if (pronoun === undefined) {
