@@ -44,6 +44,7 @@ they need the local Supabase stack running and are run with
 | `codeql.yml` | CodeQL | Static security analysis of the TypeScript and of the workflows, also weekly |
 | `deploy-main.yml` | Deploy main | Run by hand from `dev`: fast-forwards `main` to `dev`'s last commit once it passed CI (every «CI passed» check run of the GitHub Actions app, `app_id=15368`, finished green) |
 | `deploy-cloudflare.yml` | Deploy Cloudflare | On every push to `main`: waits for every «CI passed» check run of the GitHub Actions app on the commit, bundles the Worker with no secret, then, in the `production` environment, applies the migrations to beta and prod, deploys the Worker `oglab-api` with its secrets, then deploys `oglab-monitor` |
+| `backup.yml` | Backup | Daily at 06:47 UTC and by hand, in the `backup` environment: dumps prod and beta with the read-only role `oglab_backup`, encrypts each with age, sends it to the private R2 bucket `oglab-db-backups`, then downloads it back and restores it into a local Supabase stack on the runner, checking every table's rows; see [backup.md](backup.md) |
 
 `ci.yml` and `codeql.yml` run on every pull request, forks included, and on
 pushes to `dev` and `main`, with the Node version of `.nvmrc`, a read-only

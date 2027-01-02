@@ -24,6 +24,7 @@ operational settings stay outside the repository.
 | 2026-12-28 | «Canais», the voice rooms, run on **Cloudflare Realtime SFU**: the audio goes between each browser and the SFU, and `oglab-api` holds the SFU app's token (`REALTIME_APP_ID`, `REALTIME_APP_TOKEN`, shared by both environments) and negotiates every track. Each room is a Durable Object, `VoiceRoomObject`, with WebSocket Hibernation, and each environment's rooms report to one `VoiceDirectoryObject`. See «Voice channels» below and [decisions/2026-12-28-voice-channels.md](decisions/2026-12-28-voice-channels.md). |
 | 2026-12-31 | The Academia's live classes run in rooms of their own on **Realtime SFU**, through a second SFU app, `REALTIME_ACADEMY_APP_ID` and `REALTIME_ACADEMY_APP_TOKEN` (shared by both environments), so «Saúde» splits the egress by app. Each class's room is a Durable Object, `AcademyRoomObject` (binding `ACADEMY_ROOMS`, Worker migration `v3`), with WebSocket Hibernation; it writes only the presence, the peak and the end to the environment's database. See «Live class rooms» below and [decisions/2026-12-31-academy-live-classes.md](decisions/2026-12-31-academy-live-classes.md). |
 | 2027-01-01 | The Academia's **lesson videos** share the media buckets, under `vid/`, sent in 10 MiB parts through `oglab-api` to R2's multipart uploads by the binding (no presigned address, no CORS, no R2 key), under a ceiling of 6 GiB in prod and 300 MiB in beta; the hourly Cron Trigger removes the videos that fell due and gives up uploads older than 24 hours. See «Lesson videos» below and [decisions/2027-01-01-academy-video-uploads.md](decisions/2027-01-01-academy-video-uploads.md). |
+| 2027-01-02 | The databases are **backed up daily**, free: the GitHub Action «Backup» dumps prod and beta with the read-only role `oglab_backup`, encrypts each copy with age and keeps it in the private R2 bucket `oglab-db-backups` (30 days for prod, 7 for beta, with a bucket lock), after restoring it into a local stack on the runner to prove it works. No Worker reaches that bucket. See [backup.md](backup.md) and [decisions/2027-01-02-database-backup.md](decisions/2027-01-02-database-backup.md). |
 
 ## Architecture
 
@@ -54,6 +55,9 @@ browser ──https──▶ beta.oglab.app.br  (Worker oglab-app-beta) ─┤ s
                                            └─ Analytics Engine datasets oglab_requests (METRICS)
                                               and oglab_client_errors (CLIENT_ERRORS)
   Cron Trigger 17 * * * * on oglab-api: removes the image and video files that fell due
+
+GitHub Action «Backup» (06:47 UTC) ─pg_dump as oglab_backup─▶ Supabase oglab-prod, oglab-beta
+  └─ age-encrypted copies ─S3 API─▶ R2 oglab-db-backups (private, bound to no Worker)
 
 Worker oglab-monitor (no public address, Cron Trigger */5 * * * *)
   ├─ GET https://oglab.app.br, GET https://beta.oglab.app.br (static assets)
